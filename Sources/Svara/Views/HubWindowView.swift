@@ -1,0 +1,1073 @@
+import SwiftUI
+import AppKit
+
+// MARK: - Google AI Edge Eloquent Palette Constants
+private enum EloquentTheme {
+    static let windowWhite = Color.white
+    static let canvasBg = Color(red: 0.953, green: 0.961, blue: 0.976)       // #F3F5F9
+    static let sidebarActivePill = Color(red: 0.761, green: 0.906, blue: 1.0) // #C2E7FF
+    static let sidebarActiveText = Color(red: 0.0, green: 0.114, blue: 0.208) // #001D35
+    static let sidebarInactiveText = Color(red: 0.34, green: 0.36, blue: 0.38)
+    static let textPrimary = Color(red: 0.12, green: 0.12, blue: 0.12)        // #1F1F1F
+    static let textSecondary = Color(red: 0.455, green: 0.467, blue: 0.459)   // #747775
+    static let pillBorder = Color(red: 0.769, green: 0.780, blue: 0.773)      // #C4C7C5
+    static let badgeCardBg = Color(red: 0.929, green: 0.949, blue: 0.980)     // #EDF2FA
+    static let badgeCardStroke = Color(red: 0.827, green: 0.890, blue: 0.992) // #D3E3FD
+    static let googleBlue = Color(red: 0.043, green: 0.341, blue: 0.816)      // #0B57D0
+}
+
+public struct HubWindowView: View {
+    @ObservedObject var appState: AppState
+    @ObservedObject var audioService: AudioCaptureService
+    @ObservedObject var accessibilityBridge: AccessibilityBridge
+
+    public init(appState: AppState) {
+        self.appState = appState
+        self.audioService = appState.audioService
+        self.accessibilityBridge = appState.accessibilityBridge
+    }
+
+    public var body: some View {
+        HStack(spacing: 0) {
+            // Left Sidebar (Pure White — Google AI Edge Eloquent style)
+            sidebarView
+                .frame(width: 248)
+                .background(EloquentTheme.windowWhite)
+
+            // Right Rounded Canvas (#F3F5F9 inset inside white window)
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(EloquentTheme.canvasBg)
+
+                detailContentView
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 12)
+            .padding(.trailing, 12)
+        }
+        .background(EloquentTheme.windowWhite)
+        .preferredColorScheme(.light)
+        .frame(minWidth: 980, minHeight: 660)
+        .onAppear {
+            appState.editingMode = appState.selectedMode
+            appState.draftInstructionText = appState.instruction(for: appState.selectedMode)
+            audioService.refreshPermissionStatus()
+            accessibilityBridge.refreshTrustStatus()
+        }
+    }
+
+    // MARK: - Left Sidebar (Google AI Edge Eloquent Style)
+    private var sidebarView: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Top Brand Header
+            HStack(spacing: 10) {
+                EloquentSparkleLogo()
+                    .frame(width: 22, height: 22)
+
+                HStack(spacing: 5) {
+                    Text("Svara")
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .foregroundStyle(EloquentTheme.textPrimary)
+                    Text("AI Voice")
+                        .font(.system(size: 17, weight: .regular, design: .rounded))
+                        .foregroundStyle(EloquentTheme.textSecondary)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 28)
+            .padding(.bottom, 28)
+
+            // Navigation Pill Items
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(HubTab.allCases) { tab in
+                    let isSelected = (appState.selectedTab == tab)
+                    Button {
+                        appState.selectedTab = tab
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? EloquentTheme.sidebarActiveText : EloquentTheme.sidebarInactiveText)
+                                .frame(width: 20)
+
+                            Text(tab.rawValue)
+                                .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? EloquentTheme.sidebarActiveText : EloquentTheme.sidebarInactiveText)
+
+                            Spacer()
+
+                            if tab == .settings && appState.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Circle()
+                                    .fill(Color.orange)
+                                    .frame(width: 7, height: 7)
+                            }
+                        }
+                        .padding(.horizontal, 18)
+                        .frame(height: 44)
+                        .background(
+                            Capsule()
+                                .fill(isSelected ? EloquentTheme.sidebarActivePill : Color.clear)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+
+            Spacer()
+
+            // Bottom Intelligence Badge Card (Mirrors Eloquent's bottom-left card)
+            Button {
+                appState.selectedTab = .settings
+            } label: {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .fill(Color(red: 0.84, green: 0.90, blue: 0.99))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(EloquentTheme.googleBlue)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(appState.apiKey.isEmpty ? "Set up Gemini API Key" : "Zero-RAM cloud intelligence")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                        Text("powered by \(appState.effectiveModelId)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(EloquentTheme.badgeCardBg)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
+        }
+    }
+
+    // MARK: - Detail Router
+    @ViewBuilder
+    private var detailContentView: some View {
+        switch appState.selectedTab {
+        case .record:
+            recordTabView
+        case .history:
+            historyTabView
+        case .dictionaries:
+            dictionariesTabView
+        case .settings:
+            settingsTabView
+        case .howItWorks:
+            howItWorksTabView
+        }
+    }
+
+    // MARK: - 1. History Tab (Exact Google AI Edge Eloquent Layout)
+    private var historyTabView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                // Title
+                HStack {
+                    Text("Dictation History")
+                        .font(.system(size: 28, weight: .regular))
+                        .foregroundStyle(EloquentTheme.textPrimary)
+                    Spacer()
+
+                    // Quick Record Button in Header
+                    Button {
+                        appState.toggleVoiceSessionFromUI()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: audioService.isRecording ? "stop.circle.fill" : "mic.fill")
+                            Text(audioService.isRecording ? "Stop Recording" : "Hold \(appState.selectedHotkey.pillBadge) or Click to Speak")
+                                .font(.system(size: 12.5, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(audioService.isRecording ? Color.red : EloquentTheme.googleBlue)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // Inline API key prompt if not set yet
+                if appState.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    inlineApiKeySetupBanner
+                }
+
+                // Pill Search Bar (Matches Eloquent screenshot)
+                HStack(spacing: 12) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(EloquentTheme.textPrimary)
+
+                    TextField("Search for a previous dictation...", text: $appState.historySearchQuery)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 14.5))
+                        .foregroundStyle(EloquentTheme.textPrimary)
+
+                    if !appState.historySearchQuery.isEmpty {
+                        Button {
+                            appState.historySearchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .frame(height: 46)
+                .background(
+                    Capsule()
+                        .fill(Color.white)
+                )
+
+                // Grouped History Cards by Date
+                let records = appState.filteredHistory
+                if records.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "waveform.and.mic")
+                            .font(.system(size: 40))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                        Text("No dictations found")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                        Text("Hold \(appState.selectedHotkey.displayName) anywhere on your Mac to record your voice and turn it into a structured prompt.")
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 60)
+                } else {
+                    ForEach(groupedHistorySections(records), id: \.dateHeader) { section in
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text(section.dateHeader)
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .padding(.top, 4)
+
+                            ForEach(section.items) { record in
+                                EloquentHistoryCard(
+                                    record: record,
+                                    isTransforming: appState.transformingRecordId == record.id,
+                                    isCopied: appState.copiedRecordId == record.id,
+                                    onCopy: { appState.copyRecord(record) },
+                                    onReRecord: { appState.toggleVoiceSessionFromUI() },
+                                    onDelete: { appState.deleteHistoryRecord(record.id) },
+                                    onToggleOriginal: { appState.toggleShowOriginal(for: record.id) },
+                                    onSelectMode: { mode in
+                                        appState.selectOrGenerateVariant(for: record.id, mode: mode)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(32)
+        }
+    }
+
+    // MARK: - 2. Record Tab (Voice Studio & Quick Prompt Builder)
+    private var recordTabView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("Record & Structure")
+                    .font(.system(size: 28, weight: .regular))
+                    .foregroundStyle(EloquentTheme.textPrimary)
+
+                if appState.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    inlineApiKeySetupBanner
+                }
+
+                // Main Recording Studio Card
+                VStack(spacing: 18) {
+                    // Active Shortcut & Mode Indicator
+                    HStack {
+                        HStack(spacing: 6) {
+                            Image(systemName: "keyboard")
+                                .foregroundStyle(EloquentTheme.googleBlue)
+                            Text("Global Trigger: \(appState.selectedHotkey.displayName)")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(EloquentTheme.badgeCardBg, in: Capsule())
+
+                        Spacer()
+
+                        HStack(spacing: 6) {
+                            Image(systemName: "cpu")
+                                .foregroundStyle(EloquentTheme.googleBlue)
+                            Text(appState.effectiveModelId)
+                                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(EloquentTheme.badgeCardBg, in: Capsule())
+                    }
+
+                    // Central Mic Button & Live Waveform
+                    VStack(spacing: 14) {
+                        Button {
+                            appState.toggleVoiceSessionFromUI()
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        audioService.isRecording
+                                            ? Color.red.opacity(0.14)
+                                            : EloquentTheme.sidebarActivePill.opacity(0.65)
+                                    )
+                                    .frame(width: 92, height: 92)
+
+                                Circle()
+                                    .fill(audioService.isRecording ? Color.red : EloquentTheme.googleBlue)
+                                    .frame(width: 68, height: 68)
+                                    .shadow(color: (audioService.isRecording ? Color.red : EloquentTheme.googleBlue).opacity(0.3), radius: 10, x: 0, y: 4)
+
+                                Image(systemName: audioService.isRecording ? "stop.fill" : "mic.fill")
+                                    .font(.system(size: 26, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        if audioService.isRecording {
+                            HStack(alignment: .center, spacing: 4) {
+                                ForEach(Array(audioService.waveformLevels.enumerated()), id: \.offset) { _, lvl in
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(EloquentTheme.googleBlue)
+                                        .frame(width: 4, height: max(6, lvl * 34))
+                                }
+                            }
+                            .frame(height: 36)
+
+                            Text("Listening (\(Int(audioService.recordingDuration))s)... Click or release \(appState.selectedHotkey.pillBadge) to structure")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.googleBlue)
+                        } else {
+                            Text("Hold \(appState.selectedHotkey.displayName) anywhere on your Mac, or click the mic above")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+
+                            Text("Your spoken words are structured by Gemini and automatically pasted into your active app.")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+                        }
+                    }
+                    .padding(.vertical, 8)
+
+                    Divider()
+
+                    // Default Style Selector Pills (Same Eloquent Pill Style)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Default Output Style When You Speak:")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+
+                        HStack(spacing: 8) {
+                            ForEach(OutputMode.allCases) { mode in
+                                let isSelected = (appState.selectedMode == mode)
+                                Button {
+                                    appState.selectedMode = mode
+                                } label: {
+                                    Text(mode.title)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 7)
+                                        .background(
+                                            Capsule()
+                                                .fill(isSelected ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.white)
+                                        )
+                                        .overlay(
+                                            Capsule()
+                                                .strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        Text(appState.selectedMode.summary)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(24)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                // Quick Text-to-Structured-Prompt Box
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Or Type / Paste Rough Thoughts to Structure")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                        Spacer()
+                        Button {
+                            appState.createCardFromQuickText()
+                        } label: {
+                            HStack(spacing: 6) {
+                                if appState.isQuickTransforming {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Image(systemName: "sparkles")
+                                }
+                                Text("Structure as \(appState.selectedMode.title)")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(appState.isQuickTransforming)
+                    }
+
+                    TextField("Type messy notes here to test Svara's Gemini structuring without speaking...", text: $appState.quickComposeText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 14))
+                        .padding(12)
+                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+                        .onSubmit {
+                            appState.createCardFromQuickText()
+                        }
+                }
+                .padding(20)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                // Latest Result Card Preview
+                if let latest = appState.history.first {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Latest Dictation")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+
+                        EloquentHistoryCard(
+                            record: latest,
+                            isTransforming: appState.transformingRecordId == latest.id,
+                            isCopied: appState.copiedRecordId == latest.id,
+                            onCopy: { appState.copyRecord(latest) },
+                            onReRecord: { appState.toggleVoiceSessionFromUI() },
+                            onDelete: { appState.deleteHistoryRecord(latest.id) },
+                            onToggleOriginal: { appState.toggleShowOriginal(for: latest.id) },
+                            onSelectMode: { mode in
+                                appState.selectOrGenerateVariant(for: latest.id, mode: mode)
+                            }
+                        )
+                    }
+                }
+            }
+            .padding(32)
+        }
+    }
+
+    // MARK: - 3. Dictionaries Tab
+    private var dictionariesTabView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                Text("Dictionaries")
+                    .font(.system(size: 28, weight: .regular))
+                    .foregroundStyle(EloquentTheme.textPrimary)
+
+                Text("Add names, technical terms, project codenames, and domain vocabulary so Svara always spells them accurately.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(EloquentTheme.textSecondary)
+
+                // Add Word Bar
+                HStack(spacing: 12) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(EloquentTheme.googleBlue)
+
+                    TextField("Add a custom word, name, or technical term...", text: $appState.newDictionaryWord)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 14.5))
+                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .onSubmit {
+                            addDictionaryWord()
+                        }
+
+                    Button {
+                        addDictionaryWord()
+                    } label: {
+                        Text("Add")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 18)
+                .frame(height: 48)
+                .background(Capsule().fill(Color.white))
+
+                // Terms Card
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(appState.dictionaryTerms.enumerated()), id: \.element) { idx, term in
+                        HStack {
+                            Text(term)
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                            Spacer()
+                            Button {
+                                appState.dictionaryTerms.removeAll { $0 == term }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 14)
+
+                        if idx < appState.dictionaryTerms.count - 1 {
+                            Divider()
+                                .padding(.horizontal, 20)
+                        }
+                    }
+                }
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .padding(32)
+        }
+    }
+
+    private func addDictionaryWord() {
+        let trimmed = appState.newDictionaryWord.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !appState.dictionaryTerms.contains(trimmed) else { return }
+        appState.dictionaryTerms.append(trimmed)
+        appState.newDictionaryWord = ""
+    }
+
+    // MARK: - 4. Settings Tab (API Key, Gemini Models, Shortcuts, Permissions)
+    private var settingsTabView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Settings")
+                    .font(.system(size: 28, weight: .regular))
+                    .foregroundStyle(EloquentTheme.textPrimary)
+
+                // 1. Gemini API Key Card
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("Gemini API Key (No Login Required)")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                        Spacer()
+                        Link("Get API Key from Google AI Studio ↗", destination: URL(string: "https://aistudio.google.com/app/apikey")!)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(EloquentTheme.googleBlue)
+                    }
+
+                    Text("Your API key is stored locally on your MacBook and connects directly to Google's Gemini API.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(EloquentTheme.textSecondary)
+
+                    HStack(spacing: 10) {
+                        Group {
+                            if appState.showRawApiKey {
+                                TextField("Paste AIzaSy... Gemini API key", text: $appState.apiKey)
+                            } else {
+                                SecureField("Paste AIzaSy... Gemini API key", text: $appState.apiKey)
+                            }
+                        }
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13.5, design: .monospaced))
+                        .padding(.horizontal, 14)
+                        .frame(height: 40)
+                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+
+                        Button {
+                            appState.showRawApiKey.toggle()
+                        } label: {
+                            Image(systemName: appState.showRawApiKey ? "eye.slash" : "eye")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .frame(width: 40, height: 40)
+                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            appState.verifyAndSaveApiKey()
+                        } label: {
+                            HStack(spacing: 6) {
+                                if appState.apiKeyVerificationState == .verifying {
+                                    ProgressView().controlSize(.small)
+                                }
+                                Text("Save & Verify")
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 18)
+                            .frame(height: 40)
+                            .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    switch appState.apiKeyVerificationState {
+                    case .idle:
+                        EmptyView()
+                    case .verifying:
+                        Text("Verifying API key with Google Gemini API...")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                    case .valid(let count):
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                            Text("Verified! Connected to Gemini API (\(count) models available).")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(.green)
+                        }
+                    case .invalid(let err):
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.red)
+                            Text(err)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(.red)
+                        }
+                    }
+                }
+                .padding(22)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                // 2. Gemini Model Selection Card
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("Gemini Model")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                        Spacer()
+                        Toggle("Custom Model ID", isOn: $appState.useCustomModelId)
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                    }
+
+                    ForEach(GeminiModelInfo.builtInModels) { model in
+                        let isSelected = (!appState.useCustomModelId && appState.selectedModelId == model.modelId)
+                        Button {
+                            appState.useCustomModelId = false
+                            appState.selectedModelId = model.modelId
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(isSelected ? EloquentTheme.googleBlue : EloquentTheme.textSecondary)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 8) {
+                                        Text(model.displayName)
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(EloquentTheme.textPrimary)
+                                        Text(model.modelId)
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .foregroundStyle(EloquentTheme.textSecondary)
+                                        Text(model.badge)
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(EloquentTheme.sidebarActiveText)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 2)
+                                            .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                                    }
+                                    Text(model.subtitle)
+                                        .font(.system(size: 12.5))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(12)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(isSelected ? EloquentTheme.badgeCardBg : EloquentTheme.canvasBg.opacity(0.6))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if appState.useCustomModelId {
+                        HStack {
+                            TextField("Enter custom Gemini model ID (e.g., gemini-3.8-flash)", text: $appState.customModelId)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 13, design: .monospaced))
+                                .padding(10)
+                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 8))
+
+                            if !appState.fetchedRemoteModels.isEmpty {
+                                Menu("Fetched Models (\(appState.fetchedRemoteModels.count))") {
+                                    ForEach(appState.fetchedRemoteModels, id: \.self) { m in
+                                        Button(m) { appState.customModelId = m }
+                                    }
+                                }
+                                .frame(width: 200)
+                            }
+                        }
+                    }
+                }
+                .padding(22)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                // 3. Shortcut, Permissions & Floating Pill Card
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Push-to-Talk Shortcut & macOS Integration")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(EloquentTheme.textPrimary)
+
+                    HStack(spacing: 8) {
+                        ForEach(HotkeyOption.allCases) { hk in
+                            let isSelected = (appState.selectedHotkey == hk)
+                            Button {
+                                appState.selectedHotkey = hk
+                            } label: {
+                                Text(hk.displayName)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        Capsule().fill(isSelected ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.white)
+                                    )
+                                    .overlay(
+                                        Capsule().strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    Divider()
+
+                    Toggle("Auto-paste structured output into active window (⌘V)", isOn: $appState.autoPasteIntoActiveApp)
+                    Toggle("Restore previous clipboard contents after auto-pasting", isOn: $appState.restoreClipboardAfterPaste)
+                    Toggle("Show non-activating floating pill at bottom of screen", isOn: $appState.showFloatingPill)
+
+                    Divider()
+
+                    HStack(spacing: 16) {
+                        HStack {
+                            Image(systemName: audioService.micPermissionGranted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                                .foregroundStyle(audioService.micPermissionGranted ? .green : .orange)
+                            Text(audioService.micPermissionGranted ? "Microphone Permission Granted" : "Microphone Permission Needed")
+                                .font(.system(size: 13, weight: .medium))
+                            if !audioService.micPermissionGranted {
+                                Button("Grant") {
+                                    Task { _ = await audioService.requestMicrophonePermission() }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        }
+
+                        Spacer()
+
+                        HStack {
+                            Image(systemName: accessibilityBridge.isAccessibilityTrusted ? "checkmark.circle.fill" : "info.circle.fill")
+                                .foregroundStyle(accessibilityBridge.isAccessibilityTrusted ? .green : EloquentTheme.googleBlue)
+                            Text(accessibilityBridge.isAccessibilityTrusted ? "Accessibility Auto-Paste Active" : "Accessibility (Optional for Auto-Paste)")
+                                .font(.system(size: 13, weight: .medium))
+                            if !accessibilityBridge.isAccessibilityTrusted {
+                                Button("Enable") {
+                                    accessibilityBridge.promptForAccessibilityPermission()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                }
+                .padding(22)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .padding(32)
+        }
+    }
+
+    // MARK: - 5. How It Works Tab (Wispr Flow Reverse Engineering Summary)
+    private var howItWorksTabView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("How Wispr Flow & Svara Work")
+                    .font(.system(size: 28, weight: .regular))
+                    .foregroundStyle(EloquentTheme.textPrimary)
+
+                Text("Why Svara combines Google AI Edge Eloquent's clean UI with Wispr Flow's zero-local-LLM cloud architecture.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(EloquentTheme.textSecondary)
+
+                infoCard(
+                    title: "1. Zero Local LLM Memory or Battery Drain",
+                    body: "Reverse engineering of Flow-v1.6.1167.dmg (ev_a2bc905c...) proved Wispr Flow ships zero local Whisper or LLM weights on your Mac. Unlike Google Eloquent (which loads a local Gemma model into RAM), Svara captures 16 kHz mono WAV audio locally and streams it to your Gemini API key—using 0 MB of local AI memory."
+                )
+                infoCard(
+                    title: "2. Non-Activating Floating Pill (_setPreventsActivation:YES)",
+                    body: "Disassembly of Wispr Flow's panel_activation.node (ev_954d4bae...) revealed how its floating pill never steals focus from your active cursor: it combines NSWindowStyleMaskNonactivatingPanel with Objective-C selector [window _setPreventsActivation:YES]."
+                )
+                infoCard(
+                    title: "3. Active Window Context (AXUIElement) + Instant ⌘V Paste",
+                    body: "When you hold your Push-to-Talk key, Svara reads your active application, selected text, and surrounding cursor context via macOS Accessibility (AXUIElement), sends the audio + context to Gemini, and synthesizes ⌘V (CGEventPost) directly into your editor."
+                )
+                infoCard(
+                    title: "4. Instant Per-Card Transform Pills (Prompt, Polish, Key points, Formal, Short, Long)",
+                    body: "Every dictation card saves both your verbatim transcript ('See original') and lets you switch between Structured Prompt, Polish, Key points, Formal, Short, and Long with one click."
+                )
+            }
+            .padding(32)
+        }
+    }
+
+    // MARK: - Helpers
+    private var inlineApiKeySetupBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "key.fill")
+                .foregroundStyle(EloquentTheme.googleBlue)
+            SecureField("Paste your Gemini API Key here (AIzaSy...) — No login required", text: $appState.apiKey)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13.5, design: .monospaced))
+            Button {
+                appState.verifyAndSaveApiKey()
+            } label: {
+                Text("Save Key")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 18)
+        .frame(height: 46)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(EloquentTheme.badgeCardBg)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
+        )
+    }
+
+    private func infoCard(title: String, body: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(EloquentTheme.textPrimary)
+            Text(body)
+                .font(.system(size: 13.5))
+                .foregroundStyle(EloquentTheme.textSecondary)
+                .lineSpacing(3)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private struct HistoryDaySection {
+        let dateHeader: String
+        let items: [DictationRecord]
+    }
+
+    private func groupedHistorySections(_ records: [DictationRecord]) -> [HistoryDaySection] {
+        var sections: [HistoryDaySection] = []
+        for rec in records {
+            let header = rec.daySectionHeader
+            if let lastIdx = sections.indices.last, sections[lastIdx].dateHeader == header {
+                let updated = sections[lastIdx].items + [rec]
+                sections[lastIdx] = HistoryDaySection(dateHeader: header, items: updated)
+            } else {
+                sections.append(HistoryDaySection(dateHeader: header, items: [rec]))
+            }
+        }
+        return sections
+    }
+}
+
+// MARK: - Google AI Edge Eloquent Dictation Card Component (Matches Screenshot Pixel-for-Pixel)
+private struct EloquentHistoryCard: View {
+    let record: DictationRecord
+    let isTransforming: Bool
+    let isCopied: Bool
+    let onCopy: () -> Void
+    let onReRecord: () -> Void
+    let onDelete: () -> Void
+    let onToggleOriginal: () -> Void
+    let onSelectMode: (OutputMode) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // Top Row: Timestamp | Duration on left, Copy / Mic / Trash icons on right
+            HStack {
+                HStack(spacing: 8) {
+                    Text(record.formattedTimeAndDuration)
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundStyle(EloquentTheme.textSecondary)
+
+                    if !record.targetAppName.isEmpty {
+                        Text("• \(record.targetAppName)")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                    }
+                }
+
+                Spacer()
+
+                HStack(spacing: 16) {
+                    Button(action: onCopy) {
+                        HStack(spacing: 4) {
+                            Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(isCopied ? Color.green : EloquentTheme.textPrimary)
+                            if isCopied {
+                                Text("Copied")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.green)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help("Copy text")
+
+                    Button(action: onReRecord) {
+                        Image(systemName: "mic.badge.plus")
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Record new dictation")
+
+                    Button(action: onDelete) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Delete dictation")
+                }
+            }
+
+            // Main Dictation / Structured Text Body
+            if isTransforming {
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text("Transforming with Gemini...")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(EloquentTheme.textSecondary)
+                }
+                .padding(.vertical, 8)
+            } else {
+                Text(record.displayedText)
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(EloquentTheme.textPrimary)
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            // "See original" underlined link
+            Button(action: onToggleOriginal) {
+                Text(record.isShowingOriginal ? "Hide original" : "See original")
+                    .font(.system(size: 12.5, weight: .regular))
+                    .underline()
+                    .foregroundStyle(EloquentTheme.textPrimary)
+            }
+            .buttonStyle(.plain)
+
+            // Bottom Row of Transform Pills (Polish, Structured Prompt, Key points, Formal, Short, Long)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    // Order pills starting with Polish & Structured Prompt, then Key points, Formal, Short, Long
+                    ForEach([OutputMode.polish, .structuredPrompt, .keyPoints, .formal, .short, .long]) { mode in
+                        let isSelected = (!record.isShowingOriginal && record.activeMode == mode)
+                        Button {
+                            onSelectMode(mode)
+                        } label: {
+                            Text(mode.title)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 6.5)
+                                .background(
+                                    Capsule()
+                                        .fill(isSelected ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.white)
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white)
+        )
+    }
+}
+
+// MARK: - 4-Color Google Eloquent Sparkle Diamond Icon
+private struct EloquentSparkleLogo: View {
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+            let cx = w / 2
+            let cy = h / 2
+
+            var path = Path()
+            path.move(to: CGPoint(x: cx, y: 0))
+            path.addQuadCurve(to: CGPoint(x: w, y: cy), control: CGPoint(x: cx + w * 0.12, y: cy - h * 0.12))
+            path.addQuadCurve(to: CGPoint(x: cx, y: h), control: CGPoint(x: cx + w * 0.12, y: cy + h * 0.12))
+            path.addQuadCurve(to: CGPoint(x: 0, y: cy), control: CGPoint(x: cx - w * 0.12, y: cy + h * 0.12))
+            path.addQuadCurve(to: CGPoint(x: cx, y: 0), control: CGPoint(x: cx - w * 0.12, y: cy - h * 0.12))
+            path.closeSubpath()
+
+            context.fill(
+                path,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        Color(red: 0.26, green: 0.52, blue: 0.96), // Google Blue
+                        Color(red: 0.92, green: 0.26, blue: 0.21), // Google Red
+                        Color(red: 0.98, green: 0.74, blue: 0.02), // Google Yellow
+                        Color(red: 0.20, green: 0.66, blue: 0.33)  // Google Green
+                    ]),
+                    startPoint: CGPoint(x: 0, y: 0),
+                    endPoint: CGPoint(x: w, y: h)
+                )
+            )
+        }
+    }
+}
