@@ -107,22 +107,22 @@ public struct HubWindowView: View {
 
             Spacer()
 
-            // Bottom Intelligence Badge Card (Mirrors Eloquent's bottom-left card — no API key or model ID shown here)
+            // Bottom Value Proposition Card
             HStack(spacing: 12) {
                 ZStack {
                     Circle()
                         .fill(Color(red: 0.84, green: 0.90, blue: 0.99))
                         .frame(width: 44, height: 44)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 18, weight: .medium))
+                    Image(systemName: "waveform")
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(EloquentTheme.googleBlue)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("On-demand intelligence")
-                        .font(.system(size: 11.5, weight: .medium))
+                    Text("Voice to structured text")
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(EloquentTheme.textPrimary)
-                    Text("powered by Svara")
+                    Text("Speak naturally into any app")
                         .font(.system(size: 11))
                         .foregroundStyle(EloquentTheme.textSecondary)
                         .lineLimit(1)

@@ -14,74 +14,105 @@
         </Grid.ColumnDefinitions>
 
         <!-- Left Sidebar -->
-        <Border Grid.Column="0" Background="#FFEBECEF" Padding="18,22">
-            <StackPanel>
-                <TextBlock Text="Svara"
-                           FontSize="28"
-                           FontWeight="Bold"
-                           Foreground="#FF18181B"
-                           Margin="8,2,0,22"/>
+        <Border Grid.Column="0" Background="#FFEBECEF" Padding="18,22,18,16">
+            <DockPanel LastChildFill="True">
+                <!-- Bottom Value Proposition Card -->
+                <Border DockPanel.Dock="Bottom"
+                        Background="#FFEEF3FC"
+                        BorderBrush="#FFDCE6F7"
+                        BorderThickness="1"
+                        CornerRadius="14"
+                        Padding="12">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="40" Height="40" CornerRadius="20" Background="#FFD6E6FD" Margin="0,0,10,0">
+                            <TextBlock Text="ılı"
+                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       Foreground="#FF174EA6"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Voice to structured text"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="#FF18181B"/>
+                            <TextBlock Text="Speak naturally into any app"
+                                       FontSize="10.5"
+                                       Foreground="#FF52525B"
+                                       Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
 
-                <Button x:Name="NavHistoryBtn"
-                        Content="History &amp; Dictation"
-                        HorizontalContentAlignment="Left"
-                        Padding="14,10"
-                        Margin="0,2"
-                        Background="#FFD8E6FF"
-                        Foreground="#FF174EA6"
-                        BorderThickness="0"
-                        FontWeight="SemiBold"
-                        Cursor="Hand"
-                        Click="NavHistoryBtn_Click"/>
+                <StackPanel>
+                    <TextBlock Text="Svara"
+                               FontSize="28"
+                               FontWeight="Bold"
+                               Foreground="#FF18181B"
+                               Margin="8,2,0,22"/>
 
-                <Button x:Name="NavModesBtn"
-                        Content="Record &amp; Studio"
-                        HorizontalContentAlignment="Left"
-                        Padding="14,10"
-                        Margin="0,2"
-                        Background="Transparent"
-                        Foreground="#FF3F3F46"
-                        BorderThickness="0"
-                        FontWeight="Medium"
-                        Cursor="Hand"
-                        Click="NavModesBtn_Click"/>
+                    <Button x:Name="NavHistoryBtn"
+                            Content="History &amp; Dictation"
+                            HorizontalContentAlignment="Left"
+                            Padding="14,10"
+                            Margin="0,2"
+                            Background="#FFD8E6FF"
+                            Foreground="#FF174EA6"
+                            BorderThickness="0"
+                            FontWeight="SemiBold"
+                            Cursor="Hand"
+                            Click="NavHistoryBtn_Click"/>
 
-                <Button x:Name="NavDictionaryBtn"
-                        Content="Personal Dictionary"
-                        HorizontalContentAlignment="Left"
-                        Padding="14,10"
-                        Margin="0,2"
-                        Background="Transparent"
-                        Foreground="#FF3F3F46"
-                        BorderThickness="0"
-                        FontWeight="Medium"
-                        Cursor="Hand"
-                        Click="NavDictionaryBtn_Click"/>
+                    <Button x:Name="NavModesBtn"
+                            Content="Record &amp; Studio"
+                            HorizontalContentAlignment="Left"
+                            Padding="14,10"
+                            Margin="0,2"
+                            Background="Transparent"
+                            Foreground="#FF3F3F46"
+                            BorderThickness="0"
+                            FontWeight="Medium"
+                            Cursor="Hand"
+                            Click="NavModesBtn_Click"/>
 
-                <Button x:Name="NavSettingsBtn"
-                        Content="Settings"
-                        HorizontalContentAlignment="Left"
-                        Padding="14,10"
-                        Margin="0,2"
-                        Background="Transparent"
-                        Foreground="#FF3F3F46"
-                        BorderThickness="0"
-                        FontWeight="Medium"
-                        Cursor="Hand"
-                        Click="NavSettingsBtn_Click"/>
+                    <Button x:Name="NavDictionaryBtn"
+                            Content="Personal Dictionary"
+                            HorizontalContentAlignment="Left"
+                            Padding="14,10"
+                            Margin="0,2"
+                            Background="Transparent"
+                            Foreground="#FF3F3F46"
+                            BorderThickness="0"
+                            FontWeight="Medium"
+                            Cursor="Hand"
+                            Click="NavDictionaryBtn_Click"/>
 
-                <Button x:Name="NavHowItWorksBtn"
-                        Content="How It Works"
-                        HorizontalContentAlignment="Left"
-                        Padding="14,10"
-                        Margin="0,2"
-                        Background="Transparent"
-                        Foreground="#FF3F3F46"
-                        BorderThickness="0"
-                        FontWeight="Medium"
-                        Cursor="Hand"
-                        Click="NavHowItWorksBtn_Click"/>
-            </StackPanel>
+                    <Button x:Name="NavSettingsBtn"
+                            Content="Settings"
+                            HorizontalContentAlignment="Left"
+                            Padding="14,10"
+                            Margin="0,2"
+                            Background="Transparent"
+                            Foreground="#FF3F3F46"
+                            BorderThickness="0"
+                            FontWeight="Medium"
+                            Cursor="Hand"
+                            Click="NavSettingsBtn_Click"/>
+
+                    <Button x:Name="NavHowItWorksBtn"
+                            Content="How It Works"
+                            HorizontalContentAlignment="Left"
+                            Padding="14,10"
+                            Margin="0,2"
+                            Background="Transparent"
+                            Foreground="#FF3F3F46"
+                            BorderThickness="0"
+                            FontWeight="Medium"
+                            Cursor="Hand"
+                            Click="NavHowItWorksBtn_Click"/>
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <!-- Main Content Area -->
