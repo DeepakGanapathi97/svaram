@@ -628,65 +628,85 @@ public struct HubWindowView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(EloquentTheme.textSecondary)
 
-                    HStack(spacing: 10) {
-                        Group {
-                            if appState.showRawApiKey {
-                                TextField("Paste AIzaSy... Gemini API key", text: $appState.apiKey)
-                            } else {
-                                SecureField("Paste AIzaSy... Gemini API key", text: $appState.apiKey)
+                    if appState.isApiKeySaved {
+                        HStack(spacing: 12) {
+                            Image(systemName: "lock.shield.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.green)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("API Key Saved & Active")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .foregroundStyle(EloquentTheme.textPrimary)
+                                Text("••••••••••••••••••••••••••••••••")
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
                             }
-                        }
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13.5, design: .monospaced))
-                        .padding(.horizontal, 14)
-                        .frame(height: 40)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
 
-                        Button {
-                            pasteApiKeyFromClipboard()
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "doc.on.clipboard")
-                                    .font(.system(size: 13, weight: .medium))
-                                Text("Paste")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                            }
-                            .foregroundStyle(EloquentTheme.textPrimary)
-                            .padding(.horizontal, 12)
-                            .frame(height: 40)
-                            .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
-                        }
-                        .buttonStyle(.plain)
-                        .help("Paste API Key from Clipboard (⌘V)")
+                            Spacer()
 
-                        Button {
-                            appState.showRawApiKey.toggle()
-                        } label: {
-                            Image(systemName: appState.showRawApiKey ? "eye.slash" : "eye")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                                .frame(width: 40, height: 40)
-                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
-                        }
-                        .buttonStyle(.plain)
-                        .help("Show or Hide API Key")
-
-                        Button {
-                            appState.verifyAndSaveApiKey()
-                        } label: {
-                            HStack(spacing: 6) {
-                                if appState.apiKeyVerificationState == .verifying {
-                                    ProgressView().controlSize(.small)
+                            Button {
+                                appState.replaceApiKey()
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                        .font(.system(size: 12, weight: .medium))
+                                    Text("Replace Key")
+                                        .font(.system(size: 12.5, weight: .semibold))
                                 }
-                                Text("Save & Verify")
-                                    .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(EloquentTheme.canvasBg, in: Capsule())
                             }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 18)
-                            .frame(height: 40)
-                            .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+                    } else {
+                        HStack(spacing: 10) {
+                            SecureField("Paste AIzaSy... Gemini API key", text: $appState.apiKey)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 13.5, design: .monospaced))
+                                .padding(.horizontal, 14)
+                                .frame(height: 40)
+                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+
+                            Button {
+                                pasteApiKeyFromClipboard()
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "doc.on.clipboard")
+                                        .font(.system(size: 13, weight: .medium))
+                                    Text("Paste")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                }
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .padding(.horizontal, 12)
+                                .frame(height: 40)
+                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Paste API Key from Clipboard (⌘V)")
+
+                            Button {
+                                appState.verifyAndSaveApiKey()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if appState.apiKeyVerificationState == .verifying {
+                                        ProgressView().controlSize(.small)
+                                    }
+                                    Text("Save & Verify")
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 18)
+                                .frame(height: 40)
+                                .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
 
                     switch appState.apiKeyVerificationState {

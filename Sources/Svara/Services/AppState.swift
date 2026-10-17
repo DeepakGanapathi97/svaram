@@ -71,7 +71,7 @@ public final class AppState: ObservableObject {
 
     @Published public var apiKeyVerificationState: VerificationState = .idle
     @Published public var fetchedRemoteModels: [String] = []
-    @Published public var showRawApiKey: Bool = false
+    @Published public var isApiKeySaved: Bool = false
     @Published public var newDictionaryWord: String = ""
     @Published public var editingMode: OutputMode = .structuredPrompt
     @Published public var draftInstructionText: String = ""
@@ -123,6 +123,7 @@ public final class AppState: ObservableObject {
         let legacyKey = defaults.string(forKey: "geminiflow.apiKey") ?? ""
         let initialKey = defaults.string(forKey: "svara.apiKey") ?? (!legacyKey.isEmpty ? legacyKey : envKey)
         self.apiKey = initialKey
+        self.isApiKeySaved = !initialKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         self.selectedModelId = defaults.string(forKey: "svara.selectedModelId") ?? "gemini-3.8-flash"
         self.customModelId = defaults.string(forKey: "svara.customModelId") ?? ""
@@ -470,16 +471,25 @@ public final class AppState: ObservableObject {
             return
         }
 
+        isApiKeySaved = true
         apiKeyVerificationState = .verifying
         Task {
             do {
                 let models = try await GeminiService.shared.verifyApiKey(trimmed)
                 self.fetchedRemoteModels = models.sorted()
                 self.apiKeyVerificationState = .valid(models.count)
+                self.isApiKeySaved = true
             } catch {
+                self.isApiKeySaved = false
                 self.apiKeyVerificationState = .invalid(error.localizedDescription)
             }
         }
+    }
+
+    public func replaceApiKey() {
+        apiKey = ""
+        isApiKeySaved = false
+        apiKeyVerificationState = .idle
     }
 
     // MARK: - Custom Instructions Helpers
