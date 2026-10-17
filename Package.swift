@@ -18,7 +18,17 @@ let package = Package(
                 .linkedFramework("SwiftUI"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("ApplicationServices"),
-                .linkedFramework("Carbon")
+                .linkedFramework("Carbon"),
+                .linkedFramework("Security")
+            ]
+        ),
+        .executableTarget(
+            name: "SvaraUnitTests",
+            dependencies: [],
+            path: "macos/Tests/SvaraTests",
+            linkerSettings: [
+                .linkedFramework("Foundation"),
+                .linkedFramework("Security")
             ]
         )
     ]

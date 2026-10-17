@@ -133,8 +133,7 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         if !next.isEmpty {
             next.removeFirst()
         }
-        let jitter = CGFloat.random(in: 0.88...1.12)
-        next.append(max(0.10, min(1.0, curved * jitter)))
+        next.append(curved)
         waveformLevels = next
     }
 }

@@ -101,7 +101,7 @@ public final class SvaraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDe
     public func showHubWindow() {
         if let window = hubWindow {
             window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.activate()
             return
         }
 
@@ -124,7 +124,7 @@ public final class SvaraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDe
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
 
         self.hubWindow = window
     }

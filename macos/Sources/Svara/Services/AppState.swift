@@ -8,7 +8,11 @@ public final class AppState: ObservableObject {
 
     // MARK: - User Settings (No Login Required — Local Only)
     @Published public var apiKey: String {
-        didSet { UserDefaults.standard.set(apiKey, forKey: "svara.apiKey") }
+        didSet {
+            KeychainHelper.saveApiKey(apiKey)
+            UserDefaults.standard.removeObject(forKey: "svara.apiKey")
+            UserDefaults.standard.removeObject(forKey: "geminiflow.apiKey")
+        }
     }
     @Published public var selectedModelId: String {
         didSet { UserDefaults.standard.set(selectedModelId, forKey: "svara.selectedModelId") }
@@ -134,11 +138,16 @@ public final class AppState: ObservableObject {
     private init() {
         let defaults = UserDefaults.standard
         let envKey = ProcessInfo.processInfo.environment["GEMINI_API_KEY"] ?? ""
-        // Migrate from geminiflow key if already entered earlier
-        let legacyKey = defaults.string(forKey: "geminiflow.apiKey") ?? ""
-        let initialKey = defaults.string(forKey: "svara.apiKey") ?? (!legacyKey.isEmpty ? legacyKey : envKey)
+        let keychainKey = KeychainHelper.loadApiKey()
+        let legacyKey = defaults.string(forKey: "svara.apiKey") ?? defaults.string(forKey: "geminiflow.apiKey")
+        let initialKey = keychainKey ?? legacyKey ?? envKey
         self.apiKey = initialKey
         self.isApiKeySaved = !initialKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if keychainKey == nil && !initialKey.isEmpty {
+            KeychainHelper.saveApiKey(initialKey)
+        }
+        defaults.removeObject(forKey: "svara.apiKey")
+        defaults.removeObject(forKey: "geminiflow.apiKey")
 
         if !defaults.bool(forKey: "svara.migratedDefaultTranscribeModel") {
             defaults.set(true, forKey: "svara.migratedDefaultTranscribeModel")
@@ -527,6 +536,7 @@ public final class AppState: ObservableObject {
 
     public func replaceApiKey() {
         apiKey = ""
+        KeychainHelper.deleteApiKey()
         isApiKeySaved = false
         apiKeyVerificationState = .idle
     }
@@ -661,8 +671,12 @@ public final class AppState: ObservableObject {
     }
 
     private func saveHistory() {
-        if let data = try? JSONEncoder().encode(history) {
-            try? data.write(to: historyFileURL, options: .atomic)
+        let snapshot = history
+        let url = historyFileURL
+        Task.detached(priority: .utility) {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: url, options: .atomic)
+            }
         }
     }
 

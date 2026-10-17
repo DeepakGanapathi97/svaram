@@ -24,19 +24,26 @@ cp "macos/Info.plist" "$APP_DIR/Contents/Info.plist"
 cp "assets/icons/macos/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 chmod +x "$APP_DIR/Contents/MacOS/Svara"
 
-echo "==> Installing canonical bundle to /Applications/Svara.app..."
-rm -rf "/Applications/Svara.app"
-cp -R "$APP_DIR" "/Applications/Svara.app"
+INSTALL_DIR="${INSTALL_DIR:-/Applications}"
+if [ ! -w "$INSTALL_DIR" ]; then
+    INSTALL_DIR="${HOME}/Applications"
+    mkdir -p "$INSTALL_DIR"
+fi
+TARGET_APP="$INSTALL_DIR/Svara.app"
 
-# Remove local duplicate Svara.app so LaunchServices and macOS TCC only ever see /Applications/Svara.app
+echo "==> Installing bundle to $TARGET_APP..."
+rm -rf "$TARGET_APP"
+cp -R "$APP_DIR" "$TARGET_APP"
+
+# Remove local duplicate Svara.app so LaunchServices and macOS TCC only ever see the canonical bundle
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$(pwd)/$APP_DIR" 2>/dev/null || true
 rm -rf "$APP_DIR"
 
-echo "==> Signing /Applications/Svara.app with macos/Svara.entitlements and stable designated requirement..."
-codesign --force --deep --entitlements "macos/Svara.entitlements" --sign - -r='designated => identifier "com.deepakganapathi.svara"' "/Applications/Svara.app"
+echo "==> Signing $TARGET_APP with macos/Svara.entitlements and stable designated requirement..."
+codesign --force --deep --entitlements "macos/Svara.entitlements" --sign - -r='designated => identifier "com.deepakganapathi.svara"' "$TARGET_APP"
 
-touch "/Applications/Svara.app"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/Svara.app" 2>/dev/null || true
+touch "$TARGET_APP"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET_APP" 2>/dev/null || true
 
-echo "==> Done! Installed canonical /Applications/Svara.app"
-ls -lh "/Applications/Svara.app/Contents/MacOS/Svara" "/Applications/Svara.app/Contents/Resources/AppIcon.icns"
+echo "==> Done! Installed $TARGET_APP"
+ls -lh "$TARGET_APP/Contents/MacOS/Svara" "$TARGET_APP/Contents/Resources/AppIcon.icns"

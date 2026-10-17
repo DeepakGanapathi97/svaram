@@ -11,7 +11,9 @@ public final class AccessibilityBridge: ObservableObject {
     @Published public var lastPasteDiagnostic: String = "Ready"
 
     private var workspaceObserver: NSObjectProtocol?
+    private var keyboardSourceObserver: NSObjectProtocol?
     private var trustPollTimer: Timer?
+    private var cachedVKeyCode: CGKeyCode?
     private var savedFocusedElement: AXUIElement?
     private var savedTargetPID: pid_t = 0
 
@@ -32,7 +34,22 @@ public final class AccessibilityBridge: ObservableObject {
         refreshTrustStatus()
         captureInitialExternalApp()
         observeWorkspaceActivation()
-        startTrustPolling()
+        observeKeyboardSourceChange()
+        if !isAccessibilityTrusted || !isPostEventTrusted {
+            startTrustPolling()
+        }
+    }
+
+    private func observeKeyboardSourceChange() {
+        keyboardSourceObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.cachedVKeyCode = nil
+            }
+        }
     }
 
     public func refreshTrustStatus() {
@@ -44,14 +61,23 @@ public final class AccessibilityBridge: ObservableObject {
         if self.isPostEventTrusted != postTrusted {
             self.isPostEventTrusted = postTrusted
         }
+        if axTrusted && postTrusted {
+            stopTrustPolling()
+        }
     }
 
-    private func startTrustPolling() {
+    public func startTrustPolling() {
+        guard trustPollTimer == nil, !(isAccessibilityTrusted && isPostEventTrusted) else { return }
         trustPollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.refreshTrustStatus()
             }
         }
+    }
+
+    public func stopTrustPolling() {
+        trustPollTimer?.invalidate()
+        trustPollTimer = nil
     }
 
     public func promptForAccessibilityPermission() {
@@ -61,24 +87,26 @@ public final class AccessibilityBridge: ObservableObject {
             _ = CGRequestPostEventAccess()
         }
         refreshTrustStatus()
+        if !isAccessibilityTrusted || !isPostEventTrusted {
+            startTrustPolling()
+        }
     }
 
-    /// Clears stale cdhash code requirements in macOS TCC.db (when System Settings toggle passes code_requirement=<xpc_null>)
-    /// and immediately triggers a fresh registration with Svara's stable designated requirement (`identifier "com.deepakganapathi.svara"`).
+    /// Clears stale cdhash code requirements in macOS TCC.db asynchronously without blocking UI
+    /// and immediately triggers a fresh registration with Svara's stable designated requirement.
     public func resetAndReauthorizeAccessibility() {
         let bundleId = Bundle.main.bundleIdentifier ?? "com.deepakganapathi.svara"
-        let services = ["Accessibility", "PostEvent", "ListenEvent"]
-        for svc in services {
+        Task.detached(priority: .userInitiated) {
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
-            proc.arguments = ["reset", svc, bundleId]
+            proc.arguments = ["reset", "Accessibility", bundleId]
             try? proc.run()
-            proc.waitUntilExit()
         }
 
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         self.isAccessibilityTrusted = AXIsProcessTrustedWithOptions(options)
         self.isPostEventTrusted = CGPreflightPostEventAccess()
+        startTrustPolling()
         openAccessibilitySettings()
     }
 
@@ -238,8 +266,17 @@ public final class AccessibilityBridge: ObservableObject {
         return context
     }
 
-    // MARK: - Detect Virtual KeyCode for 'v' (Replicates Wispr Flow 0x1002843c4 TISCopyCurrentKeyboardInputSource)
+    // MARK: - Detect Virtual KeyCode for 'v' (Cached & recomputed on keyboard input source change)
     private func detectVKeyCode() -> CGKeyCode {
+        if let cached = cachedVKeyCode {
+            return cached
+        }
+        let code = computeVKeyCode()
+        cachedVKeyCode = code
+        return code
+    }
+
+    private func computeVKeyCode() -> CGKeyCode {
         guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
               let ptr = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
             return 0x09 // kVK_ANSI_V
@@ -346,7 +383,7 @@ public final class AccessibilityBridge: ObservableObject {
         if targetPID > 0 && targetPID != myPID {
             if let runningApp = NSRunningApplication(processIdentifier: targetPID) {
                 if !runningApp.isActive {
-                    runningApp.activate(options: [.activateIgnoringOtherApps])
+                    runningApp.activate()
                     try? await Task.sleep(nanoseconds: 42_000_000) // 42ms (0xa120 us in Wispr Flow)
                 }
             }

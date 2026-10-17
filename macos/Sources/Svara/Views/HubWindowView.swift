@@ -961,7 +961,7 @@ public struct HubWindowView: View {
                             }
                             .pickerStyle(.menu)
                             .frame(width: 180)
-                            .onChange(of: appState.editingMode) { newMode in
+                            .onChange(of: appState.editingMode) { _, newMode in
                                 appState.draftInstructionText = appState.instruction(for: newMode)
                             }
                         }

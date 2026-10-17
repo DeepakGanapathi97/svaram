@@ -119,6 +119,10 @@ public actor GeminiService {
         }
 
         if modelId.contains("transcribe") {
+            if mode == .polish {
+                // Polish mode expects clean, verbatim dictation which transcribe models already produce directly
+                return (originalTranscript: cleaned, structuredOutput: cleaned)
+            }
             let structured = (try? await transformText(
                 sourceText: cleaned,
                 apiKey: trimmedKey,
@@ -201,7 +205,6 @@ public actor GeminiService {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-        request.setValue("2026-05-20", forHTTPHeaderField: "Api-Revision")
 
         var inputItems: [[String: Any]] = []
         if let audioB64 = base64Audio {
