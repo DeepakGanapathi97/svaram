@@ -1,32 +1,76 @@
 <div align="center">
 
-<img src="assets/icons/svara-icon-1024.png" alt="Svara" width="116" height="116" />
+<img src="assets/icons/svaram-icon-1024.png" alt="Svaram" width="116" height="116" />
 
-# Svara
+# Svaram
 
 ### Voice to structured text. Speak naturally into any app.
 
-Svara turns your everyday speech into clean, polished writing or structured prompts—and types it directly into whatever app you are using.
+Svaram turns your everyday speech into clean, polished writing or structured prompts—and types it directly into whatever app you are using.
 
-[![Platforms](https://img.shields.io/badge/Available%20on-macOS%20%E2%80%A2%20Windows%20%E2%80%A2%20Android-18181B?style=flat-square)](#getting-started)
-[![Zero Subscription](https://img.shields.io/badge/Pricing-Free%20%26%20Open%20Source%20(Bring%20Your%20Own%20Key)-F59E0B?style=flat-square)](#why-svara)
+[![GitHub Release](https://img.shields.io/github/v/release/DeepakGanapathi97/svara?color=18181B&label=Release&style=flat-square)](https://github.com/DeepakGanapathi97/svara/releases/latest)
+[![Platforms](https://img.shields.io/badge/Available%20on-macOS%20%E2%80%A2%20Windows%20%E2%80%A2%20Android-18181B?style=flat-square)](#downloads--installation)
+[![Zero Subscription](https://img.shields.io/badge/Pricing-Free%20%26%20Open%20Source%20(Bring%20Your%20Own%20Key)-F59E0B?style=flat-square)](#why-svaram)
 [![License: MIT](https://img.shields.io/badge/License-MIT-15803D?style=flat-square)](LICENSE)
 
-[How It Works](#how-it-works-in-3-seconds) • [What Svara Does](#what-svara-does-to-your-voice) • [App Tour](#inside-the-app) • [Getting Started](#getting-started) • [FAQ](#frequently-asked-questions)
+[Downloads](#downloads--installation) • [How It Works](#how-it-works-in-3-seconds) • [What Svaram Does](#what-svaram-does-to-your-voice) • [App Tour](#inside-the-app) • [FAQ](#frequently-asked-questions)
 
 </div>
 
 ---
 
-## Why Svara?
+## Why Svaram?
 
 You speak **3× faster** than you type—but raw voice dictation usually leaves behind messy run-on sentences, filler words (*"um", "like", "you know"*), and misspelled names.
 
-**Svara fixes that.** Instead of just transcribing words, Svara understands what you mean, cleans it up into the exact style you want, and places the finished text right where your cursor is waiting.
+**Svaram fixes that.** Instead of just transcribing words, Svaram understands what you mean, cleans it up into the exact style you want, and places the finished text right where your cursor is waiting.
 
 - **Works Everywhere You Type:** Emails, Slack, Notion, Google Docs, Word, ChatGPT, Claude, Cursor, or any text box on your computer.
-- **No Monthly Subscription:** Svara is 100% free and open source. You simply connect your own Google Gemini API key—no Svara account or login required.
+- **No Monthly Subscription:** Svaram is 100% free and open source. You simply connect your own Google Gemini API key—no Svaram account or login required.
 - **Stays Out of Your Way:** A tiny floating bar appears at the bottom of your screen only while you speak, then disappears the moment your text is pasted.
+
+---
+
+## Downloads & Installation
+
+Pre-compiled, standalone binaries are published for every version on the **[Releases](https://github.com/DeepakGanapathi97/svara/releases/latest)** page.
+
+### macOS (Apple Silicon M1/M2/M3/M4 & macOS 14+)
+
+| Platform | Download | Format | Description |
+| :--- | :--- | :--- | :--- |
+| **macOS (Apple Silicon)** | [**`Svaram-v1.0.0-macos-arm64.dmg`**](https://github.com/DeepakGanapathi97/svara/releases/latest) | DMG Installer | Drag-and-drop installer for Apple Silicon Macs |
+| **macOS (Portable)** | [**`Svaram-v1.0.0-macos-arm64.zip`**](https://github.com/DeepakGanapathi97/svara/releases/latest) | ZIP Archive | Standalone portable application bundle |
+
+#### Standard macOS Install:
+1. Download **`Svaram-v1.0.0-macos-arm64.dmg`** from the link above.
+2. Open the downloaded `.dmg` file and drag **Svaram** into your **Applications** folder.
+3. Open **Svaram** from Applications or Launchpad.
+
+> [!NOTE]
+> **First-Time macOS Gatekeeper Notice:**  
+> Because Svaram is a self-signed community open-source release, macOS Gatekeeper may prompt:  
+> *"Svaram can't be opened because Apple cannot check it for malicious software"*.  
+> **To approve:**
+> 1. Open **System Settings → Privacy & Security**.
+> 2. Scroll down to the **Security** section where it says *"Svaram was blocked from use because it is not from an identified developer."*
+> 3. Click **Open Anyway** and enter your Mac password.
+>
+> *Or run this one-line command in Terminal to clear the download quarantine flag:*
+> ```bash
+> xattr -cr /Applications/Svaram.app
+> ```
+
+---
+
+### Windows (Windows 10 & 11, 64-bit)
+
+| Platform | Download | Format | Description |
+| :--- | :--- | :--- | :--- |
+| **Windows (x64)** | [**`Svaram-v1.0.0-win-x64.exe`**](https://github.com/DeepakGanapathi97/svara/releases/latest) | Portable Single-File EXE | Self-contained executable — no installer needed |
+
+1. Download **`Svaram-v1.0.0-win-x64.exe`** and place it in your preferred folder (e.g. `C:\Users\<You>\AppData\Local\Programs\Svaram` or Desktop).
+2. Double-click to launch. Svaram will run quietly in the system tray and status bar.
 
 ---
 
@@ -34,24 +78,24 @@ You speak **3× faster** than you type—but raw voice dictation usually leaves 
 
 | Step | What You Do | What Happens |
 | :--- | :--- | :--- |
-| **1. Click** | Click into any text box in any app on your computer. | Svara quietly notes where you are typing. |
-| **2. Speak** | Hold down your shortcut key (**Right Option `⌥`** on Mac, **Right Alt** on Windows) and talk naturally. | A small floating **"Svara"** bar appears at the bottom of your screen to show it is listening. |
-| **3. Release** | Let go of the key when you finish your thought. | Svara polishes or structures what you said and **pastes it directly into your text box**. |
+| **1. Click** | Click into any text box in any app on your computer. | Svaram quietly notes where you are typing. |
+| **2. Speak** | Hold down your shortcut key (**Right Option `⌥`** on Mac, **Right Alt** on Windows) and talk naturally. | A small floating **"Svaram"** bar appears at the bottom of your screen to show it is listening. |
+| **3. Release** | Let go of the key when you finish your thought. | Svaram polishes or structures what you said and **pastes it directly into your text box**. |
 
 > **Tip for longer thoughts:** Double-tap your shortcut key to lock recording on hands-free. When you are done speaking, press the key once more (or click **✓** on the floating bar). Press **Esc** (or click **✕**) anytime to cancel.
 
 ---
 
-## What Svara Does to Your Voice
+## What Svaram Does to Your Voice
 
-Speak rough, unstructured thoughts out loud—even if you pause or change your mind mid-sentence—and Svara turns them into clear writing.
+Speak rough, unstructured thoughts out loud—even if you pause or change your mind mid-sentence—and Svaram turns them into clear writing.
 
 ### Example: Speaking a Prompt or Task
 
 > **What you say out loud:**  
 > *"Hey so we need to redesign the checkout page because people are dropping off at shipping, make sure the address form auto-completes and keep the order summary visible on mobile."*
 
-> **What Svara pastes for you (Structured Prompt mode):**
+> **What Svaram pastes for you (Structured Prompt mode):**
 > - **Objective:** Redesign the checkout flow to reduce user drop-off during the shipping step.
 > - **Key Requirements:**
 >   - Add address auto-completion to the shipping form.
@@ -76,7 +120,7 @@ You can pick your favorite default style—or switch any past recording into ano
 
 ## Inside the App
 
-Svara features a calm, distraction-free workspace organized into five simple sections:
+Svaram features a calm, distraction-free workspace organized into five simple sections:
 
 ### 1. Record
 Your home base. It displays your **most recent recording** right at the top so you can review it, copy it, or switch its writing style (*Polish, Structured Prompt, Key Points, Formal, Short, Long*) with one click. You can also type or paste rough notes here to clean them up without speaking.
@@ -89,64 +133,64 @@ A searchable timeline of everything you have dictated. From any card in your his
 - **Delete** individual recordings whenever you like.
 
 ### 3. Dictionaries
-Tired of voice tools misspelling your name, your company, or industry terms? Add any word, name, brand, or abbreviation to your **Personal Dictionary** once, and Svara will spell it right every time you speak.
+Tired of voice tools misspelling your name, your company, or industry terms? Add any word, name, brand, or abbreviation to your **Personal Dictionary** once, and Svaram will spell it right every time you speak.
 
 ### 4. Settings
-Tailor Svara to the way you work:
+Tailor Svaram to the way you work:
 - **API Key:** Paste your Google Gemini API key and click **Save & Verify**. Once saved, your key is hidden behind a privacy mask so it is never visible on screen.
 - **AI Model:** Defaults to **Gemini 3.5 Transcribe (Recommended)**—purpose-built for fast, accurate voice transcription—with options to switch to Gemini 3.8 Flash or Pro anytime.
-- **Default Prompt Format:** Choose how Svara structures your prompts (*Standard Spec, Direct & Concise, Role • Task • Constraints, Full Spec*, or write your own custom template).
-- **Shortcut Key:** Pick the Push-to-Talk key that feels most comfortable (**Right Option**, **Fn**, **Right Command**, or **Control + Space** on Mac; **Right Alt**, **Left Alt**, or **Right Ctrl** on Windows).
-- **History Auto-Cleanup:** Choose how long your past recordings are kept (**30 Days**, **7 Days**, **24 Hours**, or **1 Hour**). Svara automatically clears expired items in the background so the app always stays fast and lightweight.
+- **Default Prompt Format:** Choose how Svaram structures your prompts (*Standard Spec, Direct & Concise, Role • Task • Constraints, Full Spec*, or write your own custom template).
+- **Shortcut Key:** Pick the Push-to-Talk key that feels most comfortable (**Right Option**, **Fn**, **Option + Space**, or **Control + Space** on Mac; **Right Alt**, **Left Alt**, or **Control + Space** on Windows).
+- **History Auto-Cleanup:** Choose how long your past recordings are kept (**30 Days**, **7 Days**, **24 Hours**, or **1 Hour**). Svaram automatically clears expired items in the background so the app always stays fast and lightweight.
 
 ### 5. How It Works
 A built-in, plain-English quick guide inside the app so you never have to guess how a feature works.
 
 ---
 
-## Getting Started
+## Building from Source
 
-### Step 1: Get a Free Gemini API Key
-1. Visit **[Google AI Studio](https://aistudio.google.com/app/apikey)** and sign in with your Google account.
-2. Click **Create API Key** and copy it.
+If you prefer building from source:
 
-### Step 2: Install & Launch Svara
+### Prerequisites
+- **macOS:** Xcode Command Line Tools (`xcode-select --install`), macOS 14+ Sonoma or Sequoia.
+- **Windows:** [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), Windows 10/11.
 
-#### On Mac (macOS 14+)
-1. Download or clone this repository, open **Terminal** in the folder, and run:
-   ```bash
-   ./build_app.sh
-   open -a /Applications/Svara.app
-   ```
-2. Open **Svara → Settings**, paste your API key, and click **Save & Verify**.
-3. When prompted by macOS, allow **Microphone** access (to hear your voice) and **Accessibility** access in *System Settings → Privacy & Security → Accessibility* (so Svara can paste directly into your apps).
+### macOS Build:
+```bash
+git clone https://github.com/DeepakGanapathi97/svara.git
+cd svara
+chmod +x build_app.sh
+./build_app.sh
+open /Applications/Svaram.app
+```
 
-#### On Windows (Windows 10 & 11)
-1. Open **PowerShell** in the `windows` folder and run:
-   ```powershell
-   .\build_windows.ps1
-   .\dist\Svara.exe
-   ```
-2. Open **Svara → Settings**, paste your API key, and click **Save & Verify**.
+### Windows Build:
+```powershell
+git clone https://github.com/DeepakGanapathi97/svara.git
+cd svara\windows
+.\build_windows.ps1
+.\dist\Svaram.exe
+```
 
 ---
 
 ## Frequently Asked Questions
 
 <details>
-<summary><strong>Does Svara talk back to me like a voice assistant?</strong></summary>
+<summary><strong>Does Svaram talk back to me like a voice assistant?</strong></summary>
 <br />
-No. Svara is strictly a <strong>voice-to-text and prompt writing tool</strong>. You speak, and Svara writes cleanly into your active app—it never speaks out loud or interrupts your workflow.
+No. Svaram is strictly a <strong>voice-to-text and prompt writing tool</strong>. You speak, and Svaram writes cleanly into your active app—it never speaks out loud or interrupts your workflow.
 </details>
 
 <details>
 <summary><strong>Where is my data stored?</strong></summary>
 <br />
-Your settings, personal dictionary, and recording history are stored locally on your own computer—never on a third-party Svara server. Plus, with <strong>History Auto-Cleanup</strong>, you can set your history to automatically erase itself after 30 days, 7 days, 24 hours, or even 1 hour.
+Your settings, personal dictionary, and recording history are stored locally on your own computer—never on a third-party Svaram server. Plus, with <strong>History Auto-Cleanup</strong>, you can set your history to automatically erase itself after 30 days, 7 days, 24 hours, or even 1 hour.
 </details>
 
 <details>
-<summary><strong>What if I only want Svara to copy to my clipboard instead of auto-pasting?</strong></summary>
+<summary><strong>What if I only want Svaram to copy to my clipboard instead of auto-pasting?</strong></summary>
 <br />
 You can toggle <strong>Auto-Paste</strong> on or off anytime in <strong>Settings</strong>. Even when Auto-Paste is on, your latest text is always available in your clipboard and at the top of the <strong>Record</strong> tab.
 </details>
@@ -155,6 +199,6 @@ You can toggle <strong>Auto-Paste</strong> on or off anytime in <strong>Settings
 
 ## Contributing & License
 
-Want to help improve Svara or build new features? See our [Contributor Guide](CONTRIBUTING.md).
+Want to help improve Svaram or build new features? See our [Contributor Guide](CONTRIBUTING.md).
 
-Svara is open-source software licensed under the [MIT License](LICENSE).
+Svaram is open-source software licensed under the [MIT License](LICENSE).

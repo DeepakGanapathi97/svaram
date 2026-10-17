@@ -1,12 +1,12 @@
-# Svara for Android (`/android`) — Workspace & Architecture Specification
+# Svaram for Android (`/android`) — Workspace & Architecture Specification
 
-This directory is prepared for **Phase 4: Wispr Flow Android (`.apk`) Reverse Engineering & Svara Android Port**.
+This directory is prepared for **Phase 4: Wispr Flow Android (`.apk`) Reverse Engineering & Svaram Android Port**.
 
 ## Planned Android Architecture (Modeled on Wispr Flow Android)
 
-1. **`SvaraInputMethodService` (`android.inputmethodservice.InputMethodService`) & Floating Voice Overlay**:
+1. **`SvaramInputMethodService` (`android.inputmethodservice.InputMethodService`) & Floating Voice Overlay**:
    - System-wide voice keyboard / IME switch and optional floating accessibility overlay pill (`TYPE_APPLICATION_OVERLAY` / `AccessibilityService`) with **Done (`✓`)** and **Close (`✕`)** controls.
-2. **`SvaraAccessibilityService` (`android.accessibilityservice.AccessibilityService`)**:
+2. **`SvaramAccessibilityService` (`android.accessibilityservice.AccessibilityService`)**:
    - Reads active app package name and focused `AccessibilityNodeInfo` text context.
    - Performs direct text insertion into the focused input node using `AccessibilityNodeInfo.ACTION_SET_TEXT` / `InputConnection.commitText()` without requiring manual clipboard paste.
 3. **16 kHz Mono PCM WAV Audio Recorder (`AudioRecord`)**:

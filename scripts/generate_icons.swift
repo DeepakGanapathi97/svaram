@@ -4,7 +4,7 @@ import AppKit
 import CoreGraphics
 
 // ============================================================================
-// Svara Cross-Platform Icon Generator (macOS .icns, Windows .ico, Android PNGs)
+// Svaram Cross-Platform Icon Generator (macOS .icns, Windows .ico, Android PNGs)
 // Design System: Industrial / Architectural (Linear, Raycast, Teenage Engineering)
 // Anti-Slop: Zero diffusion blobs, zero neon purple gradients, pure vector geometry.
 // Motif: Tactile obsidian squircle (#0D0E11 -> #16181E) with precision-milled
@@ -300,16 +300,19 @@ for (filename, px) in macIconSpecs {
 // Save 1024x1024 master PNG
 let master1024 = renderIconImage(size: 1024, includeSquirclePadding: true)
 if let data = pngData(from: master1024, pixelSize: 1024) {
+    try data.write(to: URL(fileURLWithPath: "\(root)/assets/icons/svaram-icon-1024.png"))
     try data.write(to: URL(fileURLWithPath: "\(root)/assets/icons/svara-icon-1024.png"))
 }
 
-// 2. Create Windows multi-resolution Svara.ico
-let winAssetsDir = "\(root)/windows/Svara.Windows/Assets"
+// 2. Create Windows multi-resolution Svaram.ico
+let winAssetsDir = "\(root)/windows/Svaram.Windows/Assets"
 let sharedWinIconDir = "\(root)/assets/icons/windows"
 try? fm.createDirectory(atPath: winAssetsDir, withIntermediateDirectories: true)
 try? fm.createDirectory(atPath: sharedWinIconDir, withIntermediateDirectories: true)
 let icoData = createIcoData(sizes: [16, 24, 32, 48, 64, 128, 256])
+try icoData.write(to: URL(fileURLWithPath: "\(winAssetsDir)/Svaram.ico"))
 try icoData.write(to: URL(fileURLWithPath: "\(winAssetsDir)/Svara.ico"))
+try icoData.write(to: URL(fileURLWithPath: "\(sharedWinIconDir)/Svaram.ico"))
 try icoData.write(to: URL(fileURLWithPath: "\(sharedWinIconDir)/Svara.ico"))
 
 // 3. Create Android mipmap launcher icons + Play Store 512x512 icon
@@ -361,6 +364,7 @@ let svgContent = """
   <rect x="680" y="393" width="66" height="170" rx="33" fill="url(#ivory)"/>
 </svg>
 """
+try svgContent.write(toFile: "\(root)/assets/icons/svaram-icon.svg", atomically: true, encoding: .utf8)
 try svgContent.write(toFile: "\(root)/assets/icons/svara-icon.svg", atomically: true, encoding: .utf8)
 
-print("Generated macOS iconset, Windows Svara.ico, Android mipmaps, and SVG master.")
+print("Generated macOS iconset, Windows Svaram.ico, Android mipmaps, and SVG master.")

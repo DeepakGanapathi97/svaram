@@ -2,17 +2,17 @@
 import PackageDescription
 
 let package = Package(
-    name: "Svara",
+    name: "Svaram",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "Svara", targets: ["Svara"])
+        .executable(name: "Svaram", targets: ["Svaram"])
     ],
     targets: [
         .executableTarget(
-            name: "Svara",
-            path: "macos/Sources/Svara",
+            name: "Svaram",
+            path: "macos/Sources/Svaram",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),
@@ -23,9 +23,9 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "SvaraUnitTests",
+            name: "SvaramUnitTests",
             dependencies: [],
-            path: "macos/Tests/SvaraTests",
+            path: "macos/Tests/SvaramTests",
             linkerSettings: [
                 .linkedFramework("Foundation"),
                 .linkedFramework("Security")
