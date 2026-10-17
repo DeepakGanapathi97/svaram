@@ -117,42 +117,37 @@ public struct HubWindowView: View {
 
             Spacer()
 
-            // Bottom Intelligence Badge Card (Mirrors Eloquent's bottom-left card)
-            Button {
-                appState.selectedTab = .settings
-            } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(Color(red: 0.84, green: 0.90, blue: 0.99))
-                            .frame(width: 44, height: 44)
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(EloquentTheme.googleBlue)
-                    }
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(appState.apiKey.isEmpty ? "Set up Gemini API Key" : "Zero-RAM cloud intelligence")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(EloquentTheme.textPrimary)
-                        Text("powered by \(appState.effectiveModelId)")
-                            .font(.system(size: 11))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
+            // Bottom Intelligence Badge Card (Mirrors Eloquent's bottom-left card — no API key or model ID shown here)
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(Color(red: 0.84, green: 0.90, blue: 0.99))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(EloquentTheme.googleBlue)
                 }
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(EloquentTheme.badgeCardBg)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
-                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("On-demand intelligence")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(EloquentTheme.textPrimary)
+                    Text("powered by Svara")
+                        .font(.system(size: 11))
+                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(EloquentTheme.badgeCardBg)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
+            )
             .padding(.horizontal, 14)
             .padding(.bottom, 14)
         }
@@ -186,29 +181,40 @@ public struct HubWindowView: View {
                         .foregroundStyle(EloquentTheme.textPrimary)
                     Spacer()
 
-                    // Quick Record Button in Header
-                    Button {
-                        appState.toggleVoiceSessionFromUI()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: audioService.isRecording ? "stop.circle.fill" : "mic.fill")
-                            Text(audioService.isRecording ? "Stop Recording" : "Hold \(appState.selectedHotkey.pillBadge) or Click to Speak")
-                                .font(.system(size: 12.5, weight: .semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(
-                            Capsule()
-                                .fill(audioService.isRecording ? Color.red : EloquentTheme.googleBlue)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+                    if audioService.isRecording {
+                        HStack(spacing: 8) {
+                            Button {
+                                appState.finishVoiceSession()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                    Text("Done Speaking")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(Capsule().fill(EloquentTheme.googleBlue))
+                            }
+                            .buttonStyle(.plain)
 
-                // Inline API key prompt if not set yet
-                if appState.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    inlineApiKeySetupBanner
+                            Button {
+                                appState.cancelVoiceSession()
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "xmark")
+                                    Text("Close")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                }
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(Capsule().fill(Color.white))
+                                .overlay(Capsule().strokeBorder(EloquentTheme.pillBorder, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
 
                 // Pill Search Bar (Matches Eloquent screenshot)
@@ -250,7 +256,7 @@ public struct HubWindowView: View {
                         Text("No dictations found")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(EloquentTheme.textPrimary)
-                        Text("Hold \(appState.selectedHotkey.displayName) anywhere on your Mac to record your voice and turn it into a structured prompt.")
+                        Text("Press \(appState.selectedHotkey.displayName) anywhere on your Mac to record your voice and paste directly into your active text box.")
                             .font(.system(size: 13.5))
                             .foregroundStyle(EloquentTheme.textSecondary)
                     }
@@ -294,18 +300,14 @@ public struct HubWindowView: View {
                     .font(.system(size: 28, weight: .regular))
                     .foregroundStyle(EloquentTheme.textPrimary)
 
-                if appState.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    inlineApiKeySetupBanner
-                }
-
                 // Main Recording Studio Card
                 VStack(spacing: 18) {
-                    // Active Shortcut & Mode Indicator
+                    // Active Shortcut Indicator (No model ID shown here)
                     HStack {
                         HStack(spacing: 6) {
                             Image(systemName: "keyboard")
                                 .foregroundStyle(EloquentTheme.googleBlue)
-                            Text("Global Trigger: \(appState.selectedHotkey.displayName)")
+                            Text("Shortcut: \(appState.selectedHotkey.displayName)")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(EloquentTheme.textPrimary)
                         }
@@ -315,16 +317,23 @@ public struct HubWindowView: View {
 
                         Spacer()
 
-                        HStack(spacing: 6) {
-                            Image(systemName: "cpu")
-                                .foregroundStyle(EloquentTheme.googleBlue)
-                            Text(appState.effectiveModelId)
-                                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                        if audioService.isRecording {
+                            Button {
+                                appState.cancelVoiceSession()
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text("Close")
+                                        .font(.system(size: 12, weight: .semibold))
+                                }
                                 .foregroundStyle(EloquentTheme.textPrimary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(EloquentTheme.canvasBg, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(EloquentTheme.badgeCardBg, in: Capsule())
                     }
 
                     // Central Mic Button & Live Waveform
@@ -363,15 +372,43 @@ public struct HubWindowView: View {
                             }
                             .frame(height: 36)
 
-                            Text("Listening (\(Int(audioService.recordingDuration))s)... Click or release \(appState.selectedHotkey.pillBadge) to structure")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(EloquentTheme.googleBlue)
+                            HStack(spacing: 10) {
+                                Button {
+                                    appState.finishVoiceSession()
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "checkmark.circle.fill")
+                                        Text("Done Speaking & Paste")
+                                            .font(.system(size: 13, weight: .semibold))
+                                    }
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(EloquentTheme.googleBlue))
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    appState.cancelVoiceSession()
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "xmark.circle.fill")
+                                        Text("Close / Cancel")
+                                            .font(.system(size: 13, weight: .semibold))
+                                    }
+                                    .foregroundStyle(EloquentTheme.textPrimary)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(EloquentTheme.canvasBg))
+                                }
+                                .buttonStyle(.plain)
+                            }
                         } else {
-                            Text("Hold \(appState.selectedHotkey.displayName) anywhere on your Mac, or click the mic above")
+                            Text("Press \(appState.selectedHotkey.displayName) anywhere on your Mac, or click the mic above")
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(EloquentTheme.textPrimary)
 
-                            Text("Your spoken words are structured by Gemini and automatically pasted into your active app.")
+                            Text("Your spoken words are structured and automatically pasted into your active text box.")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(EloquentTheme.textSecondary)
                         }
@@ -872,53 +909,6 @@ public struct HubWindowView: View {
                 appState.verifyAndSaveApiKey()
             }
         }
-    }
-
-    private var inlineApiKeySetupBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "key.fill")
-                .foregroundStyle(EloquentTheme.googleBlue)
-            SecureField("Paste your Gemini API Key here (AIzaSy...) — No login required", text: $appState.apiKey)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13.5, design: .monospaced))
-            Button {
-                pasteApiKeyFromClipboard()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "doc.on.clipboard")
-                        .font(.system(size: 12, weight: .medium))
-                    Text("Paste & Save")
-                        .font(.system(size: 12.5, weight: .semibold))
-                }
-                .foregroundStyle(EloquentTheme.textPrimary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(Color.white))
-                .overlay(Capsule().strokeBorder(EloquentTheme.pillBorder, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            Button {
-                appState.verifyAndSaveApiKey()
-            } label: {
-                Text("Save Key")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 18)
-        .frame(height: 46)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(EloquentTheme.badgeCardBg)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
-        )
     }
 
     private func infoCard(title: String, body: String) -> some View {

@@ -180,7 +180,7 @@ public enum HotkeyOption: String, CaseIterable, Codable, Identifiable {
 
     public var displayName: String {
         switch self {
-        case .rightOption: return "Right Option (⌥)"
+        case .rightOption: return "Option (⌥)"
         case .fnGlobe: return "Fn / Globe (🌐)"
         case .optionSpace: return "Option + Space (⌥Space)"
         case .controlSpace: return "Control + Space (⌃Space)"
@@ -189,7 +189,7 @@ public enum HotkeyOption: String, CaseIterable, Codable, Identifiable {
 
     public var pillBadge: String {
         switch self {
-        case .rightOption: return "Right ⌥"
+        case .rightOption: return "⌥ Option"
         case .fnGlobe: return "Fn 🌐"
         case .optionSpace: return "⌥ Space"
         case .controlSpace: return "⌃ Space"

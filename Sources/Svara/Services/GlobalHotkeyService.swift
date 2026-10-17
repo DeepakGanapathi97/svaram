@@ -65,8 +65,18 @@ public final class GlobalHotkeyService: ObservableObject {
     private func handleFlagsChanged(_ event: NSEvent) {
         switch selectedHotkey {
         case .rightOption:
-            guard event.keyCode == 61 else { return }
-            let isDown = event.modifierFlags.contains(.option)
+            // Support both Right Option (61) and Left Option (58) when no other modifier (Cmd/Ctrl) is held
+            guard event.keyCode == 61 || event.keyCode == 58 else { return }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags.contains(.command) || flags.contains(.control) {
+                if isHotkeyPhysicallyDown {
+                    isHotkeyPhysicallyDown = false
+                    stopOnRelease = false
+                    onCancelRecording?()
+                }
+                return
+            }
+            let isDown = flags.contains(.option)
             processTriggerTransition(isDown: isDown)
 
         case .fnGlobe:
@@ -85,8 +95,18 @@ public final class GlobalHotkeyService: ObservableObject {
     }
 
     private func handleKeyEvent(_ event: NSEvent) {
+        // Escape (keyCode 53) always cancels and closes the pill immediately
         if event.type == .keyDown && event.keyCode == 53 {
-            if isCurrentlyRecording?() == true {
+            isHotkeyPhysicallyDown = false
+            stopOnRelease = false
+            onCancelRecording?()
+            return
+        }
+
+        // If Option alone is the trigger and the user presses another key while holding Option (e.g. Option+Arrow or Option+Char), cancel so normal shortcuts work
+        if selectedHotkey == .rightOption && isHotkeyPhysicallyDown && event.type == .keyDown {
+            let heldSoFar = keyDownTimestamp.map { Date().timeIntervalSince($0) } ?? 0
+            if heldSoFar < 0.8 {
                 isHotkeyPhysicallyDown = false
                 stopOnRelease = false
                 onCancelRecording?()

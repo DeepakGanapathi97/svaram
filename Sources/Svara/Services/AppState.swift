@@ -37,7 +37,7 @@ public final class AppState: ObservableObject {
     @Published public var showFloatingPill: Bool {
         didSet {
             UserDefaults.standard.set(showFloatingPill, forKey: "svara.showFloatingPill")
-            onFloatingPillVisibilityChanged?(showFloatingPill)
+            onFloatingPillVisibilityChanged?(showFloatingPill && pillState != .resting)
         }
     }
 
@@ -59,7 +59,11 @@ public final class AppState: ObservableObject {
     // MARK: - Live Runtime & UI State
     @Published public var selectedTab: HubTab = .history
     @Published public var historySearchQuery: String = ""
-    @Published public var pillState: PillIndicatorState = .resting
+    @Published public var pillState: PillIndicatorState = .resting {
+        didSet {
+            onFloatingPillVisibilityChanged?(showFloatingPill && pillState != .resting)
+        }
+    }
     @Published public var activeContext: ActiveAppContext = .empty
     @Published public var lastOutputText: String = ""
     @Published public var transformingRecordId: UUID? = nil
@@ -93,6 +97,7 @@ public final class AppState: ObservableObject {
     public var onOpenHubRequested: (() -> Void)?
 
     private var statusResetTask: Task<Void, Never>?
+    private var activeProcessingTask: Task<Void, Never>?
 
     public var effectiveModelId: String {
         if useCustomModelId && !customModelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -238,6 +243,8 @@ public final class AppState: ObservableObject {
     }
 
     public func cancelVoiceSession() {
+        statusResetTask?.cancel()
+        activeProcessingTask?.cancel()
         audioService.cancelRecording()
         pillState = .resting
     }
@@ -260,10 +267,11 @@ public final class AppState: ObservableObject {
         let customInstruction = instruction(for: currentMode)
         let terms = dictionaryTerms
 
-        pillState = .processing("\(currentMode.shortLabel) • \(currentModel)")
+        pillState = .processing("Svara")
         let startClock = Date()
 
-        Task {
+        activeProcessingTask?.cancel()
+        activeProcessingTask = Task {
             do {
                 let result = try await GeminiService.shared.processAudio(
                     wavData: capture.wavData,
@@ -275,11 +283,12 @@ public final class AppState: ObservableObject {
                     dictionaryTerms: terms
                 )
 
+                guard !Task.isCancelled else { return }
+
                 let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
                 let output = result.structuredOutput
                 guard !output.isEmpty else {
-                    self.pillState = .completed("No speech detected")
-                    self.schedulePillReset(after: 2.0)
+                    self.pillState = .resting
                     return
                 }
 
@@ -297,26 +306,22 @@ public final class AppState: ObservableObject {
                 self.prependHistory(record)
 
                 if self.autoPasteIntoActiveApp {
-                    let pastedViaAX = await self.accessibilityBridge.pasteText(
+                    _ = await self.accessibilityBridge.pasteText(
                         output,
                         into: currentContext,
                         restoreClipboard: self.restoreClipboardAfterPaste
                     )
-                    if pastedViaAX {
-                        self.pillState = .completed("Pasted into \(currentContext.appName) (\(latencyMs)ms)")
-                    } else {
-                        self.pillState = .completed("Copied! Press ⌘V in \(currentContext.appName)")
-                    }
                 } else {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(output, forType: .string)
-                    self.pillState = .completed("Copied to Clipboard (\(latencyMs)ms)")
                 }
 
-                self.schedulePillReset(after: 2.8)
+                self.pillState = .completed("Svara")
+                self.schedulePillReset(after: 0.65)
             } catch {
-                self.pillState = .error(error.localizedDescription)
-                self.schedulePillReset(after: 4.5)
+                guard !Task.isCancelled else { return }
+                self.pillState = .error("Svara")
+                self.schedulePillReset(after: 2.0)
             }
         }
     }
