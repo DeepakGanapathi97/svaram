@@ -461,7 +461,7 @@ public partial class HubMainWindow : Window
         CustomModelTextBox.Visibility = AppState.Shared.UseCustomModelId ? Visibility.Visible : Visibility.Collapsed;
 
         ModelOptionsStack.Children.Clear();
-        foreach (var model in GeminiModelInfo.BuiltInModels)
+        foreach (var model in GeminiModelInfo.SortedModels)
         {
             bool isSelected = !AppState.Shared.UseCustomModelId &&
                               string.Equals(AppState.Shared.SelectedModelId, model.ModelId, StringComparison.OrdinalIgnoreCase);
@@ -483,10 +483,11 @@ public partial class HubMainWindow : Window
                 VerticalContentAlignment = VerticalAlignment.Center
             };
 
+            string badgeDisplay = model.IsRecommended ? $"★ {model.Badge}" : model.Badge;
             var textStack = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
             textStack.Children.Add(new TextBlock
             {
-                Text = $"{model.DisplayName}  ({model.ModelId})  •  {model.Badge}",
+                Text = $"{model.DisplayName}  ({model.ModelId})  •  {badgeDisplay}",
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Color.FromRgb(0x18, 0x18, 0x1B))

@@ -133,7 +133,14 @@ public final class AppState: ObservableObject {
         self.apiKey = initialKey
         self.isApiKeySaved = !initialKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
-        self.selectedModelId = defaults.string(forKey: "svara.selectedModelId") ?? "gemini-3.8-flash"
+        if !defaults.bool(forKey: "svara.migratedDefaultTranscribeModel") {
+            defaults.set(true, forKey: "svara.migratedDefaultTranscribeModel")
+            let existing = defaults.string(forKey: "svara.selectedModelId")
+            if existing == nil || existing == "gemini-3.8-flash" {
+                defaults.set("gemini-3.5-transcribe", forKey: "svara.selectedModelId")
+            }
+        }
+        self.selectedModelId = defaults.string(forKey: "svara.selectedModelId") ?? "gemini-3.5-transcribe"
         self.customModelId = defaults.string(forKey: "svara.customModelId") ?? ""
         self.useCustomModelId = defaults.bool(forKey: "svara.useCustomModelId")
 

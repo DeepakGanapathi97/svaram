@@ -749,7 +749,7 @@ public struct HubWindowView: View {
                             .controlSize(.small)
                     }
 
-                    ForEach(GeminiModelInfo.builtInModels) { model in
+                    ForEach(GeminiModelInfo.sortedModels) { model in
                         let isSelected = (!appState.useCustomModelId && appState.selectedModelId == model.modelId)
                         Button {
                             appState.useCustomModelId = false
@@ -768,12 +768,26 @@ public struct HubWindowView: View {
                                         Text(model.modelId)
                                             .font(.system(size: 12, design: .monospaced))
                                             .foregroundStyle(EloquentTheme.textSecondary)
-                                        Text(model.badge)
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(EloquentTheme.sidebarActiveText)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 2)
-                                            .background(EloquentTheme.sidebarActivePill, in: Capsule())
+
+                                        if model.isRecommended {
+                                            HStack(spacing: 4) {
+                                                Image(systemName: "star.fill")
+                                                    .font(.system(size: 9.5, weight: .bold))
+                                                Text(model.badge)
+                                                    .font(.system(size: 11, weight: .bold))
+                                            }
+                                            .foregroundStyle(Color(red: 0.08, green: 0.50, blue: 0.24))
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 2.5)
+                                            .background(Color(red: 0.86, green: 0.96, blue: 0.89), in: Capsule())
+                                        } else {
+                                            Text(model.badge)
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(EloquentTheme.sidebarActiveText)
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 2)
+                                                .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                                        }
                                     }
                                     Text(model.subtitle)
                                         .font(.system(size: 12.5))
@@ -786,13 +800,22 @@ public struct HubWindowView: View {
                                 RoundedRectangle(cornerRadius: 12)
                                     .fill(isSelected ? EloquentTheme.badgeCardBg : EloquentTheme.canvasBg.opacity(0.6))
                             )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .strokeBorder(
+                                        model.isRecommended && isSelected
+                                            ? EloquentTheme.googleBlue.opacity(0.45)
+                                            : Color.clear,
+                                        lineWidth: 1.5
+                                    )
+                            )
                         }
                         .buttonStyle(.plain)
                     }
 
                     if appState.useCustomModelId {
                         HStack {
-                            TextField("Enter custom Gemini model ID (e.g., gemini-3.8-flash)", text: $appState.customModelId)
+                            TextField("Enter custom Gemini model ID (e.g., gemini-3.5-transcribe)", text: $appState.customModelId)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 13, design: .monospaced))
                                 .padding(10)

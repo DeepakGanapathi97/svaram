@@ -11,11 +11,18 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
 
     public static let builtInModels: [GeminiModelInfo] = [
         GeminiModelInfo(
+            modelId: "gemini-3.5-transcribe",
+            displayName: "Gemini 3.5 Transcribe",
+            badge: "Recommended",
+            subtitle: "Dedicated speech-to-text model specifically optimized for Svara's transcription workflows and smart filler-word removal",
+            isRecommended: true
+        ),
+        GeminiModelInfo(
             modelId: "gemini-3.8-flash",
             displayName: "Gemini 3.8 Flash",
-            badge: "Recommended",
-            subtitle: "Best balance of speed, audio understanding, and structured prompt engineering",
-            isRecommended: true
+            badge: "Multimodal",
+            subtitle: "Balanced speed, audio understanding, and structured prompt engineering",
+            isRecommended: false
         ),
         GeminiModelInfo(
             modelId: "gemini-3.5-flash-lite",
@@ -32,13 +39,6 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
             isRecommended: false
         ),
         GeminiModelInfo(
-            modelId: "gemini-3.5-transcribe",
-            displayName: "Gemini 3.5 Transcribe",
-            badge: "Speech-to-Text",
-            subtitle: "Dedicated speech-to-text model with smart filler-word removal",
-            isRecommended: false
-        ),
-        GeminiModelInfo(
             modelId: "gemini-4-argon",
             displayName: "Gemini 4 Argon",
             badge: "Max Reasoning",
@@ -46,6 +46,15 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
             isRecommended: false
         )
     ]
+
+    public static var sortedModels: [GeminiModelInfo] {
+        builtInModels.sorted { lhs, rhs in
+            if lhs.isRecommended != rhs.isRecommended {
+                return lhs.isRecommended && !rhs.isRecommended
+            }
+            return false
+        }
+    }
 }
 
 // MARK: - Output / Transform Modes (Google Eloquent Pills + Wispr Flow Prompt Engineer)

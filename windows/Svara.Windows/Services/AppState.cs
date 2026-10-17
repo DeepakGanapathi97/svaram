@@ -42,7 +42,7 @@ public sealed class AppState : INotifyPropertyChanged
 
     private string _apiKey = "";
     private bool _isApiKeySaved;
-    private string _selectedModelId = "gemini-3.8-flash";
+    private string _selectedModelId = "gemini-3.5-transcribe";
     private string _customModelId = "";
     private bool _useCustomModelId;
     private OutputMode _selectedMode = OutputMode.StructuredPrompt;

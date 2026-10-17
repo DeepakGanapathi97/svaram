@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Svara.Windows.Models;
 
@@ -13,11 +14,17 @@ public sealed record GeminiModelInfo(
     public static readonly IReadOnlyList<GeminiModelInfo> BuiltInModels = new[]
     {
         new GeminiModelInfo(
+            "gemini-3.5-transcribe",
+            "Gemini 3.5 Transcribe",
+            "Recommended",
+            "Dedicated speech-to-text model specifically optimized for Svara's transcription workflows and smart filler-word removal",
+            true),
+        new GeminiModelInfo(
             "gemini-3.8-flash",
             "Gemini 3.8 Flash",
-            "Recommended",
-            "Best balance of speed, audio understanding, and structured prompt engineering",
-            true),
+            "Multimodal",
+            "Balanced speed, audio understanding, and structured prompt engineering",
+            false),
         new GeminiModelInfo(
             "gemini-3.5-flash-lite",
             "Gemini 3.5 Flash-Lite",
@@ -31,18 +38,15 @@ public sealed record GeminiModelInfo(
             "High-frequency, super lightweight model for rapid dictation",
             false),
         new GeminiModelInfo(
-            "gemini-3.5-transcribe",
-            "Gemini 3.5 Transcribe",
-            "Speech-to-Text",
-            "Dedicated speech-to-text model with smart filler-word removal",
-            false),
-        new GeminiModelInfo(
             "gemini-4-argon",
             "Gemini 4 Argon",
             "Max Reasoning",
             "Most powerful reasoning model for turning complex monologues into deep specs",
             false)
     };
+
+    public static IReadOnlyList<GeminiModelInfo> SortedModels =>
+        BuiltInModels.OrderByDescending(m => m.IsRecommended).ToList();
 }
 
 public enum OutputMode
