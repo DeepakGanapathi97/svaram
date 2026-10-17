@@ -1,0 +1,592 @@
+import Foundation
+import SwiftUI
+import AppKit
+
+@MainActor
+public final class AppState: ObservableObject {
+    public static let shared = AppState()
+
+    // MARK: - User Settings (No Login Required — Local Only)
+    @Published public var apiKey: String {
+        didSet { UserDefaults.standard.set(apiKey, forKey: "svara.apiKey") }
+    }
+    @Published public var selectedModelId: String {
+        didSet { UserDefaults.standard.set(selectedModelId, forKey: "svara.selectedModelId") }
+    }
+    @Published public var customModelId: String {
+        didSet { UserDefaults.standard.set(customModelId, forKey: "svara.customModelId") }
+    }
+    @Published public var useCustomModelId: Bool {
+        didSet { UserDefaults.standard.set(useCustomModelId, forKey: "svara.useCustomModelId") }
+    }
+    @Published public var selectedMode: OutputMode {
+        didSet { UserDefaults.standard.set(selectedMode.rawValue, forKey: "svara.selectedMode") }
+    }
+    @Published public var selectedHotkey: HotkeyOption {
+        didSet {
+            UserDefaults.standard.set(selectedHotkey.rawValue, forKey: "svara.selectedHotkey")
+            hotkeyService.selectedHotkey = selectedHotkey
+        }
+    }
+    @Published public var autoPasteIntoActiveApp: Bool {
+        didSet { UserDefaults.standard.set(autoPasteIntoActiveApp, forKey: "svara.autoPaste") }
+    }
+    @Published public var restoreClipboardAfterPaste: Bool {
+        didSet { UserDefaults.standard.set(restoreClipboardAfterPaste, forKey: "svara.restoreClipboard") }
+    }
+    @Published public var showFloatingPill: Bool {
+        didSet {
+            UserDefaults.standard.set(showFloatingPill, forKey: "svara.showFloatingPill")
+            onFloatingPillVisibilityChanged?(showFloatingPill && pillState != .resting)
+        }
+    }
+
+    // MARK: - Custom Prompts, Dictionary & History
+    @Published public var customPrompts: [String: String] = [:] {
+        didSet {
+            if let data = try? JSONEncoder().encode(customPrompts) {
+                UserDefaults.standard.set(data, forKey: "svara.customPrompts")
+            }
+        }
+    }
+    @Published public var dictionaryTerms: [String] = [] {
+        didSet {
+            UserDefaults.standard.set(dictionaryTerms, forKey: "svara.dictionaryTerms")
+        }
+    }
+    @Published public var history: [DictationRecord] = []
+
+    // MARK: - Live Runtime & UI State
+    @Published public var selectedTab: HubTab = .history
+    @Published public var historySearchQuery: String = ""
+    @Published public var pillState: PillIndicatorState = .resting {
+        didSet {
+            onFloatingPillVisibilityChanged?(showFloatingPill && pillState != .resting)
+        }
+    }
+    @Published public var activeContext: ActiveAppContext = .empty
+    @Published public var lastOutputText: String = ""
+    @Published public var transformingRecordId: UUID? = nil
+    @Published public var copiedRecordId: UUID? = nil
+
+    @Published public var apiKeyVerificationState: VerificationState = .idle
+    @Published public var fetchedRemoteModels: [String] = []
+    @Published public var isApiKeySaved: Bool = false
+    @Published public var newDictionaryWord: String = ""
+    @Published public var editingMode: OutputMode = .structuredPrompt
+    @Published public var draftInstructionText: String = ""
+    @Published public var isPillHovering: Bool = false
+
+    // Quick test text in Record tab
+    @Published public var quickComposeText: String = ""
+    @Published public var isQuickTransforming: Bool = false
+
+    public enum VerificationState: Equatable {
+        case idle
+        case verifying
+        case valid(Int)
+        case invalid(String)
+    }
+
+    // MARK: - Services
+    public let audioService = AudioCaptureService()
+    public let accessibilityBridge = AccessibilityBridge()
+    public let hotkeyService = GlobalHotkeyService()
+
+    public var onFloatingPillVisibilityChanged: ((Bool) -> Void)?
+    public var onOpenHubRequested: (() -> Void)?
+
+    private var statusResetTask: Task<Void, Never>?
+    private var activeProcessingTask: Task<Void, Never>?
+
+    public var effectiveModelId: String {
+        if useCustomModelId && !customModelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return customModelId.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return selectedModelId
+    }
+
+    public var filteredHistory: [DictationRecord] {
+        let q = historySearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return history }
+        return history.filter { rec in
+            rec.displayedText.lowercased().contains(q)
+                || rec.originalTranscript.lowercased().contains(q)
+                || rec.targetAppName.lowercased().contains(q)
+        }
+    }
+
+    private init() {
+        let defaults = UserDefaults.standard
+        let envKey = ProcessInfo.processInfo.environment["GEMINI_API_KEY"] ?? ""
+        // Migrate from geminiflow key if already entered earlier
+        let legacyKey = defaults.string(forKey: "geminiflow.apiKey") ?? ""
+        let initialKey = defaults.string(forKey: "svara.apiKey") ?? (!legacyKey.isEmpty ? legacyKey : envKey)
+        self.apiKey = initialKey
+        self.isApiKeySaved = !initialKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        self.selectedModelId = defaults.string(forKey: "svara.selectedModelId") ?? "gemini-3.8-flash"
+        self.customModelId = defaults.string(forKey: "svara.customModelId") ?? ""
+        self.useCustomModelId = defaults.bool(forKey: "svara.useCustomModelId")
+
+        if let modeRaw = defaults.string(forKey: "svara.selectedMode"),
+           let mode = OutputMode(rawValue: modeRaw) {
+            self.selectedMode = mode
+        } else {
+            self.selectedMode = .structuredPrompt
+        }
+
+        if let hkRaw = defaults.string(forKey: "svara.selectedHotkey"),
+           let hk = HotkeyOption(rawValue: hkRaw) {
+            self.selectedHotkey = hk
+        } else {
+            self.selectedHotkey = .rightOption
+        }
+
+        if defaults.object(forKey: "svara.autoPaste") == nil {
+            self.autoPasteIntoActiveApp = true
+        } else {
+            self.autoPasteIntoActiveApp = defaults.bool(forKey: "svara.autoPaste")
+        }
+
+        self.restoreClipboardAfterPaste = defaults.bool(forKey: "svara.restoreClipboard")
+
+        if defaults.object(forKey: "svara.showFloatingPill") == nil {
+            self.showFloatingPill = true
+        } else {
+            self.showFloatingPill = defaults.bool(forKey: "svara.showFloatingPill")
+        }
+
+        if let data = defaults.data(forKey: "svara.customPrompts"),
+           let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+            self.customPrompts = decoded
+        }
+
+        if let terms = defaults.stringArray(forKey: "svara.dictionaryTerms") {
+            self.dictionaryTerms = terms
+        } else {
+            self.dictionaryTerms = ["Svara", "Gemini 3.8 Flash", "Wispr Flow", "Antigravity", "macOS", "SwiftUI"]
+        }
+
+        loadHistory()
+        bindHotkeyCallbacks()
+    }
+
+    private func bindHotkeyCallbacks() {
+        hotkeyService.selectedHotkey = selectedHotkey
+
+        hotkeyService.isCurrentlyRecording = { [weak self] in
+            self?.audioService.isRecording ?? false
+        }
+
+        hotkeyService.isCurrentlyLocked = { [weak self] in
+            if case .listeningLocked = self?.pillState { return true }
+            return false
+        }
+
+        hotkeyService.onStartPushToTalk = { [weak self] in
+            self?.startVoiceSession(locked: false)
+        }
+
+        hotkeyService.onPromoteToLockedMode = { [weak self] in
+            guard let self = self, self.audioService.isRecording else { return }
+            self.pillState = .listeningLocked
+        }
+
+        hotkeyService.onStopRecording = { [weak self] in
+            self?.finishVoiceSession()
+        }
+
+        hotkeyService.onCancelRecording = { [weak self] in
+            self?.cancelVoiceSession()
+        }
+    }
+
+    // MARK: - Voice Recording Lifecycle
+    public func toggleVoiceSessionFromUI() {
+        if audioService.isRecording {
+            finishVoiceSession()
+        } else {
+            startVoiceSession(locked: true)
+        }
+    }
+
+    public func startVoiceSession(locked: Bool) {
+        statusResetTask?.cancel()
+
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            pillState = .error("Set Gemini API Key in Settings")
+            selectedTab = .settings
+            onOpenHubRequested?()
+            schedulePillReset(after: 3.5)
+            return
+        }
+
+        self.activeContext = accessibilityBridge.captureContext()
+
+        Task {
+            let granted = await audioService.requestMicrophonePermission()
+            guard granted else {
+                self.pillState = .error("Microphone permission required")
+                self.schedulePillReset(after: 4.0)
+                return
+            }
+
+            do {
+                try audioService.startRecording()
+                self.pillState = locked ? .listeningLocked : .listeningPTT
+            } catch {
+                self.pillState = .error(error.localizedDescription)
+                self.schedulePillReset(after: 4.0)
+            }
+        }
+    }
+
+    public func cancelVoiceSession() {
+        statusResetTask?.cancel()
+        activeProcessingTask?.cancel()
+        audioService.cancelRecording()
+        pillState = .resting
+    }
+
+    public func finishVoiceSession() {
+        guard let capture = audioService.stopRecording() else {
+            pillState = .resting
+            return
+        }
+
+        if capture.duration < 0.22 {
+            pillState = .resting
+            return
+        }
+
+        let currentMode = selectedMode
+        let currentModel = effectiveModelId
+        let currentKey = apiKey
+        let currentContext = activeContext
+        let customInstruction = instruction(for: currentMode)
+        let terms = dictionaryTerms
+
+        pillState = .processing("Svara")
+        let startClock = Date()
+
+        activeProcessingTask?.cancel()
+        activeProcessingTask = Task {
+            do {
+                let result = try await GeminiService.shared.processAudio(
+                    wavData: capture.wavData,
+                    apiKey: currentKey,
+                    modelId: currentModel,
+                    mode: currentMode,
+                    customSystemInstruction: customInstruction,
+                    appContext: currentContext,
+                    dictionaryTerms: terms
+                )
+
+                guard !Task.isCancelled else { return }
+
+                let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
+                let output = result.structuredOutput
+                guard !output.isEmpty else {
+                    self.pillState = .resting
+                    return
+                }
+
+                self.lastOutputText = output
+
+                let record = DictationRecord(
+                    durationSeconds: capture.duration,
+                    activeMode: currentMode,
+                    modelId: currentModel,
+                    targetAppName: currentContext.appName,
+                    originalTranscript: result.originalTranscript,
+                    structuredOutput: output,
+                    latencyMs: latencyMs
+                )
+                self.prependHistory(record)
+
+                if self.autoPasteIntoActiveApp {
+                    _ = await self.accessibilityBridge.pasteText(
+                        output,
+                        into: currentContext,
+                        restoreClipboard: self.restoreClipboardAfterPaste
+                    )
+                } else {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(output, forType: .string)
+                }
+
+                self.pillState = .completed("Svara")
+                self.schedulePillReset(after: 0.65)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.pillState = .error("Svara")
+                self.schedulePillReset(after: 2.0)
+            }
+        }
+    }
+
+    private func schedulePillReset(after seconds: Double) {
+        statusResetTask?.cancel()
+        statusResetTask = Task {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            if !Task.isCancelled && !self.audioService.isRecording {
+                self.pillState = .resting
+            }
+        }
+    }
+
+    // MARK: - Per-Card Eloquent Style Transformations & Original Toggle
+    public func toggleShowOriginal(for recordId: UUID) {
+        guard let idx = history.firstIndex(where: { $0.id == recordId }) else { return }
+        history[idx].isShowingOriginal.toggle()
+        saveHistory()
+    }
+
+    public func selectOrGenerateVariant(for recordId: UUID, mode: OutputMode) {
+        guard let idx = history.firstIndex(where: { $0.id == recordId }) else { return }
+        history[idx].isShowingOriginal = false
+        history[idx].activeMode = mode
+
+        // If we already cached this variant on the card, switch to it immediately!
+        if let existing = history[idx].variants[mode.rawValue], !existing.isEmpty {
+            copyText(existing, recordId: recordId)
+            saveHistory()
+            return
+        }
+
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            selectedTab = .settings
+            return
+        }
+
+        let source = history[idx].originalTranscript
+        let model = effectiveModelId
+        let customInstruction = instruction(for: mode)
+        let terms = dictionaryTerms
+        transformingRecordId = recordId
+
+        Task {
+            do {
+                let transformed = try await GeminiService.shared.transformText(
+                    sourceText: source,
+                    apiKey: trimmedKey,
+                    modelId: model,
+                    targetMode: mode,
+                    customSystemInstruction: customInstruction,
+                    dictionaryTerms: terms
+                )
+                if let currentIdx = self.history.firstIndex(where: { $0.id == recordId }), !transformed.isEmpty {
+                    self.history[currentIdx].variants[mode.rawValue] = transformed
+                    self.history[currentIdx].activeMode = mode
+                    self.history[currentIdx].isShowingOriginal = false
+                    self.saveHistory()
+                    self.copyText(transformed, recordId: recordId)
+                }
+            } catch {
+                self.pillState = .error(error.localizedDescription)
+                self.schedulePillReset(after: 3.5)
+            }
+            self.transformingRecordId = nil
+        }
+    }
+
+    public func copyRecord(_ record: DictationRecord) {
+        copyText(record.displayedText, recordId: record.id)
+    }
+
+    private func copyText(_ text: String, recordId: UUID) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        copiedRecordId = recordId
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if self.copiedRecordId == recordId {
+                self.copiedRecordId = nil
+            }
+        }
+    }
+
+    public func deleteHistoryRecord(_ recordId: UUID) {
+        history.removeAll { $0.id == recordId }
+        saveHistory()
+    }
+
+    // MARK: - Quick Text Transform in Record Tab
+    public func createCardFromQuickText() {
+        let raw = quickComposeText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return }
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            selectedTab = .settings
+            return
+        }
+
+        isQuickTransforming = true
+        let mode = selectedMode
+        let model = effectiveModelId
+        let customInst = instruction(for: mode)
+        let terms = dictionaryTerms
+        let startClock = Date()
+
+        Task {
+            do {
+                let out = try await GeminiService.shared.transformText(
+                    sourceText: raw,
+                    apiKey: trimmedKey,
+                    modelId: model,
+                    targetMode: mode,
+                    customSystemInstruction: customInst,
+                    dictionaryTerms: terms
+                )
+                let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
+                let rec = DictationRecord(
+                    durationSeconds: Double(max(3, raw.split(separator: " ").count / 3)),
+                    activeMode: mode,
+                    modelId: model,
+                    targetAppName: "Svara Studio",
+                    originalTranscript: raw,
+                    structuredOutput: out,
+                    latencyMs: latencyMs
+                )
+                self.prependHistory(rec)
+                self.quickComposeText = ""
+                self.copyText(out, recordId: rec.id)
+            } catch {
+                self.pillState = .error(error.localizedDescription)
+                self.schedulePillReset(after: 3.5)
+            }
+            self.isQuickTransforming = false
+        }
+    }
+
+    // MARK: - API Key Verification
+    public func verifyAndSaveApiKey() {
+        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        apiKey = trimmed
+        guard !trimmed.isEmpty else {
+            apiKeyVerificationState = .invalid("API key cannot be empty")
+            return
+        }
+
+        isApiKeySaved = true
+        apiKeyVerificationState = .verifying
+        Task {
+            do {
+                let models = try await GeminiService.shared.verifyApiKey(trimmed)
+                self.fetchedRemoteModels = models.sorted()
+                self.apiKeyVerificationState = .valid(models.count)
+                self.isApiKeySaved = true
+            } catch {
+                self.isApiKeySaved = false
+                self.apiKeyVerificationState = .invalid(error.localizedDescription)
+            }
+        }
+    }
+
+    public func replaceApiKey() {
+        apiKey = ""
+        isApiKeySaved = false
+        apiKeyVerificationState = .idle
+    }
+
+    // MARK: - Custom Instructions Helpers
+    public func instruction(for mode: OutputMode) -> String {
+        if let custom = customPrompts[mode.rawValue], !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return custom
+        }
+        return mode.defaultSystemInstruction
+    }
+
+    public func setInstruction(_ text: String, for mode: OutputMode) {
+        customPrompts[mode.rawValue] = text
+    }
+
+    public func resetInstruction(for mode: OutputMode) {
+        customPrompts.removeValue(forKey: mode.rawValue)
+    }
+
+    // MARK: - History Persistence
+    private var historyFileURL: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = appSupport.appendingPathComponent("Svara", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("history.json")
+    }
+
+    private func loadHistory() {
+        if let data = try? Data(contentsOf: historyFileURL),
+           let decoded = try? JSONDecoder().decode([DictationRecord].self, from: data),
+           !decoded.isEmpty {
+            self.history = decoded
+            return
+        }
+
+        // Seed with realistic starter examples matching the Google Eloquent screenshot so the UI looks immediately rich
+        var sample1 = DictationRecord(
+            timestamp: Date().addingTimeInterval(-120),
+            durationSeconds: 82,
+            activeMode: .polish,
+            modelId: "gemini-3.8-flash",
+            targetAppName: "Antigravity",
+            originalTranscript: "uh run this in a loop and create a structured document helping me understand how whisper flow actually works the app I showed in the downloads folder is the very famous whisper flow app I have already shared the idea behind it I want you to create a structured document helping me understand how that works and also let's build a similar app",
+            structuredOutput: "Run this in a loop and create a structured document helping me understand how Wispr Flow actually works. The app I showed in the Downloads folder is the famous Wispr Flow app. I have already shared the idea behind it—create a structured document explaining its architecture, and let's build a native Gemini-powered clone called Svara.",
+            latencyMs: 640
+        )
+        sample1.variants[OutputMode.structuredPrompt.rawValue] = """
+        **Objective:** Reverse-engineer Wispr Flow for macOS and build a native Gemini-powered clone called **Svara**.
+
+        **Context & Key Points:**
+        - Analyze the `Flow-v1.6.1167.dmg` bundle in `~/Downloads` to document how it captures voice, active window context, and formats text without local LLM battery drain.
+        - Build **Svara** with the clean Google AI Edge Eloquent UI aesthetic.
+        - Use the user's own Gemini API key (no login or subscription required) with selectable Gemini models (`gemini-3.8-flash`, `gemini-3.5-flash-lite`).
+        """
+        sample1.variants[OutputMode.keyPoints.rawValue] = """
+        • Reverse-engineer Wispr Flow (`Flow-v1.6.1167.dmg`) and document its cloud vs. local macOS architecture.
+        • Build a native macOS clone named **Svara** modeled on the Google AI Edge Eloquent interface.
+        • Support Bring-Your-Own Gemini API Key with selectable Gemini models and zero local LLM RAM drain.
+        """
+
+        var sample2 = DictationRecord(
+            timestamp: Date().addingTimeInterval(-600),
+            durationSeconds: 126,
+            activeMode: .polish,
+            modelId: "gemini-3.8-flash",
+            targetAppName: "Cursor",
+            originalTranscript: "in this downloads folder there is an app called flow v1.6 I want you to use reverse engineering skills to check how I can recreate the same app how it works and everything let's understand how this model actually works inside my macbook",
+            structuredOutput: "In the Downloads folder, there is an app called Flow v1.6. Use reverse-engineering skills to inspect how I can recreate the same app, how it works end-to-end, and how its model pipeline operates on my MacBook.",
+            latencyMs: 580
+        )
+        sample2.variants[OutputMode.structuredPrompt.rawValue] = """
+        **Objective:** Inspect `Flow-v1.6.1167.dmg` using static binary & bundle reverse engineering and provide a complete recreation blueprint.
+
+        **Output Requirements:**
+        - Explain whether any speech or LLM model runs locally on the MacBook.
+        - Document the global hotkey, non-activating status pill, `AXUIElement` context reader, and `Cmd+V` paste synthesis.
+        """
+
+        self.history = [sample1, sample2]
+        saveHistory()
+    }
+
+    private func prependHistory(_ record: DictationRecord) {
+        history.insert(record, at: 0)
+        if history.count > 200 {
+            history = Array(history.prefix(200))
+        }
+        saveHistory()
+    }
+
+    private func saveHistory() {
+        if let data = try? JSONEncoder().encode(history) {
+            try? data.write(to: historyFileURL, options: .atomic)
+        }
+    }
+
+    public func clearHistory() {
+        history.removeAll()
+        try? FileManager.default.removeItem(at: historyFileURL)
+    }
+}

@@ -1,0 +1,437 @@
+import Foundation
+import AppKit
+import ApplicationServices
+import Carbon.HIToolbox
+
+@MainActor
+public final class AccessibilityBridge: ObservableObject {
+    @Published public var isAccessibilityTrusted: Bool = false
+    @Published public var isPostEventTrusted: Bool = false
+    @Published public var lastTargetApp: ActiveAppContext = .empty
+    @Published public var lastPasteDiagnostic: String = "Ready"
+
+    private var workspaceObserver: NSObjectProtocol?
+    private var trustPollTimer: Timer?
+    private var savedFocusedElement: AXUIElement?
+    private var savedTargetPID: pid_t = 0
+
+    private static let ignoredBundleIds: Set<String> = [
+        "com.deepakganapathi.svara",
+        "com.apple.UserNotificationCenter",
+        "com.apple.systempreferences",
+        "com.apple.controlcenter"
+    ]
+
+    private static let ignoredAppNames: Set<String> = [
+        "Svara",
+        "UserNotificationCenter",
+        "System Settings"
+    ]
+
+    public init() {
+        refreshTrustStatus()
+        captureInitialExternalApp()
+        observeWorkspaceActivation()
+        startTrustPolling()
+    }
+
+    public func refreshTrustStatus() {
+        let axTrusted = AXIsProcessTrusted()
+        let postTrusted = CGPreflightPostEventAccess()
+        if self.isAccessibilityTrusted != axTrusted {
+            self.isAccessibilityTrusted = axTrusted
+        }
+        if self.isPostEventTrusted != postTrusted {
+            self.isPostEventTrusted = postTrusted
+        }
+    }
+
+    private func startTrustPolling() {
+        trustPollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshTrustStatus()
+            }
+        }
+    }
+
+    public func promptForAccessibilityPermission() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        self.isAccessibilityTrusted = AXIsProcessTrustedWithOptions(options)
+        if !CGPreflightPostEventAccess() {
+            _ = CGRequestPostEventAccess()
+        }
+        refreshTrustStatus()
+    }
+
+    /// Clears stale cdhash code requirements in macOS TCC.db (when System Settings toggle passes code_requirement=<xpc_null>)
+    /// and immediately triggers a fresh registration with Svara's stable designated requirement (`identifier "com.deepakganapathi.svara"`).
+    public func resetAndReauthorizeAccessibility() {
+        let bundleId = Bundle.main.bundleIdentifier ?? "com.deepakganapathi.svara"
+        let services = ["Accessibility", "PostEvent", "ListenEvent"]
+        for svc in services {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            proc.arguments = ["reset", svc, bundleId]
+            try? proc.run()
+            proc.waitUntilExit()
+        }
+
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        self.isAccessibilityTrusted = AXIsProcessTrustedWithOptions(options)
+        self.isPostEventTrusted = CGPreflightPostEventAccess()
+        openAccessibilitySettings()
+    }
+
+    public func openAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func isIgnoredTarget(bundleId: String, appName: String, pid: pid_t) -> Bool {
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        if pid == myPID || pid <= 0 { return true }
+        if Self.ignoredBundleIds.contains(bundleId) { return true }
+        if Self.ignoredAppNames.contains(appName) { return true }
+        return false
+    }
+
+    private func captureInitialExternalApp() {
+        if let front = NSWorkspace.shared.frontmostApplication {
+            let name = front.localizedName ?? "Application"
+            let bundleId = front.bundleIdentifier ?? ""
+            if !isIgnoredTarget(bundleId: bundleId, appName: name, pid: front.processIdentifier) {
+                self.lastTargetApp = ActiveAppContext(
+                    appName: name,
+                    bundleId: bundleId,
+                    category: ActiveAppContext.categorize(bundleId: bundleId, appName: name),
+                    selectedText: "",
+                    surroundingText: "",
+                    processIdentifier: front.processIdentifier
+                )
+            }
+        }
+    }
+
+    private func observeWorkspaceActivation() {
+        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
+                return
+            }
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                let name = app.localizedName ?? "Application"
+                let bundleId = app.bundleIdentifier ?? ""
+                if !self.isIgnoredTarget(bundleId: bundleId, appName: name, pid: app.processIdentifier) {
+                    self.lastTargetApp = ActiveAppContext(
+                        appName: name,
+                        bundleId: bundleId,
+                        category: ActiveAppContext.categorize(bundleId: bundleId, appName: name),
+                        selectedText: "",
+                        surroundingText: "",
+                        processIdentifier: app.processIdentifier
+                    )
+                }
+            }
+        }
+    }
+
+    private var isTextFieldFocusedInSvara: Bool {
+        guard NSApp.isActive, let keyWindow = NSApp.keyWindow else { return false }
+        return keyWindow.firstResponder is NSTextView
+    }
+
+    // MARK: - Store Focused App & Element (Replicates Wispr Flow's storeFocusedAppAndElement)
+    public func captureContext() -> ActiveAppContext {
+        refreshTrustStatus()
+        savedFocusedElement = nil
+        savedTargetPID = 0
+
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        var targetApp = NSWorkspace.shared.frontmostApplication
+
+        if let front = targetApp {
+            let fName = front.localizedName ?? ""
+            let fBundle = front.bundleIdentifier ?? ""
+            if (front.processIdentifier == myPID && !isTextFieldFocusedInSvara)
+                || Self.ignoredBundleIds.contains(fBundle)
+                || Self.ignoredAppNames.contains(fName) {
+                if lastTargetApp.processIdentifier > 0 {
+                    targetApp = NSRunningApplication(processIdentifier: lastTargetApp.processIdentifier)
+                }
+            }
+        }
+
+        let appName = targetApp?.localizedName ?? lastTargetApp.appName
+        let bundleId = targetApp?.bundleIdentifier ?? lastTargetApp.bundleId
+        let pid = targetApp?.processIdentifier ?? lastTargetApp.processIdentifier
+        let category = ActiveAppContext.categorize(bundleId: bundleId, appName: appName)
+        self.savedTargetPID = pid
+
+        var selectedText = ""
+        var surroundingText = ""
+
+        if isAccessibilityTrusted && pid > 0 {
+            let appElement = AXUIElementCreateApplication(pid)
+            // Enable AXManualAccessibility for Electron / Chromium apps (Antigravity, VS Code, Cursor, Chrome)
+            AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+
+            var focusedElement: AXUIElement?
+
+            // 1. Try system-wide focused element first (Wispr Flow's getFocusedUIElementFromSystem)
+            let systemWide = AXUIElementCreateSystemWide()
+            var sysFocusedValue: CFTypeRef?
+            if AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &sysFocusedValue) == .success,
+               let sysObj = sysFocusedValue {
+                let candidate = sysObj as! AXUIElement
+                var elemPID: pid_t = 0
+                if AXUIElementGetPid(candidate, &elemPID) == .success, elemPID == pid {
+                    focusedElement = candidate
+                }
+            }
+
+            // 2. Fallback to application-level kAXFocusedUIElementAttribute
+            if focusedElement == nil {
+                var appFocusedValue: CFTypeRef?
+                if AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &appFocusedValue) == .success,
+                   let appObj = appFocusedValue {
+                    focusedElement = (appObj as! AXUIElement)
+                }
+            }
+
+            if let focusedEl = focusedElement {
+                self.savedFocusedElement = focusedEl
+
+                var selRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(focusedEl, kAXSelectedTextAttribute as CFString, &selRef) == .success,
+                   let selStr = selRef as? String {
+                    selectedText = selStr.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+
+                var valRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(focusedEl, kAXValueAttribute as CFString, &valRef) == .success,
+                   let valStr = valRef as? String {
+                    if valStr.count > 600 {
+                        surroundingText = String(valStr.suffix(600))
+                    } else {
+                        surroundingText = valStr
+                    }
+                }
+            }
+        }
+
+        let context = ActiveAppContext(
+            appName: appName,
+            bundleId: bundleId,
+            category: category,
+            selectedText: selectedText,
+            surroundingText: surroundingText,
+            processIdentifier: pid
+        )
+        if !isIgnoredTarget(bundleId: bundleId, appName: appName, pid: pid) {
+            self.lastTargetApp = context
+        }
+        return context
+    }
+
+    // MARK: - Detect Virtual KeyCode for 'v' (Replicates Wispr Flow 0x1002843c4 TISCopyCurrentKeyboardInputSource)
+    private func detectVKeyCode() -> CGKeyCode {
+        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+              let ptr = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
+            return 0x09 // kVK_ANSI_V
+        }
+        let layoutData = unsafeBitCast(ptr, to: CFData.self)
+        guard let bytes = CFDataGetBytePtr(layoutData) else {
+            return 0x09
+        }
+        let keyboardLayout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
+        let keyboardType = UInt32(LMGetKbdType())
+
+        for keyCode in UInt16(0)..<UInt16(128) {
+            var deadKeyState: UInt32 = 0
+            var chars = [UniChar](repeating: 0, count: 4)
+            var actualLength: Int = 0
+            let status = UCKeyTranslate(
+                keyboardLayout,
+                keyCode,
+                UInt16(kUCKeyActionDown),
+                0,
+                keyboardType,
+                UInt32(kUCKeyTranslateNoDeadKeysBit),
+                &deadKeyState,
+                chars.count,
+                &actualLength,
+                &chars
+            )
+            if status == noErr && actualLength == 1 && chars[0] == 0x76 { // 'v'
+                return CGKeyCode(keyCode)
+            }
+        }
+        return 0x09
+    }
+
+    // MARK: - Read AXValue Snapshot for Paste Verification
+    private func readAXValue(of element: AXUIElement?) -> String? {
+        guard let element = element else { return nil }
+        var valRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &valRef) == .success,
+           let str = valRef as? String {
+            return str
+        }
+        return nil
+    }
+
+    // MARK: - Direct AXUIElement Insertion Fallback
+    private func tryDirectAXTextInsertion(_ text: String, into element: AXUIElement) -> Bool {
+        var isSettable = DarwinBoolean(false)
+        if AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &isSettable) == .success,
+           isSettable.boolValue {
+            if AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFTypeRef) == .success {
+                return true
+            }
+        }
+        return false
+    }
+
+    // MARK: - Execute Paste Pipeline (Replicates Wispr Flow 0x100286df0 + 0x100286d18 + 0x1000752cc)
+    public func pasteText(
+        _ text: String,
+        into context: ActiveAppContext,
+        restoreClipboard: Bool = false
+    ) async -> Bool {
+        refreshTrustStatus()
+
+        let pasteboard = NSPasteboard.general
+        let previousClipboard = pasteboard.string(forType: .string)
+        let previousChangeCount = pasteboard.changeCount
+
+        // 1. Write structured text to NSPasteboard.general and verify changeCount (Wispr Flow 0x100286ef8 - 0x100287080)
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        try? await Task.sleep(nanoseconds: 10_000_000) // 10ms (usleep(0x2710) in Wispr Flow)
+
+        if pasteboard.changeCount == previousChangeCount {
+            pasteboard.declareTypes([.string], owner: nil)
+            pasteboard.setString(text, forType: .string)
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        let myPID = ProcessInfo.processInfo.processIdentifier
+
+        // 2. If focused inside Svara's own window text box, paste directly via responder chain
+        if (context.processIdentifier == myPID || NSApp.isActive) && isTextFieldFocusedInSvara {
+            NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
+            lastPasteDiagnostic = "Pasted into Svara text field"
+            return true
+        }
+
+        // 3. Wait up to 240ms for physical Option/Alt modifier key release so held Option never turns Cmd+V into Cmd+Option+V
+        for _ in 0..<16 {
+            let flags = CGEventSource.flagsState(.combinedSessionState)
+            if !flags.contains(.maskAlternate) {
+                break
+            }
+            try? await Task.sleep(nanoseconds: 15_000_000)
+        }
+
+        // 4. Focus stored target app and element (Wispr Flow focusStoredAppAndElement 0x10007507c - 0x1000752c8)
+        let targetPID = (!isIgnoredTarget(bundleId: context.bundleId, appName: context.appName, pid: context.processIdentifier))
+            ? context.processIdentifier
+            : (savedTargetPID > 0 ? savedTargetPID : lastTargetApp.processIdentifier)
+
+        if targetPID > 0 && targetPID != myPID {
+            if let runningApp = NSRunningApplication(processIdentifier: targetPID) {
+                if !runningApp.isActive {
+                    runningApp.activate(options: [.activateIgnoringOtherApps])
+                    try? await Task.sleep(nanoseconds: 42_000_000) // 42ms (0xa120 us in Wispr Flow)
+                }
+            }
+        }
+
+        var targetElement = savedFocusedElement
+        if isAccessibilityTrusted {
+            if let savedEl = targetElement {
+                let focusErr = AXUIElementSetAttributeValue(savedEl, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                if focusErr != .success && targetPID > 0 {
+                    // Fallback: query current focus from the activated target app (Wispr Flow 0x100075224)
+                    let appEl = AXUIElementCreateApplication(targetPID)
+                    var currentFocus: CFTypeRef?
+                    if AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &currentFocus) == .success,
+                       let currentObj = currentFocus {
+                        let fallbackEl = currentObj as! AXUIElement
+                        AXUIElementSetAttributeValue(fallbackEl, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                        targetElement = fallbackEl
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 42_000_000) // 42ms settle after element focus (Wispr Flow 0x1000752c0)
+            } else if targetPID > 0 {
+                let appEl = AXUIElementCreateApplication(targetPID)
+                var currentFocus: CFTypeRef?
+                if AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &currentFocus) == .success,
+                   let currentObj = currentFocus {
+                    let fallbackEl = currentObj as! AXUIElement
+                    AXUIElementSetAttributeValue(fallbackEl, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                    targetElement = fallbackEl
+                    try? await Task.sleep(nanoseconds: 42_000_000)
+                }
+            }
+        }
+
+        let prePasteAXValue = isAccessibilityTrusted ? readAXValue(of: targetElement) : nil
+
+        // 5. Primary Paste: Wispr Flow 0x100286d18 (CGEvent with nil source, flags = .maskCommand, posted to .cgSessionEventTap)
+        let vKeyCode = detectVKeyCode()
+        var postedSessionEvent = false
+
+        if let vDown = CGEvent(keyboardEventSource: nil, virtualKey: vKeyCode, keyDown: true),
+           let vUp = CGEvent(keyboardEventSource: nil, virtualKey: vKeyCode, keyDown: false) {
+            vDown.flags = .maskCommand
+            vUp.flags = .maskCommand
+
+            vDown.post(tap: .cgSessionEventTap)
+            try? await Task.sleep(nanoseconds: 5_000_000) // 5ms (usleep(0x1388) in Wispr Flow 0x100286d94)
+            vUp.post(tap: .cgSessionEventTap)
+            try? await Task.sleep(nanoseconds: 10_000_000) // 10ms (usleep(0x2710) in Wispr Flow 0x1002870c0)
+            postedSessionEvent = true
+        }
+
+        // 6. Verify if paste landed when AXValue is readable; fallback to Direct AXSelectedText if unchanged
+        if isAccessibilityTrusted, let element = targetElement, let beforeVal = prePasteAXValue {
+            try? await Task.sleep(nanoseconds: 45_000_000)
+            if let afterVal = readAXValue(of: element), afterVal == beforeVal {
+                if tryDirectAXTextInsertion(text, into: element) {
+                    lastPasteDiagnostic = "Pasted via direct AXSelectedText fallback into \(context.appName)"
+                } else if let hidSource = CGEventSource(stateID: .combinedSessionState),
+                          let hidDown = CGEvent(keyboardEventSource: hidSource, virtualKey: vKeyCode, keyDown: true),
+                          let hidUp = CGEvent(keyboardEventSource: hidSource, virtualKey: vKeyCode, keyDown: false) {
+                    // Wispr Flow 0x1000752cc fallback (.combinedSessionState + .cghidEventTap)
+                    hidDown.flags = .maskCommand
+                    hidUp.flags = .maskCommand
+                    hidDown.post(tap: .cghidEventTap)
+                    try? await Task.sleep(nanoseconds: 5_000_000)
+                    hidUp.post(tap: .cghidEventTap)
+                    lastPasteDiagnostic = "Pasted via HID fallback into \(context.appName)"
+                }
+            } else {
+                lastPasteDiagnostic = "Pasted via ⌘V into \(context.appName)"
+            }
+        } else if isAccessibilityTrusted && postedSessionEvent {
+            lastPasteDiagnostic = "Pasted via ⌘V into \(context.appName)"
+        } else {
+            lastPasteDiagnostic = "Copied to clipboard (Accessibility permission needs reset in Settings)"
+        }
+
+        // 7. Restore clipboard after 500ms if enabled (Wispr Flow 0x100283b88: 0x0007a120 = 500,000 us)
+        if restoreClipboard, let prev = previousClipboard {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            pasteboard.clearContents()
+            pasteboard.setString(prev, forType: .string)
+        }
+
+        return isAccessibilityTrusted
+    }
+}

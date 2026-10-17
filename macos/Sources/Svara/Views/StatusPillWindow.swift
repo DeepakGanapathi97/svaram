@@ -1,0 +1,263 @@
+import SwiftUI
+import AppKit
+
+// MARK: - Non-Activating NSPanel (Replicates Wispr Flow's statusWindow + panel_activation.node)
+public final class NonActivatingStatusPanel: NSPanel {
+    public init(contentRect: NSRect) {
+        super.init(
+            contentRect: contentRect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+
+        self.isFloatingPanel = true
+        self.level = .screenSaver
+        self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        self.isOpaque = false
+        self.backgroundColor = .clear
+        self.hasShadow = false
+        self.hidesOnDeactivate = false
+        self.isMovableByWindowBackground = true
+
+        // Apply Objective-C selector discovered in Wispr Flow's panel_activation.node (ev_954d4bae...)
+        let selector = NSSelectorFromString("_setPreventsActivation:")
+        if self.responds(to: selector) {
+            self.perform(selector, with: NSNumber(value: true))
+        }
+    }
+
+    public override var canBecomeKey: Bool { false }
+    public override var canBecomeMain: Bool { false }
+}
+
+// MARK: - Floating Pill Controller
+@MainActor
+public final class StatusPillWindowController {
+    private var panel: NonActivatingStatusPanel?
+    private let appState: AppState
+
+    public init(appState: AppState) {
+        self.appState = appState
+        setupPanel()
+    }
+
+    private func setupPanel() {
+        let width: CGFloat = 320
+        let height: CGFloat = 60
+        let rect = NSRect(x: 0, y: 0, width: width, height: height)
+
+        let panel = NonActivatingStatusPanel(contentRect: rect)
+        let hostingView = NSHostingView(rootView: StatusPillView(appState: appState))
+        hostingView.frame = rect
+        panel.contentView = hostingView
+
+        positionAtBottomCenter(panel: panel, width: width, height: height)
+        self.panel = panel
+
+        // Start hidden — ONLY show when the user presses Option / records!
+        panel.orderOut(nil)
+
+        appState.onFloatingPillVisibilityChanged = { [weak self] visible in
+            guard let self = self, let panel = self.panel else { return }
+            if visible && self.appState.pillState != .resting {
+                self.reposition()
+                panel.orderFrontRegardless()
+            } else {
+                panel.orderOut(nil)
+            }
+        }
+    }
+
+    public func reposition() {
+        guard let panel = panel else { return }
+        positionAtBottomCenter(panel: panel, width: 320, height: 60)
+    }
+
+    private func positionAtBottomCenter(panel: NSPanel, width: CGFloat, height: CGFloat) {
+        let mouseLocation = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) })
+            ?? NSScreen.main
+            ?? NSScreen.screens.first
+
+        guard let targetScreen = screen else { return }
+        let visibleFrame = targetScreen.visibleFrame
+        let x = visibleFrame.midX - (width / 2.0)
+        let y = visibleFrame.minY + 18.0
+        panel.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+    }
+}
+
+// MARK: - SwiftUI Floating Pill View (Shows ONLY "Svara", Waveform, Done & Close — Never Model IDs)
+public struct StatusPillView: View {
+    @ObservedObject var appState: AppState
+    @ObservedObject var audioService: AudioCaptureService
+
+    public init(appState: AppState) {
+        self.appState = appState
+        self.audioService = appState.audioService
+    }
+
+    public var body: some View {
+        ZStack {
+            if appState.pillState != .resting {
+                pillContent
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(
+                        Capsule()
+                            .fill(Color(red: 0.09, green: 0.10, blue: 0.13).opacity(0.96))
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(borderGradient, lineWidth: 1.5)
+                    )
+                    .shadow(color: Color.black.opacity(0.30), radius: 12, x: 0, y: 5)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var borderGradient: LinearGradient {
+        switch appState.pillState {
+        case .resting:
+            return LinearGradient(
+                colors: [Color.white.opacity(0.22), Color.white.opacity(0.10)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .listeningPTT, .listeningLocked:
+            return LinearGradient(
+                colors: [Color(red: 0.26, green: 0.52, blue: 0.96), Color(red: 0.61, green: 0.32, blue: 0.88)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        case .processing:
+            return LinearGradient(
+                colors: [Color(red: 0.26, green: 0.52, blue: 0.96), Color(red: 0.55, green: 0.36, blue: 0.96)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        case .completed:
+            return LinearGradient(
+                colors: [Color.green.opacity(0.85), Color.mint.opacity(0.65)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        case .error:
+            return LinearGradient(
+                colors: [Color.red.opacity(0.9), Color.orange.opacity(0.8)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var pillContent: some View {
+        switch appState.pillState {
+        case .resting:
+            EmptyView()
+
+        case .listeningPTT, .listeningLocked:
+            listeningPillView
+
+        case .processing:
+            HStack(spacing: 10) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(.white)
+
+                Text("Svara")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+
+                closeButton
+            }
+
+        case .completed:
+            HStack(spacing: 9) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.system(size: 14))
+
+                Text("Svara")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+
+                closeButton
+            }
+
+        case .error:
+            HStack(spacing: 9) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.system(size: 14))
+
+                Text("Svara")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+
+                closeButton
+            }
+        }
+    }
+
+    private var listeningPillView: some View {
+        HStack(spacing: 11) {
+            // Brand label: ONLY "Svara"
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(Color(red: 0.35, green: 0.65, blue: 1.0))
+                    .frame(width: 7, height: 7)
+                Text("Svara")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+
+            // Live Audio Waveform Bars
+            HStack(alignment: .center, spacing: 2.5) {
+                ForEach(Array(audioService.waveformLevels.enumerated()), id: \.offset) { _, level in
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.45, green: 0.72, blue: 1.0), .white],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        )
+                        .frame(width: 3, height: max(4, level * 20))
+                        .animation(.linear(duration: 0.04), value: level)
+                }
+            }
+            .frame(height: 20)
+
+            // Done / Stop Speaking Button (finishes recording & pastes)
+            Button {
+                appState.finishVoiceSession()
+            } label: {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Color(red: 0.45, green: 0.78, blue: 1.0))
+            }
+            .buttonStyle(.plain)
+            .help("Finish speaking and paste")
+
+            // Close / Dismiss Button (immediately closes pill)
+            closeButton
+        }
+    }
+
+    private var closeButton: some View {
+        Button {
+            appState.cancelVoiceSession()
+        } label: {
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: 16))
+                .foregroundStyle(.white.opacity(0.75))
+        }
+        .buttonStyle(.plain)
+        .help("Close Svara pill (Esc)")
+    }
+}

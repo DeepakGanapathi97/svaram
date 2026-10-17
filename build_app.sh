@@ -83,10 +83,10 @@ cp -R "$APP_DIR" "/Applications/Svara.app"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$(pwd)/$APP_DIR" 2>/dev/null || true
 rm -rf "$APP_DIR"
 
-echo "==> Signing /Applications/Svara.app with stable identifier designated requirement..."
-codesign --force --deep --sign - -r='designated => identifier "com.deepakganapathi.svara"' "/Applications/Svara.app"
+echo "==> Signing /Applications/Svara.app with Svara.entitlements and stable designated requirement..."
+codesign --force --deep --entitlements "Svara.entitlements" --sign - -r='designated => identifier "com.deepakganapathi.svara"' "/Applications/Svara.app"
 
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/Svara.app" 2>/dev/null || true
 
-echo "==> Done! Installed canonical /Applications/Svara.app (TCC permissions preserved)"
+echo "==> Done! Installed canonical /Applications/Svara.app"
 ls -lh "/Applications/Svara.app/Contents/MacOS/Svara"

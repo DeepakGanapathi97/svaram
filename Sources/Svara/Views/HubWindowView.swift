@@ -871,10 +871,17 @@ public struct HubWindowView: View {
                             Text(accessibilityBridge.isAccessibilityTrusted ? "Accessibility Auto-Paste Active" : "Accessibility Required for Direct Paste")
                                 .font(.system(size: 13, weight: .medium))
                             if !accessibilityBridge.isAccessibilityTrusted {
-                                Button("Open Accessibility Settings") {
-                                    accessibilityBridge.openAccessibilitySettings()
+                                Button("Reset & Authorize") {
+                                    accessibilityBridge.resetAndReauthorizeAccessibility()
                                 }
                                 .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                                .help("Clears stale macOS TCC code-requirement cache and prompts to authorize Svara")
+
+                                Button("Open Settings") {
+                                    accessibilityBridge.openAccessibilitySettings()
+                                }
+                                .buttonStyle(.bordered)
                                 .controlSize(.small)
                             }
                             Button {
@@ -890,7 +897,7 @@ public struct HubWindowView: View {
                     }
 
                     if !accessibilityBridge.isAccessibilityTrusted {
-                        Text("Tip: In System Settings → Privacy & Security → Accessibility, ensure /Applications/Svara.app is toggled ON (if already ON from an older build, toggle it OFF and back ON once).")
+                        Text("Why toggle alone can fail after a rebuild: macOS System Settings sends code_requirement=<xpc_null> when toggling an existing row, keeping the old binary hash in TCC.db. Click 'Reset & Authorize' above (or remove '-' and re-add '+' /Applications/Svara.app in System Settings) once to bind to Svara's stable identifier.")
                             .font(.system(size: 12))
                             .foregroundStyle(EloquentTheme.textSecondary)
                     }

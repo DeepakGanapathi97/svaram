@@ -38,8 +38,11 @@ public final class SvaraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDe
         // 4. Open Svara Window on launch
         showHubWindow()
 
-        // 5. Refresh Accessibility trust status without popping up a focus-stealing modal dialog
+        // 5. Check Accessibility trust status on launch; if not yet registered in TCC.db, register once with stable DR
         state.accessibilityBridge.refreshTrustStatus()
+        if !state.accessibilityBridge.isAccessibilityTrusted {
+            state.accessibilityBridge.promptForAccessibilityPermission()
+        }
     }
 
     private func setupMainMenu() {
