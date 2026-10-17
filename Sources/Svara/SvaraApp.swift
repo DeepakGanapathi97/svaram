@@ -21,6 +21,9 @@ public final class SvaraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDe
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let state = AppState.shared
 
+        // 0. Setup standard macOS Main Menu (enables ⌘V Paste, ⌘C Copy, ⌘X Cut, ⌘A Select All, ⌘Z Undo in all text fields)
+        setupMainMenu()
+
         // 1. Start the Non-Activating Floating Bottom Pill
         self.pillController = StatusPillWindowController(appState: state)
 
@@ -34,6 +37,46 @@ public final class SvaraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDe
 
         // 4. Open Svara Window on launch
         showHubWindow()
+    }
+
+    private func setupMainMenu() {
+        let mainMenu = NSMenu()
+
+        // App Menu
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu()
+        appMenuItem.submenu = appMenu
+        appMenu.addItem(withTitle: "Open Svara", action: #selector(openHubAction), keyEquivalent: "o")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide Svara", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit Svara", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        // Edit Menu (Required by AppKit for ⌘V Paste, ⌘C Copy, ⌘X Cut, ⌘A Select All in TextField / SecureField)
+        let editMenuItem = NSMenuItem()
+        mainMenu.addItem(editMenuItem)
+        let editMenu = NSMenu(title: "Edit")
+        editMenuItem.submenu = editMenu
+
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redoItem = editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        redoItem.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+
+        // Window Menu
+        let windowMenuItem = NSMenuItem()
+        mainMenu.addItem(windowMenuItem)
+        let windowMenu = NSMenu(title: "Window")
+        windowMenuItem.submenu = windowMenu
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+
+        NSApp.mainMenu = mainMenu
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

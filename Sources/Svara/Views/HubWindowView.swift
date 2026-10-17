@@ -606,6 +606,23 @@ public struct HubWindowView: View {
                         .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
 
                         Button {
+                            pasteApiKeyFromClipboard()
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "doc.on.clipboard")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("Paste")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                            }
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 40)
+                            .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Paste API Key from Clipboard (⌘V)")
+
+                        Button {
                             appState.showRawApiKey.toggle()
                         } label: {
                             Image(systemName: appState.showRawApiKey ? "eye.slash" : "eye")
@@ -615,6 +632,7 @@ public struct HubWindowView: View {
                                 .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
                         }
                         .buttonStyle(.plain)
+                        .help("Show or Hide API Key")
 
                         Button {
                             appState.verifyAndSaveApiKey()
@@ -846,6 +864,16 @@ public struct HubWindowView: View {
     }
 
     // MARK: - Helpers
+    private func pasteApiKeyFromClipboard() {
+        if let str = NSPasteboard.general.string(forType: .string) {
+            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                appState.apiKey = trimmed
+                appState.verifyAndSaveApiKey()
+            }
+        }
+    }
+
     private var inlineApiKeySetupBanner: some View {
         HStack(spacing: 12) {
             Image(systemName: "key.fill")
@@ -853,6 +881,22 @@ public struct HubWindowView: View {
             SecureField("Paste your Gemini API Key here (AIzaSy...) — No login required", text: $appState.apiKey)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13.5, design: .monospaced))
+            Button {
+                pasteApiKeyFromClipboard()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "doc.on.clipboard")
+                        .font(.system(size: 12, weight: .medium))
+                    Text("Paste & Save")
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+                .foregroundStyle(EloquentTheme.textPrimary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color.white))
+                .overlay(Capsule().strokeBorder(EloquentTheme.pillBorder, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
             Button {
                 appState.verifyAndSaveApiKey()
             } label: {
