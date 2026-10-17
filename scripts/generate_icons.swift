@@ -274,7 +274,7 @@ let fm = FileManager.default
 let root = fm.currentDirectoryPath
 
 // 1. Create macOS .iconset and compile AppIcon.icns
-let iconsetDir = "\(root)/Assets/Icons/macos/AppIcon.iconset"
+let iconsetDir = "\(root)/assets/icons/macos/AppIcon.iconset"
 try? fm.createDirectory(atPath: iconsetDir, withIntermediateDirectories: true)
 
 let macIconSpecs: [(String, Int)] = [
@@ -300,15 +300,17 @@ for (filename, px) in macIconSpecs {
 // Save 1024x1024 master PNG
 let master1024 = renderIconImage(size: 1024, includeSquirclePadding: true)
 if let data = pngData(from: master1024, pixelSize: 1024) {
-    try data.write(to: URL(fileURLWithPath: "\(root)/Assets/Icons/svara-icon-1024.png"))
+    try data.write(to: URL(fileURLWithPath: "\(root)/assets/icons/svara-icon-1024.png"))
 }
 
 // 2. Create Windows multi-resolution Svara.ico
 let winAssetsDir = "\(root)/windows/Svara.Windows/Assets"
+let sharedWinIconDir = "\(root)/assets/icons/windows"
 try? fm.createDirectory(atPath: winAssetsDir, withIntermediateDirectories: true)
+try? fm.createDirectory(atPath: sharedWinIconDir, withIntermediateDirectories: true)
 let icoData = createIcoData(sizes: [16, 24, 32, 48, 64, 128, 256])
 try icoData.write(to: URL(fileURLWithPath: "\(winAssetsDir)/Svara.ico"))
-try icoData.write(to: URL(fileURLWithPath: "\(root)/Assets/Icons/Svara.ico"))
+try icoData.write(to: URL(fileURLWithPath: "\(sharedWinIconDir)/Svara.ico"))
 
 // 3. Create Android mipmap launcher icons + Play Store 512x512 icon
 let androidSpecs: [(String, Int)] = [
@@ -326,9 +328,11 @@ for (folder, px) in androidSpecs {
         try data.write(to: URL(fileURLWithPath: "\(dir)/ic_launcher.png"))
     }
 }
+let sharedAndroidIconDir = "\(root)/assets/icons/android"
+try? fm.createDirectory(atPath: sharedAndroidIconDir, withIntermediateDirectories: true)
 let playImg = renderIconImage(size: 512, includeSquirclePadding: false)
 if let data = pngData(from: playImg, pixelSize: 512) {
-    try data.write(to: URL(fileURLWithPath: "\(root)/android/playstore-icon-512.png"))
+    try data.write(to: URL(fileURLWithPath: "\(sharedAndroidIconDir)/playstore-icon-512.png"))
 }
 
 // 4. Write clean vector SVG master
@@ -357,6 +361,6 @@ let svgContent = """
   <rect x="680" y="393" width="66" height="170" rx="33" fill="url(#ivory)"/>
 </svg>
 """
-try svgContent.write(toFile: "\(root)/Assets/Icons/svara-icon.svg", atomically: true, encoding: .utf8)
+try svgContent.write(toFile: "\(root)/assets/icons/svara-icon.svg", atomically: true, encoding: .utf8)
 
 print("Generated macOS iconset, Windows Svara.ico, Android mipmaps, and SVG master.")

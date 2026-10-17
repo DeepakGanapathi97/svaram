@@ -1,5 +1,28 @@
+# macOS / Swift Package Manager / Xcode
 .build/
 .swiftpm/
 *.app/
-.DS_Store
 DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+.DS_Store
+
+# Windows / .NET / Visual Studio
+[Bb]in/
+[Oo]bj/
+windows/dist/
+.vs/
+*.user
+*.suo
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+
+# Local secrets & user environment
+.env
+.env.*
+*.iconset/

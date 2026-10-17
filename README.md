@@ -1,98 +1,233 @@
-# Svara — Cross-Platform Voice-to-Structured-Prompt Assistant (macOS, Windows, Android)
+<div align="center">
 
-**Svara** is a fast, native, zero-local-LLM voice dictation and prompt-structuring assistant powered by your own **Google Gemini API key** (no account, no login, no subscription). It combines **Google AI Edge Eloquent's** clean light-mode UI (`#F4F4EE`) and one-click style transforms (`Structured Prompt`, `Polish`, `Key points`, `Formal`, `Short`, `Long`) with **Wispr Flow's** non-activating floating overlay and active-window direct paste architecture.
+<img src="assets/icons/svara-icon-1024.png" alt="Svara Logo" width="112" height="112" />
+
+# Svara
+
+**Native Cross-Platform Voice-to-Text & Structured Prompt Engine**  
+*Hold one key in any app, speak naturally, and release to auto-paste clean text or structured engineering prompts.*
+
+[![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Android-18181B?style=flat-square)](#architecture--directory-structure)
+[![macOS](https://img.shields.io/badge/macOS-14.0%2B%20(Swift%206)-0D0E11?style=flat-square&logo=apple&logoColor=white)](#macos-quickstart)
+[![Windows](https://img.shields.io/badge/Windows-10%2F11%20(.NET%208%20WPF)-0078D4?style=flat-square&logo=windows&logoColor=white)](#windows-quickstart)
+[![Gemini API](https://img.shields.io/badge/Powered%20by-Gemini%203.5%20Transcribe-F59E0B?style=flat-square&logo=googlegemini&logoColor=white)](#key-features)
+[![License: MIT](https://img.shields.io/badge/License-MIT-15803D?style=flat-square)](LICENSE)
+
+[Overview](#overview) • [Key Features](#key-features) • [Architecture](#architecture--directory-structure) • [Prerequisites](#prerequisites) • [Quickstart](#quickstart--installation) • [Usage](#usage) • [Contributing](#contributing)
+
+</div>
 
 ---
 
-## 1. Repository Structure & Module Separation
+## Overview
+
+**Svara** is an open-source, lightweight, native desktop and mobile voice workflow assistant powered directly by your own **Google Gemini API key** (BYOK — no account, no subscription, and no local LLM memory overhead).
+
+Inspired by the clean light-mode workspace of **Google AI Edge Eloquent** and the system-level OS integration of **Wispr Flow**, Svara captures 16 kHz mono PCM audio from your microphone, reads the active window context, transforms your speech using **Gemini 3.5 Transcribe** (or Gemini 3.8 Flash / Pro), and injects the formatted text directly into whichever editor, terminal, browser, or chat window you are typing in.
+
+---
+
+## Key Features
+
+- **Zero-Focus-Steal Floating Pill**: Uses a non-activating system overlay (`NSPanel` with `_setPreventsActivation:YES` on macOS; `WS_EX_NOACTIVATE | WS_EX_TOPMOST` on Windows) that appears only while recording or processing and never steals keyboard focus from your active app.
+- **Direct Active-Window Auto-Paste**: Reads the focused UI element via Accessibility / UI Automation (`AXUIElement` on macOS, `CUIAutomation8` on Windows), waits for physical modifier release, and injects keystrokes (`⌘V` / `Ctrl+V` / `Shift+Insert` for terminals) directly at your cursor.
+- **6 Instant Writing & Prompt Modes**: Switch between **Structured Prompt**, **Polish**, **Key Points**, **Formal**, **Short**, and **Long** with a single click—either as your default dictation mode or retroactively on any card in History.
+- **Customizable Prompt Structuring**: Choose from 5 built-in prompt presets (**Standard Spec**, **Direct & Concise**, **Role • Task • Constraints**, **Full Engineering Spec**, or **Custom Template**) or edit the underlying system instruction directly in Settings.
+- **Gemini 3.5 Transcribe Prioritized**: Pre-configured with **Gemini 3.5 Transcribe** (`gemini-3.5-transcribe`) as the top recommended model for low-latency voice transcription and prompt structuring, alongside Gemini 3.8 Flash, Pro, and custom model IDs.
+- **Personal Dictionary**: Teach Svara custom names, project codenames, frameworks, and acronyms so they are spelled accurately every time you speak.
+- **Automatic History Expiration**: Configure automatic background cleanup (**30 Days**, **7 Days**, **24 Hours**, or **1 Hour**) so expired recordings are purged automatically every 60 seconds to keep local storage light.
+- **Secure API Key Masking**: Your Gemini API key is verified against the live API, stored locally on your machine, and permanently masked (`••••••••••••`) in the UI once saved.
+
+---
+
+## Technical Stack & Engineering Highlights
+
+| Domain | macOS Implementation (`macos/`) | Windows Implementation (`windows/`) | Android Target (`android/`) |
+| :--- | :--- | :--- | :--- |
+| **UI Framework** | Swift 6, SwiftUI + AppKit | C# 12, .NET 8 WPF (`net8.0-windows`) | Kotlin, Jetpack Compose IME |
+| **Floating Overlay** | `NSPanel` (`.nonactivatingPanel`, `_setPreventsActivation`) | Win32 `WS_EX_NOACTIVATE \| WS_EX_TOOLWINDOW` + `MA_NOACTIVATE` | `InputMethodService` + Overlay |
+| **Global Hotkeys** | `NSEvent` Global/Local Monitors (`flagsChanged` / `keyDown`) | `user32.dll!SetWindowsHookEx(WH_KEYBOARD_LL)` | Hardware / IME Voice Key |
+| **Audio Pipeline** | `AVAudioEngine` → 16 kHz 16-bit Mono PCM WAV + RMS meter | `NAudio.Wasapi` (`WaveInEvent`) → 16 kHz Mono PCM WAV | `AudioRecord` 16 kHz PCM |
+| **Context & Paste** | `AXUIElement` + 4-Event `CGEvent` (`0x37` / `0x09`) to `.cghidEventTap` | `CUIAutomation8` + `user32.dll!SendInput` (`Ctrl+V` / `Shift+Insert`) | `AccessibilityService` + `InputConnection` |
+
+---
+
+## Architecture & Directory Structure
+
+### Voice-to-Paste Execution Pipeline
+
+```mermaid
+flowchart LR
+    A["Hold Shortcut Key\n(Right ⌥ / Right Alt)"] --> B["Capture Active App Context\n(AXUIElement / UIAutomation)"]
+    B --> C["Record 16 kHz Mono WAV\n(AVAudioEngine / WASAPI)"]
+    C --> D["Multimodal Gemini API\n(Gemini 3.5 Transcribe + Dictionary)"]
+    D --> E["Direct Cursor Injection\n(CGEvent ⌘V / SendInput Ctrl+V)"]
+    E --> F["Save to Auto-Expiring\nLocal History"]
+```
+
+### Repository Directory Tree
 
 ```text
 svara/
-├── README.md                                  # Multi-platform architecture, build & debug guide
-├── Package.swift                              # Swift 6.0 Package manifest for macOS (arm64 / x86_64)
-├── Info.plist                                 # macOS app bundle metadata & TCC privacy descriptions
-├── AppIcon.icns                               # Svara custom app icon
-├── build_app.sh                               # Builds & signs canonical /Applications/Svara.app
-├── Sources/Svara/                             # macOS SwiftUI + AppKit source tree
-│   ├── SvaraApp.swift                         # NSApplicationDelegate, MainMenu (⌘V/⌘C), StatusBar, Hub window
-│   ├── Models/Models.swift                    # OutputMode, HotkeyOption, DictationRecord, ActiveAppContext
-│   ├── Services/
-│   │   ├── AppState.swift                     # Central @MainActor ObservableObject state & persistence
-│   │   ├── AudioCaptureService.swift          # AVAudioEngine 16 kHz mono PCM WAV capture + RMS metering
-│   │   ├── AccessibilityBridge.swift          # AXUIElement context reader, refocusing & 4-event CGEvent ⌘V paste
-│   │   ├── GlobalHotkeyService.swift          # Global/local NSEvent.addGlobalMonitorForEvents Push-to-Talk
-│   │   └── GeminiService.swift                # Multimodal Gemini API client (audio/wav + context -> JSON)
-│   └── Views/
-│       ├── HubWindowView.swift                # Google AI Edge Eloquent 5-tab main window UI
-│       └── StatusPillWindow.swift             # Non-activating NSPanel (_setPreventsActivation:YES) floating pill
-├── macos/                                     # macOS platform directory (links to root Swift package & build script)
-│   └── README.md                              # macOS build, TCC signing & debugging instructions
-├── windows/                                   # Windows (.NET 8 WPF + Win32 P/Invoke + UIAutomation + NAudio)
-│   ├── build_windows.ps1                      # Publishes single-file self-contained Svara.exe (win-x64)
+├── README.md                                     # Project documentation, quickstart & architecture guide
+├── LICENSE                                       # MIT open-source license
+├── CONTRIBUTING.md                               # Contributor workflow & platform guidelines
+├── .gitignore                                    # Cross-platform build & local state exclusions
+├── Package.swift                                 # Root Swift Package manifest (targets macos/Sources/Svara)
+├── build_app.sh                                  # One-command macOS release build, bundle & TCC signing script
+├── assets/                                       # Shared cross-platform brand & icon assets
+│   └── icons/
+│       ├── svara-icon.svg                        # Master vector icon specification
+│       ├── svara-icon-1024.png                   # 1024×1024 master preview PNG
+│       ├── macos/
+│       │   └── AppIcon.icns                      # Compiled macOS Retina icon bundle
+│       ├── windows/
+│       │   └── Svara.ico                         # Multi-resolution Windows icon (16–256px)
+│       └── android/
+│           └── playstore-icon-512.png            # 512×512 Android store icon
+├── macos/                                        # Native macOS Application (Swift 6, SwiftUI + AppKit)
+│   ├── README.md                                 # macOS TCC code-signing & debugging notes
+│   ├── Info.plist                                # Bundle metadata & microphone/accessibility usage strings
+│   ├── Svara.entitlements                        # Audio input & Apple Events entitlements
+│   └── Sources/
+│       └── Svara/
+│           ├── SvaraApp.swift                    # App delegate, menu bar item & window controller
+│           ├── Models/
+│           │   └── AppModels.swift               # Modes, prompt presets, hotkeys & retention models
+│           ├── Services/
+│           │   ├── AppState.swift                # Central observable state, settings & retention timer
+│           │   ├── AudioCaptureService.swift     # AVAudioEngine 16 kHz mono WAV capture + RMS metering
+│           │   ├── AccessibilityBridge.swift     # AXUIElement context reader & 4-event CGEvent ⌘V paste
+│           │   ├── GlobalHotkeyService.swift     # Global Push-to-Talk, double-tap lock & Esc cancel
+│           │   └── GeminiService.swift           # Multimodal Gemini API client
+│           └── Views/
+│               ├── HubWindowView.swift           # 5-tab main desktop window (Record, History, Dictionary, Settings, Guide)
+│               └── StatusPillWindow.swift        # Non-activating floating NSPanel overlay
+├── windows/                                      # Native Windows Application (.NET 8 WPF + Win32 + WASAPI)
+│   ├── build_windows.ps1                         # Single-file self-contained win-x64 publish script
 │   └── Svara.Windows/
-│       ├── Svara.Windows.csproj               # .NET 8 (net8.0-windows) project with NAudio.Wasapi & UIAutomationClient
-│       ├── app.manifest                       # PerMonitorV2 DPI & execution level manifest
-│       ├── App.xaml / App.xaml.cs             # Windows application lifecycle & global hook startup
-│       ├── Models/SvaraModels.cs              # Shared modes, hotkeys, and dictation record models
+│       ├── Svara.Windows.csproj                  # .NET 8 project (NAudio.Wasapi + UIAutomationClient)
+│       ├── app.manifest                          # PerMonitorV2 DPI & UAC execution level manifest
+│       ├── App.xaml                              # WPF application resources
+│       ├── App.xaml.cs                           # Application startup & global hook lifecycle
+│       ├── Assets/
+│       │   └── Svara.ico                         # Embedded Windows window & taskbar icon
+│       ├── Models/
+│       │   └── SvaraModels.cs                    # Modes, prompt presets, hotkeys & retention models
 │       ├── Services/
-│       │   ├── AppState.cs                    # State management, %LOCALAPPDATA%\Svara persistence
-│       │   ├── Win32KeyboardHookService.cs    # SetWindowsHookEx(WH_KEYBOARD_LL) global Push-to-Talk hook
-│       │   ├── UIAutomationBridge.cs          # CUIAutomation8 context reader + SendInput(Ctrl+V / Shift+Insert)
-│       │   ├── WasapiAudioCaptureService.cs   # 16 kHz mono WAV recorder + RMS waveform publisher
-│       │   └── GeminiService.cs               # Multimodal Gemini API client for Windows
+│       │   ├── AppState.cs                       # State management, %LOCALAPPDATA% persistence & retention sweep
+│       │   ├── WasapiAudioCaptureService.cs      # 16 kHz mono WAV recorder + RMS waveform publisher
+│       │   ├── UIAutomationBridge.cs             # CUIAutomation8 context reader + SendInput Ctrl+V / Shift+Insert
+│       │   ├── Win32KeyboardHookService.cs       # Low-level WH_KEYBOARD_LL global hotkey hook
+│       │   └── GeminiService.cs                  # Multimodal Gemini API client
 │       └── Views/
-│           ├── HubMainWindow.xaml / .cs       # Google AI Edge Eloquent UI for Windows
-│           └── StatusPillOverlayWindow.xaml / .cs # Win32 WS_EX_NOACTIVATE | WS_EX_TOPMOST floating pill
-├── android/                                   # Android platform workspace (prepared for Wispr Flow APK port)
-│   └── README.md                              # Android InputMethodService + AccessibilityService architecture spec
-└── docs/                                      # Reverse-engineering & architecture documentation
-    ├── wispr_flow_macos_reverse_engineering_report.md
-    └── wispr_flow_windows_reverse_engineering_report.md
+│           ├── HubMainWindow.xaml                # 5-tab main desktop window UI (XAML)
+│           ├── HubMainWindow.xaml.cs             # Main window interaction logic
+│           ├── StatusPillOverlayWindow.xaml      # Non-activating floating status pill UI (XAML)
+│           └── StatusPillOverlayWindow.xaml.cs   # Win32 WS_EX_NOACTIVATE overlay interop
+├── android/                                      # Android Platform Target (IME + Accessibility Service)
+│   ├── README.md                                 # Android InputMethodService & AccessibilityService spec
+│   └── res/                                      # Adaptive launcher mipmap resources (mdpi–xxxhdpi)
+├── scripts/                                      # Build & asset automation scripts
+│   └── generate_icons.swift                      # Deterministic CoreGraphics cross-platform icon generator
+└── docs/                                         # Deep-dive systems & architecture documentation
+    ├── architecture-macos.md                     # macOS NSPanel, TCC & CGEvent direct-paste internals
+    └── architecture-windows.md                   # Windows WH_KEYBOARD_LL, UIAutomation & SendInput internals
 ```
 
 ---
 
-## 2. Platform Architecture Overview
+## Prerequisites
 
-### 2.1 macOS (`/macos` & `/Sources/Svara`)
-- **Non-Activating Floating Pill ([`StatusPillWindow.swift`](Sources/Svara/Views/StatusPillWindow.swift))**:
-  - Uses `NSPanel` with `.nonactivatingPanel`, `.canJoinAllSpaces`, `.fullScreenAuxiliary`, `level = .screenSaver`, and private Objective-C selector `_setPreventsActivation:true` (`ev_954d4bae878532770019b1d4a79dd9b8b38424d58df02527e93fd6c3bf44888e`).
-  - Hidden (`orderOut(nil)`) when idle; appears only during active voice capture/processing, displays strictly **`"Svara"`**, and includes **Done (`✓`)** and **Close (`✕`)** buttons.
-- **Direct Paste & Active Context ([`AccessibilityBridge.swift`](Sources/Svara/Services/AccessibilityBridge.swift))**:
-  - Reads the active application (`NSWorkspace.shared.frontmostApplication`) and focused `AXUIElement` (`kAXFocusedUIElementAttribute`, `kAXSelectedTextAttribute`, `kAXValueAttribute`).
-  - Saves `savedFocusedElement` at dictation start and refocuses it prior to pasting if focus drifted.
-  - Waits for physical `Option` (`⌥`) key release, clears any lingering `Option` key state on a private `CGEventSource(stateID: .privateState)`, and posts the 4-event `⌘V` sequence (`cmdDown 0x37` → `vDown 0x09` → `vUp 0x09` → `cmdUp 0x37`) to `.cghidEventTap`.
-  - **TCC Signing Stability**: [`build_app.sh`](build_app.sh) installs a single canonical `/Applications/Svara.app` bundle signed with an explicit designated requirement (`-r='designated => identifier "com.deepakganapathi.svara"'`) so macOS TCC (`TCC.db`) authorizes the bundle identifier rather than a per-build `cdhash`.
+### 1. Google Gemini API Key (All Platforms)
+- Generate a free or paid API key from [Google AI Studio](https://aistudio.google.com/app/apikey).
+- No third-party account or backend server is required; Svara communicates directly with `https://generativelanguage.googleapis.com`.
 
-### 2.2 Windows (`/windows/Svara.Windows`)
-Modeled directly on our REA reverse-engineering of `wispr-flow-1-5-55.exe` and `Wispr Flow Helper.exe` ([`docs/wispr_flow_windows_reverse_engineering_report.md`](docs/wispr_flow_windows_reverse_engineering_report.md)):
-- **Global Hotkey Hook ([`Win32KeyboardHookService.cs`](windows/Svara.Windows/Services/Win32KeyboardHookService.cs))**:
-  - Uses `user32.dll!SetWindowsHookEx(WH_KEYBOARD_LL)` to intercept Push-to-Talk (`Right Alt`, `Left Alt`, `Right Ctrl`, `Ctrl+Space`), double-tap lock, and `Esc` cancel while ignoring synthetic `LLKHF_INJECTED` events.
-- **Non-Activating Floating Pill ([`StatusPillOverlayWindow.xaml.cs`](windows/Svara.Windows/Views/StatusPillOverlayWindow.xaml.cs))**:
-  - Applies `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST` via `SetWindowLongPtr` and intercepts `WM_MOUSEACTIVATE` returning `MA_NOACTIVATE (3)` so clicking `✓` or `✕` never steals focus from the active Windows editor.
-- **UI Automation & `SendInput` Paste ([`UIAutomationBridge.cs`](windows/Svara.Windows/Services/UIAutomationBridge.cs))**:
-  - Extracts focused element context via `Interop.UIAutomationClient` (`CUIAutomation8`), skips password fields (`CurrentIsPassword`), verifies clipboard writes via `GetClipboardSequenceNumber()`, clears held `Alt` modifiers, refocuses the saved `IUIAutomationElement`, and dispatches atomic `Ctrl+V` (or `Shift+Insert` for terminals) via `user32.dll!SendInput`.
+### 2. Platform Toolchains
+- **macOS**:
+  - **OS**: macOS 14.0 (Sonoma) or later (Apple Silicon `arm64` or Intel `x86_64`).
+  - **Compiler**: Xcode 15.4+ **or** Xcode Command Line Tools (`xcode-select --install`, Swift 5.10 / 6.0+).
+- **Windows**:
+  - **OS**: Windows 10 (19041+) or Windows 11 (`x64` or `ARM64`).
+  - **SDK**: [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`net8.0-windows`).
 
 ---
 
-## 3. Setup, Build & Debug Instructions (For Developers & Autonomous Coding Agents)
+## Quickstart & Installation
 
-### macOS Build & Run
+### 1. Clone the Repository
+
 ```bash
-# Build Release binary, package /Applications/Svara.app, sign with stable TCC requirement, and launch:
-./build_app.sh
-open /Applications/Svara.app
+git clone https://github.com/DeepakGanapathi97/svara.git
+cd svara
 ```
-- **Compiler Note for Coding Agents on macOS**: When building with `/Library/Developer/CommandLineTools` (Swift 6.4 without full Xcode.app), do **not** use `@State` macros inside SwiftUI views (`libSwiftUIMacros` is not bundled in CommandLineTools). Store view state on `@ObservedObject var appState: AppState`.
-- **Verifying macOS Accessibility Trust**:
-  ```bash
-  codesign -dv -r- /Applications/Svara.app
-  # Must show: designated => identifier "com.deepakganapathi.svara"
-  ```
 
-### Windows Build & Run (Windows 10/11 x64 with .NET 8 SDK)
+### 2. macOS Quickstart
+
+Run the included build script to compile the release binary, package the `.icns` icon and `Info.plist`, install the canonical bundle to `/Applications/Svara.app`, and sign it with a stable TCC designated requirement:
+
+```bash
+chmod +x build_app.sh
+./build_app.sh
+open -a /Applications/Svara.app
+```
+
+**First-Run macOS Permissions:**
+1. Open **Svara → Settings**, paste your **Gemini API Key**, and click **Save & Verify**.
+2. Grant **Microphone** access when prompted on your first recording.
+3. To enable automatic pasting into other apps, open **System Settings → Privacy & Security → Accessibility** and toggle on **Svara** (`/Applications/Svara.app`).
+   > **Note on Rebuilds:** `build_app.sh` signs `/Applications/Svara.app` with `designated => identifier "com.deepakganapathi.svara"`, ensuring macOS retains your Accessibility permission across local code changes and rebuilds.
+
+### 3. Windows Quickstart
+
+Open PowerShell and run the Windows build script to compile and publish a self-contained single-file executable (`windows/dist/Svara.exe`):
+
 ```powershell
 cd windows
 .\build_windows.ps1
 .\dist\Svara.exe
 ```
+
+Or run directly during development with the .NET CLI:
+
+```powershell
+dotnet run --project windows\Svara.Windows\Svara.Windows.csproj -c Release
+```
+
+---
+
+## Usage
+
+### Global Voice Dictation & Direct Paste
+1. Click into **any text box** in any application (VS Code, Cursor, Chrome, Slack, Notion, Terminal, Word, etc.).
+2. **Push-to-Talk**: Hold down your configured shortcut key (**Right Option `⌥`** on macOS; **Right Alt** on Windows) and speak naturally.
+3. **Hands-Free Lock**: Double-tap your shortcut key to lock recording on for longer thoughts; press the shortcut key again (or click **✓** on the floating pill) when finished, or press **Esc** (or click **✕**) to cancel.
+4. Release the key—Svara formats your speech using your active mode and pastes the result directly at your cursor.
+
+### Workspace Sections
+- **Record**: View and copy your most recent recording immediately, switch between output styles (**Polish**, **Structured Prompt**, **Key Points**, **Formal**, **Short**, **Long**) with one click, or type rough notes to structure them.
+- **History**: Search past recordings, toggle **"See original"** to compare your raw speech against the structured output, re-run any recording through a different mode, or delete individual items.
+- **Dictionaries**: Add custom names, product terms, and abbreviations so Gemini spells them accurately every time.
+- **Settings**:
+  - **API Key**: Save and verify your Gemini API key (automatically masked once saved).
+  - **Model Selection**: Choose **Gemini 3.5 Transcribe (Recommended)**, Gemini 3.8 Flash, Gemini 3.8 Pro, or a custom model ID.
+  - **Prompt Structuring**: Select your default output mode, pick a structured prompt preset, or customize the system instruction template.
+  - **History Auto-Cleanup**: Set your automatic expiration timeline (**30 Days**, **7 Days**, **24 Hours**, or **1 Hour**).
+- **How It Works**: Built-in, non-technical quick reference guide for everyday users.
+
+---
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request.
+
+1. Fork the repository and create your branch (`git checkout -b feat/amazing-feature`).
+2. Test your changes locally (`./build_app.sh` on macOS or `.\windows\build_windows.ps1` on Windows).
+3. Commit using Conventional Commits (`git commit -m "feat: add amazing feature"`).
+4. Push to your fork and open a Pull Request.
+
+---
+
+## License
+
+Distributed under the **MIT License**. See [LICENSE](LICENSE) for full details.

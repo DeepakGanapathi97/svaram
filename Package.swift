@@ -12,7 +12,7 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Svara",
-            path: "Sources/Svara",
+            path: "macos/Sources/Svara",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),
