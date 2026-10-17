@@ -1,48 +1,46 @@
-# Svara — Native macOS AI Voice-to-Structured-Prompt Studio
+# Svara — AI Voice-to-Structured-Prompt Engine (macOS, Windows & Android)
 
-**Svara** combines the clean, minimal UI of **Google AI Edge Eloquent** with the zero-local-LLM cloud architecture of **Wispr Flow**—powered by your own **Gemini API Key** (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.5-transcribe`, or `gemini-4-argon`) with **no login or subscription required**.
+**Svara** (Sanskrit: *Voice / Musical Note*) is a lightweight, zero-local-LLM voice dictation and prompt-structuring suite inspired by **Wispr Flow** and styled after **Google AI Edge Eloquent**.
 
----
-
-## Why Svara?
-
-| Feature | Google AI Edge Eloquent | Wispr Flow | **Svara** |
-| :--- | :--- | :--- | :--- |
-| **Local LLM RAM / Battery Drain** | High (loads local Gemma model in RAM) | Zero (cloud pipeline) | **Zero (0 MB local model RAM, 0% idle CPU)** |
-| **App Footprint** | Native | ~303 MB Electron bundle | **~2.0 MB Pure Native Swift (`arm64`)** |
-| **Subscription / Account** | Free (local hardware cost) | Paid Subscription + Login | **No Login • Bring Your Own Gemini API Key** |
-| **UI Aesthetic** | Clean Material 3 Light UI | Heavy Multi-Window Hub | **Google Eloquent UI + Non-Activating Bottom Pill** |
-| **Instant Per-Card Transforms** | `Polish`, `Key points`, `Formal`, `Short`, `Long` | Separate Transforms Tab | **`Polish`, `Structured Prompt`, `Key points`, `Formal`, `Short`, `Long` + `See original`** |
+Unlike local-LLM dictation tools that keep multi-gigabyte models loaded in RAM and drain battery, **Svara** uses a **0 MB local LLM footprint** and connects directly to your own **Google Gemini API Key** (no account, no login, and no monthly subscription required).
 
 ---
 
-## Key Features
+## Multi-Platform Roadmap & Repository Architecture
 
-1. **Global Push-to-Talk & Hands-Free Shortcut**:
-   - Hold **Right Option (`⌥`)**, **Fn / Globe (`🌐`)**, **Option + Space (`⌥Space`)**, or **Control + Space (`⌃Space`)** anywhere on macOS to speak.
-   - Release to immediately structure your voice with Gemini and paste (`⌘V`) into your active window.
-   - Tap quickly to lock into **Hands-Free Mode**.
-2. **Non-Activating Floating Bottom Pill (`_setPreventsActivation:YES`)**:
-   - Uses `NSPanel` with `.nonactivatingPanel` and Objective-C `_setPreventsActivation:YES` so your active editor, browser, or terminal cursor never loses focus.
-3. **Google AI Edge Eloquent Dictation History & Per-Card Transform Pills**:
-   - Searchable dictation history grouped by date.
-   - Toggle **`See original`** on any card to view your verbatim spoken words.
-   - Click **`Polish`**, **`Structured Prompt`**, **`Key points`**, **`Formal`**, **`Short`**, or **`Long`** on any card to re-transform it in place and copy to clipboard.
-4. **Active Window Accessibility Context (`AXUIElement`)**:
-   - Reads the active application, highlighted text (`AXSelectedText`), and cursor neighborhood (`AXValue`) so Gemini adapts to your active context.
+Just like Wispr Flow ships across desktop and mobile environments, **Svara** is designed across three native targets:
+
+| Platform | Target Artifact | Core OS Integration | Status |
+|---|---|---|---|
+| **1. macOS (MacBook)** | `Svara.app` (`/Applications/Svara.app`) | `AVAudioEngine` (16 kHz mono WAV) + `NonActivatingStatusPanel` (`_setPreventsActivation:YES`) + `AXUIElement` active-window context + `CGEventPost(Cmd+V)` direct auto-paste | **Built & Active** (`Sources/Svara`) |
+| **2. Windows** | `Svara-Setup.exe` (Win32 / WPF / Tauri) | WASAPI 16 kHz PCM capture + `WS_EX_NOACTIVATE \| WS_EX_TOPMOST` floating pill + Windows UI Automation (`IUIAutomation`) + `SendInput(Ctrl+V)` auto-paste | **Planned (Phase 2)** (`platforms/windows`) |
+| **3. Android** | `Svara.apk` (Kotlin / Jetpack Compose) | Android `InputMethodService` (Custom Voice IME Keyboard) + `AccessibilityService` floating pill overlay + `AudioRecord` 16 kHz WAV + `InputConnection.commitText()` direct insertion | **Planned (Phase 3)** (`platforms/android`) |
 
 ---
 
-## Build & Run
+## Key Features (macOS)
+
+1. **Google AI Edge Eloquent UI**:
+   - Clean light-mode interface (`#FFFFFF` sidebar, `#F3F5F9` rounded canvas, `#C2E7FF` active pill navigation).
+   - **Dictation History** cards with `See original` / `Hide original` toggle and 1-click transform pills: **Structured Prompt**, **Polish**, **Key points**, **Formal**, **Short**, and **Long**.
+2. **Bring-Your-Own Gemini API Key (Settings Only, Locked After Save)**:
+   - Enter your Gemini API key once in **Settings** (`Save & Verify`).
+   - Once saved & verified, the key is locked and hidden (`••••••••••••••••••••••••••••••••`) so it can never be viewed in plain text.
+3. **Auto-Hiding Floating Pill (`Svara`)**:
+   - Hidden when idle—appears **only** when you press **Option (`⌥`)**.
+   - Displays only **`Svara`**, live audio waveform bars, a **Done (`✓`)** button, and a **Close (`✕`)** button.
+   - Automatically disappears as soon as your structured text is pasted into your active text box.
+4. **Direct Auto-Paste into Active Text Box**:
+   - Reads the active application context via `AXUIElement` and synthesizes pure `⌘V` (`CGEventSource(stateID: .privateState)`) directly into the focused text field of any app (Antigravity, Cursor, VS Code, Chrome, Notes, Slack, etc.).
+
+---
+
+## Building & Installing on macOS
 
 ```bash
-chmod +x build_app.sh
 ./build_app.sh
-open Svara.app
+open /Applications/Svara.app
 ```
 
----
-
-## Documentation
-
-- [How Wispr Flow Works — Reverse-Engineering Manual](docs/WISPR_FLOW_REVERSE_ENGINEERING.md)
+> **Note on macOS Accessibility Permission (Direct Auto-Paste)**:
+> After building `/Applications/Svara.app`, enable **Svara** once in **System Settings → Privacy & Security → Accessibility** so macOS allows Svara to synthesize `⌘V` into your active text box.

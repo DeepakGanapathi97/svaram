@@ -118,6 +118,18 @@ public actor GeminiService {
             throw GeminiServiceError.emptyModelOutput
         }
 
+        if modelId.contains("transcribe") {
+            let structured = (try? await transformText(
+                sourceText: cleaned,
+                apiKey: trimmedKey,
+                modelId: "gemini-3.8-flash",
+                targetMode: mode,
+                customSystemInstruction: customSystemInstruction,
+                dictionaryTerms: dictionaryTerms
+            )) ?? cleaned
+            return (originalTranscript: cleaned, structuredOutput: structured.isEmpty ? cleaned : structured)
+        }
+
         return splitOriginalAndStructured(from: cleaned)
     }
 
