@@ -1,35 +1,60 @@
 # Contributing to Svara
 
-Thank you for your interest in contributing to **Svara**! We welcome bug fixes, platform enhancements, prompt presets, and documentation improvements across macOS, Windows, and Android.
+Thank you for your interest in contributing to **Svara**! This document covers the repository structure, build commands, and technical guidelines for contributors.
+
+For deep-dive platform internals, see:
+- [macOS Architecture (`docs/architecture-macos.md`)](docs/architecture-macos.md)
+- [Windows Architecture (`docs/architecture-windows.md`)](docs/architecture-windows.md)
 
 ---
 
-## Development Workflow
+## Repository Structure
 
-1. **Fork & Clone**
-   ```bash
-   git clone https://github.com/<your-username>/svara.git
-   cd svara
-   ```
-2. **Create a Feature Branch**
-   ```bash
-   git checkout -b feat/your-feature-name
-   ```
-3. **Build & Verify Locally**
-   - **macOS**: Run `./build_app.sh` to compile the release binary and verify `/Applications/Svara.app` launches and retains TCC Accessibility trust.
-   - **Windows**: Run `cd windows && .\build_windows.ps1` to verify the `.NET 8` WPF build and single-file publish.
-4. **Open a Pull Request**
-   - Keep pull requests focused on a single concern.
-   - Use Conventional Commits (`feat(macos): ...`, `fix(windows): ...`, `docs: ...`).
+```text
+svara/
+├── README.md                                     # User-facing product overview & quickstart
+├── LICENSE                                       # MIT open-source license
+├── CONTRIBUTING.md                               # Contributor workflow, directory layout & build guide
+├── Package.swift                                 # Root Swift Package manifest (targets macos/Sources/Svara)
+├── build_app.sh                                  # One-command macOS release build, bundle & signing script
+├── assets/icons/                                 # Cross-platform icon assets (.svg, .png, .icns, .ico)
+├── macos/                                        # Native macOS App (Swift 6, SwiftUI + AppKit)
+│   ├── Info.plist                                # Bundle metadata & permission descriptions
+│   ├── Svara.entitlements                        # Audio input & Apple Events entitlements
+│   └── Sources/Svara/                            # Models, Services, Views & SvaraApp entry point
+├── windows/                                      # Native Windows App (.NET 8 WPF + Win32 + WASAPI)
+│   ├── build_windows.ps1                         # Single-file self-contained win-x64 publish script
+│   └── Svara.Windows/                            # Models, Services, Views & .csproj
+├── android/                                      # Android Platform Target (IME + Accessibility Service)
+├── scripts/generate_icons.swift                  # Deterministic CoreGraphics icon generator
+└── docs/                                         # Platform architecture documentation
+```
 
 ---
 
-## Platform Guidelines
+## Local Development & Build
 
-- **macOS (`macos/Sources/Svara`)**:
-  - Maintain compatibility with both full Xcode and CommandLineTools (`swift build -c release`).
-  - Preserve the designated code-signing requirement (`designated => identifier "com.deepakganapathi.svara"`) in `build_app.sh` so rebuilds do not invalidate macOS Accessibility permissions.
-- **Windows (`windows/Svara.Windows`)**:
-  - Ensure `StatusPillOverlayWindow` preserves `WS_EX_NOACTIVATE | WS_EX_TOPMOST` so clicking the floating pill never steals focus from the user's active editor.
-- **Icons & Brand Assets (`scripts/generate_icons.swift`)**:
-  - Regenerate cross-platform icons deterministically via `swift scripts/generate_icons.swift` rather than committing hand-edited raster files.
+### macOS
+```bash
+git clone https://github.com/DeepakGanapathi97/svara.git
+cd svara
+chmod +x build_app.sh
+./build_app.sh
+open -a /Applications/Svara.app
+```
+
+### Windows
+```powershell
+git clone https://github.com/DeepakGanapathi97/svara.git
+cd svara\windows
+.\build_windows.ps1
+.\dist\Svara.exe
+```
+
+---
+
+## Pull Request Guidelines
+
+1. Create a feature branch (`git checkout -b feat/your-feature-name`).
+2. Test your changes locally on macOS (`./build_app.sh`) or Windows (`.\windows\build_windows.ps1`).
+3. Use Conventional Commits (`feat:`, `fix:`, `docs:`) and open a Pull Request.
