@@ -8,15 +8,42 @@ public final class AccessibilityBridge: ObservableObject {
     @Published public var lastTargetApp: ActiveAppContext = .empty
 
     private var workspaceObserver: NSObjectProtocol?
+    private var trustPollTimer: Timer?
+    private var savedFocusedElement: AXUIElement?
+
+    private static let ignoredBundleIds: Set<String> = [
+        "com.deepakganapathi.svara",
+        "com.apple.UserNotificationCenter",
+        "com.apple.systempreferences",
+        "com.apple.controlcenter"
+    ]
+
+    private static let ignoredAppNames: Set<String> = [
+        "Svara",
+        "UserNotificationCenter",
+        "System Settings"
+    ]
 
     public init() {
         refreshTrustStatus()
         captureInitialExternalApp()
         observeWorkspaceActivation()
+        startTrustPolling()
     }
 
     public func refreshTrustStatus() {
-        self.isAccessibilityTrusted = AXIsProcessTrusted()
+        let trusted = AXIsProcessTrusted()
+        if self.isAccessibilityTrusted != trusted {
+            self.isAccessibilityTrusted = trusted
+        }
+    }
+
+    private func startTrustPolling() {
+        trustPollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshTrustStatus()
+            }
+        }
     }
 
     public func promptForAccessibilityPermission() {
@@ -30,21 +57,28 @@ public final class AccessibilityBridge: ObservableObject {
         }
     }
 
-    private func captureInitialExternalApp() {
+    private func isIgnoredTarget(bundleId: String, appName: String, pid: pid_t) -> Bool {
         let myPID = ProcessInfo.processInfo.processIdentifier
-        if let front = NSWorkspace.shared.frontmostApplication,
-           front.processIdentifier != myPID,
-           front.localizedName != "Svara" {
+        if pid == myPID || pid <= 0 { return true }
+        if Self.ignoredBundleIds.contains(bundleId) { return true }
+        if Self.ignoredAppNames.contains(appName) { return true }
+        return false
+    }
+
+    private func captureInitialExternalApp() {
+        if let front = NSWorkspace.shared.frontmostApplication {
             let name = front.localizedName ?? "Application"
             let bundleId = front.bundleIdentifier ?? ""
-            self.lastTargetApp = ActiveAppContext(
-                appName: name,
-                bundleId: bundleId,
-                category: ActiveAppContext.categorize(bundleId: bundleId, appName: name),
-                selectedText: "",
-                surroundingText: "",
-                processIdentifier: front.processIdentifier
-            )
+            if !isIgnoredTarget(bundleId: bundleId, appName: name, pid: front.processIdentifier) {
+                self.lastTargetApp = ActiveAppContext(
+                    appName: name,
+                    bundleId: bundleId,
+                    category: ActiveAppContext.categorize(bundleId: bundleId, appName: name),
+                    selectedText: "",
+                    surroundingText: "",
+                    processIdentifier: front.processIdentifier
+                )
+            }
         }
     }
 
@@ -57,12 +91,11 @@ public final class AccessibilityBridge: ObservableObject {
             guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
                 return
             }
-            let myBundleId = Bundle.main.bundleIdentifier ?? "com.deepakganapathi.svara"
-            if app.bundleIdentifier != myBundleId, app.localizedName != "Svara" {
-                Task { @MainActor [weak self] in
-                    guard let self = self else { return }
-                    let name = app.localizedName ?? "Application"
-                    let bundleId = app.bundleIdentifier ?? ""
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                let name = app.localizedName ?? "Application"
+                let bundleId = app.bundleIdentifier ?? ""
+                if !self.isIgnoredTarget(bundleId: bundleId, appName: name, pid: app.processIdentifier) {
                     self.lastTargetApp = ActiveAppContext(
                         appName: name,
                         bundleId: bundleId,
@@ -83,13 +116,21 @@ public final class AccessibilityBridge: ObservableObject {
 
     public func captureContext() -> ActiveAppContext {
         refreshTrustStatus()
+        savedFocusedElement = nil
 
         let myPID = ProcessInfo.processInfo.processIdentifier
         var targetApp = NSWorkspace.shared.frontmostApplication
 
-        // If Svara is frontmost but no text field inside Svara is focused, target the user's previous active app
-        if targetApp?.processIdentifier == myPID && !isTextFieldFocusedInSvara && lastTargetApp.processIdentifier != 0 {
-            targetApp = NSRunningApplication(processIdentifier: lastTargetApp.processIdentifier)
+        if let front = targetApp {
+            let fName = front.localizedName ?? ""
+            let fBundle = front.bundleIdentifier ?? ""
+            if (front.processIdentifier == myPID && !isTextFieldFocusedInSvara)
+                || Self.ignoredBundleIds.contains(fBundle)
+                || Self.ignoredAppNames.contains(fName) {
+                if lastTargetApp.processIdentifier > 0 {
+                    targetApp = NSRunningApplication(processIdentifier: lastTargetApp.processIdentifier)
+                }
+            }
         }
 
         let appName = targetApp?.localizedName ?? lastTargetApp.appName
@@ -108,6 +149,7 @@ public final class AccessibilityBridge: ObservableObject {
             let err = AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &focusedValue)
             if err == .success, let focusedObj = focusedValue {
                 let focusedElement = focusedObj as! AXUIElement
+                self.savedFocusedElement = focusedElement
 
                 var selRef: CFTypeRef?
                 if AXUIElementCopyAttributeValue(focusedElement, kAXSelectedTextAttribute as CFString, &selRef) == .success,
@@ -135,7 +177,7 @@ public final class AccessibilityBridge: ObservableObject {
             surroundingText: surroundingText,
             processIdentifier: pid
         )
-        if pid != myPID && pid > 0 {
+        if !isIgnoredTarget(bundleId: bundleId, appName: appName, pid: pid) {
             self.lastTargetApp = context
         }
         return context
@@ -163,8 +205,17 @@ public final class AccessibilityBridge: ObservableObject {
             return true
         }
 
-        // 3. Ensure the target external application is active and frontmost before posting Cmd+V
-        let targetPID = (context.processIdentifier != myPID && context.processIdentifier > 0)
+        // 3. Wait up to 240ms for physical Option/Alt modifier key release so held Option never turns Cmd+V into Cmd+Option+V
+        for _ in 0..<16 {
+            let flags = CGEventSource.flagsState(.combinedSessionState)
+            if !flags.contains(.maskAlternate) {
+                break
+            }
+            try? await Task.sleep(nanoseconds: 15_000_000)
+        }
+
+        // 4. Ensure the target external application is active and frontmost before posting Cmd+V
+        let targetPID = (!isIgnoredTarget(bundleId: context.bundleId, appName: context.appName, pid: context.processIdentifier))
             ? context.processIdentifier
             : lastTargetApp.processIdentifier
 
@@ -172,38 +223,53 @@ public final class AccessibilityBridge: ObservableObject {
             if let runningApp = NSRunningApplication(processIdentifier: targetPID) {
                 if !runningApp.isActive {
                     runningApp.activate(options: [.activateIgnoringOtherApps])
-                    try? await Task.sleep(nanoseconds: 140_000_000)
+                    try? await Task.sleep(nanoseconds: 120_000_000)
                 }
             }
         }
 
-        // Brief settle delay so any physical Option key release finishes before Cmd+V is synthesized
-        try? await Task.sleep(nanoseconds: 50_000_000)
-
-        // 4. If Accessibility permission is not yet granted, prompt the user and try System Events fallback
-        if !isAccessibilityTrusted {
-            promptForAccessibilityPermission()
-            let fallbackSuccess = triggerSystemEventsCmdV()
-            return fallbackSuccess
+        // 5. Refocus the saved AXUIElement if Accessibility is trusted and focus drifted
+        if isAccessibilityTrusted, let savedEl = savedFocusedElement {
+            AXUIElementSetAttributeValue(savedEl, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         }
 
-        // 5. Synthesize pure Cmd+V using a private CGEventSource so physical Option modifier never turns Cmd+V into Cmd+Option+V
+        // IMPORTANT: Never call promptForAccessibilityPermission() inside pasteText()!
+        // Triggering the macOS UserNotificationCenter modal during paste steals focus away from the active text field.
         guard let source = CGEventSource(stateID: .privateState) else {
             return false
         }
 
-        let keyV: CGKeyCode = 0x09 // kVK_ANSI_V
-        guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyV, keyDown: true),
-              let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyV, keyDown: false) else {
+        // 6. Clear any lingering Option key-down state and post complete 4-event Cmd+V sequence (Cmd Down -> V Down -> V Up -> Cmd Up)
+        let keyLeftOption: CGKeyCode = 0x3A
+        let keyRightOption: CGKeyCode = 0x3D
+        let keyCommand: CGKeyCode = 0x37
+        let keyV: CGKeyCode = 0x09
+
+        if let optLeftUp = CGEvent(keyboardEventSource: source, virtualKey: keyLeftOption, keyDown: false),
+           let optRightUp = CGEvent(keyboardEventSource: source, virtualKey: keyRightOption, keyDown: false) {
+            optLeftUp.flags = []
+            optRightUp.flags = []
+            optLeftUp.post(tap: .cghidEventTap)
+            optRightUp.post(tap: .cghidEventTap)
+        }
+
+        guard let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: keyCommand, keyDown: true),
+              let vDown = CGEvent(keyboardEventSource: source, virtualKey: keyV, keyDown: true),
+              let vUp = CGEvent(keyboardEventSource: source, virtualKey: keyV, keyDown: false),
+              let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: keyCommand, keyDown: false) else {
             return false
         }
 
-        keyDown.flags = .maskCommand
-        keyUp.flags = .maskCommand
+        cmdDown.flags = .maskCommand
+        vDown.flags = .maskCommand
+        vUp.flags = .maskCommand
+        cmdUp.flags = []
 
-        keyDown.post(tap: .cghidEventTap)
-        try? await Task.sleep(nanoseconds: 30_000_000)
-        keyUp.post(tap: .cghidEventTap)
+        cmdDown.post(tap: .cghidEventTap)
+        vDown.post(tap: .cghidEventTap)
+        try? await Task.sleep(nanoseconds: 25_000_000)
+        vUp.post(tap: .cghidEventTap)
+        cmdUp.post(tap: .cghidEventTap)
 
         if restoreClipboard, let prev = previousClipboard {
             try? await Task.sleep(nanoseconds: 350_000_000)
@@ -211,17 +277,6 @@ public final class AccessibilityBridge: ObservableObject {
             pasteboard.setString(prev, forType: .string)
         }
 
-        return true
-    }
-
-    private func triggerSystemEventsCmdV() -> Bool {
-        let script = NSAppleScript(source: """
-        tell application "System Events"
-            keystroke "v" using command down
-        end tell
-        """)
-        var errorDict: NSDictionary?
-        script?.executeAndReturnError(&errorDict)
-        return errorDict == nil
+        return isAccessibilityTrusted
     }
 }

@@ -38,10 +38,8 @@ public final class SvaraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDe
         // 4. Open Svara Window on launch
         showHubWindow()
 
-        // 5. Ensure Accessibility permission is requested so direct pasting into active text boxes works
-        if !state.accessibilityBridge.isAccessibilityTrusted {
-            state.accessibilityBridge.promptForAccessibilityPermission()
-        }
+        // 5. Refresh Accessibility trust status without popping up a focus-stealing modal dialog
+        state.accessibilityBridge.refreshTrustStatus()
     }
 
     private func setupMainMenu() {

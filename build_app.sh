@@ -75,15 +75,18 @@ if [ -f "AppIcon.icns" ]; then
 fi
 chmod +x "$APP_DIR/Contents/MacOS/Svara"
 
-echo "==> Signing $APP_DIR for macOS TCC (Microphone & Accessibility)..."
-codesign --force --deep --sign - "$APP_DIR"
-
-echo "==> Installing $APP_DIR to /Applications/Svara.app..."
+echo "==> Installing canonical bundle to /Applications/Svara.app..."
 rm -rf "/Applications/Svara.app"
 cp -R "$APP_DIR" "/Applications/Svara.app"
 
-echo "==> Resetting stale Accessibility cdhash so macOS TCC matches the current build..."
-tccutil reset Accessibility com.deepakganapathi.svara || true
+# Remove local duplicate Svara.app so LaunchServices and macOS TCC only ever see /Applications/Svara.app
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$(pwd)/$APP_DIR" 2>/dev/null || true
+rm -rf "$APP_DIR"
 
-echo "==> Done! Built $(pwd)/$APP_DIR and installed /Applications/Svara.app"
-ls -lh "$APP_DIR/Contents/MacOS/Svara"
+echo "==> Signing /Applications/Svara.app with stable identifier designated requirement..."
+codesign --force --deep --sign - -r='designated => identifier "com.deepakganapathi.svara"' "/Applications/Svara.app"
+
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/Svara.app" 2>/dev/null || true
+
+echo "==> Done! Installed canonical /Applications/Svara.app (TCC permissions preserved)"
+ls -lh "/Applications/Svara.app/Contents/MacOS/Svara"

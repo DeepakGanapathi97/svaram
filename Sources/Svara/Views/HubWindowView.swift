@@ -865,19 +865,34 @@ public struct HubWindowView: View {
 
                         Spacer()
 
-                        HStack {
-                            Image(systemName: accessibilityBridge.isAccessibilityTrusted ? "checkmark.circle.fill" : "info.circle.fill")
-                                .foregroundStyle(accessibilityBridge.isAccessibilityTrusted ? .green : EloquentTheme.googleBlue)
-                            Text(accessibilityBridge.isAccessibilityTrusted ? "Accessibility Auto-Paste Active" : "Accessibility (Optional for Auto-Paste)")
+                        HStack(spacing: 8) {
+                            Image(systemName: accessibilityBridge.isAccessibilityTrusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(accessibilityBridge.isAccessibilityTrusted ? .green : .orange)
+                            Text(accessibilityBridge.isAccessibilityTrusted ? "Accessibility Auto-Paste Active" : "Accessibility Required for Direct Paste")
                                 .font(.system(size: 13, weight: .medium))
                             if !accessibilityBridge.isAccessibilityTrusted {
-                                Button("Enable") {
-                                    accessibilityBridge.promptForAccessibilityPermission()
+                                Button("Open Accessibility Settings") {
+                                    accessibilityBridge.openAccessibilitySettings()
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.borderedProminent)
                                 .controlSize(.small)
                             }
+                            Button {
+                                accessibilityBridge.refreshTrustStatus()
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .help("Refresh Accessibility Permission Status")
                         }
+                    }
+
+                    if !accessibilityBridge.isAccessibilityTrusted {
+                        Text("Tip: In System Settings → Privacy & Security → Accessibility, ensure /Applications/Svara.app is toggled ON (if already ON from an older build, toggle it OFF and back ON once).")
+                            .font(.system(size: 12))
+                            .foregroundStyle(EloquentTheme.textSecondary)
                     }
                 }
                 .padding(22)

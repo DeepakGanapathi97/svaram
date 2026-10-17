@@ -1,0 +1,71 @@
+<Window x:Class="Svara.Windows.Views.StatusPillOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Svara Status Pill"
+        Width="220" Height="44"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        ResizeMode="NoResize">
+    <Border CornerRadius="20"
+            Background="#F8141416"
+            BorderBrush="#38FFFFFF"
+            BorderThickness="1"
+            Padding="14,6">
+        <Grid VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Sparkle / Recording Indicator -->
+            <Ellipse x:Name="StatusDot"
+                     Grid.Column="0"
+                     Width="9" Height="9"
+                     Fill="#FF34A853"
+                     VerticalAlignment="Center"
+                     Margin="0,0,10,0"/>
+
+            <!-- Strict "Svara" Label (Never shows internal model ID) -->
+            <TextBlock x:Name="PillTitleText"
+                       Grid.Column="1"
+                       Text="Svara"
+                       Foreground="White"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center"/>
+
+            <!-- Done Button (✓) -->
+            <Button x:Name="DoneButton"
+                    Grid.Column="2"
+                    Content="✓"
+                    Width="22" Height="22"
+                    Margin="6,0,4,0"
+                    Background="#FF34A853"
+                    Foreground="White"
+                    BorderThickness="0"
+                    FontWeight="Bold"
+                    Cursor="Hand"
+                    ToolTip="Done speaking — transcribe and paste"
+                    Click="DoneButton_Click"/>
+
+            <!-- Close / Cancel Button (✕) -->
+            <Button x:Name="CancelButton"
+                    Grid.Column="3"
+                    Content="✕"
+                    Width="22" Height="22"
+                    Background="#28FFFFFF"
+                    Foreground="#CCFFFFFF"
+                    BorderThickness="0"
+                    FontWeight="Bold"
+                    Cursor="Hand"
+                    ToolTip="Cancel recording and close pill"
+                    Click="CancelButton_Click"/>
+        </Grid>
+    </Border>
+</Window>
