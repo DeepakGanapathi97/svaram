@@ -812,7 +812,196 @@ public struct HubWindowView: View {
                 .padding(22)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                // 3. Shortcut, Permissions & Floating Pill Card
+                // 3. Prompt Structuring & Default Output Format Card
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Prompt Structuring & Default Output Format")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                        Text("Choose how Svara formats your spoken thoughts by default when you hold your Push-to-Talk key, and customize the prompt structure categories.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                    }
+
+                    // A. Default Dictation Mode Pills
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Default Dictation Mode")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(OutputMode.allCases) { mode in
+                                    let isSelected = (appState.selectedMode == mode)
+                                    Button {
+                                        appState.selectedMode = mode
+                                        appState.editingMode = mode
+                                        appState.draftInstructionText = appState.instruction(for: mode)
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: mode.iconName)
+                                                .font(.system(size: 12, weight: .semibold))
+                                            Text(mode.title)
+                                                .font(.system(size: 13, weight: .medium))
+                                        }
+                                        .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 7)
+                                        .background(
+                                            Capsule().fill(isSelected ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.white)
+                                        )
+                                        .overlay(
+                                            Capsule().strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        Text(appState.selectedMode.summary)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                    }
+
+                    Divider()
+
+                    // B. Structured Prompt Format Preset Selector
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Structured Prompt Format Preset")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                            Spacer()
+                            Text("Applies to 'Structured Prompt' mode")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+                        }
+
+                        ForEach(PromptStructurePreset.allCases) { preset in
+                            let isSelected = (appState.promptStructurePreset == preset)
+                            Button {
+                                appState.promptStructurePreset = preset
+                                appState.editingMode = .structuredPrompt
+                                appState.draftInstructionText = appState.instruction(for: .structuredPrompt)
+                            } label: {
+                                HStack(alignment: .top, spacing: 12) {
+                                    Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                                        .font(.system(size: 16))
+                                        .foregroundStyle(isSelected ? EloquentTheme.googleBlue : EloquentTheme.textSecondary)
+                                        .padding(.top, 2)
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 8) {
+                                            Text(preset.title)
+                                                .font(.system(size: 13.5, weight: .semibold))
+                                                .foregroundStyle(EloquentTheme.textPrimary)
+                                            Text(preset.badge)
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(EloquentTheme.sidebarActiveText)
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 2)
+                                                .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                                        }
+                                        Text(preset.subtitle)
+                                            .font(.system(size: 12.5))
+                                            .foregroundStyle(EloquentTheme.textSecondary)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(12)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(isSelected ? EloquentTheme.badgeCardBg : EloquentTheme.canvasBg.opacity(0.6))
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        // Preview Box of Selected Structure
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Structure Preview:")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+                            Text(appState.promptStructurePreset.previewExample)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(12)
+                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+                    }
+
+                    Divider()
+
+                    // C. Inline Custom Prompt Template / System Instruction Editor
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Customize System Instruction / Template")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                            Spacer()
+                            Picker("Mode", selection: $appState.editingMode) {
+                                ForEach(OutputMode.allCases) { m in
+                                    Text(m.title).tag(m)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .frame(width: 180)
+                            .onChange(of: appState.editingMode) { newMode in
+                                appState.draftInstructionText = appState.instruction(for: newMode)
+                            }
+                        }
+
+                        TextEditor(text: $appState.draftInstructionText)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .frame(minHeight: 115, maxHeight: 160)
+                            .padding(8)
+                            .scrollContentBackground(.hidden)
+                            .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+
+                        HStack(spacing: 10) {
+                            Button {
+                                appState.setInstruction(appState.draftInstructionText, for: appState.editingMode)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 12.5))
+                                    Text("Save Custom Format")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 16)
+                                .frame(height: 34)
+                                .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                appState.resetInstruction(for: appState.editingMode)
+                            } label: {
+                                Text("Reset to Default")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(EloquentTheme.textPrimary)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 34)
+                                    .background(EloquentTheme.canvasBg, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+
+                            Spacer()
+                        }
+                    }
+                }
+                .padding(22)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .onAppear {
+                    if appState.draftInstructionText.isEmpty {
+                        appState.draftInstructionText = appState.instruction(for: appState.editingMode)
+                    }
+                }
+
+                // 4. Shortcut, Permissions & Floating Pill Card
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Push-to-Talk Shortcut & macOS Integration")
                         .font(.system(size: 16, weight: .bold))

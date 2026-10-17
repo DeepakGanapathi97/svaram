@@ -169,6 +169,128 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+// MARK: - Structured Prompt Format Presets (Configurable in Settings)
+public enum PromptStructurePreset: String, CaseIterable, Codable, Identifiable {
+    case standardSpec = "standard_spec"
+    case directNoHeaders = "direct_no_headers"
+    case roleTaskConstraints = "role_task_constraints"
+    case fullTechnicalSpec = "full_technical_spec"
+    case customTemplate = "custom_template"
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .standardSpec:
+            return "Standard Spec (Objective • Context • Requirements)"
+        case .directNoHeaders:
+            return "Direct Prompt (No Section Headers)"
+        case .roleTaskConstraints:
+            return "Role • Task • Key Points • Tone"
+        case .fullTechnicalSpec:
+            return "Full Engineering Spec (Title • Role • Context • Steps)"
+        case .customTemplate:
+            return "Custom Prompt Structure"
+        }
+    }
+
+    public var badge: String {
+        switch self {
+        case .standardSpec: return "Default"
+        case .directNoHeaders: return "Clean Prose"
+        case .roleTaskConstraints: return "Persona"
+        case .fullTechnicalSpec: return "Deep Spec"
+        case .customTemplate: return "Custom"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .standardSpec:
+            return "Formats speech into Title, Objective, Context & Tasks, and Output Requirements."
+        case .directNoHeaders:
+            return "Turns speech into a clear, actionable AI prompt without bold category headers."
+        case .roleTaskConstraints:
+            return "Structures speech into Role, Task, Key Points, and Constraints."
+        case .fullTechnicalSpec:
+            return "Comprehensive multi-section engineering specification for complex coding tasks."
+        case .customTemplate:
+            return "Use your own custom section headings and prompt structuring instructions below."
+        }
+    }
+
+    public var previewExample: String {
+        switch self {
+        case .standardSpec:
+            return "**Title:** ...\n**Objective:** ...\n**Context & Tasks:**\n- ...\n**Output Requirements:** ..."
+        case .directNoHeaders:
+            return "Implement a setting in Svara to customize the default prompt format, and verify the Windows port status in GitHub..."
+        case .roleTaskConstraints:
+            return "**Role:** Senior Engineer\n**Task:** ...\n**Key Points:**\n- ...\n**Constraints & Tone:** ..."
+        case .fullTechnicalSpec:
+            return "**Title:** ...\n**Role & Stance:** ...\n**Context & Current State:** ...\n**Implementation Steps:**\n1. ...\n**Output Format:** ..."
+        case .customTemplate:
+            return "Uses your custom system instruction defined in the editor below."
+        }
+    }
+
+    public var systemInstruction: String {
+        switch self {
+        case .standardSpec:
+            return OutputMode.structuredPrompt.defaultSystemInstruction
+
+        case .directNoHeaders:
+            return """
+            You are Svara's Direct Prompt Engineer engine.
+            Convert the user's spoken audio or transcript—which may include rambling thoughts, filler words, or mid-sentence self-corrections—into a clear, direct, high-signal AI prompt ready to paste into an LLM or coding assistant.
+
+            Rules:
+            1. Output ONLY the final prompt—never include conversational filler like "Here is your prompt:".
+            2. Do NOT add markdown section headers like "Objective:", "Context:", or "Title:".
+            3. Write a clean, cohesive, directly actionable prompt using natural paragraphs and concise bullet points only where listing multiple items helps clarity.
+            4. Resolve any spoken self-corrections ("use React, wait no Next.js" -> Next.js).
+            """
+
+        case .roleTaskConstraints:
+            return """
+            You are Svara's Role-Task-Constraints Prompt Engineer engine.
+            Convert the user's spoken audio or transcript into a structured prompt using these exact sections (omit any section that isn't applicable):
+
+            **Role:** <expert persona best suited for the request>
+            **Task:** <clear, concise statement of what needs to be done>
+            **Key Points & Context:**
+            - <bulleted details extracted from speech>
+            **Constraints & Output Format:** <specific expectations, tone, or deliverable format>
+
+            Rules:
+            1. Output ONLY the final structured prompt—no intro or outro commentary.
+            2. Resolve spoken self-corrections and strip all filler words.
+            """
+
+        case .fullTechnicalSpec:
+            return """
+            You are Svara's Full Technical Specification Prompt Engineer engine.
+            Refactor the user's spoken audio or transcript into a comprehensive, senior-level engineering specification using these sections:
+
+            **Title:** <concise descriptive title>
+            **Role & Stance:** <domain expertise and engineering stance>
+            **Objective:** <primary goal>
+            **Context & Current State:** <background details and problem statement>
+            **Requirements & Implementation Steps:**
+            1. <numbered actionable steps>
+            **Output Requirements:** <expected deliverables, code diffs, or verification steps>
+
+            Rules:
+            1. Output ONLY the structured specification—never answer the prompt yourself.
+            2. Resolve spoken self-corrections and organize scattered spoken thoughts into logical numbered steps.
+            """
+
+        case .customTemplate:
+            return OutputMode.structuredPrompt.defaultSystemInstruction
+        }
+    }
+}
+
 // MARK: - Global Hotkey Options
 public enum HotkeyOption: String, CaseIterable, Codable, Identifiable {
     case rightOption = "right_option"

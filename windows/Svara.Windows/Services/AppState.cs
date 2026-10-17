@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
@@ -42,7 +43,10 @@ public sealed class AppState : INotifyPropertyChanged
     private string _apiKey = "";
     private bool _isApiKeySaved;
     private string _selectedModelId = "gemini-3.8-flash";
+    private string _customModelId = "";
+    private bool _useCustomModelId;
     private OutputMode _selectedMode = OutputMode.StructuredPrompt;
+    private PromptStructurePreset _promptStructurePreset = PromptStructurePreset.StandardSpec;
     private HotkeyOption _selectedHotkey = HotkeyOption.RightAlt;
     private bool _autoPasteIntoActiveApp = true;
     private bool _restoreClipboardAfterPaste;
@@ -51,6 +55,7 @@ public sealed class AppState : INotifyPropertyChanged
     private string _pillStatusLabel = "Svara";
     private ActiveAppContext _activeContext = new();
     private CancellationTokenSource? _resetCts;
+    private Guid? _transformingRecordId;
 
     public List<DictationRecord> History { get; private set; } = new();
     public List<string> DictionaryTerms { get; private set; } = new()
@@ -77,10 +82,33 @@ public sealed class AppState : INotifyPropertyChanged
         set { _selectedModelId = value; OnPropertyChanged(); SaveSettings(); }
     }
 
+    public string CustomModelId
+    {
+        get => _customModelId;
+        set { _customModelId = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    public bool UseCustomModelId
+    {
+        get => _useCustomModelId;
+        set { _useCustomModelId = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    public string EffectiveModelId =>
+        UseCustomModelId && !string.IsNullOrWhiteSpace(CustomModelId)
+            ? CustomModelId.Trim()
+            : SelectedModelId;
+
     public OutputMode SelectedMode
     {
         get => _selectedMode;
         set { _selectedMode = value; OnPropertyChanged(); SaveSettings(); }
+    }
+
+    public PromptStructurePreset PromptStructurePreset
+    {
+        get => _promptStructurePreset;
+        set { _promptStructurePreset = value; OnPropertyChanged(); SaveSettings(); }
     }
 
     public HotkeyOption SelectedHotkey
@@ -136,6 +164,12 @@ public sealed class AppState : INotifyPropertyChanged
         set { _pillStatusLabel = value; OnPropertyChanged(); }
     }
 
+    public Guid? TransformingRecordId
+    {
+        get => _transformingRecordId;
+        set { _transformingRecordId = value; OnPropertyChanged(); }
+    }
+
     private AppState()
     {
         Directory.CreateDirectory(AppDataFolder);
@@ -157,6 +191,178 @@ public sealed class AppState : INotifyPropertyChanged
             Application.Current.Dispatcher.Invoke(FinishVoiceSession);
         HotkeyService.OnCancelRecording += () =>
             Application.Current.Dispatcher.Invoke(CancelVoiceSession);
+    }
+
+    public string GetInstruction(OutputMode mode)
+    {
+        if (mode == OutputMode.StructuredPrompt)
+        {
+            if (PromptStructurePreset == PromptStructurePreset.CustomTemplate &&
+                CustomPrompts.TryGetValue(mode.ToString(), out var custom) &&
+                !string.IsNullOrWhiteSpace(custom))
+            {
+                return custom;
+            }
+            return PromptStructurePreset.SystemInstruction();
+        }
+
+        if (CustomPrompts.TryGetValue(mode.ToString(), out var customOther) &&
+            !string.IsNullOrWhiteSpace(customOther))
+        {
+            return customOther;
+        }
+        return mode.DefaultSystemInstruction();
+    }
+
+    public void SetInstruction(string text, OutputMode mode)
+    {
+        string trimmed = (text ?? "").Trim();
+        if (string.IsNullOrEmpty(trimmed)) return;
+        CustomPrompts[mode.ToString()] = trimmed;
+        if (mode == OutputMode.StructuredPrompt && trimmed != PromptStructurePreset.SystemInstruction())
+        {
+            _promptStructurePreset = PromptStructurePreset.CustomTemplate;
+            OnPropertyChanged(nameof(PromptStructurePreset));
+        }
+        SaveSettings();
+    }
+
+    public void ResetInstruction(OutputMode mode)
+    {
+        CustomPrompts.Remove(mode.ToString());
+        if (mode == OutputMode.StructuredPrompt && PromptStructurePreset == PromptStructurePreset.CustomTemplate)
+        {
+            _promptStructurePreset = PromptStructurePreset.StandardSpec;
+            OnPropertyChanged(nameof(PromptStructurePreset));
+        }
+        SaveSettings();
+    }
+
+    public void AddDictionaryWord(string word)
+    {
+        string trimmed = (word ?? "").Trim();
+        if (string.IsNullOrEmpty(trimmed) || DictionaryTerms.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+            return;
+        DictionaryTerms.Add(trimmed);
+        SaveSettings();
+        OnPropertyChanged(nameof(DictionaryTerms));
+    }
+
+    public void RemoveDictionaryWord(string word)
+    {
+        DictionaryTerms.RemoveAll(w => string.Equals(w, word, StringComparison.OrdinalIgnoreCase));
+        SaveSettings();
+        OnPropertyChanged(nameof(DictionaryTerms));
+    }
+
+    public void ToggleShowOriginal(Guid recordId)
+    {
+        var rec = History.FirstOrDefault(r => r.Id == recordId);
+        if (rec == null) return;
+        rec.IsShowingOriginal = !rec.IsShowingOriginal;
+        SaveHistory();
+        OnPropertyChanged(nameof(History));
+    }
+
+    public void DeleteHistoryRecord(Guid recordId)
+    {
+        History.RemoveAll(r => r.Id == recordId);
+        SaveHistory();
+        OnPropertyChanged(nameof(History));
+    }
+
+    public async Task SelectOrGenerateVariantAsync(Guid recordId, OutputMode mode)
+    {
+        var rec = History.FirstOrDefault(r => r.Id == recordId);
+        if (rec == null) return;
+
+        rec.IsShowingOriginal = false;
+        rec.ActiveMode = mode;
+
+        if (rec.Variants.TryGetValue(mode.ToString(), out var existing) && !string.IsNullOrWhiteSpace(existing))
+        {
+            Clipboard.SetText(existing);
+            SaveHistory();
+            OnPropertyChanged(nameof(History));
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ApiKey))
+        {
+            OnOpenHubRequested?.Invoke();
+            return;
+        }
+
+        TransformingRecordId = recordId;
+        try
+        {
+            string source = string.IsNullOrWhiteSpace(rec.OriginalTranscript) ? rec.StructuredOutput : rec.OriginalTranscript;
+            string instruction = GetInstruction(mode);
+            string transformed = await GeminiService.Shared.TransformTextAsync(
+                source,
+                ApiKey,
+                EffectiveModelId,
+                mode,
+                instruction,
+                DictionaryTerms);
+
+            if (!string.IsNullOrWhiteSpace(transformed))
+            {
+                rec.Variants[mode.ToString()] = transformed;
+                rec.ActiveMode = mode;
+                rec.IsShowingOriginal = false;
+                Clipboard.SetText(transformed);
+                SaveHistory();
+            }
+        }
+        catch
+        {
+            // Keep existing card state on network error
+        }
+        finally
+        {
+            TransformingRecordId = null;
+            OnPropertyChanged(nameof(History));
+        }
+    }
+
+    public async Task CreateCardFromQuickTextAsync(string rawText)
+    {
+        string raw = (rawText ?? "").Trim();
+        if (string.IsNullOrEmpty(raw) || string.IsNullOrWhiteSpace(ApiKey)) return;
+
+        var mode = SelectedMode;
+        string model = EffectiveModelId;
+        string instruction = GetInstruction(mode);
+        var started = DateTime.UtcNow;
+
+        string output = await GeminiService.Shared.TransformTextAsync(
+            raw,
+            ApiKey,
+            model,
+            mode,
+            instruction,
+            DictionaryTerms);
+
+        if (string.IsNullOrWhiteSpace(output)) return;
+
+        int latencyMs = (int)(DateTime.UtcNow - started).TotalMilliseconds;
+        var record = new DictationRecord
+        {
+            DurationSeconds = Math.Max(3, raw.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length / 3.0),
+            ActiveMode = mode,
+            ModelId = model,
+            TargetAppName = "Svara Studio",
+            OriginalTranscript = raw,
+            StructuredOutput = output,
+            LatencyMs = latencyMs
+        };
+        record.Variants[mode.ToString()] = output;
+
+        History.Insert(0, record);
+        SaveHistory();
+        Clipboard.SetText(output);
+        OnPropertyChanged(nameof(History));
     }
 
     public void StartVoiceSession(bool locked)
@@ -196,15 +402,15 @@ public sealed class AppState : INotifyPropertyChanged
 
         try
         {
-            string instruction = CustomPrompts.TryGetValue(SelectedMode.ToString(), out var c) && !string.IsNullOrWhiteSpace(c)
-                ? c
-                : SelectedMode.DefaultSystemInstruction();
+            var mode = SelectedMode;
+            string model = EffectiveModelId;
+            string instruction = GetInstruction(mode);
 
             var result = await GeminiService.Shared.ProcessAudioAsync(
                 capture.WavData,
                 ApiKey,
-                SelectedModelId,
-                SelectedMode,
+                model,
+                mode,
                 instruction,
                 _activeContext,
                 DictionaryTerms);
@@ -219,14 +425,14 @@ public sealed class AppState : INotifyPropertyChanged
             var record = new DictationRecord
             {
                 DurationSeconds = capture.DurationSeconds,
-                ActiveMode = SelectedMode,
-                ModelId = SelectedModelId,
+                ActiveMode = mode,
+                ModelId = model,
                 TargetAppName = _activeContext.AppName,
-                OriginalTranscript = result.OriginalTranscript,
+                OriginalTranscript = string.IsNullOrWhiteSpace(result.OriginalTranscript) ? result.StructuredOutput : result.OriginalTranscript,
                 StructuredOutput = result.StructuredOutput,
                 LatencyMs = latencyMs
             };
-            record.Variants[SelectedMode.ToString()] = result.StructuredOutput;
+            record.Variants[mode.ToString()] = result.StructuredOutput;
 
             History.Insert(0, record);
             SaveHistory();
@@ -284,8 +490,31 @@ public sealed class AppState : INotifyPropertyChanged
             if (root.TryGetProperty("apiKey", out var k)) _apiKey = k.GetString() ?? "";
             _isApiKeySaved = !string.IsNullOrWhiteSpace(_apiKey);
             if (root.TryGetProperty("selectedModelId", out var m)) _selectedModelId = m.GetString() ?? "gemini-3.8-flash";
+            if (root.TryGetProperty("customModelId", out var cm)) _customModelId = cm.GetString() ?? "";
+            if (root.TryGetProperty("useCustomModelId", out var ucm)) _useCustomModelId = ucm.GetBoolean();
+            if (root.TryGetProperty("selectedMode", out var sm) && Enum.TryParse<OutputMode>(sm.GetString(), out var parsedMode))
+                _selectedMode = parsedMode;
+            if (root.TryGetProperty("promptStructurePreset", out var psp) && Enum.TryParse<PromptStructurePreset>(psp.GetString(), out var parsedPreset))
+                _promptStructurePreset = parsedPreset;
+            if (root.TryGetProperty("selectedHotkey", out var shk) && Enum.TryParse<HotkeyOption>(shk.GetString(), out var parsedHk))
+                _selectedHotkey = parsedHk;
             if (root.TryGetProperty("autoPaste", out var ap)) _autoPasteIntoActiveApp = ap.GetBoolean();
             if (root.TryGetProperty("restoreClipboard", out var rc)) _restoreClipboardAfterPaste = rc.GetBoolean();
+            if (root.TryGetProperty("showFloatingPill", out var sfp)) _showFloatingPill = sfp.GetBoolean();
+            if (root.TryGetProperty("dictionaryTerms", out var dt) && dt.ValueKind == JsonValueKind.Array)
+            {
+                var terms = dt.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+                if (terms.Count > 0) DictionaryTerms = terms;
+            }
+            if (root.TryGetProperty("customPrompts", out var cp) && cp.ValueKind == JsonValueKind.Object)
+            {
+                var map = new Dictionary<string, string>();
+                foreach (var prop in cp.EnumerateObject())
+                {
+                    map[prop.Name] = prop.Value.GetString() ?? "";
+                }
+                CustomPrompts = map;
+            }
         }
         catch { }
     }
@@ -298,8 +527,16 @@ public sealed class AppState : INotifyPropertyChanged
             {
                 apiKey = _apiKey,
                 selectedModelId = _selectedModelId,
+                customModelId = _customModelId,
+                useCustomModelId = _useCustomModelId,
+                selectedMode = _selectedMode.ToString(),
+                promptStructurePreset = _promptStructurePreset.ToString(),
+                selectedHotkey = _selectedHotkey.ToString(),
                 autoPaste = _autoPasteIntoActiveApp,
-                restoreClipboard = _restoreClipboardAfterPaste
+                restoreClipboard = _restoreClipboardAfterPaste,
+                showFloatingPill = _showFloatingPill,
+                dictionaryTerms = DictionaryTerms,
+                customPrompts = CustomPrompts
             };
             File.WriteAllText(SettingsPath, JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -310,10 +547,34 @@ public sealed class AppState : INotifyPropertyChanged
     {
         try
         {
-            if (!File.Exists(HistoryPath)) return;
-            History = JsonSerializer.Deserialize<List<DictationRecord>>(File.ReadAllText(HistoryPath)) ?? new();
+            if (File.Exists(HistoryPath))
+            {
+                var loaded = JsonSerializer.Deserialize<List<DictationRecord>>(File.ReadAllText(HistoryPath));
+                if (loaded != null && loaded.Count > 0)
+                {
+                    History = loaded;
+                    return;
+                }
+            }
         }
         catch { }
+
+        // Seed starter example matching macOS if empty
+        var sample = new DictationRecord
+        {
+            Timestamp = DateTime.Now.AddMinutes(-2),
+            DurationSeconds = 42,
+            ActiveMode = OutputMode.StructuredPrompt,
+            ModelId = "gemini-3.8-flash",
+            TargetAppName = "VS Code",
+            OriginalTranscript = "implement a setting in svara to customize the default prompt structure format and check the status of the windows port in github",
+            StructuredOutput = "**Title:** Svara Prompt Structuring Customization & Windows Status\n\n**Objective:**\nAdd a user-facing preference in Settings allowing users to customize or toggle the default prompt structure format.\n\n**Output Requirements:**\n- Provide preset formats (Standard Spec, Direct Prompt, Role-Task-Constraints, Full Spec, Custom) and inline system prompt editor.",
+            LatencyMs = 590
+        };
+        sample.Variants[OutputMode.StructuredPrompt.ToString()] = sample.StructuredOutput;
+        sample.Variants[OutputMode.Polish.ToString()] = "Implement a setting in Svara to customize the default prompt structure format, and verify the status of the Windows port in GitHub.";
+        History = new List<DictationRecord> { sample };
+        SaveHistory();
     }
 
     public void SaveHistory()

@@ -5,7 +5,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using Interop.UIAutomationClient;
+using System.Windows.Automation;
+using System.Windows.Automation.Text;
 using Svara.Windows.Models;
 
 namespace Svara.Windows.Services;
@@ -96,8 +97,7 @@ public sealed class UIAutomationBridge
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseHandle(IntPtr hObject);
 
-    private readonly CUIAutomation8 _automation = new();
-    private IUIAutomationElement? _savedFocusedElement;
+    private AutomationElement? _savedFocusedElement;
 
     public ActiveAppContext CaptureContext()
     {
@@ -124,9 +124,7 @@ public sealed class UIAutomationBridge
                 {
                     using var proc = Process.GetProcessById((int)pid);
                     ctx.ProcessName = proc.ProcessName;
-                    ctx.AppName = string.IsNullOrWhiteSpace(proc.MainWindowTitle)
-                        ? proc.ProcessName
-                        : proc.ProcessName;
+                    ctx.AppName = proc.ProcessName;
                 }
                 catch
                 {
@@ -134,33 +132,35 @@ public sealed class UIAutomationBridge
                 }
             }
 
-            var focused = _automation.GetFocusedElement();
+            var focused = AutomationElement.FocusedElement;
             if (focused != null)
             {
                 // Skip sensitive password boxes (mirrors WisprFlowHelper.AXContext.TextboxContents.IsSensitiveElement)
-                if (focused.CurrentIsPassword == 0)
+                if (!focused.Current.IsPassword)
                 {
                     _savedFocusedElement = focused;
 
-                    // Try UIA_TextPatternId (10014) for selected and surrounding text
-                    if (focused.GetCurrentPattern(10014) is IUIAutomationTextPattern textPattern)
+                    // Try UIA TextPattern for selected and surrounding text
+                    if (focused.TryGetCurrentPattern(TextPattern.Pattern, out object? textPatternObj) &&
+                        textPatternObj is TextPattern textPattern)
                     {
-                        var selections = textPattern.GetSelection();
+                        TextPatternRange[] selections = textPattern.GetSelection();
                         if (selections != null && selections.Length > 0)
                         {
-                            ctx.SelectedText = selections.GetElement(0).GetText(600)?.Trim() ?? "";
+                            ctx.SelectedText = selections[0].GetText(600)?.Trim() ?? "";
                         }
-                        var docRange = textPattern.DocumentRange;
+                        TextPatternRange? docRange = textPattern.DocumentRange;
                         if (docRange != null)
                         {
                             string full = docRange.GetText(1200) ?? "";
                             ctx.SurroundingText = full.Length > 600 ? full[^600..] : full;
                         }
                     }
-                    // Fallback to UIA_ValuePatternId (10002)
-                    else if (focused.GetCurrentPattern(10002) is IUIAutomationValuePattern valPattern)
+                    // Fallback to UIA ValuePattern
+                    else if (focused.TryGetCurrentPattern(ValuePattern.Pattern, out object? valPatternObj) &&
+                             valPatternObj is ValuePattern valPattern)
                     {
-                        string val = valPattern.CurrentValue ?? "";
+                        string val = valPattern.Current.Value ?? "";
                         ctx.SurroundingText = val.Length > 600 ? val[^600..] : val;
                     }
                 }
@@ -168,7 +168,7 @@ public sealed class UIAutomationBridge
         }
         catch
         {
-            // Ignore transient COM / UIA exceptions
+            // Ignore transient UIA exceptions
         }
 
         return ctx;

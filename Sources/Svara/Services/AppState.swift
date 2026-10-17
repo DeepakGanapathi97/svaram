@@ -22,6 +22,14 @@ public final class AppState: ObservableObject {
     @Published public var selectedMode: OutputMode {
         didSet { UserDefaults.standard.set(selectedMode.rawValue, forKey: "svara.selectedMode") }
     }
+    @Published public var promptStructurePreset: PromptStructurePreset {
+        didSet {
+            UserDefaults.standard.set(promptStructurePreset.rawValue, forKey: "svara.promptStructurePreset")
+            if promptStructurePreset != .customTemplate {
+                draftInstructionText = instruction(for: editingMode)
+            }
+        }
+    }
     @Published public var selectedHotkey: HotkeyOption {
         didSet {
             UserDefaults.standard.set(selectedHotkey.rawValue, forKey: "svara.selectedHotkey")
@@ -136,6 +144,13 @@ public final class AppState: ObservableObject {
             self.selectedMode = .structuredPrompt
         }
 
+        if let presetRaw = defaults.string(forKey: "svara.promptStructurePreset"),
+           let preset = PromptStructurePreset(rawValue: presetRaw) {
+            self.promptStructurePreset = preset
+        } else {
+            self.promptStructurePreset = .standardSpec
+        }
+
         if let hkRaw = defaults.string(forKey: "svara.selectedHotkey"),
            let hk = HotkeyOption(rawValue: hkRaw) {
             self.selectedHotkey = hk
@@ -168,6 +183,7 @@ public final class AppState: ObservableObject {
             self.dictionaryTerms = ["Svara", "Gemini 3.8 Flash", "Wispr Flow", "Antigravity", "macOS", "SwiftUI"]
         }
 
+        self.draftInstructionText = self.instruction(for: .structuredPrompt)
         loadHistory()
         bindHotkeyCallbacks()
     }
@@ -492,8 +508,17 @@ public final class AppState: ObservableObject {
         apiKeyVerificationState = .idle
     }
 
-    // MARK: - Custom Instructions Helpers
+    // MARK: - Custom Instructions & Prompt Structure Helpers
     public func instruction(for mode: OutputMode) -> String {
+        if mode == .structuredPrompt {
+            if promptStructurePreset == .customTemplate,
+               let custom = customPrompts[mode.rawValue],
+               !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return custom
+            }
+            return promptStructurePreset.systemInstruction
+        }
+
         if let custom = customPrompts[mode.rawValue], !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return custom
         }
@@ -501,11 +526,20 @@ public final class AppState: ObservableObject {
     }
 
     public func setInstruction(_ text: String, for mode: OutputMode) {
-        customPrompts[mode.rawValue] = text
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        customPrompts[mode.rawValue] = trimmed
+        if mode == .structuredPrompt && trimmed != promptStructurePreset.systemInstruction {
+            promptStructurePreset = .customTemplate
+        }
     }
 
     public func resetInstruction(for mode: OutputMode) {
         customPrompts.removeValue(forKey: mode.rawValue)
+        if mode == .structuredPrompt && promptStructurePreset == .customTemplate {
+            promptStructurePreset = .standardSpec
+        }
+        draftInstructionText = instruction(for: mode)
     }
 
     // MARK: - History Persistence
