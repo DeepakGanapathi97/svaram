@@ -60,23 +60,13 @@ public struct HubWindowView: View {
     // MARK: - Left Sidebar (Google AI Edge Eloquent Style)
     private var sidebarView: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Top Brand Header
-            HStack(spacing: 10) {
-                EloquentSparkleLogo()
-                    .frame(width: 22, height: 22)
-
-                HStack(spacing: 5) {
-                    Text("Svara")
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
-                        .foregroundStyle(EloquentTheme.textPrimary)
-                    Text("AI Voice")
-                        .font(.system(size: 17, weight: .regular, design: .rounded))
-                        .foregroundStyle(EloquentTheme.textSecondary)
-                }
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 28)
-            .padding(.bottom, 28)
+            // Top Brand Header (Clean "Svara" wordmark — no star icon or "AI Voice")
+            Text("Svara")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundStyle(EloquentTheme.textPrimary)
+                .padding(.horizontal, 24)
+                .padding(.top, 28)
+                .padding(.bottom, 26)
 
             // Navigation Pill Items
             VStack(alignment: .leading, spacing: 6) {
@@ -1116,38 +1106,110 @@ public struct HubWindowView: View {
                 }
                 .padding(22)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                // 5. History Auto-Cleanup & Expiration Timeline Card
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("History Auto-Cleanup & Expiration")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                            Text("Choose how long recorded prompts stay in your history before being automatically deleted to keep memory usage light.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+                        }
+                        Spacer()
+                        if !appState.history.isEmpty {
+                            Button {
+                                appState.clearHistory()
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 12, weight: .medium))
+                                    Text("Clear All (\(appState.history.count))")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                }
+                                .foregroundStyle(.red)
+                                .padding(.horizontal, 14)
+                                .frame(height: 34)
+                                .background(EloquentTheme.canvasBg, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        ForEach(HistoryRetentionOption.allCases) { option in
+                            let isSelected = (appState.historyRetention == option)
+                            Button {
+                                appState.historyRetention = option
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "clock.badge.checkmark")
+                                        .font(.system(size: 12, weight: .semibold))
+                                    Text(option.displayName)
+                                        .font(.system(size: 13, weight: .medium))
+                                }
+                                .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 7.5)
+                                .background(
+                                    Capsule().fill(isSelected ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.white)
+                                )
+                                .overlay(
+                                    Capsule().strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    Text(appState.historyRetention.summaryDescription)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(EloquentTheme.textSecondary)
+                }
+                .padding(22)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .padding(32)
         }
     }
 
-    // MARK: - 5. How It Works Tab (Wispr Flow Reverse Engineering Summary)
+    // MARK: - 5. How It Works Tab (Concise, Non-Technical User Guide)
     private var howItWorksTabView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("How Wispr Flow & Svara Work")
+                Text("How Svara Works")
                     .font(.system(size: 28, weight: .regular))
                     .foregroundStyle(EloquentTheme.textPrimary)
 
-                Text("Why Svara combines Google AI Edge Eloquent's clean UI with Wispr Flow's zero-local-LLM cloud architecture.")
+                Text("Turn your natural spoken thoughts into clear, structured prompts or polished writing anywhere on your computer.")
                     .font(.system(size: 14))
                     .foregroundStyle(EloquentTheme.textSecondary)
 
                 infoCard(
-                    title: "1. Zero Local LLM Memory or Battery Drain",
-                    body: "Reverse engineering of Flow-v1.6.1167.dmg (ev_a2bc905c...) proved Wispr Flow ships zero local Whisper or LLM weights on your Mac. Unlike Google Eloquent (which loads a local Gemma model into RAM), Svara captures 16 kHz mono WAV audio locally and streams it to your Gemini API key—using 0 MB of local AI memory."
+                    title: "Quick Start — Speak Into Any App",
+                    body: "Place your cursor in any text box, chat window, email, or document. Hold down your shortcut key (\(appState.selectedHotkey.displayName)) and speak naturally—even if you pause or change your mind mid-sentence. When you release the key, Svara turns what you said into a clean, structured prompt and pastes it right where you are typing."
                 )
+
                 infoCard(
-                    title: "2. Non-Activating Floating Pill (_setPreventsActivation:YES)",
-                    body: "Disassembly of Wispr Flow's panel_activation.node (ev_954d4bae...) revealed how its floating pill never steals focus from your active cursor: it combines NSWindowStyleMaskNonactivatingPanel with Objective-C selector [window _setPreventsActivation:YES]."
+                    title: "Record",
+                    body: "Use the Record tab when you want to dictate inside Svara or see your most recent recording at a glance. You can also type or paste rough, unorganized notes into the text box and turn them into a structured prompt with one click."
                 )
+
                 infoCard(
-                    title: "3. Active Window Context (AXUIElement) + Instant ⌘V Paste",
-                    body: "When you hold your Push-to-Talk key, Svara reads your active application, selected text, and surrounding cursor context via macOS Accessibility (AXUIElement), sends the audio + context to Gemini, and synthesizes ⌘V (CGEventPost) directly into your editor."
+                    title: "History",
+                    body: "Every dictation you record appears in History so you never lose a thought. On any card, you can click 'See original' to view your exact spoken words, or click the style buttons—Polish, Structured Prompt, Key points, Formal, Short, or Long—to instantly rewrite that recording in a different style."
                 )
+
                 infoCard(
-                    title: "4. Instant Per-Card Transform Pills (Prompt, Polish, Key points, Formal, Short, Long)",
-                    body: "Every dictation card saves both your verbatim transcript ('See original') and lets you switch between Structured Prompt, Polish, Key points, Formal, Short, and Long with one click."
+                    title: "Dictionaries",
+                    body: "Add personal names, company names, project titles, or uncommon words to your Personal Dictionary. Svara uses this list every time you speak so your important terms are always spelled the way you want."
+                )
+
+                infoCard(
+                    title: "Settings",
+                    body: "Manage everything in one place: save your Gemini API key, pick your preferred model (Gemini 3.5 Transcribe is recommended for the best transcription accuracy), choose how your prompts are formatted, customize your keyboard shortcut, and set automatic history expiration (30 Days, 7 Days, 24 Hours, or 1 Hour) so old recordings are cleaned up automatically."
                 )
             }
             .padding(32)

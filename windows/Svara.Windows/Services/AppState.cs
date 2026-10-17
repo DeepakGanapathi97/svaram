@@ -48,6 +48,7 @@ public sealed class AppState : INotifyPropertyChanged
     private OutputMode _selectedMode = OutputMode.StructuredPrompt;
     private PromptStructurePreset _promptStructurePreset = PromptStructurePreset.StandardSpec;
     private HotkeyOption _selectedHotkey = HotkeyOption.RightAlt;
+    private HistoryRetentionOption _historyRetention = HistoryRetentionOption.SevenDays;
     private bool _autoPasteIntoActiveApp = true;
     private bool _restoreClipboardAfterPaste;
     private bool _showFloatingPill = true;
@@ -55,6 +56,7 @@ public sealed class AppState : INotifyPropertyChanged
     private string _pillStatusLabel = "Svara";
     private ActiveAppContext _activeContext = new();
     private CancellationTokenSource? _resetCts;
+    private Timer? _retentionTimer;
     private Guid? _transformingRecordId;
 
     public List<DictationRecord> History { get; private set; } = new();
@@ -123,6 +125,18 @@ public sealed class AppState : INotifyPropertyChanged
         }
     }
 
+    public HistoryRetentionOption HistoryRetention
+    {
+        get => _historyRetention;
+        set
+        {
+            _historyRetention = value;
+            OnPropertyChanged();
+            SaveSettings();
+            PurgeExpiredHistory();
+        }
+    }
+
     public bool AutoPasteIntoActiveApp
     {
         get => _autoPasteIntoActiveApp;
@@ -175,6 +189,12 @@ public sealed class AppState : INotifyPropertyChanged
         Directory.CreateDirectory(AppDataFolder);
         LoadSettings();
         LoadHistory();
+        PurgeExpiredHistory();
+        _retentionTimer = new Timer(
+            _ => Application.Current?.Dispatcher.BeginInvoke(PurgeExpiredHistory),
+            null,
+            TimeSpan.FromSeconds(60),
+            TimeSpan.FromSeconds(60));
 
         HotkeyService.SelectedHotkey = _selectedHotkey;
         HotkeyService.IsCurrentlyRecording = () => AudioService.IsRecording;
@@ -271,6 +291,24 @@ public sealed class AppState : INotifyPropertyChanged
         OnPropertyChanged(nameof(History));
     }
 
+    public void PurgeExpiredHistory()
+    {
+        var cutoff = DateTime.Now.AddSeconds(-_historyRetention.MaxAgeSeconds());
+        int removed = History.RemoveAll(r => r.Timestamp < cutoff);
+        if (removed > 0)
+        {
+            SaveHistory();
+            OnPropertyChanged(nameof(History));
+        }
+    }
+
+    public void ClearHistory()
+    {
+        History.Clear();
+        SaveHistory();
+        OnPropertyChanged(nameof(History));
+    }
+
     public async Task SelectOrGenerateVariantAsync(Guid recordId, OutputMode mode)
     {
         var rec = History.FirstOrDefault(r => r.Id == recordId);
@@ -359,6 +397,7 @@ public sealed class AppState : INotifyPropertyChanged
         };
         record.Variants[mode.ToString()] = output;
 
+        PurgeExpiredHistory();
         History.Insert(0, record);
         SaveHistory();
         Clipboard.SetText(output);
@@ -434,6 +473,7 @@ public sealed class AppState : INotifyPropertyChanged
             };
             record.Variants[mode.ToString()] = result.StructuredOutput;
 
+            PurgeExpiredHistory();
             History.Insert(0, record);
             SaveHistory();
             OnPropertyChanged(nameof(History));
@@ -489,7 +529,7 @@ public sealed class AppState : INotifyPropertyChanged
             var root = doc.RootElement;
             if (root.TryGetProperty("apiKey", out var k)) _apiKey = k.GetString() ?? "";
             _isApiKeySaved = !string.IsNullOrWhiteSpace(_apiKey);
-            if (root.TryGetProperty("selectedModelId", out var m)) _selectedModelId = m.GetString() ?? "gemini-3.8-flash";
+            if (root.TryGetProperty("selectedModelId", out var m)) _selectedModelId = m.GetString() ?? "gemini-3.5-transcribe";
             if (root.TryGetProperty("customModelId", out var cm)) _customModelId = cm.GetString() ?? "";
             if (root.TryGetProperty("useCustomModelId", out var ucm)) _useCustomModelId = ucm.GetBoolean();
             if (root.TryGetProperty("selectedMode", out var sm) && Enum.TryParse<OutputMode>(sm.GetString(), out var parsedMode))
@@ -498,6 +538,8 @@ public sealed class AppState : INotifyPropertyChanged
                 _promptStructurePreset = parsedPreset;
             if (root.TryGetProperty("selectedHotkey", out var shk) && Enum.TryParse<HotkeyOption>(shk.GetString(), out var parsedHk))
                 _selectedHotkey = parsedHk;
+            if (root.TryGetProperty("historyRetention", out var hr) && Enum.TryParse<HistoryRetentionOption>(hr.GetString(), out var parsedRetention))
+                _historyRetention = parsedRetention;
             if (root.TryGetProperty("autoPaste", out var ap)) _autoPasteIntoActiveApp = ap.GetBoolean();
             if (root.TryGetProperty("restoreClipboard", out var rc)) _restoreClipboardAfterPaste = rc.GetBoolean();
             if (root.TryGetProperty("showFloatingPill", out var sfp)) _showFloatingPill = sfp.GetBoolean();
@@ -532,6 +574,7 @@ public sealed class AppState : INotifyPropertyChanged
                 selectedMode = _selectedMode.ToString(),
                 promptStructurePreset = _promptStructurePreset.ToString(),
                 selectedHotkey = _selectedHotkey.ToString(),
+                historyRetention = _historyRetention.ToString(),
                 autoPaste = _autoPasteIntoActiveApp,
                 restoreClipboard = _restoreClipboardAfterPaste,
                 showFloatingPill = _showFloatingPill,

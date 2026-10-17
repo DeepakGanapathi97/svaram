@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Svara"
+        Icon="/Assets/Svara.ico"
         Width="1040" Height="720"
         MinWidth="880" MinHeight="600"
         Background="#FFF4F4F6"
@@ -12,18 +13,14 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Google AI Edge Eloquent Left Sidebar -->
+        <!-- Left Sidebar -->
         <Border Grid.Column="0" Background="#FFEBECEF" Padding="18,22">
             <StackPanel>
                 <TextBlock Text="Svara"
-                           FontSize="22"
+                           FontSize="28"
                            FontWeight="Bold"
                            Foreground="#FF18181B"
-                           Margin="8,0,0,4"/>
-                <TextBlock Text="Voice-to-Prompt Engine"
-                           FontSize="12"
-                           Foreground="#FF71717A"
-                           Margin="8,0,0,22"/>
+                           Margin="8,2,0,22"/>
 
                 <Button x:Name="NavHistoryBtn"
                         Content="History &amp; Dictation"
@@ -72,6 +69,18 @@
                         FontWeight="Medium"
                         Cursor="Hand"
                         Click="NavSettingsBtn_Click"/>
+
+                <Button x:Name="NavHowItWorksBtn"
+                        Content="How It Works"
+                        HorizontalContentAlignment="Left"
+                        Padding="14,10"
+                        Margin="0,2"
+                        Background="Transparent"
+                        Foreground="#FF3F3F46"
+                        BorderThickness="0"
+                        FontWeight="Medium"
+                        Cursor="Hand"
+                        Click="NavHowItWorksBtn_Click"/>
             </StackPanel>
         </Border>
 
@@ -514,6 +523,140 @@
                                       Margin="0,4"
                                       Checked="ShowFloatingPillCheck_Changed"
                                       Unchecked="ShowFloatingPillCheck_Changed"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Card 5: History Auto-Cleanup & Expiration -->
+                    <Border Background="White" CornerRadius="14" Padding="22" Margin="0,0,0,16">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="History Auto-Cleanup &amp; Expiration"
+                                           FontSize="15.5"
+                                           FontWeight="Bold"
+                                           Foreground="#FF18181B"
+                                           VerticalAlignment="Center"
+                                           DockPanel.Dock="Left"/>
+                                <Button Content="Clear All"
+                                        DockPanel.Dock="Right"
+                                        HorizontalAlignment="Right"
+                                        Padding="12,5"
+                                        Background="#FFF4F4F6"
+                                        Foreground="#FFB91C1C"
+                                        BorderThickness="0"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Cursor="Hand"
+                                        Click="ClearAllHistoryBtn_Click"/>
+                            </DockPanel>
+                            <TextBlock Text="Choose how long recorded prompts stay in your history before being automatically removed to keep Svara fast and lightweight."
+                                       FontSize="12.5"
+                                       Foreground="#FF71717A"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,12"/>
+
+                            <WrapPanel x:Name="HistoryRetentionPillsPanel" Margin="0,0,0,8"/>
+
+                            <TextBlock x:Name="HistoryRetentionSummaryText"
+                                       FontSize="12.5"
+                                       Foreground="#FF52525B"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 5. HOW IT WORKS PANEL (Concise, Non-Technical User Guide) -->
+            <ScrollViewer x:Name="HowItWorksPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel MaxWidth="740" HorizontalAlignment="Left">
+                    <TextBlock Text="How Svara Works"
+                               FontSize="24"
+                               FontWeight="Bold"
+                               Foreground="#FF18181B"
+                               Margin="0,0,0,6"/>
+                    <TextBlock Text="Speak naturally into any app. Svara turns your voice into clean, ready-to-use text or structured prompts."
+                               FontSize="13.5"
+                               Foreground="#FF52525B"
+                               Margin="0,0,0,18"/>
+
+                    <!-- Quick Start -->
+                    <Border Background="White" CornerRadius="14" Padding="22" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Quick Start: Speak Into Any App"
+                                       FontSize="15.5"
+                                       FontWeight="Bold"
+                                       Foreground="#FF18181B"
+                                       Margin="0,0,0,8"/>
+                            <TextBlock Text="1. Click into any text box on your computer (an email, chat, document, or AI assistant)."
+                                       FontSize="13"
+                                       Foreground="#FF3F3F46"
+                                       Margin="0,0,0,4"/>
+                            <TextBlock Text="2. Hold down your shortcut key (Right Alt by default) and speak normally."
+                                       FontSize="13"
+                                       Foreground="#FF3F3F46"
+                                       Margin="0,0,0,4"/>
+                            <TextBlock Text="3. Let go of the key when you finish. Svara writes your formatted text directly where you were typing."
+                                       FontSize="13"
+                                       Foreground="#FF3F3F46"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Record -->
+                    <Border Background="White" CornerRadius="14" Padding="22" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Record"
+                                       FontSize="15.5"
+                                       FontWeight="Bold"
+                                       Foreground="#FF18181B"
+                                       Margin="0,0,0,6"/>
+                            <TextBlock Text="Shows your most recent recording at the top so you can review or copy it right away. You can also switch between writing styles (like Polished, Structured Prompt, Key Points, Formal, Short, or Long) with one click, or type rough notes to clean them up."
+                                       FontSize="13"
+                                       Foreground="#FF3F3F46"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- History -->
+                    <Border Background="White" CornerRadius="14" Padding="22" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="History"
+                                       FontSize="15.5"
+                                       FontWeight="Bold"
+                                       Foreground="#FF18181B"
+                                       Margin="0,0,0,6"/>
+                            <TextBlock Text="Keeps a searchable list of your past recordings. From any item, you can copy the text, view what you originally said, reformat it into a different style, or delete it. Older items are automatically cleaned up based on the timeline you choose in Settings."
+                                       FontSize="13"
+                                       Foreground="#FF3F3F46"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Dictionaries -->
+                    <Border Background="White" CornerRadius="14" Padding="22" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Dictionaries"
+                                       FontSize="15.5"
+                                       FontWeight="Bold"
+                                       Foreground="#FF18181B"
+                                       Margin="0,0,0,6"/>
+                            <TextBlock Text="Teach Svara how to spell names, brands, abbreviations, or special words you use often. Once you add a word to your dictionary, Svara remembers to spell it right every time you speak."
+                                       FontSize="13"
+                                       Foreground="#FF3F3F46"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Settings -->
+                    <Border Background="White" CornerRadius="14" Padding="22" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Settings"
+                                       FontSize="15.5"
+                                       FontWeight="Bold"
+                                       Foreground="#FF18181B"
+                                       Margin="0,0,0,6"/>
+                            <TextBlock Text="Customize Svara to fit how you work: save your API key, choose your preferred AI model (with Gemini 3.5 Transcribe recommended), pick your default prompt style, change your shortcut key, and set how long your history is kept (30 days, 7 days, 24 hours, or 1 hour)."
+                                       FontSize="13"
+                                       Foreground="#FF3F3F46"
+                                       TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

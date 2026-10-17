@@ -316,3 +316,49 @@ public sealed class DictationRecord
         IsShowingOriginal ? OriginalTranscript :
         (Variants.TryGetValue(ActiveMode.ToString(), out var v) && !string.IsNullOrWhiteSpace(v) ? v : StructuredOutput);
 }
+
+public enum HistoryRetentionOption
+{
+    ThirtyDays,
+    SevenDays,
+    TwentyFourHours,
+    OneHour
+}
+
+public static class HistoryRetentionOptionExtensions
+{
+    public static readonly HistoryRetentionOption[] AllOptions = new[]
+    {
+        HistoryRetentionOption.ThirtyDays,
+        HistoryRetentionOption.SevenDays,
+        HistoryRetentionOption.TwentyFourHours,
+        HistoryRetentionOption.OneHour
+    };
+
+    public static string DisplayName(this HistoryRetentionOption opt) => opt switch
+    {
+        HistoryRetentionOption.ThirtyDays => "30 Days",
+        HistoryRetentionOption.SevenDays => "7 Days",
+        HistoryRetentionOption.TwentyFourHours => "24 Hours",
+        HistoryRetentionOption.OneHour => "1 Hour",
+        _ => "7 Days"
+    };
+
+    public static TimeSpan MaxAge(this HistoryRetentionOption opt) => opt switch
+    {
+        HistoryRetentionOption.ThirtyDays => TimeSpan.FromDays(30),
+        HistoryRetentionOption.SevenDays => TimeSpan.FromDays(7),
+        HistoryRetentionOption.TwentyFourHours => TimeSpan.FromHours(24),
+        HistoryRetentionOption.OneHour => TimeSpan.FromHours(1),
+        _ => TimeSpan.FromDays(7)
+    };
+
+    public static string SummaryDescription(this HistoryRetentionOption opt) => opt switch
+    {
+        HistoryRetentionOption.ThirtyDays => "Recorded prompts older than 30 days are automatically deleted at recurring intervals to keep memory light.",
+        HistoryRetentionOption.SevenDays => "Recorded prompts older than 7 days are automatically deleted at recurring intervals to keep memory light.",
+        HistoryRetentionOption.TwentyFourHours => "Recorded prompts older than 24 hours are automatically deleted at recurring intervals to keep memory light.",
+        HistoryRetentionOption.OneHour => "Recorded prompts older than 1 hour are automatically deleted at recurring intervals to keep memory light.",
+        _ => ""
+    };
+}

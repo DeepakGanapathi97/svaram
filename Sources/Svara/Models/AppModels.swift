@@ -468,3 +468,44 @@ public enum HubTab: String, CaseIterable, Identifiable {
         }
     }
 }
+
+// MARK: - History Auto-Expiration / Retention Timeline
+public enum HistoryRetentionOption: String, CaseIterable, Codable, Identifiable {
+    case thirtyDays = "30_days"
+    case sevenDays = "7_days"
+    case twentyFourHours = "24_hours"
+    case oneHour = "1_hour"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .thirtyDays: return "30 Days"
+        case .sevenDays: return "7 Days"
+        case .twentyFourHours: return "24 Hours"
+        case .oneHour: return "1 Hour"
+        }
+    }
+
+    public var maxAgeSeconds: TimeInterval {
+        switch self {
+        case .thirtyDays: return 30 * 24 * 3600
+        case .sevenDays: return 7 * 24 * 3600
+        case .twentyFourHours: return 24 * 3600
+        case .oneHour: return 3600
+        }
+    }
+
+    public var summaryDescription: String {
+        switch self {
+        case .thirtyDays:
+            return "Recorded prompts older than 30 days are automatically deleted at recurring intervals to keep memory light."
+        case .sevenDays:
+            return "Recorded prompts older than 7 days are automatically deleted at recurring intervals to keep memory light."
+        case .twentyFourHours:
+            return "Recorded prompts older than 24 hours are automatically deleted at recurring intervals to keep memory light."
+        case .oneHour:
+            return "Recorded prompts older than 1 hour are automatically deleted at recurring intervals to keep memory light."
+        }
+    }
+}

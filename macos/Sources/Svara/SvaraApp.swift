@@ -21,6 +21,12 @@ public final class SvaraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDe
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let state = AppState.shared
 
+        // Apply Svara AppIcon explicitly to Dock & App Switcher
+        if let iconPath = Bundle.main.path(forResource: "AppIcon", ofType: "icns"),
+           let iconImage = NSImage(contentsOfFile: iconPath) {
+            NSApp.applicationIconImage = iconImage
+        }
+
         // 0. Setup standard macOS Main Menu (enables ⌘V Paste, ⌘C Copy, ⌘X Cut, ⌘A Select All, ⌘Z Undo in all text fields)
         setupMainMenu()
 

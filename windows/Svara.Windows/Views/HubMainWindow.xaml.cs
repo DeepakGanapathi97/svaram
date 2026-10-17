@@ -53,13 +53,14 @@ public partial class HubMainWindow : Window
         RefreshModelSelector();
         RefreshPromptStructuringControls();
         RefreshHotkeyAndToggles();
+        RefreshHistoryRetentionControls();
         RefreshDictionaryTerms();
         RefreshHistoryCards();
     }
 
     private void SetActiveNavTab(Button activeBtn, UIElement activePanel)
     {
-        var buttons = new[] { NavHistoryBtn, NavModesBtn, NavDictionaryBtn, NavSettingsBtn };
+        var buttons = new[] { NavHistoryBtn, NavModesBtn, NavDictionaryBtn, NavSettingsBtn, NavHowItWorksBtn };
         foreach (var btn in buttons)
         {
             bool isActive = ReferenceEquals(btn, activeBtn);
@@ -76,6 +77,7 @@ public partial class HubMainWindow : Window
         RecordPanel.Visibility = ReferenceEquals(activePanel, RecordPanel) ? Visibility.Visible : Visibility.Collapsed;
         DictionaryPanel.Visibility = ReferenceEquals(activePanel, DictionaryPanel) ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = ReferenceEquals(activePanel, SettingsPanel) ? Visibility.Visible : Visibility.Collapsed;
+        HowItWorksPanel.Visibility = ReferenceEquals(activePanel, HowItWorksPanel) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void NavHistoryBtn_Click(object sender, RoutedEventArgs e)
@@ -102,6 +104,12 @@ public partial class HubMainWindow : Window
         RefreshModelSelector();
         RefreshPromptStructuringControls();
         RefreshHotkeyAndToggles();
+        RefreshHistoryRetentionControls();
+    }
+
+    private void NavHowItWorksBtn_Click(object sender, RoutedEventArgs e)
+    {
+        SetActiveNavTab(NavHowItWorksBtn, HowItWorksPanel);
     }
 
     // =========================================================================
@@ -719,5 +727,51 @@ public partial class HubMainWindow : Window
     {
         if (_isInitializing) return;
         AppState.Shared.ShowFloatingPill = ShowFloatingPillCheck.IsChecked == true;
+    }
+
+    private void RefreshHistoryRetentionControls()
+    {
+        _isInitializing = true;
+        HistoryRetentionPillsPanel.Children.Clear();
+
+        foreach (var opt in HistoryRetentionOptionExtensions.AllOptions)
+        {
+            bool isSelected = AppState.Shared.HistoryRetention == opt;
+            var btn = new Button
+            {
+                Content = opt.DisplayName(),
+                Padding = new Thickness(14, 6, 14, 6),
+                Margin = new Thickness(0, 0, 8, 8),
+                Background = isSelected
+                    ? new SolidColorBrush(Color.FromRgb(0x18, 0x18, 0x1B))
+                    : Brushes.White,
+                Foreground = isSelected
+                    ? Brushes.White
+                    : new SolidColorBrush(Color.FromRgb(0x18, 0x18, 0x1B)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xD4, 0xD4, 0xD8)),
+                BorderThickness = new Thickness(isSelected ? 0 : 1),
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold
+            };
+            var capturedOpt = opt;
+            btn.Click += (_, _) =>
+            {
+                AppState.Shared.HistoryRetention = capturedOpt;
+                RefreshHistoryRetentionControls();
+                RefreshHistoryCards();
+            };
+            HistoryRetentionPillsPanel.Children.Add(btn);
+        }
+
+        HistoryRetentionSummaryText.Text =
+            $"{AppState.Shared.HistoryRetention.Summary()}  •  {AppState.Shared.History.Count} item(s) currently stored";
+        _isInitializing = false;
+    }
+
+    private void ClearAllHistoryBtn_Click(object sender, RoutedEventArgs e)
+    {
+        AppState.Shared.ClearHistory();
+        RefreshHistoryRetentionControls();
+        RefreshHistoryCards();
     }
 }

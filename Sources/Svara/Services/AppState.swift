@@ -48,6 +48,12 @@ public final class AppState: ObservableObject {
             onFloatingPillVisibilityChanged?(showFloatingPill && pillState != .resting)
         }
     }
+    @Published public var historyRetention: HistoryRetentionOption {
+        didSet {
+            UserDefaults.standard.set(historyRetention.rawValue, forKey: "svara.historyRetention")
+            purgeExpiredHistory()
+        }
+    }
 
     // MARK: - Custom Prompts, Dictionary & History
     @Published public var customPrompts: [String: String] = [:] {
@@ -106,6 +112,7 @@ public final class AppState: ObservableObject {
 
     private var statusResetTask: Task<Void, Never>?
     private var activeProcessingTask: Task<Void, Never>?
+    private var retentionTimerTask: Task<Void, Never>?
 
     public var effectiveModelId: String {
         if useCustomModelId && !customModelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -179,6 +186,13 @@ public final class AppState: ObservableObject {
             self.showFloatingPill = defaults.bool(forKey: "svara.showFloatingPill")
         }
 
+        if let retRaw = defaults.string(forKey: "svara.historyRetention"),
+           let ret = HistoryRetentionOption(rawValue: retRaw) {
+            self.historyRetention = ret
+        } else {
+            self.historyRetention = .sevenDays
+        }
+
         if let data = defaults.data(forKey: "svara.customPrompts"),
            let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
             self.customPrompts = decoded
@@ -192,6 +206,8 @@ public final class AppState: ObservableObject {
 
         self.draftInstructionText = self.instruction(for: .structuredPrompt)
         loadHistory()
+        purgeExpiredHistory()
+        startRetentionSweepTimer()
         bindHotkeyCallbacks()
     }
 
@@ -613,11 +629,35 @@ public final class AppState: ObservableObject {
     }
 
     private func prependHistory(_ record: DictationRecord) {
+        purgeExpiredHistory()
         history.insert(record, at: 0)
         if history.count > 200 {
             history = Array(history.prefix(200))
         }
         saveHistory()
+    }
+
+    public func purgeExpiredHistory() {
+        let now = Date()
+        let cutoff = historyRetention.maxAgeSeconds
+        let beforeCount = history.count
+        history.removeAll { rec in
+            now.timeIntervalSince(rec.timestamp) > cutoff
+        }
+        if history.count != beforeCount {
+            saveHistory()
+        }
+    }
+
+    private func startRetentionSweepTimer() {
+        retentionTimerTask?.cancel()
+        retentionTimerTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 60 * 1_000_000_000) // Sweep every 60 seconds
+                guard !Task.isCancelled, let self = self else { break }
+                self.purgeExpiredHistory()
+            }
+        }
     }
 
     private func saveHistory() {
