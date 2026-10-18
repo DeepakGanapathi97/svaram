@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -33,10 +34,12 @@ import com.deepakganapathi.svaram.models.PillState
 fun SvaramPillOverlay(
     pillState: PillState,
     waveformBars: List<Float>,
+    showRestingPill: Boolean = true,
+    onStartRecording: () -> Unit = {},
     onDone: () -> Unit,
     onCancel: () -> Unit
 ) {
-    if (pillState is PillState.Resting) return
+    if (pillState is PillState.Resting && !showRestingPill) return
 
     val borderBrush = when (pillState) {
         is PillState.Listening -> Brush.horizontalGradient(
@@ -52,7 +55,7 @@ fun SvaramPillOverlay(
             listOf(Color(0xFFEF4444), Color(0xFFF97316))
         )
         PillState.Resting -> Brush.horizontalGradient(
-            listOf(Color.Transparent, Color.Transparent)
+            listOf(Color(0xFF0B57D0).copy(alpha = 0.6f), Color(0xFF4285F4).copy(alpha = 0.6f))
         )
     }
 
@@ -62,7 +65,7 @@ fun SvaramPillOverlay(
             .clip(RoundedCornerShape(36.dp))
             .background(Color(0xF0171A21))
             .border(1.5.dp, borderBrush, RoundedCornerShape(36.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = if (pillState is PillState.Resting) 12.dp else 16.dp, vertical = if (pillState is PillState.Resting) 6.dp else 10.dp),
         contentAlignment = Alignment.Center
     ) {
         when (pillState) {
@@ -223,7 +226,39 @@ fun SvaramPillOverlay(
                 }
             }
 
-            PillState.Resting -> {}
+            PillState.Resting -> {
+                Row(
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onStartRecording
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF0B57D0)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = "Tap to Dictate",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Text(
+                        text = "Svaram",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }

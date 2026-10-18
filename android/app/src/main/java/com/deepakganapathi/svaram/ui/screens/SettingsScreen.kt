@@ -3,16 +3,15 @@ package com.deepakganapathi.svaram.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.deepakganapathi.svaram.api.GeminiService
 import com.deepakganapathi.svaram.data.PreferencesManager
 import com.deepakganapathi.svaram.ui.theme.*
+import com.deepakganapathi.svaram.util.PermissionUtils
 import kotlinx.coroutines.launch
 
 @Composable
@@ -40,6 +40,7 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val geminiService = remember { GeminiService() }
+    val colors = SvaramTheme.colors
 
     var apiKeyInput by remember { mutableStateOf(prefsManager.getApiKey()) }
     var isApiKeyMasked by remember { mutableStateOf(true) }
@@ -48,6 +49,7 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
 
     val activeModel by prefsManager.activeModelFlow.collectAsState()
     val availableModels = remember { prefsManager.getAvailableModels() }
+    val currentTheme by prefsManager.themeFlow.collectAsState()
 
     // Accordion Expansion States (Collapsed by default per macOS UI rule #4)
     var isModelAccordionExpanded by remember { mutableStateOf(false) }
@@ -67,11 +69,88 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Google Gemini API Key Card
+        // 1. App Appearance Theme Selector Card (macOS Pure White vs Dark)
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
-            shape = RoundedCornerShape(14.dp)
+            colors = CardDefaults.cardColors(containerColor = colors.cardBg),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, colors.cardBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "App Appearance",
+                            color = colors.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Matches macOS Svaram Eloquent Pure White & Canvas",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Icon(
+                        imageVector = if (colors.isDark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                        contentDescription = "Theme Icon",
+                        tint = colors.accentPrimary
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val themeOptions = listOf(
+                        "light" to "Pure White",
+                        "dark" to "Dark",
+                        "system" to "System"
+                    )
+
+                    themeOptions.forEach { (key, label) ->
+                        val isSelected = currentTheme == key
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) colors.activePill else colors.badgeBg)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) colors.accentPrimary else colors.cardBorder,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable {
+                                    prefsManager.setAppTheme(key)
+                                }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isSelected) colors.activePillText else colors.textSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Google Gemini API Key Card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = colors.cardBg),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, colors.cardBorder)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -79,14 +158,14 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
             ) {
                 Text(
                     text = "Google Gemini API Key",
-                    color = DarkTextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )
 
                 Text(
-                    text = "Svaram is 100% free and open-source. Connect your Google AI Studio key directly. Your key is stored in hardware Keystore and never sent to any third party.",
-                    color = DarkTextSecondary,
+                    text = "Svaram is 100% free and open-source. Connect your Google AI Studio key directly. Your key is stored securely in hardware Keystore and never sent to any third party.",
+                    color = colors.textSecondary,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
                 )
@@ -96,23 +175,24 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                     onValueChange = { apiKeyInput = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("AIzaSy...", color = DarkTextSecondary) },
+                    placeholder = { Text("AIzaSy...", color = colors.textSecondary) },
                     visualTransformation = if (isApiKeyMasked) PasswordVisualTransformation() else VisualTransformation.None,
                     trailingIcon = {
                         IconButton(onClick = { isApiKeyMasked = !isApiKeyMasked }) {
                             Icon(
                                 imageVector = if (isApiKeyMasked) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                                 contentDescription = "Toggle Visibility",
-                                tint = DarkTextSecondary
+                                tint = colors.textSecondary
                             )
                         }
                     },
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentPrimary,
-                        unfocusedBorderColor = DarkBorderColor,
-                        focusedTextColor = DarkTextPrimary,
-                        unfocusedTextColor = DarkTextPrimary
+                        focusedBorderColor = colors.accentPrimary,
+                        unfocusedBorderColor = colors.cardBorder,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
+                        cursorColor = colors.accentPrimary
                     )
                 )
 
@@ -142,14 +222,14 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                             }
                         },
                         shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
                         enabled = !isVerifying
                     ) {
                         if (isVerifying) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(6.dp))
                         }
-                        Text("Save & Verify Key")
+                        Text("Save & Verify Key", color = Color.White)
                     }
 
                     TextButton(
@@ -158,7 +238,7 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                             context.startActivity(browserIntent)
                         }
                     ) {
-                        Text("Get Free Key ↗", color = WaveformCyan, fontSize = 12.sp)
+                        Text("Get Free Key ↗", color = colors.accentPrimary, fontSize = 12.sp)
                     }
                 }
 
@@ -168,7 +248,7 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSuccess) SuccessGreenLight else Color(0x33EF4444))
+                            .background(if (isSuccess) SuccessGreenLight else Color(0x22EF4444))
                             .padding(10.dp)
                     ) {
                         Text(
@@ -181,11 +261,12 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
             }
         }
 
-        // 2. Model Selector Accordion (with Model List Deduplication matching macOS Svaram UI rule #3)
+        // 3. Model Selector Accordion
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
-            shape = RoundedCornerShape(14.dp)
+            colors = CardDefaults.cardColors(containerColor = colors.cardBg),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, colors.cardBorder)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -196,13 +277,13 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Gemini Model", color = DarkTextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(activeModel, color = WaveformCyan, fontSize = 12.sp)
+                        Text("Gemini Model", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(activeModel, color = colors.accentPrimary, fontSize = 12.sp)
                     }
                     Icon(
                         imageVector = if (isModelAccordionExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = "Expand",
-                        tint = DarkTextSecondary
+                        tint = colors.textSecondary
                     )
                 }
 
@@ -213,8 +294,8 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(AccentPrimaryLight)
-                                .border(1.dp, AccentPrimary, RoundedCornerShape(8.dp))
+                                .background(colors.activePill)
+                                .border(1.dp, colors.accentPrimary, RoundedCornerShape(8.dp))
                                 .padding(12.dp)
                         ) {
                             Row(
@@ -222,35 +303,35 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(activeModel, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(activeModel, color = colors.activePillText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(AccentPrimary)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .background(colors.accentPrimary)
                                 ) {
                                     Text("ACTIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
 
-                        // Deduplicated list of alternative models (active model excluded!)
+                        // Deduplicated list of alternative models
                         val alternativeModels = availableModels.filter { it != activeModel }
                         if (alternativeModels.isNotEmpty()) {
-                            Text("Alternative Models:", color = DarkTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Alternative Models:", color = colors.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             alternativeModels.forEach { model ->
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF18181B))
+                                        .background(colors.badgeBg)
+                                        .border(1.dp, colors.cardBorder, RoundedCornerShape(8.dp))
                                         .clickable {
                                             prefsManager.setActiveModel(model)
                                             Toast.makeText(context, "Switched to $model", Toast.LENGTH_SHORT).show()
                                         }
                                         .padding(12.dp)
                                 ) {
-                                    Text(model, color = DarkTextPrimary, fontSize = 13.sp)
+                                    Text(model, color = colors.textPrimary, fontSize = 13.sp)
                                 }
                             }
                         }
@@ -259,11 +340,12 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
             }
         }
 
-        // 3. Prompt Editor Accordion (Monospace system prompt editor)
+        // 4. Prompt Editor Accordion (Monospace system prompt editor)
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
-            shape = RoundedCornerShape(14.dp)
+            colors = CardDefaults.cardColors(containerColor = colors.cardBg),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, colors.cardBorder)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -274,13 +356,13 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Prompt Editor", color = DarkTextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Customize system instructions template", color = DarkTextSecondary, fontSize = 12.sp)
+                        Text("Prompt Editor", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Customize system instructions template", color = colors.textSecondary, fontSize = 12.sp)
                     }
                     Icon(
                         imageVector = if (isPromptEditorExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = "Expand",
-                        tint = DarkTextSecondary
+                        tint = colors.textSecondary
                     )
                 }
 
@@ -295,14 +377,14 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(160.dp),
-                            placeholder = { Text("Leave blank to use Svaram's default mode instructions...", color = DarkTextSecondary) },
+                            placeholder = { Text("Leave blank to use Svaram's default mode instructions...", color = colors.textSecondary) },
                             textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
                             shape = RoundedCornerShape(10.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AccentPrimary,
-                                unfocusedBorderColor = DarkBorderColor,
-                                focusedTextColor = DarkTextPrimary,
-                                unfocusedTextColor = DarkTextPrimary
+                                focusedBorderColor = colors.accentPrimary,
+                                unfocusedBorderColor = colors.cardBorder,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary
                             )
                         )
                         Row(
@@ -322,11 +404,12 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
             }
         }
 
-        // 4. Permissions & System Diagnostics Accordion
+        // 5. Permissions & System Diagnostics Accordion
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
-            shape = RoundedCornerShape(14.dp)
+            colors = CardDefaults.cardColors(containerColor = colors.cardBg),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, colors.cardBorder)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -337,23 +420,22 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("System Permissions & Diagnostics", color = DarkTextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Accessibility & Display Over Other Apps", color = DarkTextSecondary, fontSize = 12.sp)
+                        Text("System Permissions & Diagnostics", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Accessibility & Display Over Other Apps", color = colors.textSecondary, fontSize = 12.sp)
                     }
                     Icon(
                         imageVector = if (isDiagnosticsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = "Expand",
-                        tint = DarkTextSecondary
+                        tint = colors.textSecondary
                     )
                 }
 
                 AnimatedVisibility(visible = isDiagnosticsExpanded) {
                     Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val hasOverlayPermission = Settings.canDrawOverlays(context)
-
                         DiagnosticRow(
                             label = "Display Over Other Apps",
-                            isGranted = hasOverlayPermission,
+                            isGranted = PermissionUtils.hasOverlayPermission(context),
+                            colors = colors,
                             onGrantClick = {
                                 val intent = Intent(
                                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -364,8 +446,9 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                         )
 
                         DiagnosticRow(
-                            label = "Accessibility Service (Text Insertion)",
-                            isGranted = isAccessibilityServiceEnabled(context),
+                            label = "Accessibility Service (Wispr Flow Auto-Typing)",
+                            isGranted = PermissionUtils.isAccessibilityServiceEnabled(context),
+                            colors = colors,
                             onGrantClick = {
                                 val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                                 context.startActivity(intent)
@@ -376,11 +459,12 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
             }
         }
 
-        // 5. Switches & Preferences
+        // 6. Switches & Preferences
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
-            shape = RoundedCornerShape(14.dp)
+            colors = CardDefaults.cardColors(containerColor = colors.cardBg),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, colors.cardBorder)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
@@ -389,8 +473,8 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Direct Text Insertion", color = DarkTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("Insert text directly into active cursor position", color = DarkTextSecondary, fontSize = 12.sp)
+                        Text("Direct Text Insertion", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Insert text directly into active cursor position", color = colors.textSecondary, fontSize = 12.sp)
                     }
                     Switch(
                         checked = autoPasteEnabled,
@@ -401,7 +485,7 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                     )
                 }
 
-                Divider(color = DarkBorderColor, thickness = 1.dp)
+                HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -409,8 +493,8 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Haptic Feedback", color = DarkTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("Vibrate on start, stop, and successful text commit", color = DarkTextSecondary, fontSize = 12.sp)
+                        Text("Haptic Feedback", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Vibrate on start, stop, and successful text commit", color = colors.textSecondary, fontSize = 12.sp)
                     }
                     Switch(
                         checked = hapticsEnabled,
@@ -421,7 +505,7 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                     )
                 }
 
-                Divider(color = DarkBorderColor, thickness = 1.dp)
+                HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -429,8 +513,8 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Floating Pill Overlay", color = DarkTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("Keep floating voice pill available across apps", color = DarkTextSecondary, fontSize = 12.sp)
+                        Text("Floating Pill Overlay", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Keep Wispr Flow-style capsule floating on screen edge", color = colors.textSecondary, fontSize = 12.sp)
                     }
                     Switch(
                         checked = floatingPillEnabled,
@@ -449,42 +533,39 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
 private fun DiagnosticRow(
     label: String,
     isGranted: Boolean,
+    colors: SvaramPalette,
     onGrantClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF18181B))
+            .background(colors.badgeBg)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(8.dp))
             .padding(12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, color = DarkTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(if (isGranted) "Granted & Active" else "Permission Required", color = if (isGranted) SuccessGreen else Color(0xFFF97316), fontSize = 11.sp)
+            Text(label, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                text = if (isGranted) "Granted & Active" else "Permission Required",
+                color = if (isGranted) SuccessGreen else Color(0xFFF97316),
+                fontSize = 11.sp
+            )
         }
 
         if (!isGranted) {
             Button(
                 onClick = onGrantClick,
                 shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Text("Enable", fontSize = 11.sp)
+                Text("Enable", fontSize = 11.sp, color = Color.White)
             }
         } else {
             Icon(Icons.Default.CheckCircle, contentDescription = "Active", tint = SuccessGreen, modifier = Modifier.size(20.dp))
         }
     }
-}
-
-private fun isAccessibilityServiceEnabled(context: Context): Boolean {
-    val expectedComponentName = "${context.packageName}/com.deepakganapathi.svaram.accessibility.SvaramAccessibilityService"
-    val enabledServices = Settings.Secure.getString(
-        context.contentResolver,
-        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-    ) ?: return false
-    return enabledServices.contains(expectedComponentName) || enabledServices.contains(context.packageName)
 }

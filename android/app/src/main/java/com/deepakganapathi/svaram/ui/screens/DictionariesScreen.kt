@@ -1,9 +1,10 @@
 package com.deepakganapathi.svaram.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -22,6 +23,7 @@ import com.deepakganapathi.svaram.ui.theme.*
 
 @Composable
 fun DictionariesScreen(prefsManager: PreferencesManager) {
+    val colors = SvaramTheme.colors
     var newTermText by remember { mutableStateOf("") }
     val dictionaryTerms by prefsManager.dictionaryFlow.collectAsState()
 
@@ -34,8 +36,9 @@ fun DictionariesScreen(prefsManager: PreferencesManager) {
         // Description Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
-            shape = RoundedCornerShape(12.dp)
+            colors = CardDefaults.cardColors(containerColor = colors.cardBg),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, colors.cardBorder)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -43,13 +46,13 @@ fun DictionariesScreen(prefsManager: PreferencesManager) {
             ) {
                 Text(
                     text = "Custom Domain Vocabulary",
-                    color = DarkTextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "Add specialized acronyms, proper nouns, client names, or technical jargon. Svaram primes Gemini with these exact terms to prevent phonetic misspellings.",
-                    color = DarkTextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
                 )
@@ -66,16 +69,17 @@ fun DictionariesScreen(prefsManager: PreferencesManager) {
                 value = newTermText,
                 onValueChange = { newTermText = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("e.g. Svaram, Kubernetes, Antigravity", color = DarkTextSecondary) },
+                placeholder = { Text("e.g. Svaram, Kubernetes, Antigravity", color = colors.textSecondary) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AccentPrimary,
-                    unfocusedBorderColor = DarkBorderColor,
-                    focusedTextColor = DarkTextPrimary,
-                    unfocusedTextColor = DarkTextPrimary,
-                    focusedContainerColor = DarkCardBackground,
-                    unfocusedContainerColor = DarkCardBackground
+                    focusedBorderColor = colors.accentPrimary,
+                    unfocusedBorderColor = colors.cardBorder,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary,
+                    focusedContainerColor = colors.cardBg,
+                    unfocusedContainerColor = colors.cardBg,
+                    cursorColor = colors.accentPrimary
                 )
             )
 
@@ -87,19 +91,19 @@ fun DictionariesScreen(prefsManager: PreferencesManager) {
                     }
                 },
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = AccentPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accentPrimary),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Term")
+                Icon(Icons.Default.Add, contentDescription = "Add Term", tint = Color.White)
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Add")
+                Text("Add", color = Color.White)
             }
         }
 
         // List of Active Dictionary Terms
         Text(
             text = "ACTIVE TERMS (${dictionaryTerms.size})",
-            color = DarkTextSecondary,
+            color = colors.textSecondary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp
@@ -114,7 +118,7 @@ fun DictionariesScreen(prefsManager: PreferencesManager) {
             ) {
                 Text(
                     text = "No custom terms added yet.\nType a term above to add it to your dictionary.",
-                    color = DarkTextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 13.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
@@ -132,14 +136,15 @@ fun DictionariesScreen(prefsManager: PreferencesManager) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(DarkCardBackground)
+                            .background(colors.cardBg)
+                            .border(1.dp, colors.cardBorder, RoundedCornerShape(8.dp))
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = term,
-                            color = DarkTextPrimary,
+                            color = colors.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -148,9 +153,9 @@ fun DictionariesScreen(prefsManager: PreferencesManager) {
                             modifier = Modifier.size(24.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Remove",
-                                tint = DarkTextSecondary,
+                                Icons.Default.Close,
+                                contentDescription = "Remove Term",
+                                tint = colors.textSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }

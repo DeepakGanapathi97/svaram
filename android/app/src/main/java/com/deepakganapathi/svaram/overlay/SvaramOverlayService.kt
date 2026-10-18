@@ -68,7 +68,13 @@ class SvaramOverlayService : Service() {
     private var isBoundToAccessibility = false
 
     private val accessibilityCallback = object : ISvaramCallback.Stub() {
-        override fun onFocusStateChanged(isFocused: Boolean, packageName: String) {}
+        override fun onFocusStateChanged(isFocused: Boolean, packageName: String) {
+            if (isFocused && prefsManager.isFloatingPillEnabled()) {
+                serviceScope.launch {
+                    overlayContainer?.visibility = View.VISIBLE
+                }
+            }
+        }
         override fun onTypingDetected() {
             // Dismiss or minimize if user starts typing manually
             if (pillStateFlow.value is PillState.Resting) return
@@ -182,10 +188,13 @@ class SvaramOverlayService : Service() {
             setContent {
                 val state = pillStateFlow.collectAsState().value
                 val waveBars = audioCapture.waveformBars.collectAsState().value
+                val isPillEnabled = prefsManager.isFloatingPillEnabled()
 
                 SvaramPillOverlay(
                     pillState = state,
                     waveformBars = waveBars,
+                    showRestingPill = isPillEnabled,
+                    onStartRecording = { startVoiceCapture() },
                     onDone = { stopVoiceCaptureAndProcess() },
                     onCancel = { cancelVoiceCapture() }
                 )

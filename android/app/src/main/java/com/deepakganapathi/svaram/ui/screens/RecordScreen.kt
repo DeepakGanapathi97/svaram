@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
@@ -34,6 +35,8 @@ import com.deepakganapathi.svaram.data.PreferencesManager
 import com.deepakganapathi.svaram.models.DictationRecord
 import com.deepakganapathi.svaram.models.OutputMode
 import com.deepakganapathi.svaram.ui.theme.*
+import java.text.SimpleDateFormat
+import java.util.*
 
 @Composable
 fun RecordScreen(
@@ -45,23 +48,24 @@ fun RecordScreen(
 ) {
     val context = LocalContext.current
     val activeMode by prefsManager.activeModeFlow.collectAsState()
+    val colors = SvaramTheme.colors
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Hero Dictation Trigger Card
+        // Hero Dictation Trigger Card (macOS Pure White Card in Light Mode)
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
+            colors = CardDefaults.cardColors(containerColor = colors.cardBg),
             shape = RoundedCornerShape(16.dp),
             border = CardDefaults.outlinedCardBorder().copy(
                 brush = if (isRecording) Brush.horizontalGradient(
                     listOf(WaveformCyan, WaveformPurple)
-                ) else Brush.horizontalGradient(listOf(DarkBorderColor, DarkBorderColor))
+                ) else Brush.horizontalGradient(listOf(colors.cardBorder, colors.cardBorder))
             )
         ) {
             Column(
@@ -69,34 +73,58 @@ fun RecordScreen(
                     .fillMaxWidth()
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Large Glowing Record Button
-                val buttonBg = if (isRecording) {
-                    Brush.radialGradient(listOf(Color(0xFFEF4444), Color(0xFFDC2626)))
-                } else {
-                    Brush.radialGradient(listOf(AccentPrimary, Color(0xFF1D4ED8)))
-                }
-
+                // Subtle Shortcut Badge Pill (matching macOS)
                 Box(
                     modifier = Modifier
-                        .size(80.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.badgeBg)
+                        .border(1.dp, colors.badgeStroke, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "⌨ Shortcut: Quick Settings / Floating Pill",
+                        color = colors.accentPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                // Large Circular Glowing Record Button with macOS Outer Ring
+                Box(
+                    modifier = Modifier
+                        .size(92.dp)
                         .clip(CircleShape)
-                        .background(buttonBg)
-                        .clickable { onToggleRecording() },
+                        .background(if (isRecording) Color(0x33EF4444) else colors.blueRing),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
-                        contentDescription = "Dictate",
-                        tint = Color.White,
-                        modifier = Modifier.size(36.dp)
-                    )
+                    val innerBg = if (isRecording) {
+                        Brush.radialGradient(listOf(Color(0xFFEF4444), Color(0xFFDC2626)))
+                    } else {
+                        Brush.radialGradient(listOf(colors.accentPrimary, Color(0xFF0944A1)))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(76.dp)
+                            .clip(CircleShape)
+                            .background(innerBg)
+                            .clickable { onToggleRecording() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
+                            contentDescription = "Dictate",
+                            tint = Color.White,
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
                 }
 
                 Text(
                     text = if (isRecording) "Listening... Tap to Stop" else "Tap to Speak",
-                    color = DarkTextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -129,19 +157,22 @@ fun RecordScreen(
                     }
                 } else {
                     Text(
-                        text = "Or trigger via Quick Settings tile or Floating Pill",
-                        color = DarkTextSecondary,
-                        fontSize = 12.sp
+                        text = "Your spoken words are polished and automatically typed into your active app.",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
             }
         }
 
-        // Style Preset Horizontal Pills
+        // Style Preset Horizontal Pills (macOS Capsule Selectors)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "TRANSFORM STYLE",
-                color = DarkTextSecondary,
+                text = "DEFAULT OUTPUT STYLE",
+                color = colors.textSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
@@ -155,21 +186,25 @@ fun RecordScreen(
             ) {
                 OutputMode.entries.forEach { mode ->
                     val isSelected = mode == activeMode
+                    val chipBg = if (isSelected) {
+                        if (colors.isDark) Color(0xFF3B82F6) else Color(0xFF1F1F1F)
+                    } else {
+                        colors.cardBg
+                    }
+                    val chipTextColor = if (isSelected) Color.White else colors.textPrimary
+                    val chipBorderColor = if (isSelected) chipBg else colors.cardBorder
+
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(if (isSelected) AccentPrimary else DarkCardBackground)
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) AccentPrimary else DarkBorderColor,
-                                shape = RoundedCornerShape(20.dp)
-                            )
+                            .background(chipBg)
+                            .border(1.dp, chipBorderColor, RoundedCornerShape(20.dp))
                             .clickable { prefsManager.setActiveMode(mode) }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = mode.title,
-                            color = if (isSelected) Color.White else DarkTextPrimary,
+                            color = chipTextColor,
                             fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                         )
@@ -178,83 +213,87 @@ fun RecordScreen(
             }
         }
 
-        // Latest Recording Card (Original vs Polished Output)
+        // Latest Dictation Preview Card
         if (latestRecord != null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "LATEST DICTATION",
-                        color = DarkTextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                    IconButton(
-                        onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("Svaram Output", latestRecord.structuredOutput))
-                            Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.size(24.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy",
-                            tint = AccentPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
+                Text(
+                    text = "LATEST DICTATION",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = DarkCardBackground),
-                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.cardBg),
+                    shape = RoundedCornerShape(14.dp),
                     border = CardDefaults.outlinedCardBorder().copy(
-                        brush = Brush.horizontalGradient(listOf(DarkBorderColor, DarkBorderColor))
+                        brush = Brush.horizontalGradient(listOf(colors.cardBorder, colors.cardBorder))
                     )
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Polished / Structured output
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "${latestRecord.modeTitle} Output",
-                                color = WaveformCyan,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = latestRecord.structuredOutput,
-                                color = DarkTextPrimary,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(latestRecord.timestamp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = timeStr,
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.badgeBg)
+                                        .border(1.dp, colors.badgeStroke, RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = latestRecord.modeTitle,
+                                        color = colors.accentPrimary,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            // Copy Action
+                            IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Svaram Dictation", latestRecord.structuredOutput))
+                                    Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "Copy",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
 
-                        Divider(color = DarkBorderColor, thickness = 1.dp)
+                        HorizontalDivider(thickness = 0.8.dp, color = colors.cardBorder)
 
-                        // Verbatim Speech
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "Original Speech",
-                                color = DarkTextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = latestRecord.originalTranscript,
-                                color = DarkTextSecondary,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp
-                            )
-                        }
+                        Text(
+                            text = latestRecord.structuredOutput,
+                            color = colors.textPrimary,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
                     }
                 }
             }

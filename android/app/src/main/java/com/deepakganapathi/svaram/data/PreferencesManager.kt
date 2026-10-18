@@ -44,6 +44,17 @@ class PreferencesManager(context: Context) {
     private val _dictionaryFlow = MutableStateFlow(getDictionaryTerms())
     val dictionaryFlow: StateFlow<List<String>> = _dictionaryFlow.asStateFlow()
 
+    private val _themeFlow = MutableStateFlow(getAppTheme())
+    val themeFlow: StateFlow<String> = _themeFlow.asStateFlow()
+
+    // App Theme ("light", "dark", "system")
+    fun getAppTheme(): String = standardPrefs.getString(KEY_THEME, "light") ?: "light"
+
+    fun setAppTheme(theme: String) {
+        standardPrefs.edit().putString(KEY_THEME, theme).apply()
+        _themeFlow.value = theme
+    }
+
     // API Key
     fun getApiKey(): String = encryptedPrefs.getString(KEY_API_KEY, "") ?: ""
 
@@ -150,5 +161,6 @@ class PreferencesManager(context: Context) {
         private const val KEY_AUTO_PASTE = "svaram_auto_paste"
         private const val KEY_HAPTICS = "svaram_haptics"
         private const val KEY_FLOATING_PILL = "svaram_floating_pill"
+        private const val KEY_THEME = "svaram_app_theme"
     }
 }
