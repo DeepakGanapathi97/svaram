@@ -11,7 +11,7 @@ public enum GeminiServiceError: LocalizedError {
         case .missingApiKey:
             return "Please enter and save your Gemini API Key in Settings."
         case .emptyAudio:
-            return "No audio was captured. Hold your shortcut key while speaking."
+            return "No audio was captured. Press your shortcut key to speak."
         case .apiError(let status, let message):
             return "Gemini API Error (\(status)): \(message)"
         case .emptyModelOutput:

@@ -137,7 +137,7 @@ public partial class HubMainWindow : Window
         {
             HistoryCardsStack.Children.Add(new TextBlock
             {
-                Text = "No dictations match your filter yet. Hold Right Alt anywhere on Windows and speak!",
+                Text = "No dictations match your filter yet. Press Right Alt anywhere on Windows to speak hands-free!",
                 Foreground = new SolidColorBrush(Color.FromRgb(0x71, 0x71, 0x7A)),
                 FontSize = 13.5,
                 Margin = new Thickness(4, 18, 0, 0)
@@ -705,12 +705,12 @@ public partial class HubMainWindow : Window
             btn.Click += (_, _) =>
             {
                 AppState.Shared.SelectedHotkey = capturedHk;
-                ActiveShortcutHintText.Text = $"Hold {capturedHk.DisplayName()} anywhere on Windows to speak — Svaram structures and auto-pastes into your active app.";
+                ActiveShortcutHintText.Text = $"Press {capturedHk.DisplayName()} anywhere on Windows to speak hands-free, press again when done — Svaram structures and auto-pastes into your active app.";
                 RefreshHotkeyAndToggles();
             };
             HotkeyPillsPanel.Children.Add(btn);
         }
-        ActiveShortcutHintText.Text = $"Hold {AppState.Shared.SelectedHotkey.DisplayName()} anywhere on Windows to speak — Svaram structures and auto-pastes into your active app.";
+        ActiveShortcutHintText.Text = $"Press {AppState.Shared.SelectedHotkey.DisplayName()} anywhere on Windows to speak hands-free, press again when done — Svaram structures and auto-pastes into your active app.";
         _isInitializing = false;
     }
 

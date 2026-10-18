@@ -123,36 +123,29 @@ public sealed class Win32KeyboardHookService : IDisposable
                     _otherKeyPressedDuringHold = false;
 
                     var now = DateTime.UtcNow;
-                    bool isDoubleTap = (now - _lastTapTime).TotalMilliseconds <= 340;
-                    _lastTapTime = now;
+                    bool recording = IsCurrentlyRecording?.Invoke() ?? false;
 
-                    if (IsCurrentlyLocked?.Invoke() ?? false)
+                    if (recording)
                     {
-                        OnStopRecording?.Invoke();
+                        // Guard against rapid switch flutter (< 250ms)
+                        if ((now - _lastTapTime).TotalMilliseconds >= 250)
+                        {
+                            _lastTapTime = now;
+                            OnStopRecording?.Invoke();
+                        }
                     }
-                    else if (isDoubleTap && (IsCurrentlyRecording?.Invoke() ?? false))
+                    else
                     {
-                        OnPromoteToLockedMode?.Invoke();
-                    }
-                    else if (!(IsCurrentlyRecording?.Invoke() ?? false))
-                    {
+                        // Press once to start hands-free voice session
+                        _lastTapTime = now;
                         OnStartPushToTalk?.Invoke();
+                        OnPromoteToLockedMode?.Invoke();
                     }
                 }
                 else if (isKeyUp && _isTriggerKeyDown)
                 {
+                    // Releasing the key does NOT stop recording — Svaram listens hands-free until pressed again!
                     _isTriggerKeyDown = false;
-                    if (!(IsCurrentlyLocked?.Invoke() ?? false) && (IsCurrentlyRecording?.Invoke() ?? false))
-                    {
-                        if (_otherKeyPressedDuringHold)
-                        {
-                            OnCancelRecording?.Invoke();
-                        }
-                        else
-                        {
-                            OnStopRecording?.Invoke();
-                        }
-                    }
                 }
             }
             else if (isKeyDown && _isTriggerKeyDown)

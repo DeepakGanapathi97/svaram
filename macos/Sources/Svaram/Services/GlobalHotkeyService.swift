@@ -18,8 +18,7 @@ public final class GlobalHotkeyService: ObservableObject {
     private var localKeyMonitor: Any?
 
     private var isHotkeyPhysicallyDown: Bool = false
-    private var keyDownTimestamp: Date?
-    private var stopOnRelease: Bool = false
+    private var sessionStartTime: Date?
 
     public init() {
         setupMonitors()
@@ -71,7 +70,7 @@ public final class GlobalHotkeyService: ObservableObject {
             if flags.contains(.command) || flags.contains(.control) {
                 if isHotkeyPhysicallyDown {
                     isHotkeyPhysicallyDown = false
-                    stopOnRelease = false
+                    sessionStartTime = nil
                     onCancelRecording?()
                 }
                 return
@@ -98,17 +97,17 @@ public final class GlobalHotkeyService: ObservableObject {
         // Escape (keyCode 53) always cancels and closes the pill immediately
         if event.type == .keyDown && event.keyCode == 53 {
             isHotkeyPhysicallyDown = false
-            stopOnRelease = false
+            sessionStartTime = nil
             onCancelRecording?()
             return
         }
 
         // If Option alone is the trigger and the user presses another key while holding Option (e.g. Option+Arrow or Option+Char), cancel so normal shortcuts work
         if selectedHotkey == .rightOption && isHotkeyPhysicallyDown && event.type == .keyDown {
-            let heldSoFar = keyDownTimestamp.map { Date().timeIntervalSince($0) } ?? 0
+            let heldSoFar = sessionStartTime.map { Date().timeIntervalSince($0) } ?? 0
             if heldSoFar < 0.8 {
                 isHotkeyPhysicallyDown = false
-                stopOnRelease = false
+                sessionStartTime = nil
                 onCancelRecording?()
                 return
             }
@@ -141,37 +140,25 @@ public final class GlobalHotkeyService: ObservableObject {
     private func processTriggerTransition(isDown: Bool) {
         if isDown && !isHotkeyPhysicallyDown {
             isHotkeyPhysicallyDown = true
-            keyDownTimestamp = Date()
+            let now = Date()
 
             let recording = isCurrentlyRecording?() ?? false
             if recording {
-                stopOnRelease = true
+                // If recording started very recently (< 0.25s), guard against accidental switch flutter
+                if let start = sessionStartTime, now.timeIntervalSince(start) < 0.25 {
+                    return
+                }
+                sessionStartTime = nil
+                onStopRecording?()
             } else {
-                stopOnRelease = false
+                // Press once to start hands-free voice session
+                sessionStartTime = now
                 onStartPushToTalk?()
+                onPromoteToLockedMode?()
             }
         } else if !isDown && isHotkeyPhysicallyDown {
+            // Releasing the key does NOT stop recording — Svaram listens hands-free until pressed again!
             isHotkeyPhysicallyDown = false
-            let heldDuration = keyDownTimestamp.map { Date().timeIntervalSince($0) } ?? 0
-            keyDownTimestamp = nil
-
-            if stopOnRelease {
-                stopOnRelease = false
-                onStopRecording?()
-                return
-            }
-
-            // If held for 0.22s or longer, it's a push-to-talk release -> stop and paste
-            if heldDuration >= 0.22 {
-                onStopRecording?()
-            } else {
-                // Short tap promotes to hands-free locked mode if recording, or cancels if empty
-                if isCurrentlyRecording?() == true {
-                    onPromoteToLockedMode?()
-                } else {
-                    onStopRecording?()
-                }
-            }
         }
     }
 }

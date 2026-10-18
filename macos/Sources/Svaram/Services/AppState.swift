@@ -269,7 +269,7 @@ public final class AppState: ObservableObject {
         }
 
         hotkeyService.onStartPushToTalk = { [weak self] in
-            self?.startVoiceSession(locked: false)
+            self?.startVoiceSession(locked: true)
         }
 
         hotkeyService.onPromoteToLockedMode = { [weak self] in

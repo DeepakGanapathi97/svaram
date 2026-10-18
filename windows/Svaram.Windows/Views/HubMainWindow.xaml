@@ -132,7 +132,7 @@
                                    FontWeight="Bold"
                                    Foreground="#FF18181B"/>
                         <TextBlock x:Name="ActiveShortcutHintText"
-                                   Text="Hold Right Alt anywhere on Windows to speak — Svaram structures and auto-pastes into your active app."
+                                   Text="Press Right Alt anywhere on Windows to speak hands-free, press again when done — Svaram structures and auto-pastes into your active app."
                                    FontSize="12.5"
                                    Foreground="#FF52525B"
                                    Margin="0,4,0,0"/>
@@ -429,7 +429,7 @@
                                        FontSize="15.5"
                                        FontWeight="Bold"
                                        Foreground="#FF18181B"/>
-                            <TextBlock Text="Choose how Svaram formats your spoken thoughts by default when you hold your Push-to-Talk key, and customize the prompt structure categories."
+                            <TextBlock Text="Choose how Svaram formats your spoken thoughts by default when you speak, and customize the prompt structure categories."
                                        FontSize="12.5"
                                        Foreground="#FF71717A"
                                        TextWrapping="Wrap"
@@ -531,7 +531,7 @@
                     <!-- Card 4: Push-to-Talk Shortcut & Windows Integration -->
                     <Border Background="White" CornerRadius="14" Padding="22" Margin="0,0,0,16">
                         <StackPanel>
-                            <TextBlock Text="Push-to-Talk Shortcut &amp; Windows Integration"
+                            <TextBlock Text="Hands-Free Shortcut &amp; Windows Integration"
                                        FontSize="15.5"
                                        FontWeight="Bold"
                                        Foreground="#FF18181B"
@@ -623,11 +623,11 @@
                                        FontSize="13"
                                        Foreground="#FF3F3F46"
                                        Margin="0,0,0,4"/>
-                            <TextBlock Text="2. Hold down your shortcut key (Right Alt by default) and speak normally."
+                            <TextBlock Text="2. Press your shortcut key (Right Alt by default) once to speak hands-free."
                                        FontSize="13"
                                        Foreground="#FF3F3F46"
                                        Margin="0,0,0,4"/>
-                            <TextBlock Text="3. Let go of the key when you finish. Svaram writes your formatted text directly where you were typing."
+                            <TextBlock Text="3. Press the shortcut key again when you finish speaking. Svaram writes your formatted text directly where you were typing."
                                        FontSize="13"
                                        Foreground="#FF3F3F46"/>
                         </StackPanel>

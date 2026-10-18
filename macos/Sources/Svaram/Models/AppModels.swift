@@ -594,12 +594,7 @@ public enum HotkeyOption: String, CaseIterable, Codable, Identifiable {
     }
 
     public var usageHint: String {
-        switch self {
-        case .rightOption, .fnGlobe:
-            return "Hold to talk & release to paste • Tap quickly to lock hands-free"
-        case .optionSpace, .controlSpace:
-            return "Hold to talk & release to paste • Tap quickly to toggle hands-free"
-        }
+        return "Press once to speak hands-free • Press again when done to paste"
     }
 }
 

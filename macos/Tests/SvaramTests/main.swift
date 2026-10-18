@@ -286,7 +286,87 @@ testUIState.isPromptEditorExpanded = false
 assertTrue(testUIState.isDefaultCompactState)
 print("  ✓ Collapsible UI architecture & state machine invariants verified.")
 
-print("\n🎉 All 10 Svaram Unit Test Suites Passed Successfully!")
+// Test 11: Hands-Free Single-Tap Toggle State Machine
+print("  [11/11] Testing Hands-Free Single-Tap Toggle state machine & flutter guards...")
+enum MockPillState: Equatable {
+    case resting
+    case listeningLocked
+    case processing(String)
+    case completed(String)
+}
+
+class MockHotkeyToggleStateMachine {
+    var isRecording = false
+    var pillState: MockPillState = .resting
+    var sessionStartTime: Date?
+
+    func processTrigger(isDown: Bool, timestamp: Date = Date()) {
+        guard isDown else {
+            // Releasing the key does NOT stop recording — user talks hands-free
+            return
+        }
+
+        if isRecording {
+            if let start = sessionStartTime, timestamp.timeIntervalSince(start) < 0.25 {
+                // Ignore switch bounce / flutter
+                return
+            }
+            // Second tap finishes recording and triggers processing
+            isRecording = false
+            sessionStartTime = nil
+            pillState = .processing("Polishing text...")
+        } else {
+            // First tap starts hands-free recording
+            isRecording = true
+            sessionStartTime = timestamp
+            pillState = .listeningLocked
+        }
+    }
+
+    func cancel() {
+        isRecording = false
+        sessionStartTime = nil
+        pillState = .resting
+    }
+}
+
+let sm = MockHotkeyToggleStateMachine()
+let t0 = Date()
+
+// Step 1: Initial state
+assertEqual(sm.isRecording, false)
+assertEqual(sm.pillState, MockPillState.resting)
+
+// Step 2: First tap down -> starts hands-free recording
+sm.processTrigger(isDown: true, timestamp: t0)
+assertEqual(sm.isRecording, true)
+assertEqual(sm.pillState, MockPillState.listeningLocked)
+
+// Step 3: First tap up (release finger) -> stays listening hands-free!
+sm.processTrigger(isDown: false, timestamp: t0.addingTimeInterval(0.1))
+assertEqual(sm.isRecording, true)
+assertEqual(sm.pillState, MockPillState.listeningLocked)
+
+// Step 4: Rapid bounce flutter (< 0.25s) is guarded against
+sm.processTrigger(isDown: true, timestamp: t0.addingTimeInterval(0.15))
+assertEqual(sm.isRecording, true)
+assertEqual(sm.pillState, MockPillState.listeningLocked)
+
+// Step 5: Second tap down after speaking (e.g. at 2.5s) -> stops recording & enters processing
+sm.processTrigger(isDown: true, timestamp: t0.addingTimeInterval(2.5))
+assertEqual(sm.isRecording, false)
+assertEqual(sm.pillState, MockPillState.processing("Polishing text..."))
+
+// Step 6: Test cancellation
+let smCancel = MockHotkeyToggleStateMachine()
+smCancel.processTrigger(isDown: true)
+assertEqual(smCancel.isRecording, true)
+smCancel.cancel()
+assertEqual(smCancel.isRecording, false)
+assertEqual(smCancel.pillState, MockPillState.resting)
+print("  ✓ Hands-Free Single-Tap Toggle state machine & flutter guards verified.")
+
+print("\n🎉 All 11 Svaram Unit Test Suites Passed Successfully!")
 
 
 

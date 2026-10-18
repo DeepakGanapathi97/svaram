@@ -79,10 +79,10 @@ Pre-compiled, standalone binaries are published for every version on the **[Rele
 | Step | What You Do | What Happens |
 | :--- | :--- | :--- |
 | **1. Click** | Click into any text box in any app on your computer. | Svaram quietly notes where you are typing. |
-| **2. Speak** | Hold down your shortcut key (**Right Option `⌥`** on Mac, **Right Alt** on Windows) and talk naturally. | A small floating **"Svaram"** bar appears at the bottom of your screen to show it is listening. |
-| **3. Release** | Let go of the key when you finish your thought. | Svaram polishes or structures what you said and **pastes it directly into your text box**. |
+| **2. Speak** | Press your shortcut key (**Right Option `⌥`** on Mac, **Right Alt** on Windows) once and talk naturally. | A small floating **"Svaram"** bar appears at the bottom of your screen to show it is listening hands-free. No need to hold any key down! |
+| **3. Done** | Press your shortcut key again when you finish speaking. | Svaram stops listening, polishes or structures what you said, and **pastes it directly into your text box**. |
 
-> **Tip for longer thoughts:** Double-tap your shortcut key to lock recording on hands-free. When you are done speaking, press the key once more (or click **✓** on the floating bar). Press **Esc** (or click **✕**) anytime to cancel.
+> **Hands-Free & Seamless:** Press once to speak for as long as you want, and press again when done. You can also click **✓ Done Speaking** on the floating bar, or press **Esc** (or click **✕**) anytime to cancel.
 
 ---
 
@@ -140,7 +140,7 @@ Tailor Svaram to the way you work:
 - **API Key:** Paste your Google Gemini API key and click **Save & Verify**. Once saved, your key is hidden behind a privacy mask so it is never visible on screen.
 - **AI Model:** Defaults to **Gemini 3.5 Transcribe (Recommended)**—purpose-built for fast, accurate voice transcription—with options to switch to Gemini 3.8 Flash or Pro anytime.
 - **Default Prompt Format:** Choose how Svaram structures your prompts (*Standard Spec, Direct & Concise, Role • Task • Constraints, Full Spec*, or write your own custom template).
-- **Shortcut Key:** Pick the Push-to-Talk key that feels most comfortable (**Right Option**, **Fn**, **Option + Space**, or **Control + Space** on Mac; **Right Alt**, **Left Alt**, or **Control + Space** on Windows).
+- **Shortcut Key:** Pick the shortcut key that feels most comfortable (**Right Option**, **Fn**, **Option + Space**, or **Control + Space** on Mac; **Right Alt**, **Left Alt**, or **Control + Space** on Windows). Press once to speak hands-free, and press again when done to paste.
 - **History Auto-Cleanup:** Choose how long your past recordings are kept (**30 Days**, **7 Days**, **24 Hours**, or **1 Hour**). Svaram automatically clears expired items in the background so the app always stays fast and lightweight.
 
 ### 5. How It Works

@@ -1242,10 +1242,10 @@ public struct HubWindowView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Push-to-Talk Shortcut & macOS Integration")
+                            Text("Hands-Free Shortcut & macOS Integration")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(EloquentTheme.textPrimary)
-                            Text("Hold hotkey anywhere on your Mac to speak, release to format and paste")
+                            Text("Press hotkey once to speak hands-free, press again when done to format and paste")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(EloquentTheme.textSecondary)
                         }
@@ -1504,7 +1504,7 @@ public struct HubWindowView: View {
 
                 infoCard(
                     title: "Quick Start — Speak Into Any App",
-                    body: "Place your cursor in any text box, chat window, email, or document. Hold down your shortcut key (\(appState.selectedHotkey.displayName)) and speak naturally—even if you pause or change your mind mid-sentence. When you release the key, Svaram turns what you said into a clean, structured prompt and pastes it right where you are typing."
+                    body: "Place your cursor in any text box, chat window, email, or document. Press your shortcut key (\(appState.selectedHotkey.displayName)) once and speak naturally—even if you pause or change your mind mid-sentence. When you are done speaking, press the shortcut key again. Svaram stops listening, turns what you said into clean writing or structured prompts, and pastes it right where you are typing."
                 )
 
                 infoCard(
