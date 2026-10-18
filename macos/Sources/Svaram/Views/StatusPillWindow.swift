@@ -51,6 +51,7 @@ public final class StatusPillWindowController {
         panel.hasShadow = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        panel.invalidateShadow()
 
         let hostingView = NSHostingView(rootView: StatusPillView(appState: appState))
         hostingView.frame = rect
@@ -120,7 +121,6 @@ public struct StatusPillView: View {
                         Capsule()
                             .strokeBorder(borderGradient, lineWidth: 1.5)
                     )
-                    .shadow(color: Color.black.opacity(0.35), radius: 14, x: 0, y: 6)
                     .transition(.scale(scale: 0.95).combined(with: .opacity))
             }
         }

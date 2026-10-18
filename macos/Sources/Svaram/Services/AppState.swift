@@ -100,6 +100,7 @@ public final class AppState: ObservableObject {
     @Published public var editingMode: OutputMode = .structuredPrompt
     @Published public var draftInstructionText: String = ""
     @Published public var isPillHovering: Bool = false
+    @Published public var isModelListExpanded: Bool = false
 
     // Quick test text in Record tab
     @Published public var quickComposeText: String = ""
