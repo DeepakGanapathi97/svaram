@@ -828,10 +828,10 @@ public struct HubWindowView: View {
                 // 3. Prompt Structuring & Default Output Format Card
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Prompt Structuring & Default Output Format")
+                        Text("Output Formatting & Style Presets")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(EloquentTheme.textPrimary)
-                        Text("Choose how Svaram formats your spoken thoughts by default when you hold your Push-to-Talk key, and customize the prompt structure categories.")
+                        Text("Choose your default dictation mode and customize how Svaram formats speech for each style.")
                             .font(.system(size: 13))
                             .foregroundStyle(EloquentTheme.textSecondary)
                     }
@@ -847,9 +847,11 @@ public struct HubWindowView: View {
                                 ForEach(OutputMode.allCases) { mode in
                                     let isSelected = (appState.selectedMode == mode)
                                     Button {
-                                        appState.selectedMode = mode
-                                        appState.editingMode = mode
-                                        appState.draftInstructionText = appState.instruction(for: mode)
+                                        withAnimation(.easeInOut(duration: 0.18)) {
+                                            appState.selectedMode = mode
+                                            appState.editingMode = mode
+                                            appState.draftInstructionText = appState.instruction(for: mode)
+                                        }
                                     } label: {
                                         HStack(spacing: 6) {
                                             Image(systemName: mode.iconName)
@@ -879,24 +881,27 @@ public struct HubWindowView: View {
 
                     Divider()
 
-                    // B. Structured Prompt Format Preset Selector
+                    // B. Dynamic Preset Selector for the CURRENTLY Selected Mode (Restricted & Contextual)
+                    let activePresets = ModeStylePreset.presets(for: appState.selectedMode)
+                    let currentPresetId = appState.selectedPresetId(for: appState.selectedMode)
+
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("Structured Prompt Format Preset")
+                            Text("\(appState.selectedMode.title) Style Presets")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(EloquentTheme.textPrimary)
                             Spacer()
-                            Text("Applies to 'Structured Prompt' mode")
+                            Text("Applies to '\(appState.selectedMode.title)' mode")
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(EloquentTheme.textSecondary)
                         }
 
-                        ForEach(PromptStructurePreset.allCases) { preset in
-                            let isSelected = (appState.promptStructurePreset == preset)
+                        ForEach(activePresets) { preset in
+                            let isSelected = (currentPresetId == preset.id)
                             Button {
-                                appState.promptStructurePreset = preset
-                                appState.editingMode = .structuredPrompt
-                                appState.draftInstructionText = appState.instruction(for: .structuredPrompt)
+                                withAnimation(.easeInOut(duration: 0.15)) {
+                                    appState.setPreset(preset.id, for: appState.selectedMode)
+                                }
                             } label: {
                                 HStack(alignment: .top, spacing: 12) {
                                     Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
@@ -931,18 +936,20 @@ public struct HubWindowView: View {
                             .buttonStyle(.plain)
                         }
 
-                        // Preview Box of Selected Structure
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Structure Preview:")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(EloquentTheme.textSecondary)
-                            Text(appState.promptStructurePreset.previewExample)
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                        // Preview Box of Selected Preset
+                        if let activePreset = activePresets.first(where: { $0.id == currentPresetId }) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Style Preview:")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                Text(activePreset.previewExample)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(EloquentTheme.textPrimary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(12)
+                            .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
                         }
-                        .padding(12)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
                     }
 
                     Divider()

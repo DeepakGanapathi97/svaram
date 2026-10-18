@@ -300,7 +300,240 @@ public enum PromptStructurePreset: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-// MARK: - Global Hotkey Options
+// MARK: - Contextual Style Presets for Each Dictation Mode
+public struct ModeStylePreset: Identifiable, Codable, Equatable {
+    public let id: String
+    public let title: String
+    public let badge: String
+    public let subtitle: String
+    public let previewExample: String
+    public let systemInstruction: String
+
+    public static func presets(for mode: OutputMode) -> [ModeStylePreset] {
+        switch mode {
+        case .structuredPrompt:
+            return PromptStructurePreset.allCases.map { preset in
+                ModeStylePreset(
+                    id: preset.rawValue,
+                    title: preset.title,
+                    badge: preset.badge,
+                    subtitle: preset.subtitle,
+                    previewExample: preset.previewExample,
+                    systemInstruction: preset.systemInstruction
+                )
+            }
+        case .polish:
+            return [
+                ModeStylePreset(
+                    id: "balanced",
+                    title: "Balanced Polish (Grammar & Flow)",
+                    badge: "Default",
+                    subtitle: "Fixes grammar, removes filler words ('um', 'ah', 'like'), and improves sentence flow while preserving your authentic voice.",
+                    previewExample: "I think we should review the PR today. Let's make sure the tests pass before merging to main.",
+                    systemInstruction: OutputMode.polish.defaultSystemInstruction
+                ),
+                ModeStylePreset(
+                    id: "light_touch",
+                    title: "Light Touch (Punctuation Only)",
+                    badge: "Authentic",
+                    subtitle: "Keeps your exact spoken phrasing and vocabulary; only fixes punctuation, capitalization, and eliminates obvious stutter.",
+                    previewExample: "I think we should review the PR today, and make sure the tests pass before merging to main.",
+                    systemInstruction: """
+                    You are Svaram's Light-Touch Polish engine.
+                    Add proper capitalization, commas, and sentence punctuation to the user's speech.
+                    Rules:
+                    1. Do NOT rewrite or rephrase the user's sentences. Keep their exact words and phrasing.
+                    2. Only fix punctuation, capitalization, and eliminate obvious accidental stutter or repeated words.
+                    3. Output ONLY the punctuated text.
+                    """
+                ),
+                ModeStylePreset(
+                    id: "crisp_direct",
+                    title: "Crisp & Direct (Punchy Editorial)",
+                    badge: "Punchy",
+                    subtitle: "Eliminates redundancy, trims excess words, and makes sentences sharp, punchy, and direct.",
+                    previewExample: "Let's review the PR today and verify all tests pass before merging to main.",
+                    systemInstruction: """
+                    You are Svaram's Crisp & Direct editor.
+                    Convert the user's speech into tight, energetic, high-signal sentences.
+                    Rules:
+                    1. Eliminate wordiness, throat-clearing, and redundant qualifiers.
+                    2. Use active voice and punchy sentence structures.
+                    3. Output ONLY the edited text.
+                    """
+                ),
+                ModeStylePreset(
+                    id: "custom_template",
+                    title: "Custom Polish Template",
+                    badge: "Custom",
+                    subtitle: "Use your own custom system instructions for Polish mode below.",
+                    previewExample: "Uses your custom instructions defined in the editor below.",
+                    systemInstruction: OutputMode.polish.defaultSystemInstruction
+                )
+            ]
+        case .keyPoints:
+            return [
+                ModeStylePreset(
+                    id: "bold_topics",
+                    title: "Actionable Bullets with Bold Topics",
+                    badge: "Default",
+                    subtitle: "Formats spoken thoughts into bold topic bullets with clear explanations.",
+                    previewExample: "• **PR Review:** Conduct review today before end of sprint.\n• **Verification:** Confirm all unit tests pass before merge.",
+                    systemInstruction: OutputMode.keyPoints.defaultSystemInstruction
+                ),
+                ModeStylePreset(
+                    id: "simple_checklist",
+                    title: "Clean Unordered Checklist",
+                    badge: "Checklist",
+                    subtitle: "Clean bulleted list without bold prefixes, ready to paste into task trackers.",
+                    previewExample: "• Review pull request today\n• Confirm unit tests pass before merging to main",
+                    systemInstruction: """
+                    You are Svaram's Checklist engine.
+                    Extract the core items from the user's speech into a clean, concise bulleted list without bold topic prefixes.
+                    Rules:
+                    1. Format as: • Item description
+                    2. Eliminate filler words and rambling.
+                    3. Output ONLY the bullet list.
+                    """
+                ),
+                ModeStylePreset(
+                    id: "numbered_steps",
+                    title: "Prioritized Numbered Steps",
+                    badge: "Sequential",
+                    subtitle: "Organizes spoken ideas into sequential numbered action items.",
+                    previewExample: "1. Review pull request today\n2. Run test suites to verify pass\n3. Merge branch to main",
+                    systemInstruction: """
+                    You are Svaram's Sequential Step engine.
+                    Organize the user's spoken thoughts into a prioritized, numbered list of actionable steps.
+                    Rules:
+                    1. Number each step sequentially (1., 2., 3.).
+                    2. Keep steps actionable, clear, and direct.
+                    3. Output ONLY the numbered list.
+                    """
+                ),
+                ModeStylePreset(
+                    id: "custom_template",
+                    title: "Custom Key Points Template",
+                    badge: "Custom",
+                    subtitle: "Use your own custom system instructions for Key points mode below.",
+                    previewExample: "Uses your custom instructions defined in the editor below.",
+                    systemInstruction: OutputMode.keyPoints.defaultSystemInstruction
+                )
+            ]
+        case .formal:
+            return [
+                ModeStylePreset(
+                    id: "executive",
+                    title: "Executive & Professional",
+                    badge: "Default",
+                    subtitle: "Refined business communication suitable for leadership, stakeholders, or clients.",
+                    previewExample: "We should conduct a comprehensive review of the pull request today to ensure all test suites pass prior to merging into main.",
+                    systemInstruction: OutputMode.formal.defaultSystemInstruction
+                ),
+                ModeStylePreset(
+                    id: "diplomatic",
+                    title: "Diplomatic & Warm",
+                    badge: "Collaborative",
+                    subtitle: "Courteous, constructive phrasing for team feedback or sensitive discussions.",
+                    previewExample: "When you have a moment today, please review the pull request so we can ensure our tests are green before merging.",
+                    systemInstruction: """
+                    You are Svaram's Diplomatic Communicator.
+                    Refactor the user's speech into warm, courteous, highly constructive professional language.
+                    Rules:
+                    1. Use polite, respectful, and encouraging phrasing.
+                    2. Maintain clear substance while softening blunt or abrasive statements.
+                    3. Output ONLY the formal text.
+                    """
+                ),
+                ModeStylePreset(
+                    id: "technical",
+                    title: "Technical & Academic",
+                    badge: "Rigorous",
+                    subtitle: "Objective, technically precise terminology without colloquialisms or fluff.",
+                    previewExample: "Execute code review on the active pull request to validate test suite coverage prior to integration into main.",
+                    systemInstruction: """
+                    You are Svaram's Technical & Academic editor.
+                    Refactor the user's speech into rigorous, objective, technically accurate terminology.
+                    Rules:
+                    1. Eliminate conversational phrasing and marketing adjectives.
+                    2. Use precise computer science and domain terminology.
+                    3. Output ONLY the technical prose.
+                    """
+                ),
+                ModeStylePreset(
+                    id: "custom_template",
+                    title: "Custom Formal Template",
+                    badge: "Custom",
+                    subtitle: "Use your own custom system instructions for Formal mode below.",
+                    previewExample: "Uses your custom instructions defined in the editor below.",
+                    systemInstruction: OutputMode.formal.defaultSystemInstruction
+                )
+            ]
+        case .short:
+            return [
+                ModeStylePreset(
+                    id: "ultra_concise",
+                    title: "Ultra-Concise Summary (1–2 Sentences)",
+                    badge: "Default",
+                    subtitle: "Compresses spoken thoughts into 1 or 2 high-impact, actionable sentences.",
+                    previewExample: "Review the PR today and verify all tests pass before merging.",
+                    systemInstruction: OutputMode.short.defaultSystemInstruction
+                ),
+                ModeStylePreset(
+                    id: "single_paragraph",
+                    title: "Single Compact Paragraph",
+                    badge: "Brief",
+                    subtitle: "A single cohesive paragraph under 40 words retaining essential context.",
+                    previewExample: "Please review the pull request today. Ensure all automated tests pass successfully before merging into main.",
+                    systemInstruction: """
+                    You are Svaram's Compact Paragraph engine.
+                    Distill the user's speech into a single, cohesive paragraph under 40 words that captures all essential facts.
+                    Output ONLY the paragraph.
+                    """
+                ),
+                ModeStylePreset(
+                    id: "custom_template",
+                    title: "Custom Short Template",
+                    badge: "Custom",
+                    subtitle: "Use your own custom system instructions for Short mode below.",
+                    previewExample: "Uses your custom instructions defined in the editor below.",
+                    systemInstruction: OutputMode.short.defaultSystemInstruction
+                )
+            ]
+        case .long:
+            return [
+                ModeStylePreset(
+                    id: "comprehensive",
+                    title: "Comprehensive Breakdown",
+                    badge: "Default",
+                    subtitle: "Fully elaborates all spoken concepts with background context and logical transitions.",
+                    previewExample: "In order to maintain code health and reliability, our team should schedule a dedicated code review for the latest pull request today. It is essential that all automated unit and integration tests are verified...",
+                    systemInstruction: OutputMode.long.defaultSystemInstruction
+                ),
+                ModeStylePreset(
+                    id: "narrative_essay",
+                    title: "Narrative Essay",
+                    badge: "Narrative",
+                    subtitle: "Flowing prose connecting concepts with descriptive context and cohesive transitions.",
+                    previewExample: "As we approach the end of the sprint, reviewing our active pull request becomes a top priority...",
+                    systemInstruction: """
+                    You are Svaram's Narrative Writer.
+                    Expand the user's speech into articulate, flowing narrative prose with rich context and smooth paragraph transitions.
+                    Output ONLY the narrative text.
+                    """
+                ),
+                ModeStylePreset(
+                    id: "custom_template",
+                    title: "Custom Long Template",
+                    badge: "Custom",
+                    subtitle: "Use your own custom system instructions for Long mode below.",
+                    previewExample: "Uses your custom instructions defined in the editor below.",
+                    systemInstruction: OutputMode.long.defaultSystemInstruction
+                )
+            ]
+        }
+    }
+}
 public enum HotkeyOption: String, CaseIterable, Codable, Identifiable {
     case rightOption = "right_option"
     case fnGlobe = "fn_globe"

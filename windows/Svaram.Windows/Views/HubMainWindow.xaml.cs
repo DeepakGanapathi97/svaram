@@ -574,7 +574,10 @@ public partial class HubMainWindow : Window
         }
         DefaultModeSummaryText.Text = AppState.Shared.SelectedMode.Summary();
 
-        // B. Structured Prompt Format Presets
+        // B. Structured Prompt Format Presets (only visible when in Structured Prompt mode)
+        bool isStructuredPrompt = AppState.Shared.SelectedMode == OutputMode.StructuredPrompt;
+        StructuredPromptPresetSection.Visibility = isStructuredPrompt ? Visibility.Visible : Visibility.Collapsed;
+
         PromptPresetOptionsStack.Children.Clear();
         foreach (var preset in PromptStructurePresetExtensions.AllPresets)
         {

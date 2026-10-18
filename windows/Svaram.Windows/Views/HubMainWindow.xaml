@@ -448,29 +448,31 @@
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,14"/>
 
-                            <!-- B. Structured Prompt Format Preset Selector -->
-                            <TextBlock Text="Structured Prompt Format Preset (applies to 'Structured Prompt' mode)"
-                                       FontSize="13"
-                                       FontWeight="SemiBold"
-                                       Foreground="#FF18181B"
-                                       Margin="0,4,0,8"/>
-                            <StackPanel x:Name="PromptPresetOptionsStack" Margin="0,0,0,10"/>
+                            <!-- B. Structured Prompt Format Preset Selector (Only shown for Structured Prompt mode) -->
+                            <StackPanel x:Name="StructuredPromptPresetSection">
+                                <TextBlock Text="Structured Prompt Format Preset (applies to 'Structured Prompt' mode)"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="#FF18181B"
+                                           Margin="0,4,0,8"/>
+                                <StackPanel x:Name="PromptPresetOptionsStack" Margin="0,0,0,10"/>
 
-                            <!-- Live Structure Preview Box -->
-                            <Border Background="#FFF4F4F6" CornerRadius="10" Padding="12" Margin="0,0,0,14">
-                                <StackPanel>
-                                    <TextBlock Text="Structure Preview:"
-                                               FontSize="11.5"
-                                               FontWeight="SemiBold"
-                                               Foreground="#FF71717A"
-                                               Margin="0,0,0,4"/>
-                                    <TextBlock x:Name="PromptPresetPreviewText"
-                                               FontFamily="Consolas"
-                                               FontSize="12"
-                                               Foreground="#FF18181B"
-                                               TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Border>
+                                <!-- Live Structure Preview Box -->
+                                <Border Background="#FFF4F4F6" CornerRadius="10" Padding="12" Margin="0,0,0,14">
+                                    <StackPanel>
+                                        <TextBlock Text="Structure Preview:"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#FF71717A"
+                                                   Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="PromptPresetPreviewText"
+                                                   FontFamily="Consolas"
+                                                   FontSize="12"
+                                                   Foreground="#FF18181B"
+                                                   TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
 
                             <!-- C. Inline Custom System Instruction / Template Editor -->
                             <DockPanel Margin="0,0,0,8">

@@ -59,11 +59,17 @@ public final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Custom Prompts, Dictionary & History
     @Published public var customPrompts: [String: String] = [:] {
         didSet {
             if let data = try? JSONEncoder().encode(customPrompts) {
                 UserDefaults.standard.set(data, forKey: "svara.customPrompts")
+            }
+        }
+    }
+    @Published public var selectedModePresets: [String: String] = [:] {
+        didSet {
+            if let data = try? JSONEncoder().encode(selectedModePresets) {
+                UserDefaults.standard.set(data, forKey: "svara.selectedModePresets")
             }
         }
     }
@@ -205,6 +211,11 @@ public final class AppState: ObservableObject {
         if let data = defaults.data(forKey: "svara.customPrompts"),
            let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
             self.customPrompts = decoded
+        }
+
+        if let data = defaults.data(forKey: "svara.selectedModePresets"),
+           let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
+            self.selectedModePresets = decoded
         }
 
         if let terms = defaults.stringArray(forKey: "svara.dictionaryTerms") {
@@ -557,20 +568,45 @@ public final class AppState: ObservableObject {
         apiKeyVerificationState = .idle
     }
 
-    // MARK: - Custom Instructions & Prompt Structure Helpers
-    public func instruction(for mode: OutputMode) -> String {
+    // MARK: - Custom Instructions & Contextual Style Presets
+    public func selectedPresetId(for mode: OutputMode) -> String {
+        if let explicit = selectedModePresets[mode.rawValue] {
+            return explicit
+        }
         if mode == .structuredPrompt {
-            if promptStructurePreset == .customTemplate,
-               let custom = customPrompts[mode.rawValue],
+            return promptStructurePreset.rawValue
+        }
+        return ModeStylePreset.presets(for: mode).first?.id ?? "default"
+    }
+
+    public func setPreset(_ presetId: String, for mode: OutputMode) {
+        selectedModePresets[mode.rawValue] = presetId
+        if mode == .structuredPrompt, let p = PromptStructurePreset(rawValue: presetId) {
+            self.promptStructurePreset = p
+        }
+        self.editingMode = mode
+        self.draftInstructionText = instruction(for: mode)
+    }
+
+    public func instruction(for mode: OutputMode) -> String {
+        let activePresetId = selectedPresetId(for: mode)
+
+        if activePresetId == "custom_template" {
+            if let custom = customPrompts[mode.rawValue],
                !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 return custom
             }
-            return promptStructurePreset.systemInstruction
+        }
+
+        let presets = ModeStylePreset.presets(for: mode)
+        if let found = presets.first(where: { $0.id == activePresetId }) {
+            return found.systemInstruction
         }
 
         if let custom = customPrompts[mode.rawValue], !custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return custom
         }
+
         return mode.defaultSystemInstruction
     }
 
@@ -578,16 +614,20 @@ public final class AppState: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         customPrompts[mode.rawValue] = trimmed
-        if mode == .structuredPrompt && trimmed != promptStructurePreset.systemInstruction {
-            promptStructurePreset = .customTemplate
+
+        let presets = ModeStylePreset.presets(for: mode)
+        let activePresetId = selectedPresetId(for: mode)
+        let matchesActive = presets.first(where: { $0.id == activePresetId })?.systemInstruction == trimmed
+
+        if !matchesActive {
+            setPreset("custom_template", for: mode)
         }
     }
 
     public func resetInstruction(for mode: OutputMode) {
         customPrompts.removeValue(forKey: mode.rawValue)
-        if mode == .structuredPrompt && promptStructurePreset == .customTemplate {
-            promptStructurePreset = .standardSpec
-        }
+        let defaultPresetId = ModeStylePreset.presets(for: mode).first?.id ?? "default"
+        setPreset(defaultPresetId, for: mode)
         draftInstructionText = instruction(for: mode)
     }
 
