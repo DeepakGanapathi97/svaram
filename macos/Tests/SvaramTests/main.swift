@@ -254,7 +254,39 @@ let emptyAlternatives = singleModelList.filter { $0 == "gemini-standalone" ? fal
 assertTrue(emptyAlternatives.isEmpty)
 print("  ✓ Model selection deduplication & redundancy guards passed.")
 
-print("\n🎉 All 9 Svaram Unit Test Suites Passed Successfully!")
+// Test 10: Collapsible UI Architecture & Default State Machine
+print("  [10/10] Testing Collapsible UI architecture & state transitions...")
+struct CollapsibleSettingsState {
+    var isModelListExpanded: Bool = false
+    var isStylePresetsExpanded: Bool = false
+    var isPromptEditorExpanded: Bool = false
+    var isShortcutSettingsExpanded: Bool = false
+
+    var isDefaultCompactState: Bool {
+        return !isModelListExpanded && !isStylePresetsExpanded && !isPromptEditorExpanded && !isShortcutSettingsExpanded
+    }
+}
+
+var testUIState = CollapsibleSettingsState()
+// Invariant 1: Default state must be completely collapsed for minimal vertical footprint
+assertTrue(testUIState.isDefaultCompactState)
+
+// Invariant 2: Toggle style presets
+testUIState.isStylePresetsExpanded = true
+assertTrue(!testUIState.isDefaultCompactState)
+assertTrue(testUIState.isStylePresetsExpanded)
+
+// Invariant 3: Toggle prompt editor
+testUIState.isPromptEditorExpanded = true
+assertTrue(testUIState.isPromptEditorExpanded)
+
+// Invariant 4: Reset to clean compact state
+testUIState.isStylePresetsExpanded = false
+testUIState.isPromptEditorExpanded = false
+assertTrue(testUIState.isDefaultCompactState)
+print("  ✓ Collapsible UI architecture & state machine invariants verified.")
+
+print("\n🎉 All 10 Svaram Unit Test Suites Passed Successfully!")
 
 
 

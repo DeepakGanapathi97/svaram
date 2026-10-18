@@ -750,7 +750,7 @@ public struct HubWindowView: View {
 
                         // Primary Active Model Card with Collapsible Indicator
                         Button {
-                            withAnimation(.easeInOut(duration: 0.22)) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
                                 appState.isModelListExpanded.toggle()
                             }
                         } label: {
@@ -798,11 +798,12 @@ public struct HubWindowView: View {
 
                                 Spacer()
 
-                                HStack(spacing: 5) {
+                                HStack(spacing: 6) {
                                     Text(appState.isModelListExpanded ? "Hide Models" : "Change Model")
                                         .font(.system(size: 12, weight: .semibold))
-                                    Image(systemName: appState.isModelListExpanded ? "chevron.up" : "chevron.down")
-                                        .font(.system(size: 11, weight: .semibold))
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .rotationEffect(.degrees(appState.isModelListExpanded ? 180 : 0))
                                 }
                                 .foregroundStyle(EloquentTheme.googleBlue)
                                 .padding(.horizontal, 10)
@@ -834,7 +835,7 @@ public struct HubWindowView: View {
                                     ForEach(alternativeModels) { model in
                                         Button {
                                             appState.selectModel(model.modelId)
-                                            withAnimation(.easeInOut(duration: 0.22)) {
+                                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
                                                 appState.isModelListExpanded = false
                                             }
                                         } label: {
@@ -896,7 +897,11 @@ public struct HubWindowView: View {
                                         .buttonStyle(.plain)
                                     }
                                 }
-                                .transition(.opacity.combined(with: .move(edge: .top)))
+                                .padding(.top, 4)
+                                .transition(.asymmetric(
+                                    insertion: .opacity.combined(with: .move(edge: .top)),
+                                    removal: .opacity.combined(with: .move(edge: .top))
+                                ))
                             }
                         }
                     }
@@ -979,135 +984,249 @@ public struct HubWindowView: View {
 
                     Divider()
 
-                    // B. Dynamic Preset Selector for the CURRENTLY Selected Mode (Restricted & Contextual)
+                    // B. Compact Active Style Summary Card (Shows default/current behavior cleanly)
                     let activePresets = ModeStylePreset.presets(for: appState.selectedMode)
                     let currentPresetId = appState.selectedPresetId(for: appState.selectedMode)
+                    let activePreset = appState.activePreset(for: appState.selectedMode)
 
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("\(appState.selectedMode.title) Style Presets")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: "wand.and.stars")
+                                .font(.system(size: 16))
+                                .foregroundStyle(EloquentTheme.googleBlue)
+                                .padding(.top, 2)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 8) {
+                                    Text(activePreset?.title ?? "Standard")
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.textPrimary)
+
+                                    if let badge = activePreset?.badge, !badge.isEmpty {
+                                        Text(badge)
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .foregroundStyle(EloquentTheme.sidebarActiveText)
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 2)
+                                            .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                                    }
+                                }
+
+                                Text(activePreset?.subtitle ?? "")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                    .lineLimit(2)
+
+                                if let preview = activePreset?.previewExample, !preview.isEmpty {
+                                    Text("Preview: \(preview)")
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                        .lineLimit(1)
+                                        .padding(.top, 2)
+                                }
+                            }
+
                             Spacer()
-                            Text("Applies to '\(appState.selectedMode.title)' mode")
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+
+                            HStack(spacing: 8) {
+                                // 1. Change Style Preset Button
+                                Button {
+                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                        appState.isStylePresetsExpanded.toggle()
+                                    }
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Text(appState.isStylePresetsExpanded ? "Hide Styles" : "Change Style")
+                                            .font(.system(size: 12, weight: .semibold))
+                                        Image(systemName: "chevron.down")
+                                            .font(.system(size: 10, weight: .bold))
+                                            .rotationEffect(.degrees(appState.isStylePresetsExpanded ? 180 : 0))
+                                    }
+                                    .foregroundStyle(EloquentTheme.googleBlue)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(EloquentTheme.googleBlue.opacity(0.09), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+
+                                // 2. Edit Prompt Structure / Instructions Button
+                                Button {
+                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                        appState.isPromptEditorExpanded.toggle()
+                                        if appState.isPromptEditorExpanded {
+                                            appState.editingMode = appState.selectedMode
+                                            appState.draftInstructionText = appState.instruction(for: appState.selectedMode)
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "pencil")
+                                            .font(.system(size: 11, weight: .semibold))
+                                        Text(appState.isPromptEditorExpanded ? "Hide Editor" : "Edit")
+                                            .font(.system(size: 12, weight: .semibold))
+                                    }
+                                    .foregroundStyle(EloquentTheme.textPrimary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(EloquentTheme.canvasBg, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(EloquentTheme.pillBorder, lineWidth: 0.8))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(EloquentTheme.badgeCardBg.opacity(0.6))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
+                        )
+
+                        // Collapsible Section 1: Style Presets for Active Mode
+                        if appState.isStylePresetsExpanded {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("\(appState.selectedMode.title) Style Options")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                    Spacer()
+                                    Text("Select a formatting style for '\(appState.selectedMode.title)'")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                }
+                                .padding(.top, 4)
+
+                                ForEach(activePresets) { preset in
+                                    let isSelected = (currentPresetId == preset.id)
+                                    Button {
+                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                            appState.setPreset(preset.id, for: appState.selectedMode)
+                                            appState.isStylePresetsExpanded = false
+                                        }
+                                    } label: {
+                                        HStack(alignment: .top, spacing: 12) {
+                                            Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                                                .font(.system(size: 15))
+                                                .foregroundStyle(isSelected ? EloquentTheme.googleBlue : EloquentTheme.textSecondary)
+                                                .padding(.top, 2)
+
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                HStack(spacing: 8) {
+                                                    Text(preset.title)
+                                                        .font(.system(size: 13, weight: .semibold))
+                                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                                    Text(preset.badge)
+                                                        .font(.system(size: 10.5, weight: .semibold))
+                                                        .foregroundStyle(EloquentTheme.sidebarActiveText)
+                                                        .padding(.horizontal, 7)
+                                                        .padding(.vertical, 1.5)
+                                                        .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                                                }
+                                                Text(preset.subtitle)
+                                                    .font(.system(size: 12))
+                                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                            }
+                                            Spacer()
+
+                                            if !isSelected {
+                                                Text("Select")
+                                                    .font(.system(size: 11.5, weight: .semibold))
+                                                    .foregroundStyle(EloquentTheme.googleBlue)
+                                                    .padding(.horizontal, 9)
+                                                    .padding(.vertical, 3.5)
+                                                    .background(EloquentTheme.googleBlue.opacity(0.08), in: Capsule())
+                                            }
+                                        }
+                                        .padding(10)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 10)
+                                                .fill(isSelected ? EloquentTheme.badgeCardBg : EloquentTheme.canvasBg.opacity(0.65))
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.top, 2)
+                            .transition(.asymmetric(
+                                insertion: .opacity.combined(with: .move(edge: .top)),
+                                removal: .opacity.combined(with: .move(edge: .top))
+                            ))
                         }
 
-                        ForEach(activePresets) { preset in
-                            let isSelected = (currentPresetId == preset.id)
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.15)) {
-                                    appState.setPreset(preset.id, for: appState.selectedMode)
+                        // Collapsible Section 2: Inline Custom Prompt / System Instructions Editor
+                        if appState.isPromptEditorExpanded {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Text("Customize Prompt Instructions (\(appState.selectedMode.title))")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                    Spacer()
+                                    Text("Controls Gemini system prompt for '\(appState.selectedMode.title)'")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
                                 }
-                            } label: {
-                                HStack(alignment: .top, spacing: 12) {
-                                    Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                                        .font(.system(size: 16))
-                                        .foregroundStyle(isSelected ? EloquentTheme.googleBlue : EloquentTheme.textSecondary)
-                                        .padding(.top, 2)
+                                .padding(.top, 6)
 
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        HStack(spacing: 8) {
-                                            Text(preset.title)
-                                                .font(.system(size: 13.5, weight: .semibold))
-                                                .foregroundStyle(EloquentTheme.textPrimary)
-                                            Text(preset.badge)
-                                                .font(.system(size: 11, weight: .semibold))
-                                                .foregroundStyle(EloquentTheme.sidebarActiveText)
-                                                .padding(.horizontal, 8)
-                                                .padding(.vertical, 2)
-                                                .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                                TextEditor(text: $appState.draftInstructionText)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .frame(minHeight: 110, maxHeight: 150)
+                                    .padding(8)
+                                    .scrollContentBackground(.hidden)
+                                    .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+
+                                HStack(spacing: 10) {
+                                    Button {
+                                        appState.setInstruction(appState.draftInstructionText, for: appState.selectedMode)
+                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                            appState.isPromptEditorExpanded = false
                                         }
-                                        Text(preset.subtitle)
-                                            .font(.system(size: 12.5))
+                                    } label: {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 12))
+                                            Text("Save Format")
+                                                .font(.system(size: 12, weight: .semibold))
+                                        }
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 14)
+                                        .frame(height: 30)
+                                        .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        appState.resetInstruction(for: appState.selectedMode)
+                                    } label: {
+                                        Text("Reset to Default")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(EloquentTheme.textPrimary)
+                                            .padding(.horizontal, 12)
+                                            .frame(height: 30)
+                                            .background(EloquentTheme.canvasBg, in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Spacer()
+
+                                    Button {
+                                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                            appState.isPromptEditorExpanded = false
+                                        }
+                                    } label: {
+                                        Text("Close")
+                                            .font(.system(size: 12, weight: .medium))
                                             .foregroundStyle(EloquentTheme.textSecondary)
                                     }
-                                    Spacer()
-                                }
-                                .padding(12)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .fill(isSelected ? EloquentTheme.badgeCardBg : EloquentTheme.canvasBg.opacity(0.6))
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        // Preview Box of Selected Preset
-                        if let activePreset = activePresets.first(where: { $0.id == currentPresetId }) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Style Preview:")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(EloquentTheme.textSecondary)
-                                Text(activePreset.previewExample)
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .foregroundStyle(EloquentTheme.textPrimary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .padding(12)
-                            .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
-                        }
-                    }
-
-                    Divider()
-
-                    // C. Inline Custom Prompt Template / System Instruction Editor
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("Customize System Instruction / Template")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                            Spacer()
-                            Picker("Mode", selection: $appState.editingMode) {
-                                ForEach(OutputMode.allCases) { m in
-                                    Text(m.title).tag(m)
+                                    .buttonStyle(.plain)
                                 }
                             }
-                            .pickerStyle(.menu)
-                            .frame(width: 180)
-                            .onChange(of: appState.editingMode) { _, newMode in
-                                appState.draftInstructionText = appState.instruction(for: newMode)
-                            }
-                        }
-
-                        TextEditor(text: $appState.draftInstructionText)
-                            .font(.system(size: 12.5, design: .monospaced))
-                            .frame(minHeight: 115, maxHeight: 160)
-                            .padding(8)
-                            .scrollContentBackground(.hidden)
-                            .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
-
-                        HStack(spacing: 10) {
-                            Button {
-                                appState.setInstruction(appState.draftInstructionText, for: appState.editingMode)
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 12.5))
-                                    Text("Save Custom Format")
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                }
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 16)
-                                .frame(height: 34)
-                                .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                appState.resetInstruction(for: appState.editingMode)
-                            } label: {
-                                Text("Reset to Default")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(EloquentTheme.textPrimary)
-                                    .padding(.horizontal, 14)
-                                    .frame(height: 34)
-                                    .background(EloquentTheme.canvasBg, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-
-                            Spacer()
+                            .padding(.top, 2)
+                            .transition(.asymmetric(
+                                insertion: .opacity.combined(with: .move(edge: .top)),
+                                removal: .opacity.combined(with: .move(edge: .top))
+                            ))
                         }
                     }
                 }
@@ -1115,16 +1234,44 @@ public struct HubWindowView: View {
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .onAppear {
                     if appState.draftInstructionText.isEmpty {
-                        appState.draftInstructionText = appState.instruction(for: appState.editingMode)
+                        appState.draftInstructionText = appState.instruction(for: appState.selectedMode)
                     }
                 }
 
-                // 4. Shortcut, Permissions & Floating Pill Card
+                // 4. Shortcut, Permissions & Floating Pill Card (Collapsible for compact UX)
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Push-to-Talk Shortcut & macOS Integration")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Push-to-Talk Shortcut & macOS Integration")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                            Text("Hold hotkey anywhere on your Mac to speak, release to format and paste")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+                        }
+                        Spacer()
 
+                        Button {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                appState.isShortcutSettingsExpanded.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(appState.isShortcutSettingsExpanded ? "Hide Options" : "More Options")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .rotationEffect(.degrees(appState.isShortcutSettingsExpanded ? 180 : 0))
+                            }
+                            .foregroundStyle(EloquentTheme.googleBlue)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(EloquentTheme.googleBlue.opacity(0.09), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // A. Hotkey Selector Pills
                     HStack(spacing: 8) {
                         ForEach(HotkeyOption.allCases) { hk in
                             let isSelected = (appState.selectedHotkey == hk)
@@ -1147,75 +1294,129 @@ public struct HubWindowView: View {
                         }
                     }
 
-                    Divider()
-
-                    Toggle("Auto-paste structured output into active window (⌘V)", isOn: $appState.autoPasteIntoActiveApp)
-                    Toggle("Restore previous clipboard contents after auto-pasting", isOn: $appState.restoreClipboardAfterPaste)
-                    HStack {
-                        Toggle("Show non-activating floating pill at bottom of screen", isOn: $appState.showFloatingPill)
-                        Spacer()
-                        Button("Preview Floating Pill (5s)") {
-                            appState.previewFloatingPill(duration: 5.0)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .help("Displays the floating pill on your screen for 5 seconds so you can see where it appears")
-                    }
-
-                    Divider()
-
-                    HStack(spacing: 16) {
-                        HStack {
-                            Image(systemName: audioService.micPermissionGranted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                                .foregroundStyle(audioService.micPermissionGranted ? .green : .orange)
-                            Text(audioService.micPermissionGranted ? "Microphone Permission Granted" : "Microphone Permission Needed")
-                                .font(.system(size: 13, weight: .medium))
+                    // B. Compact Status & Fast Preview Strip (Always visible)
+                    HStack(spacing: 12) {
+                        // Mic Status
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(audioService.micPermissionGranted ? Color.green : Color.orange)
+                                .frame(width: 7, height: 7)
+                            Text(audioService.micPermissionGranted ? "Mic Ready" : "Mic Needed")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(EloquentTheme.textPrimary)
                             if !audioService.micPermissionGranted {
                                 Button("Grant") {
                                     Task { _ = await audioService.requestMicrophonePermission() }
                                 }
                                 .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
+                                .controlSize(.mini)
                             }
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(EloquentTheme.canvasBg, in: Capsule())
+
+                        // Accessibility Status
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(accessibilityBridge.isAccessibilityTrusted ? Color.green : Color.orange)
+                                .frame(width: 7, height: 7)
+                            Text(accessibilityBridge.isAccessibilityTrusted ? "Direct Paste Ready" : "Accessibility Needed")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                            if !accessibilityBridge.isAccessibilityTrusted {
+                                Button("Authorize") {
+                                    accessibilityBridge.promptForAccessibilityPermission()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(EloquentTheme.canvasBg, in: Capsule())
 
                         Spacer()
 
-                        HStack(spacing: 8) {
-                            Image(systemName: accessibilityBridge.isAccessibilityTrusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(accessibilityBridge.isAccessibilityTrusted ? .green : .orange)
-                            Text(accessibilityBridge.isAccessibilityTrusted ? "Accessibility Auto-Paste Active" : "Accessibility Required for Direct Paste")
-                                .font(.system(size: 13, weight: .medium))
-                            if !accessibilityBridge.isAccessibilityTrusted {
-                                Button("Reset & Authorize") {
-                                    accessibilityBridge.resetAndReauthorizeAccessibility()
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-                                .help("Clears stale macOS TCC code-requirement cache and prompts to authorize Svaram")
-
-                                Button("Open Settings") {
-                                    accessibilityBridge.openAccessibilitySettings()
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
+                        Button {
+                            appState.previewFloatingPill(duration: 5.0)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "waveform")
+                                    .font(.system(size: 11))
+                                Text("Preview Pill (5s)")
+                                    .font(.system(size: 11.5, weight: .semibold))
                             }
-                            Button {
-                                accessibilityBridge.refreshTrustStatus()
-                            } label: {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .help("Refresh Accessibility Permission Status")
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(EloquentTheme.canvasBg, in: Capsule())
                         }
+                        .buttonStyle(.plain)
+                        .help("Displays the floating pill on your screen for 5 seconds so you can see where it appears")
                     }
 
-                    if !accessibilityBridge.isAccessibilityTrusted {
-                        Text("Why toggle alone can fail after a rebuild: macOS System Settings sends code_requirement=<xpc_null> when toggling an existing row, keeping the old binary hash in TCC.db. Click 'Reset & Authorize' above (or remove '-' and re-add '+' /Applications/Svaram.app in System Settings) once to bind to Svaram's stable identifier.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                    // C. Collapsible Advanced macOS Options & Diagnostics
+                    if appState.isShortcutSettingsExpanded {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Divider()
+
+                            VStack(alignment: .leading, spacing: 10) {
+                                Toggle("Auto-paste structured output into active window (⌘V)", isOn: $appState.autoPasteIntoActiveApp)
+                                Toggle("Restore previous clipboard contents after auto-pasting", isOn: $appState.restoreClipboardAfterPaste)
+                                Toggle("Show non-activating floating pill at bottom of screen", isOn: $appState.showFloatingPill)
+                            }
+                            .font(.system(size: 13))
+
+                            Divider()
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("macOS System Permissions & Diagnostics")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                    Spacer()
+                                    Button {
+                                        accessibilityBridge.refreshTrustStatus()
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "arrow.clockwise")
+                                                .font(.system(size: 11))
+                                            Text("Refresh Status")
+                                                .font(.system(size: 11.5))
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
+
+                                HStack(spacing: 8) {
+                                    Button("Reset & Re-Authorize TCC") {
+                                        accessibilityBridge.resetAndReauthorizeAccessibility()
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                    .help("Clears stale macOS TCC code-requirement cache and prompts to authorize Svaram")
+
+                                    Button("Open System Settings ↗") {
+                                        accessibilityBridge.openAccessibilitySettings()
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.small)
+                                }
+
+                                if !accessibilityBridge.isAccessibilityTrusted {
+                                    Text("Why toggle alone can fail after a rebuild: macOS System Settings sends code_requirement=<xpc_null> when toggling an existing row, keeping the old binary hash in TCC.db. Click 'Reset & Re-Authorize TCC' above once to bind to Svaram's stable designated requirement.")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                }
+                            }
+                        }
+                        .padding(.top, 4)
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .move(edge: .top)),
+                            removal: .opacity.combined(with: .move(edge: .top))
+                        ))
                     }
                 }
                 .padding(22)

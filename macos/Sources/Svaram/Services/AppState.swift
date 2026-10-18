@@ -110,6 +110,9 @@ public final class AppState: ObservableObject {
     @Published public var draftInstructionText: String = ""
     @Published public var isPillHovering: Bool = false
     @Published public var isModelListExpanded: Bool = false
+    @Published public var isStylePresetsExpanded: Bool = false
+    @Published public var isPromptEditorExpanded: Bool = false
+    @Published public var isShortcutSettingsExpanded: Bool = false
 
     // Quick test text in Record tab
     @Published public var quickComposeText: String = ""
@@ -600,6 +603,12 @@ public final class AppState: ObservableObject {
             return promptStructurePreset.rawValue
         }
         return ModeStylePreset.presets(for: mode).first?.id ?? "default"
+    }
+
+    public func activePreset(for mode: OutputMode) -> ModeStylePreset? {
+        let presetId = selectedPresetId(for: mode)
+        let presets = ModeStylePreset.presets(for: mode)
+        return presets.first(where: { $0.id == presetId }) ?? presets.first
     }
 
     public func setPreset(_ presetId: String, for mode: OutputMode) {

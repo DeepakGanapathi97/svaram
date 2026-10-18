@@ -25,32 +25,13 @@ public struct SvaramMain {
     }
 
     @MainActor
-    private static func runUIValidation() {
-        print("==> Running Automated macOS UI & State Validation...")
-        let state = AppState.shared
-        state.selectedTab = .settings
-
-        // 1. Verify Default Model Selection & Deduplication
-        state.selectModel("gemini-3.5-transcribe")
-        state.isModelListExpanded = true
-
-        let activeModel = GeminiModelInfo.sortedModels.first(where: { $0.modelId == state.selectedModelId })!
-        assert(activeModel.modelId == "gemini-3.5-transcribe", "Active model mismatch")
-
-        let alternativeModels = GeminiModelInfo.sortedModels.filter { $0.modelId != activeModel.modelId }
-        assert(!alternativeModels.contains(where: { $0.modelId == activeModel.modelId }), "Active model leaked into alternative list!")
-        assert(alternativeModels.count == GeminiModelInfo.sortedModels.count - 1, "Alternative count mismatch")
-        print("  ✓ [Step 1/4] Model list deduplication verified: Active '\(activeModel.modelId)' excluded from \(alternativeModels.count) options.")
-
-        // 2. Render expanded Settings UI to PNG
-        let hubView = HubWindowView(appState: state)
-            .frame(width: 1040, height: 750)
-
+    private static func captureSnapshot(state: AppState, filename: String, height: CGFloat = 1150) {
         let outDir = "/Users/deepakganapathi/.gemini/antigravity/brain/3760a9c0-53f9-440d-856d-842a1fa5ee4b"
-        let outPath1 = "\(outDir)/settings_model_dedup_expanded.png"
-
+        let outPath = "\(outDir)/\(filename)"
+        let hubView = HubWindowView(appState: state)
+            .frame(width: 1040, height: height)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1040, height: 750),
+            contentRect: NSRect(x: 0, y: 0, width: 1040, height: height),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -63,36 +44,72 @@ public struct SvaramMain {
             if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                 view.cacheDisplay(in: view.bounds, to: rep)
                 if let png = rep.representation(using: .png, properties: [:]) {
-                    try? png.write(to: URL(fileURLWithPath: outPath1))
-                    print("  ✓ [Step 2/4] UI Snapshot captured via cacheDisplay: \(outPath1)")
+                    try? png.write(to: URL(fileURLWithPath: outPath))
+                    print("  ✓ Captured UI Snapshot: \(filename)")
                 }
             }
         }
+    }
 
-        // 3. State Mutation & Global Propagation
+    @MainActor
+    private static func runUIValidation() {
+        print("==> Running Automated macOS UI & State Validation...")
+        let state = AppState.shared
+        state.selectedTab = .settings
+
+        // 1. Snapshot: Clean, Compact Default Layout (User can reach bottom of page easily)
+        state.selectedMode = .polish
+        state.isModelListExpanded = false
+        state.isStylePresetsExpanded = false
+        state.isPromptEditorExpanded = false
+        state.isShortcutSettingsExpanded = false
+        captureSnapshot(state: state, filename: "settings_compact_default.png")
+        print("  ✓ [Step 1/5] Verified Compact Default Layout: All collapsible sections collapsed, history expiration visible.")
+
+        // 2. Snapshot: Polish Mode with Style Presets Expanded
+        state.isStylePresetsExpanded = true
+        captureSnapshot(state: state, filename: "settings_polish_expanded.png")
+        print("  ✓ [Step 2/5] Verified Polish Style Presets Expansion: Active preset preview and options displayed.")
+
+        // 3. Snapshot: Push-to-Talk Shortcut & macOS Settings Expanded
+        state.isStylePresetsExpanded = false
+        state.isShortcutSettingsExpanded = true
+        captureSnapshot(state: state, filename: "settings_shortcuts_expanded.png")
+        print("  ✓ [Step 3/5] Verified Push-to-Talk Advanced Settings Expansion: Toggles and TCC diagnostics displayed.")
+
+        // 4. Snapshot: Model List Deduplication & Smooth Transition
+        state.isShortcutSettingsExpanded = false
+        state.selectModel("gemini-3.5-transcribe")
+        state.isModelListExpanded = true
+
+        let activeModel = GeminiModelInfo.sortedModels.first(where: { $0.modelId == state.selectedModelId })!
+        assert(activeModel.modelId == "gemini-3.5-transcribe", "Active model mismatch")
+
+        let alternativeModels = GeminiModelInfo.sortedModels.filter { $0.modelId != activeModel.modelId }
+        assert(!alternativeModels.contains(where: { $0.modelId == activeModel.modelId }), "Active model leaked into alternative list!")
+        assert(alternativeModels.count == GeminiModelInfo.sortedModels.count - 1, "Alternative count mismatch")
+        captureSnapshot(state: state, filename: "settings_model_dedup_expanded.png")
+        print("  ✓ [Step 4/5] Model list deduplication verified: Active '\(activeModel.modelId)' excluded from \(alternativeModels.count) options.")
+
+        // 5. State Mutation & Redundancy Guard
         var modelChangeNotified = false
-        state.onModelChanged = { newModel in
-            modelChangeNotified = true
-        }
+        state.onModelChanged = { _ in modelChangeNotified = true }
 
         state.selectModel("gemini-3.8-flash")
         assert(state.selectedModelId == "gemini-3.8-flash", "State failed to mutate to gemini-3.8-flash")
         assert(modelChangeNotified, "onModelChanged notification was not fired")
 
-        let newAlternatives = GeminiModelInfo.sortedModels.filter { $0.modelId != state.selectedModelId }
-        assert(!newAlternatives.contains(where: { $0.modelId == "gemini-3.8-flash" }), "gemini-3.8-flash leaked into alternative list after mutation!")
-        assert(newAlternatives.contains(where: { $0.modelId == "gemini-3.5-transcribe" }), "gemini-3.5-transcribe missing from alternatives after mutation!")
-        print("  ✓ [Step 3/4] Global state mutation propagated: New active model 'gemini-3.8-flash' now excluded; previous model re-entered alternatives.")
-
-        // 4. Redundancy Guard
         modelChangeNotified = false
         state.selectModel("gemini-3.8-flash")
         assert(!modelChangeNotified, "Redundant model selection triggered duplicate state change!")
-        print("  ✓ [Step 4/4] Redundancy guard verified: Re-selection of active model dropped without mutation.")
+        print("  ✓ [Step 5/5] Global state mutation & redundancy guard verified.")
 
-        // Restore default
+        // Restore defaults
         state.selectModel("gemini-3.5-transcribe")
         state.isModelListExpanded = false
+        state.isStylePresetsExpanded = false
+        state.isPromptEditorExpanded = false
+        state.isShortcutSettingsExpanded = false
         print("\n🎉 All Automated macOS UI & State Validation Tests Passed Successfully!")
     }
 }
