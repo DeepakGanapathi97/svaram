@@ -8,7 +8,7 @@
 
 Svaram turns your everyday speech into clean, polished writing or structured prompts—and types it directly into whatever app you are using.
 
-[![GitHub Release](https://img.shields.io/github/v/release/DeepakGanapathi97/svara?color=18181B&label=Release&style=flat-square)](https://github.com/DeepakGanapathi97/svara/releases/latest)
+[![GitHub Release](https://img.shields.io/github/v/release/DeepakGanapathi97/svaram?color=18181B&label=Release&style=flat-square)](https://github.com/DeepakGanapathi97/svaram/releases/latest)
 [![Platforms](https://img.shields.io/badge/Available%20on-macOS%20%E2%80%A2%20Windows%20%E2%80%A2%20Android-18181B?style=flat-square)](#downloads--installation)
 [![Zero Subscription](https://img.shields.io/badge/Pricing-Free%20%26%20Open%20Source%20(Bring%20Your%20Own%20Key)-F59E0B?style=flat-square)](#why-svaram)
 [![License: MIT](https://img.shields.io/badge/License-MIT-15803D?style=flat-square)](LICENSE)
@@ -33,14 +33,14 @@ You speak **3× faster** than you type—but raw voice dictation usually leaves 
 
 ## Downloads & Installation
 
-Pre-compiled, standalone binaries are published for every version on the **[Releases](https://github.com/DeepakGanapathi97/svara/releases/latest)** page.
+Pre-compiled, standalone binaries are published for every version on the **[Releases](https://github.com/DeepakGanapathi97/svaram/releases/latest)** page.
 
 ### macOS (Apple Silicon M1/M2/M3/M4 & macOS 14+)
 
 | Platform | Download | Format | Description |
 | :--- | :--- | :--- | :--- |
-| **macOS (Apple Silicon)** | [**`Svaram-v1.0.0-macos-arm64.dmg`**](https://github.com/DeepakGanapathi97/svara/releases/latest) | DMG Installer | Drag-and-drop installer for Apple Silicon Macs |
-| **macOS (Portable)** | [**`Svaram-v1.0.0-macos-arm64.zip`**](https://github.com/DeepakGanapathi97/svara/releases/latest) | ZIP Archive | Standalone portable application bundle |
+| **macOS (Apple Silicon)** | [**`Svaram-v1.0.0-macos-arm64.dmg`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | DMG Installer | Drag-and-drop installer for Apple Silicon Macs |
+| **macOS (Portable)** | [**`Svaram-v1.0.0-macos-arm64.zip`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | ZIP Archive | Standalone portable application bundle |
 
 #### Standard macOS Install:
 1. Download **`Svaram-v1.0.0-macos-arm64.dmg`** from the link above.
@@ -158,8 +158,8 @@ If you prefer building from source:
 
 ### macOS Build:
 ```bash
-git clone https://github.com/DeepakGanapathi97/svara.git
-cd svara
+git clone https://github.com/DeepakGanapathi97/svaram.git
+cd svaram
 chmod +x build_app.sh
 ./build_app.sh
 open /Applications/Svaram.app
@@ -167,8 +167,8 @@ open /Applications/Svaram.app
 
 ### Windows Build:
 ```powershell
-git clone https://github.com/DeepakGanapathi97/svara.git
-cd svara\windows
+git clone https://github.com/DeepakGanapathi97/svaram.git
+cd svaram\windows
 .\build_windows.ps1
 .\dist\Svaram.exe
 ```

@@ -36,8 +36,8 @@ svaram/
 
 ### macOS
 ```bash
-git clone https://github.com/DeepakGanapathi97/svara.git
-cd svara
+git clone https://github.com/DeepakGanapathi97/svaram.git
+cd svaram
 chmod +x build_app.sh
 ./build_app.sh
 open /Applications/Svaram.app
@@ -45,8 +45,8 @@ open /Applications/Svaram.app
 
 ### Windows
 ```powershell
-git clone https://github.com/DeepakGanapathi97/svara.git
-cd svara\windows
+git clone https://github.com/DeepakGanapathi97/svaram.git
+cd svaram\windows
 .\build_windows.ps1
 .\dist\Svaram.exe
 ```

@@ -106,7 +106,7 @@ func renderIconImage(size: Int, includeSquirclePadding: Bool = true) -> NSImage 
     }
 
     // 4. Core Glyph: 5 Precision Acoustic Bars + Structured Prompt Node
-    //    Forms a sculptural harmonic wave where the 4th bar is the warm amber "Svara" accent (#F59E0B)
+    //    Forms a sculptural harmonic wave where the 4th bar is the warm amber "Svaram" accent (#F59E0B)
     let w = bodyRect.width
     let cx = bodyRect.midX
     let cy = bodyRect.midY
