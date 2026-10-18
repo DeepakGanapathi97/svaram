@@ -25,9 +25,11 @@ public struct SvaramMain {
     }
 
     @MainActor
-    private static func captureSnapshot(state: AppState, filename: String, height: CGFloat = 1150) {
-        let outDir = "/Users/deepakganapathi/.gemini/antigravity/brain/3760a9c0-53f9-440d-856d-842a1fa5ee4b"
-        let outPath = "\(outDir)/\(filename)"
+    private static func captureSnapshot(state: AppState, filename: String, height: CGFloat = 860) {
+        let targets = [
+            "/Users/deepakganapathi/Projects/svaram/macos/ui/\(filename)",
+            "/Users/deepakganapathi/.gemini/antigravity/brain/3760a9c0-53f9-440d-856d-842a1fa5ee4b/\(filename)"
+        ]
         let hubView = HubWindowView(appState: state)
             .frame(width: 1040, height: height)
         let window = NSWindow(
@@ -44,7 +46,9 @@ public struct SvaramMain {
             if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                 view.cacheDisplay(in: view.bounds, to: rep)
                 if let png = rep.representation(using: .png, properties: [:]) {
-                    try? png.write(to: URL(fileURLWithPath: outPath))
+                    for path in targets {
+                        try? png.write(to: URL(fileURLWithPath: path))
+                    }
                     print("  ✓ Captured UI Snapshot: \(filename)")
                 }
             }
@@ -52,35 +56,72 @@ public struct SvaramMain {
     }
 
     @MainActor
-    private static func runUIValidation() {
-        print("==> Running Automated macOS UI & State Validation...")
-        let state = AppState.shared
-        state.selectedTab = .settings
+    private static func capturePillSnapshot(state: AppState, filename: String) {
+        let targets = [
+            "/Users/deepakganapathi/Projects/svaram/macos/ui/\(filename)",
+            "/Users/deepakganapathi/.gemini/antigravity/brain/3760a9c0-53f9-440d-856d-842a1fa5ee4b/\(filename)"
+        ]
+        let pillView = StatusPillView(appState: state)
+            .padding(16)
+        let rect = NSRect(x: 0, y: 0, width: 440, height: 90)
+        let window = NSWindow(
+            contentRect: rect,
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        let hostingController = NSHostingController(rootView: pillView)
+        window.contentViewController = hostingController
+        window.layoutIfNeeded()
+        if let view = window.contentView {
+            view.layoutSubtreeIfNeeded()
+            if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                if let png = rep.representation(using: .png, properties: [:]) {
+                    for path in targets {
+                        try? png.write(to: URL(fileURLWithPath: path))
+                    }
+                    print("  ✓ Captured Pill Snapshot: \(filename)")
+                }
+            }
+        }
+    }
 
-        // 1. Snapshot: Clean, Compact Default Layout (User can reach bottom of page easily)
+    @MainActor
+    private static func runUIValidation() {
+        print("==> Running Automated macOS UI Screen Capture & Reference Generation...")
+        let state = AppState.shared
+
+        // 1. Tab 1: Record Tab
+        state.selectedTab = .record
+        state.selectedMode = .structuredPrompt
+        captureSnapshot(state: state, filename: "01_record_tab.png", height: 860)
+
+        // 2. Tab 2: History Tab
+        state.selectedTab = .history
+        captureSnapshot(state: state, filename: "02_history_tab.png", height: 860)
+
+        // 3. Tab 3: Dictionaries Tab
+        state.selectedTab = .dictionaries
+        captureSnapshot(state: state, filename: "03_dictionaries_tab.png", height: 860)
+
+        // 4. Tab 4: Settings Tab - Compact Default
+        state.selectedTab = .settings
         state.selectedMode = .polish
         state.isModelListExpanded = false
         state.isStylePresetsExpanded = false
         state.isPromptEditorExpanded = false
         state.isShortcutSettingsExpanded = false
-        captureSnapshot(state: state, filename: "settings_compact_default.png")
-        print("  ✓ [Step 1/5] Verified Compact Default Layout: All collapsible sections collapsed, history expiration visible.")
+        captureSnapshot(state: state, filename: "04_settings_compact_default.png", height: 1080)
 
-        // 2. Snapshot: Polish Mode with Style Presets Expanded
-        state.isStylePresetsExpanded = true
-        captureSnapshot(state: state, filename: "settings_polish_expanded.png")
-        print("  ✓ [Step 2/5] Verified Polish Style Presets Expansion: Active preset preview and options displayed.")
-
-        // 3. Snapshot: Push-to-Talk Shortcut & macOS Settings Expanded
-        state.isStylePresetsExpanded = false
-        state.isShortcutSettingsExpanded = true
-        captureSnapshot(state: state, filename: "settings_shortcuts_expanded.png")
-        print("  ✓ [Step 3/5] Verified Push-to-Talk Advanced Settings Expansion: Toggles and TCC diagnostics displayed.")
-
-        // 4. Snapshot: Model List Deduplication & Smooth Transition
-        state.isShortcutSettingsExpanded = false
+        // 5. Settings Tab - Model List Expanded & Deduplicated
         state.selectModel("gemini-3.5-transcribe")
         state.isModelListExpanded = true
+        state.isStylePresetsExpanded = false
+        state.isPromptEditorExpanded = false
+        state.isShortcutSettingsExpanded = false
 
         let activeModel = GeminiModelInfo.sortedModels.first(where: { $0.modelId == state.selectedModelId })!
         assert(activeModel.modelId == "gemini-3.5-transcribe", "Active model mismatch")
@@ -88,10 +129,41 @@ public struct SvaramMain {
         let alternativeModels = GeminiModelInfo.sortedModels.filter { $0.modelId != activeModel.modelId }
         assert(!alternativeModels.contains(where: { $0.modelId == activeModel.modelId }), "Active model leaked into alternative list!")
         assert(alternativeModels.count == GeminiModelInfo.sortedModels.count - 1, "Alternative count mismatch")
-        captureSnapshot(state: state, filename: "settings_model_dedup_expanded.png")
-        print("  ✓ [Step 4/5] Model list deduplication verified: Active '\(activeModel.modelId)' excluded from \(alternativeModels.count) options.")
+        captureSnapshot(state: state, filename: "05_settings_model_selector_expanded.png", height: 1220)
 
-        // 5. State Mutation & Redundancy Guard
+        // 6. Settings Tab - Style Presets Expanded
+        state.isModelListExpanded = false
+        state.isStylePresetsExpanded = true
+        captureSnapshot(state: state, filename: "06_settings_style_presets_expanded.png", height: 1180)
+
+        // 7. Settings Tab - Prompt Template Editor Expanded
+        state.isStylePresetsExpanded = false
+        state.isPromptEditorExpanded = true
+        captureSnapshot(state: state, filename: "07_settings_prompt_editor_expanded.png", height: 1220)
+
+        // 8. Settings Tab - Shortcuts & Diagnostics Expanded
+        state.isPromptEditorExpanded = false
+        state.isShortcutSettingsExpanded = true
+        captureSnapshot(state: state, filename: "08_settings_shortcuts_and_diagnostics_expanded.png", height: 1180)
+
+        // 9. Tab 5: How It Works Tab
+        state.isShortcutSettingsExpanded = false
+        state.selectedTab = .howItWorks
+        captureSnapshot(state: state, filename: "09_how_it_works_tab.png", height: 860)
+
+        // 10. Floating Pill: Listening (Hands-Free)
+        state.pillState = .listeningLocked
+        capturePillSnapshot(state: state, filename: "10_floating_pill_listening.png")
+
+        // 11. Floating Pill: Processing
+        state.pillState = .processing("Polishing text...")
+        capturePillSnapshot(state: state, filename: "11_floating_pill_processing.png")
+
+        // 12. Floating Pill: Completed
+        state.pillState = .completed("Polished & Pasted")
+        capturePillSnapshot(state: state, filename: "12_floating_pill_completed.png")
+
+        // Redundancy Guard Verification
         var modelChangeNotified = false
         state.onModelChanged = { _ in modelChangeNotified = true }
 
@@ -102,15 +174,17 @@ public struct SvaramMain {
         modelChangeNotified = false
         state.selectModel("gemini-3.8-flash")
         assert(!modelChangeNotified, "Redundant model selection triggered duplicate state change!")
-        print("  ✓ [Step 5/5] Global state mutation & redundancy guard verified.")
+        print("  ✓ Global state mutation & redundancy guard verified.")
 
-        // Restore defaults
+        // Restore clean defaults
         state.selectModel("gemini-3.5-transcribe")
+        state.selectedTab = .record
+        state.pillState = .resting
         state.isModelListExpanded = false
         state.isStylePresetsExpanded = false
         state.isPromptEditorExpanded = false
         state.isShortcutSettingsExpanded = false
-        print("\n🎉 All Automated macOS UI & State Validation Tests Passed Successfully!")
+        print("\n🎉 All 12 macOS Reference UI Screens Generated Successfully into macos/ui/!")
     }
 }
 

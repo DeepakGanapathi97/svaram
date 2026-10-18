@@ -7,6 +7,7 @@ public enum KeychainHelper {
     private static let apiKeyAccount = "gemini_api_key"
 
     public static func saveApiKey(_ key: String) {
+        if CommandLine.arguments.contains("--validate-ui") { return }
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         deleteApiKey()
 
@@ -24,6 +25,9 @@ public enum KeychainHelper {
     }
 
     public static func loadApiKey() -> String? {
+        if CommandLine.arguments.contains("--validate-ui") {
+            return "AIzaSy_MOCK_GEMINI_API_KEY_FOR_TESTS"
+        }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
@@ -60,6 +64,7 @@ public enum KeychainHelper {
     }
 
     public static func deleteApiKey() {
+        if CommandLine.arguments.contains("--validate-ui") { return }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
