@@ -74,6 +74,18 @@ Pre-compiled, standalone binaries are published for every version on the **[Rele
 
 ---
 
+### Android (Android 8.0 through Android 15+)
+
+| Platform | Download | Format | Description |
+| :--- | :--- | :--- | :--- |
+| **Android (Universal APK)** | [**`Svaram-v1.1.0-android.apk`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | Standalone APK | Direct installable APK with Floating Pill, Quick Settings Tile & Direct IME hook |
+
+1. Download **`Svaram-v1.1.0-android.apk`** onto your Android device.
+2. Tap the file to install (enable *"Install unknown apps"* if prompted).
+3. Open **Svaram**, connect your Google Gemini API key in Settings, and enable Accessibility & Overlay permissions to activate the floating pill and auto-typing into WhatsApp, Slack, Gmail, etc.
+
+---
+
 ## How It Works in 3 Seconds
 
 | Step | What You Do | What Happens |

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Svaram</string>
+    <string name="accessibility_service_description">Svaram Accessibility Service reads the active cursor focus and types your transformed voice text directly into any application.</string>
+    <string name="accessibility_service_summary">Voice to structured text insertion</string>
+    <string name="tile_label">Svaram Dictation</string>
+    <string name="notification_channel_name">Svaram Overlay Service</string>
+    <string name="notification_channel_desc">Active floating voice dictation overlay</string>
+</resources>
