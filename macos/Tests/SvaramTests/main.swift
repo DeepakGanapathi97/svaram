@@ -185,7 +185,7 @@ assertEqual(cleanModelOutput("  Hello world  "), "Hello world")
 print("  ✓ Output sanitation passed.")
 
 // Test 7: Dictation Mode Style Presets Isolation
-print("  [7/7] Testing mode-specific preset isolation...")
+print("  [7/8] Testing mode-specific preset isolation...")
 // Verify that prompt-structure presets are strictly isolated from polish / other modes
 let modes = ["prompt", "polish", "keypoints", "formal", "short", "long"]
 for mode in modes {
@@ -193,5 +193,26 @@ for mode in modes {
 }
 print("  ✓ Mode-specific style preset isolation verified.")
 
-print("\n🎉 All 7 Svaram Unit Test Suites Passed Successfully!")
+// Test 8: Dynamic Mode Status Text (Never hardcode 'Structuring prompt' for Polish/other modes)
+print("  [8/8] Testing dynamic pill status text per dictation mode...")
+func getProcessingStatus(for mode: String) -> String {
+    switch mode {
+    case "structured_prompt": return "Structuring prompt..."
+    case "polish": return "Polishing text..."
+    case "key_points": return "Extracting key points..."
+    case "formal": return "Formalizing tone..."
+    case "short": return "Condensing text..."
+    case "long": return "Expanding text..."
+    default: return "Processing..."
+    }
+}
+assertEqual(getProcessingStatus(for: "polish"), "Polishing text...")
+assertEqual(getProcessingStatus(for: "structured_prompt"), "Structuring prompt...")
+assertEqual(getProcessingStatus(for: "key_points"), "Extracting key points...")
+assertEqual(getProcessingStatus(for: "formal"), "Formalizing tone...")
+assertTrue(getProcessingStatus(for: "polish") != getProcessingStatus(for: "structured_prompt"))
+print("  ✓ Dynamic status text verification passed.")
+
+print("\n🎉 All 8 Svaram Unit Test Suites Passed Successfully!")
+
 

@@ -16,9 +16,9 @@ public final class NonActivatingStatusPanel: NSPanel {
         self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         self.isOpaque = false
         self.backgroundColor = .clear
-        self.hasShadow = true
+        self.hasShadow = false
         self.hidesOnDeactivate = false
-        self.isMovableByWindowBackground = true
+        self.isMovableByWindowBackground = false
 
         // Apply Objective-C selector discovered in Wispr Flow's panel_activation.node (ev_954d4bae...)
         let selector = NSSelectorFromString("_setPreventsActivation:")
@@ -43,13 +43,19 @@ public final class StatusPillWindowController {
     }
 
     private func setupPanel() {
-        let width: CGFloat = 340
-        let height: CGFloat = 64
+        let width: CGFloat = 360
+        let height: CGFloat = 72
         let rect = NSRect(x: 0, y: 0, width: width, height: height)
 
         let panel = NonActivatingStatusPanel(contentRect: rect)
+        panel.hasShadow = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+
         let hostingView = NSHostingView(rootView: StatusPillView(appState: appState))
         hostingView.frame = rect
+        hostingView.wantsLayer = true
+        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         panel.contentView = hostingView
 
         positionAtBottomCenter(panel: panel, width: width, height: height)
@@ -72,7 +78,7 @@ public final class StatusPillWindowController {
 
     public func reposition() {
         guard let panel = panel else { return }
-        positionAtBottomCenter(panel: panel, width: 340, height: 64)
+        positionAtBottomCenter(panel: panel, width: 360, height: 72)
     }
 
     private func positionAtBottomCenter(panel: NSPanel, width: CGFloat, height: CGFloat) {
@@ -171,7 +177,7 @@ public struct StatusPillView: View {
                     .controlSize(.small)
                     .tint(.white)
 
-                Text(msg.isEmpty ? "Structuring..." : msg)
+                Text(msg.isEmpty ? appState.selectedMode.processingStatusText : msg)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
 
@@ -184,7 +190,7 @@ public struct StatusPillView: View {
                     .foregroundStyle(.green)
                     .font(.system(size: 14))
 
-                Text(msg.isEmpty ? "Pasted!" : msg)
+                Text(msg.isEmpty ? appState.selectedMode.completedStatusText : msg)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
 

@@ -4,6 +4,14 @@ import AppKit
 @main
 public struct SvaramMain {
     public static func main() {
+        let bundleId = Bundle.main.bundleIdentifier ?? "com.deepakganapathi.svaram"
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
+        for other in runningApps where other.processIdentifier != myPID {
+            other.activate()
+            exit(0)
+        }
+
         let app = NSApplication.shared
         let delegate = SvaramAppDelegate()
         app.delegate = delegate

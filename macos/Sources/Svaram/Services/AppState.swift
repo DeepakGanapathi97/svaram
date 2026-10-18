@@ -343,7 +343,7 @@ public final class AppState: ObservableObject {
         let customInstruction = instruction(for: currentMode)
         let terms = dictionaryTerms
 
-        pillState = .processing("Structuring prompt...")
+        pillState = .processing(currentMode.processingStatusText)
         let startClock = Date()
 
         activeProcessingTask?.cancel()
@@ -387,12 +387,13 @@ public final class AppState: ObservableObject {
                         into: currentContext,
                         restoreClipboard: self.restoreClipboardAfterPaste
                     )
+                    self.pillState = .completed(currentMode.completedStatusText)
                 } else {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(output, forType: .string)
+                    self.pillState = .completed(currentMode.copiedStatusText)
                 }
 
-                self.pillState = .completed("Pasted!")
                 self.schedulePillReset(after: 1.2)
             } catch {
                 guard !Task.isCancelled else { return }

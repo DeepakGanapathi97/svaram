@@ -118,6 +118,39 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
         }
     }
 
+    public var processingStatusText: String {
+        switch self {
+        case .structuredPrompt: return "Structuring prompt..."
+        case .polish: return "Polishing text..."
+        case .keyPoints: return "Extracting key points..."
+        case .formal: return "Formalizing tone..."
+        case .short: return "Condensing text..."
+        case .long: return "Expanding text..."
+        }
+    }
+
+    public var completedStatusText: String {
+        switch self {
+        case .structuredPrompt: return "Prompt pasted!"
+        case .polish: return "Polished & pasted!"
+        case .keyPoints: return "Key points pasted!"
+        case .formal: return "Formal text pasted!"
+        case .short: return "Summary pasted!"
+        case .long: return "Expanded text pasted!"
+        }
+    }
+
+    public var copiedStatusText: String {
+        switch self {
+        case .structuredPrompt: return "Prompt copied!"
+        case .polish: return "Polished & copied!"
+        case .keyPoints: return "Key points copied!"
+        case .formal: return "Formal text copied!"
+        case .short: return "Summary copied!"
+        case .long: return "Expanded text copied!"
+        }
+    }
+
     public var defaultSystemInstruction: String {
         switch self {
         case .structuredPrompt:
