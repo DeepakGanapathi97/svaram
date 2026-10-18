@@ -67,7 +67,7 @@ Pre-compiled, standalone binaries are published for every version on the **[Rele
 
 | Platform | Download | Format | Description |
 | :--- | :--- | :--- | :--- |
-| **Windows (x64)** | [**`Svaram-v1.0.0-win-x64.exe`**](https://github.com/DeepakGanapathi97/svara/releases/latest) | Portable Single-File EXE | Self-contained executable — no installer needed |
+| **Windows (x64)** | [**`Svaram-v1.0.0-win-x64.exe`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | Portable Single-File EXE | Self-contained executable — no installer needed |
 
 1. Download **`Svaram-v1.0.0-win-x64.exe`** and place it in your preferred folder (e.g. `C:\Users\<You>\AppData\Local\Programs\Svaram` or Desktop).
 2. Double-click to launch. Svaram will run quietly in the system tray and status bar.
