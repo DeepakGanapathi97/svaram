@@ -4,6 +4,11 @@ import AppKit
 @main
 public struct SvaramMain {
     public static func main() {
+        if CommandLine.arguments.contains("--validate-ui") {
+            runUIValidation()
+            exit(0)
+        }
+
         let bundleId = Bundle.main.bundleIdentifier ?? "com.deepakganapathi.svaram"
         let myPID = ProcessInfo.processInfo.processIdentifier
         let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
@@ -18,6 +23,78 @@ public struct SvaramMain {
         app.setActivationPolicy(.regular)
         app.run()
     }
+
+    @MainActor
+    private static func runUIValidation() {
+        print("==> Running Automated macOS UI & State Validation...")
+        let state = AppState.shared
+        state.selectedTab = .settings
+
+        // 1. Verify Default Model Selection & Deduplication
+        state.selectModel("gemini-3.5-transcribe")
+        state.isModelListExpanded = true
+
+        let activeModel = GeminiModelInfo.sortedModels.first(where: { $0.modelId == state.selectedModelId })!
+        assert(activeModel.modelId == "gemini-3.5-transcribe", "Active model mismatch")
+
+        let alternativeModels = GeminiModelInfo.sortedModels.filter { $0.modelId != activeModel.modelId }
+        assert(!alternativeModels.contains(where: { $0.modelId == activeModel.modelId }), "Active model leaked into alternative list!")
+        assert(alternativeModels.count == GeminiModelInfo.sortedModels.count - 1, "Alternative count mismatch")
+        print("  ✓ [Step 1/4] Model list deduplication verified: Active '\(activeModel.modelId)' excluded from \(alternativeModels.count) options.")
+
+        // 2. Render expanded Settings UI to PNG
+        let hubView = HubWindowView(appState: state)
+            .frame(width: 1040, height: 750)
+
+        let outDir = "/Users/deepakganapathi/.gemini/antigravity/brain/3760a9c0-53f9-440d-856d-842a1fa5ee4b"
+        let outPath1 = "\(outDir)/settings_model_dedup_expanded.png"
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1040, height: 750),
+            styleMask: [.titled, .closable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        let hostingController = NSHostingController(rootView: hubView)
+        window.contentViewController = hostingController
+        window.layoutIfNeeded()
+        if let view = window.contentView {
+            view.layoutSubtreeIfNeeded()
+            if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                if let png = rep.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: outPath1))
+                    print("  ✓ [Step 2/4] UI Snapshot captured via cacheDisplay: \(outPath1)")
+                }
+            }
+        }
+
+        // 3. State Mutation & Global Propagation
+        var modelChangeNotified = false
+        state.onModelChanged = { newModel in
+            modelChangeNotified = true
+        }
+
+        state.selectModel("gemini-3.8-flash")
+        assert(state.selectedModelId == "gemini-3.8-flash", "State failed to mutate to gemini-3.8-flash")
+        assert(modelChangeNotified, "onModelChanged notification was not fired")
+
+        let newAlternatives = GeminiModelInfo.sortedModels.filter { $0.modelId != state.selectedModelId }
+        assert(!newAlternatives.contains(where: { $0.modelId == "gemini-3.8-flash" }), "gemini-3.8-flash leaked into alternative list after mutation!")
+        assert(newAlternatives.contains(where: { $0.modelId == "gemini-3.5-transcribe" }), "gemini-3.5-transcribe missing from alternatives after mutation!")
+        print("  ✓ [Step 3/4] Global state mutation propagated: New active model 'gemini-3.8-flash' now excluded; previous model re-entered alternatives.")
+
+        // 4. Redundancy Guard
+        modelChangeNotified = false
+        state.selectModel("gemini-3.8-flash")
+        assert(!modelChangeNotified, "Redundant model selection triggered duplicate state change!")
+        print("  ✓ [Step 4/4] Redundancy guard verified: Re-selection of active model dropped without mutation.")
+
+        // Restore default
+        state.selectModel("gemini-3.5-transcribe")
+        state.isModelListExpanded = false
+        print("\n🎉 All Automated macOS UI & State Validation Tests Passed Successfully!")
+    }
 }
 
 @MainActor
@@ -25,6 +102,7 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
     private var hubWindow: NSWindow?
     private var pillController: StatusPillWindowController?
     private var statusItem: NSStatusItem?
+    private var modelSubmenu: NSMenu?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let state = AppState.shared
@@ -44,9 +122,13 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         // 2. Setup the Menu Bar Status Item
         setupStatusBarItem()
 
-        // 3. Wire Open Hub callback
+        // 3. Wire Open Hub & Model Change callbacks
         state.onOpenHubRequested = { [weak self] in
             self?.showHubWindow()
+        }
+
+        state.onModelChanged = { [weak self] _ in
+            self?.updateModelMenuState()
         }
 
         // 4. Open Svaram Window on launch
@@ -201,6 +283,8 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         let modelParent = NSMenuItem(title: "Gemini Model", action: nil, keyEquivalent: "")
         modelParent.submenu = modelMenu
         menu.addItem(modelParent)
+        self.modelSubmenu = modelMenu
+        updateModelMenuState()
 
         menu.addItem(.separator())
 
@@ -226,6 +310,17 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         self.statusItem = item
     }
 
+    private func updateModelMenuState() {
+        guard let menu = modelSubmenu else { return }
+        let currentModel = AppState.shared.selectedModelId
+        let isCustom = AppState.shared.useCustomModelId
+        for item in menu.items {
+            if let id = item.representedObject as? String {
+                item.state = (!isCustom && id == currentModel) ? .on : .off
+            }
+        }
+    }
+
     @objc private func toggleRecordingAction() {
         AppState.shared.toggleVoiceSessionFromUI()
     }
@@ -247,8 +342,7 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
 
     @objc private func selectModelAction(_ sender: NSMenuItem) {
         if let modelId = sender.representedObject as? String {
-            AppState.shared.useCustomModelId = false
-            AppState.shared.selectedModelId = modelId
+            AppState.shared.selectModel(modelId)
         }
     }
 

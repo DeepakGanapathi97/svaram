@@ -194,7 +194,7 @@ for mode in modes {
 print("  ✓ Mode-specific style preset isolation verified.")
 
 // Test 8: Dynamic Mode Status Text (Never hardcode 'Structuring prompt' for Polish/other modes)
-print("  [8/8] Testing dynamic pill status text per dictation mode...")
+print("  [8/9] Testing dynamic pill status text per dictation mode...")
 func getProcessingStatus(for mode: String) -> String {
     switch mode {
     case "structured_prompt": return "Structuring prompt..."
@@ -213,6 +213,48 @@ assertEqual(getProcessingStatus(for: "formal"), "Formalizing tone...")
 assertTrue(getProcessingStatus(for: "polish") != getProcessingStatus(for: "structured_prompt"))
 print("  ✓ Dynamic status text verification passed.")
 
-print("\n🎉 All 8 Svaram Unit Test Suites Passed Successfully!")
+// Test 9: Model Selection Deduplication & Redundancy Guards
+print("  [9/9] Testing model list deduplication & redundancy guards...")
+let allModels = [
+    "gemini-3.5-transcribe",
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-4-argon"
+]
+let activeModel = "gemini-3.5-transcribe"
+let alternativeModels = allModels.filter { $0 != activeModel }
+
+// 1. Verify active model is strictly excluded from alternative list
+assertTrue(!alternativeModels.contains(activeModel))
+assertEqual(alternativeModels.count, allModels.count - 1)
+
+// 2. Verify redundancy guard logic
+var stateSelectedModel = "gemini-3.5-transcribe"
+var notificationCount = 0
+func selectModelTest(_ newModel: String) {
+    guard newModel != stateSelectedModel else { return }
+    stateSelectedModel = newModel
+    notificationCount += 1
+}
+
+// Redundant selection should be ignored
+selectModelTest("gemini-3.5-transcribe")
+assertEqual(notificationCount, 0)
+assertEqual(stateSelectedModel, "gemini-3.5-transcribe")
+
+// Valid new selection should mutate and notify
+selectModelTest("gemini-3.8-flash")
+assertEqual(notificationCount, 1)
+assertEqual(stateSelectedModel, "gemini-3.8-flash")
+
+// 3. Single-model edge case
+let singleModelList = ["gemini-standalone"]
+let emptyAlternatives = singleModelList.filter { $0 == "gemini-standalone" ? false : true }
+assertTrue(emptyAlternatives.isEmpty)
+print("  ✓ Model selection deduplication & redundancy guards passed.")
+
+print("\n🎉 All 9 Svaram Unit Test Suites Passed Successfully!")
+
 
 

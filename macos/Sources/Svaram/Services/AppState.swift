@@ -15,16 +15,25 @@ public final class AppState: ObservableObject {
         }
     }
     @Published public var selectedModelId: String {
-        didSet { UserDefaults.standard.set(selectedModelId, forKey: "svara.selectedModelId") }
+        didSet {
+            UserDefaults.standard.set(selectedModelId, forKey: "svara.selectedModelId")
+            onModelChanged?(selectedModelId)
+        }
     }
     @Published public var customModelId: String {
         didSet { UserDefaults.standard.set(customModelId, forKey: "svara.customModelId") }
     }
     @Published public var useCustomModelId: Bool {
-        didSet { UserDefaults.standard.set(useCustomModelId, forKey: "svara.useCustomModelId") }
+        didSet {
+            UserDefaults.standard.set(useCustomModelId, forKey: "svara.useCustomModelId")
+            onModelChanged?(effectiveModelId)
+        }
     }
     @Published public var selectedMode: OutputMode {
-        didSet { UserDefaults.standard.set(selectedMode.rawValue, forKey: "svara.selectedMode") }
+        didSet {
+            UserDefaults.standard.set(selectedMode.rawValue, forKey: "svara.selectedMode")
+            onModeChanged?(selectedMode)
+        }
     }
     @Published public var promptStructurePreset: PromptStructurePreset {
         didSet {
@@ -120,6 +129,18 @@ public final class AppState: ObservableObject {
 
     public var onFloatingPillVisibilityChanged: ((Bool) -> Void)?
     public var onOpenHubRequested: (() -> Void)?
+    public var onModelChanged: ((String) -> Void)?
+    public var onModeChanged: ((OutputMode) -> Void)?
+
+    /// Atomically updates active model selection, guarding against redundant mutations
+    public func selectModel(_ modelId: String) {
+        let trimmed = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        guard selectedModelId != trimmed || useCustomModelId else { return }
+        objectWillChange.send()
+        useCustomModelId = false
+        selectedModelId = trimmed
+    }
 
     private var statusResetTask: Task<Void, Never>?
     private var activeProcessingTask: Task<Void, Never>?

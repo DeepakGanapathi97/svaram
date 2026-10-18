@@ -759,13 +759,15 @@ public struct HubWindowView: View {
                                     .font(.system(size: 16))
                                     .foregroundStyle(EloquentTheme.googleBlue)
 
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 8) {
                                         Text(activeModel.displayName)
                                             .font(.system(size: 14, weight: .semibold))
                                             .foregroundStyle(EloquentTheme.textPrimary)
+                                            .fixedSize(horizontal: true, vertical: false)
+
                                         Text(activeModel.modelId)
-                                            .font(.system(size: 12, design: .monospaced))
+                                            .font(.system(size: 11.5, design: .monospaced))
                                             .foregroundStyle(EloquentTheme.textSecondary)
 
                                         if activeModel.isRecommended {
@@ -789,8 +791,9 @@ public struct HubWindowView: View {
                                         }
                                     }
                                     Text(activeModel.subtitle)
-                                        .font(.system(size: 12.5))
+                                        .font(.system(size: 12))
                                         .foregroundStyle(EloquentTheme.textSecondary)
+                                        .lineLimit(2)
                                 }
 
                                 Spacer()
@@ -818,75 +821,83 @@ public struct HubWindowView: View {
                         }
                         .buttonStyle(.plain)
 
-                        // Collapsible Dropdown List of Models
+                        // Collapsible Dropdown List of Models (Active model is deduplicated and excluded)
                         if appState.isModelListExpanded {
-                            VStack(spacing: 8) {
-                                ForEach(GeminiModelInfo.sortedModels) { model in
-                                    let isSelected = (appState.selectedModelId == model.modelId)
-                                    Button {
-                                        appState.useCustomModelId = false
-                                        appState.selectedModelId = model.modelId
-                                        withAnimation(.easeInOut(duration: 0.22)) {
-                                            appState.isModelListExpanded = false
-                                        }
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                                                .font(.system(size: 16))
-                                                .foregroundStyle(isSelected ? EloquentTheme.googleBlue : EloquentTheme.textSecondary)
-
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                HStack(spacing: 8) {
-                                                    Text(model.displayName)
-                                                        .font(.system(size: 13.5, weight: .semibold))
-                                                        .foregroundStyle(EloquentTheme.textPrimary)
-                                                    Text(model.modelId)
-                                                        .font(.system(size: 11.5, design: .monospaced))
-                                                        .foregroundStyle(EloquentTheme.textSecondary)
-
-                                                    if model.isRecommended {
-                                                        HStack(spacing: 4) {
-                                                            Image(systemName: "star.fill")
-                                                                .font(.system(size: 9, weight: .bold))
-                                                            Text(model.badge)
-                                                                .font(.system(size: 10.5, weight: .bold))
-                                                        }
-                                                        .foregroundStyle(Color(red: 0.08, green: 0.50, blue: 0.24))
-                                                        .padding(.horizontal, 8)
-                                                        .padding(.vertical, 2)
-                                                        .background(Color(red: 0.86, green: 0.96, blue: 0.89), in: Capsule())
-                                                    } else {
-                                                        Text(model.badge)
-                                                            .font(.system(size: 10.5, weight: .semibold))
-                                                            .foregroundStyle(EloquentTheme.sidebarActiveText)
-                                                            .padding(.horizontal, 7)
-                                                            .padding(.vertical, 2)
-                                                            .background(EloquentTheme.sidebarActivePill, in: Capsule())
-                                                    }
-                                                }
-                                                Text(model.subtitle)
-                                                    .font(.system(size: 12))
-                                                    .foregroundStyle(EloquentTheme.textSecondary)
+                            let alternativeModels = GeminiModelInfo.sortedModels.filter { $0.modelId != activeModel.modelId }
+                            if alternativeModels.isEmpty {
+                                Text("No alternative models available.")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                    .padding(.vertical, 8)
+                            } else {
+                                VStack(spacing: 8) {
+                                    ForEach(alternativeModels) { model in
+                                        Button {
+                                            appState.selectModel(model.modelId)
+                                            withAnimation(.easeInOut(duration: 0.22)) {
+                                                appState.isModelListExpanded = false
                                             }
-                                            Spacer()
+                                        } label: {
+                                            HStack(spacing: 12) {
+                                                Image(systemName: "circle")
+                                                    .font(.system(size: 15))
+                                                    .foregroundStyle(EloquentTheme.textSecondary)
+
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    HStack(spacing: 8) {
+                                                        Text(model.displayName)
+                                                            .font(.system(size: 13.5, weight: .semibold))
+                                                            .foregroundStyle(EloquentTheme.textPrimary)
+                                                            .fixedSize(horizontal: true, vertical: false)
+
+                                                        Text(model.modelId)
+                                                            .font(.system(size: 11.5, design: .monospaced))
+                                                            .foregroundStyle(EloquentTheme.textSecondary)
+
+                                                        if model.isRecommended {
+                                                            HStack(spacing: 4) {
+                                                                Image(systemName: "star.fill")
+                                                                    .font(.system(size: 9, weight: .bold))
+                                                                Text(model.badge)
+                                                                    .font(.system(size: 10.5, weight: .bold))
+                                                            }
+                                                            .foregroundStyle(Color(red: 0.08, green: 0.50, blue: 0.24))
+                                                            .padding(.horizontal, 8)
+                                                            .padding(.vertical, 2)
+                                                            .background(Color(red: 0.86, green: 0.96, blue: 0.89), in: Capsule())
+                                                        } else {
+                                                            Text(model.badge)
+                                                                .font(.system(size: 10.5, weight: .semibold))
+                                                                .foregroundStyle(EloquentTheme.sidebarActiveText)
+                                                                .padding(.horizontal, 7)
+                                                                .padding(.vertical, 2)
+                                                                .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                                                        }
+                                                    }
+                                                    Text(model.subtitle)
+                                                        .font(.system(size: 12))
+                                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                                }
+                                                Spacer()
+
+                                                Text("Switch")
+                                                    .font(.system(size: 11.5, weight: .semibold))
+                                                    .foregroundStyle(EloquentTheme.googleBlue)
+                                                    .padding(.horizontal, 9)
+                                                    .padding(.vertical, 3.5)
+                                                    .background(EloquentTheme.googleBlue.opacity(0.08), in: Capsule())
+                                            }
+                                            .padding(10)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 10)
+                                                    .fill(EloquentTheme.canvasBg.opacity(0.65))
+                                            )
                                         }
-                                        .padding(10)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 10)
-                                                .fill(isSelected ? EloquentTheme.badgeCardBg : EloquentTheme.canvasBg.opacity(0.6))
-                                        )
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 10)
-                                                .strokeBorder(
-                                                    isSelected ? EloquentTheme.googleBlue.opacity(0.35) : Color.clear,
-                                                    lineWidth: 1
-                                                )
-                                        )
+                                        .buttonStyle(.plain)
                                     }
-                                    .buttonStyle(.plain)
                                 }
+                                .transition(.opacity.combined(with: .move(edge: .top)))
                             }
-                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
 
