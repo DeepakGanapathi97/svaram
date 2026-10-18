@@ -1046,7 +1046,16 @@ public struct HubWindowView: View {
 
                     Toggle("Auto-paste structured output into active window (⌘V)", isOn: $appState.autoPasteIntoActiveApp)
                     Toggle("Restore previous clipboard contents after auto-pasting", isOn: $appState.restoreClipboardAfterPaste)
-                    Toggle("Show non-activating floating pill at bottom of screen", isOn: $appState.showFloatingPill)
+                    HStack {
+                        Toggle("Show non-activating floating pill at bottom of screen", isOn: $appState.showFloatingPill)
+                        Spacer()
+                        Button("Preview Floating Pill (5s)") {
+                            appState.previewFloatingPill(duration: 5.0)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("Displays the floating pill on your screen for 5 seconds so you can see where it appears")
+                    }
 
                     Divider()
 

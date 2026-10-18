@@ -92,16 +92,15 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
     }
 
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            showHubWindow()
-        }
+        showHubWindow()
         return true
     }
 
     public func showHubWindow() {
         if let window = hubWindow {
+            window.orderFrontRegardless()
             window.makeKeyAndOrderFront(nil)
-            NSApp.activate()
+            NSApp.activate(ignoringOtherApps: true)
             return
         }
 
@@ -123,8 +122,9 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         window.center()
         window.isReleasedWhenClosed = false
         window.delegate = self
+        window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
 
         self.hubWindow = window
     }
@@ -145,6 +145,14 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         )
         recordItem.target = self
         menu.addItem(recordItem)
+
+        let previewPillItem = NSMenuItem(
+            title: "Preview Floating Pill (5s)",
+            action: #selector(previewPillAction),
+            keyEquivalent: "p"
+        )
+        previewPillItem.target = self
+        menu.addItem(previewPillItem)
 
         let openHubItem = NSMenuItem(
             title: "Open Svaram...",
@@ -212,6 +220,10 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
 
     @objc private func toggleRecordingAction() {
         AppState.shared.toggleVoiceSessionFromUI()
+    }
+
+    @objc private func previewPillAction() {
+        AppState.shared.previewFloatingPill(duration: 5.0)
     }
 
     @objc private func openHubAction() {

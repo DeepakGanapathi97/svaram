@@ -251,6 +251,12 @@ public final class AppState: ObservableObject {
     }
 
     // MARK: - Voice Recording Lifecycle
+    public func previewFloatingPill(duration: Double = 5.0) {
+        statusResetTask?.cancel()
+        pillState = .listeningLocked
+        schedulePillReset(after: duration)
+    }
+
     public func toggleVoiceSessionFromUI() {
         if audioService.isRecording {
             finishVoiceSession()
@@ -271,22 +277,32 @@ public final class AppState: ObservableObject {
             return
         }
 
+        // IMMEDIATELY show floating pill on screen for zero perceived latency
+        self.pillState = locked ? .listeningLocked : .listeningPTT
         self.activeContext = accessibilityBridge.captureContext()
 
-        Task {
-            let granted = await audioService.requestMicrophonePermission()
-            guard granted else {
-                self.pillState = .error("Microphone permission required")
-                self.schedulePillReset(after: 4.0)
-                return
-            }
-
+        if audioService.micPermissionGranted {
             do {
                 try audioService.startRecording()
-                self.pillState = locked ? .listeningLocked : .listeningPTT
             } catch {
                 self.pillState = .error(error.localizedDescription)
                 self.schedulePillReset(after: 4.0)
+            }
+        } else {
+            Task {
+                let granted = await audioService.requestMicrophonePermission()
+                guard granted else {
+                    self.pillState = .error("Microphone permission required")
+                    self.schedulePillReset(after: 4.0)
+                    return
+                }
+
+                do {
+                    try audioService.startRecording()
+                } catch {
+                    self.pillState = .error(error.localizedDescription)
+                    self.schedulePillReset(after: 4.0)
+                }
             }
         }
     }
@@ -316,7 +332,7 @@ public final class AppState: ObservableObject {
         let customInstruction = instruction(for: currentMode)
         let terms = dictionaryTerms
 
-        pillState = .processing("Svaram")
+        pillState = .processing("Structuring prompt...")
         let startClock = Date()
 
         activeProcessingTask?.cancel()
@@ -365,12 +381,12 @@ public final class AppState: ObservableObject {
                     NSPasteboard.general.setString(output, forType: .string)
                 }
 
-                self.pillState = .completed("Svaram")
-                self.schedulePillReset(after: 0.65)
+                self.pillState = .completed("Pasted!")
+                self.schedulePillReset(after: 1.2)
             } catch {
                 guard !Task.isCancelled else { return }
-                self.pillState = .error("Svaram")
-                self.schedulePillReset(after: 2.0)
+                self.pillState = .error(error.localizedDescription)
+                self.schedulePillReset(after: 3.0)
             }
         }
     }

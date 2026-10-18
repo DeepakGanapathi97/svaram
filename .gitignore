@@ -26,3 +26,8 @@ local.properties
 .env
 .env.*
 *.iconset/
+
+# Build artifacts & media
+dist/
+renders/
+videos/

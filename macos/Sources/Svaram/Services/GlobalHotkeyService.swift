@@ -155,19 +155,22 @@ public final class GlobalHotkeyService: ObservableObject {
             let heldDuration = keyDownTimestamp.map { Date().timeIntervalSince($0) } ?? 0
             keyDownTimestamp = nil
 
-            let recording = isCurrentlyRecording?() ?? false
-            guard recording else { return }
-
             if stopOnRelease {
                 stopOnRelease = false
                 onStopRecording?()
                 return
             }
 
-            if heldDuration >= 0.28 {
+            // If held for 0.22s or longer, it's a push-to-talk release -> stop and paste
+            if heldDuration >= 0.22 {
                 onStopRecording?()
             } else {
-                onPromoteToLockedMode?()
+                // Short tap promotes to hands-free locked mode if recording, or cancels if empty
+                if isCurrentlyRecording?() == true {
+                    onPromoteToLockedMode?()
+                } else {
+                    onStopRecording?()
+                }
             }
         }
     }

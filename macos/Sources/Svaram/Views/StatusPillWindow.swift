@@ -12,11 +12,11 @@ public final class NonActivatingStatusPanel: NSPanel {
         )
 
         self.isFloatingPanel = true
-        self.level = .screenSaver
+        self.level = .statusBar
         self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         self.isOpaque = false
         self.backgroundColor = .clear
-        self.hasShadow = false
+        self.hasShadow = true
         self.hidesOnDeactivate = false
         self.isMovableByWindowBackground = true
 
@@ -43,8 +43,8 @@ public final class StatusPillWindowController {
     }
 
     private func setupPanel() {
-        let width: CGFloat = 320
-        let height: CGFloat = 60
+        let width: CGFloat = 340
+        let height: CGFloat = 64
         let rect = NSRect(x: 0, y: 0, width: width, height: height)
 
         let panel = NonActivatingStatusPanel(contentRect: rect)
@@ -62,6 +62,7 @@ public final class StatusPillWindowController {
             guard let self = self, let panel = self.panel else { return }
             if visible && self.appState.pillState != .resting {
                 self.reposition()
+                panel.alphaValue = 1.0
                 panel.orderFrontRegardless()
             } else {
                 panel.orderOut(nil)
@@ -71,7 +72,7 @@ public final class StatusPillWindowController {
 
     public func reposition() {
         guard let panel = panel else { return }
-        positionAtBottomCenter(panel: panel, width: 320, height: 60)
+        positionAtBottomCenter(panel: panel, width: 340, height: 64)
     }
 
     private func positionAtBottomCenter(panel: NSPanel, width: CGFloat, height: CGFloat) {
@@ -83,7 +84,8 @@ public final class StatusPillWindowController {
         guard let targetScreen = screen else { return }
         let visibleFrame = targetScreen.visibleFrame
         let x = visibleFrame.midX - (width / 2.0)
-        let y = visibleFrame.minY + 18.0
+        // 44 points above bottom of visible frame ensures elevation above Dock and bezel
+        let y = visibleFrame.minY + 44.0
         panel.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
     }
 }
@@ -102,8 +104,8 @@ public struct StatusPillView: View {
         ZStack {
             if appState.pillState != .resting {
                 pillContent
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
                     .background(
                         Capsule()
                             .fill(Color(red: 0.09, green: 0.10, blue: 0.13).opacity(0.96))
@@ -112,8 +114,8 @@ public struct StatusPillView: View {
                         Capsule()
                             .strokeBorder(borderGradient, lineWidth: 1.5)
                     )
-                    .shadow(color: Color.black.opacity(0.30), radius: 12, x: 0, y: 5)
-                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    .shadow(color: Color.black.opacity(0.35), radius: 14, x: 0, y: 6)
+                    .transition(.scale(scale: 0.95).combined(with: .opacity))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -163,41 +165,42 @@ public struct StatusPillView: View {
         case .listeningPTT, .listeningLocked:
             listeningPillView
 
-        case .processing:
+        case .processing(let msg):
             HStack(spacing: 10) {
                 ProgressView()
                     .controlSize(.small)
                     .tint(.white)
 
-                Text("Svaram")
+                Text(msg.isEmpty ? "Structuring..." : msg)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
 
                 closeButton
             }
 
-        case .completed:
+        case .completed(let msg):
             HStack(spacing: 9) {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                     .font(.system(size: 14))
 
-                Text("Svaram")
+                Text(msg.isEmpty ? "Pasted!" : msg)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
 
                 closeButton
             }
 
-        case .error:
+        case .error(let msg):
             HStack(spacing: 9) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.system(size: 14))
 
-                Text("Svaram")
+                Text(msg.isEmpty ? "Set Gemini API Key" : msg)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
+                    .lineLimit(1)
 
                 closeButton
             }
