@@ -106,40 +106,6 @@ public struct HubWindowView: View {
             .padding(.horizontal, 14)
 
             Spacer()
-
-            // Bottom Value Proposition Card
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(Color(red: 0.84, green: 0.90, blue: 0.99))
-                        .frame(width: 44, height: 44)
-                    Image(systemName: "waveform")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(EloquentTheme.googleBlue)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Voice to structured text")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(EloquentTheme.textPrimary)
-                    Text("Speak naturally into any app")
-                        .font(.system(size: 11))
-                        .foregroundStyle(EloquentTheme.textSecondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(EloquentTheme.badgeCardBg)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
-            )
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
         }
     }
 

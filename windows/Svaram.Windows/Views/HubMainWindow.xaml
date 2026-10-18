@@ -16,35 +16,6 @@
         <!-- Left Sidebar -->
         <Border Grid.Column="0" Background="#FFEBECEF" Padding="18,22,18,16">
             <DockPanel LastChildFill="True">
-                <!-- Bottom Value Proposition Card -->
-                <Border DockPanel.Dock="Bottom"
-                        Background="#FFEEF3FC"
-                        BorderBrush="#FFDCE6F7"
-                        BorderThickness="1"
-                        CornerRadius="14"
-                        Padding="12">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Width="40" Height="40" CornerRadius="20" Background="#FFD6E6FD" Margin="0,0,10,0">
-                            <TextBlock Text="ılı"
-                                       FontSize="15"
-                                       FontWeight="Bold"
-                                       Foreground="#FF174EA6"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center"/>
-                        </Border>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Voice to structured text"
-                                       FontSize="11.5"
-                                       FontWeight="SemiBold"
-                                       Foreground="#FF18181B"/>
-                            <TextBlock Text="Speak naturally into any app"
-                                       FontSize="10.5"
-                                       Foreground="#FF52525B"
-                                       Margin="0,2,0,0"/>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-
                 <StackPanel>
                     <TextBlock Text="Svaram"
                                FontSize="28"
