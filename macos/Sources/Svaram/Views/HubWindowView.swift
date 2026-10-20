@@ -568,325 +568,172 @@ public struct HubWindowView: View {
                     .font(.system(size: 28, weight: .regular))
                     .foregroundStyle(EloquentTheme.textPrimary)
 
-                // 1. Gemini API Key Card
-                VStack(alignment: .leading, spacing: 14) {
+                // 1. Svaram Account & Pay-As-You-Go Wallet Card
+                VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Text("Gemini API Key (No Login Required)")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
-                        Spacer()
-                        Link("Get API Key from Google AI Studio ↗", destination: URL(string: "https://aistudio.google.com/app/apikey")!)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.googleBlue)
-                    }
-
-                    Text("Your API key is stored locally on your MacBook and connects directly to Google's Gemini API.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(EloquentTheme.textSecondary)
-
-                    if appState.isApiKeySaved {
-                        HStack(spacing: 12) {
-                            Image(systemName: "lock.shield.fill")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(.green)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("API Key Saved & Active")
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(EloquentTheme.textPrimary)
-                                Text("••••••••••••••••••••••••••••••••")
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .foregroundStyle(EloquentTheme.textSecondary)
-                            }
-
-                            Spacer()
-
-                            Button {
-                                appState.replaceApiKey()
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "arrow.triangle.2.circlepath")
-                                        .font(.system(size: 12, weight: .medium))
-                                    Text("Replace Key")
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                }
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(EloquentTheme.canvasBg, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
-                    } else {
-                        HStack(spacing: 10) {
-                            SecureField("Paste AIzaSy... Gemini API key", text: $appState.apiKey)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 13.5, design: .monospaced))
-                                .padding(.horizontal, 14)
-                                .frame(height: 40)
-                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
-
-                            Button {
-                                pasteApiKeyFromClipboard()
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "doc.on.clipboard")
-                                        .font(.system(size: 13, weight: .medium))
-                                    Text("Paste")
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                }
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                                .padding(.horizontal, 12)
-                                .frame(height: 40)
-                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
-                            }
-                            .buttonStyle(.plain)
-                            .help("Paste API Key from Clipboard (⌘V)")
-
-                            Button {
-                                appState.verifyAndSaveApiKey()
-                            } label: {
-                                HStack(spacing: 6) {
-                                    if appState.apiKeyVerificationState == .verifying {
-                                        ProgressView().controlSize(.small)
-                                    }
-                                    Text("Save & Verify")
-                                        .font(.system(size: 13, weight: .semibold))
-                                }
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 18)
-                                .frame(height: 40)
-                                .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    switch appState.apiKeyVerificationState {
-                    case .idle:
-                        EmptyView()
-                    case .verifying:
-                        Text("Verifying API key with Google Gemini API...")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-                    case .valid(let count):
-                        HStack(spacing: 6) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
-                            Text("Verified! Connected to Gemini API (\(count) models available).")
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(.green)
-                        }
-                    case .invalid(let err):
-                        HStack(spacing: 6) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.red)
-                            Text(err)
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(.red)
-                        }
-                    }
-                }
-                .padding(22)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                // 2. Gemini Model Selection Card (Collapsible for Clean, Compact Layout)
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Gemini Model")
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Svaram Account & Wallet")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(EloquentTheme.textPrimary)
-                            Text("Dedicated speech transcription & intelligent prompt engineering engine")
+                            Text("Pay only for what you speak. No monthly subscriptions, credits never expire.")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(EloquentTheme.textSecondary)
                         }
                         Spacer()
-                        Toggle("Custom Model ID", isOn: $appState.useCustomModelId)
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
+
+                        if appState.walletState.isAuthenticated {
+                            Button {
+                                appState.signOut()
+                            } label: {
+                                Text("Sign Out")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(EloquentTheme.canvasBg, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
 
-                    if !appState.useCustomModelId {
-                        let activeModel = GeminiModelInfo.sortedModels.first(where: { $0.modelId == appState.selectedModelId })
-                            ?? GeminiModelInfo.sortedModels.first!
-
-                        // Primary Active Model Card with Collapsible Indicator
-                        Button {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                                appState.isModelListExpanded.toggle()
-                            }
-                        } label: {
+                    if !appState.walletState.isAuthenticated {
+                        // Guest / Welcome Trial State
+                        VStack(alignment: .leading, spacing: 14) {
                             HStack(spacing: 12) {
-                                Image(systemName: "largecircle.fill.circle")
-                                    .font(.system(size: 16))
+                                Image(systemName: "gift.fill")
+                                    .font(.system(size: 20))
                                     .foregroundStyle(EloquentTheme.googleBlue)
 
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 8) {
-                                        Text(activeModel.displayName)
-                                            .font(.system(size: 14, weight: .semibold))
-                                            .foregroundStyle(EloquentTheme.textPrimary)
-                                            .fixedSize(horizontal: true, vertical: false)
-
-                                        Text(activeModel.modelId)
-                                            .font(.system(size: 11.5, design: .monospaced))
-                                            .foregroundStyle(EloquentTheme.textSecondary)
-
-                                        if activeModel.isRecommended {
-                                            HStack(spacing: 4) {
-                                                Image(systemName: "star.fill")
-                                                    .font(.system(size: 9.5, weight: .bold))
-                                                Text(activeModel.badge)
-                                                    .font(.system(size: 11, weight: .bold))
-                                            }
-                                            .foregroundStyle(Color(red: 0.08, green: 0.50, blue: 0.24))
-                                            .padding(.horizontal, 9)
-                                            .padding(.vertical, 2.5)
-                                            .background(Color(red: 0.86, green: 0.96, blue: 0.89), in: Capsule())
-                                        } else {
-                                            Text(activeModel.badge)
-                                                .font(.system(size: 11, weight: .semibold))
-                                                .foregroundStyle(EloquentTheme.sidebarActiveText)
-                                                .padding(.horizontal, 8)
-                                                .padding(.vertical, 2)
-                                                .background(EloquentTheme.sidebarActivePill, in: Capsule())
-                                        }
-                                    }
-                                    Text(activeModel.subtitle)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("10 Free Dictations Included")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                    Text("Speak naturally into Slack, Cursor, Notes, or any app right now.")
                                         .font(.system(size: 12))
                                         .foregroundStyle(EloquentTheme.textSecondary)
-                                        .lineLimit(2)
+                                }
+                                Spacer()
+                            }
+                            .padding(14)
+                            .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+
+                            HStack(spacing: 12) {
+                                Button {
+                                    if let url = URL(string: "https://svaram.app/auth/login") {
+                                        NSWorkspace.shared.open(url)
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "person.crop.circle.badge.plus")
+                                            .font(.system(size: 13, weight: .semibold))
+                                        Text("Sign in with Google")
+                                            .font(.system(size: 13, weight: .semibold))
+                                    }
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 18)
+                                    .frame(height: 38)
+                                    .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
+                                }
+                                .buttonStyle(.plain)
+
+                                Text("Syncs your credits securely across all your Macs.")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
+                            }
+                        }
+                    } else {
+                        // Authenticated Wallet State
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack(spacing: 14) {
+                                Image(systemName: "person.circle.fill")
+                                    .font(.system(size: 28))
+                                    .foregroundStyle(EloquentTheme.googleBlue)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(appState.walletState.email.isEmpty ? "Connected Account" : appState.walletState.email)
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.textPrimary)
+
+                                    if appState.walletState.freeRequestsLeft > 0 {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "gift.fill")
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(EloquentTheme.googleGreen)
+                                            Text("\(appState.walletState.freeRequestsLeft) Free Dictations Left")
+                                                .font(.system(size: 11.5, weight: .bold))
+                                                .foregroundStyle(EloquentTheme.googleGreen)
+                                        }
+                                    } else {
+                                        Text(appState.walletState.formattedBalance)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(EloquentTheme.textSecondary)
+                                    }
                                 }
 
                                 Spacer()
 
-                                HStack(spacing: 6) {
-                                    Text(appState.isModelListExpanded ? "Hide Models" : "Change Model")
+                                Button {
+                                    Task { await appState.refreshWalletStatus() }
+                                } label: {
+                                    Image(systemName: "arrow.clockwise")
                                         .font(.system(size: 12, weight: .semibold))
-                                    Image(systemName: "chevron.down")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .rotationEffect(.degrees(appState.isModelListExpanded ? 180 : 0))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                        .padding(8)
+                                        .background(EloquentTheme.canvasBg, in: Circle())
                                 }
-                                .foregroundStyle(EloquentTheme.googleBlue)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(EloquentTheme.googleBlue.opacity(0.09), in: Capsule())
+                                .buttonStyle(.plain)
                             }
-                            .padding(12)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .fill(EloquentTheme.badgeCardBg)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .strokeBorder(EloquentTheme.googleBlue.opacity(0.4), lineWidth: 1.5)
-                            )
-                        }
-                        .buttonStyle(.plain)
+                            .padding(14)
+                            .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
 
-                        // Collapsible Dropdown List of Models (Active model is deduplicated and excluded)
-                        if appState.isModelListExpanded {
-                            let alternativeModels = GeminiModelInfo.sortedModels.filter { $0.modelId != activeModel.modelId }
-                            if alternativeModels.isEmpty {
-                                Text("No alternative models available.")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(EloquentTheme.textSecondary)
-                                    .padding(.vertical, 8)
-                            } else {
-                                VStack(spacing: 8) {
-                                    ForEach(alternativeModels) { model in
+                            // Top-Up Credit Packs
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Add Minutes / Credits")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(EloquentTheme.textPrimary)
+
+                                HStack(spacing: 10) {
+                                    ForEach(TopUpPack.availablePacks) { pack in
                                         Button {
-                                            appState.selectModel(model.modelId)
-                                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                                                appState.isModelListExpanded = false
-                                            }
+                                            appState.topUp(packId: pack.id)
                                         } label: {
-                                            HStack(spacing: 12) {
-                                                Image(systemName: "circle")
-                                                    .font(.system(size: 15))
-                                                    .foregroundStyle(EloquentTheme.textSecondary)
-
-                                                VStack(alignment: .leading, spacing: 2) {
-                                                    HStack(spacing: 8) {
-                                                        Text(model.displayName)
-                                                            .font(.system(size: 13.5, weight: .semibold))
-                                                            .foregroundStyle(EloquentTheme.textPrimary)
-                                                            .fixedSize(horizontal: true, vertical: false)
-
-                                                        Text(model.modelId)
-                                                            .font(.system(size: 11.5, design: .monospaced))
-                                                            .foregroundStyle(EloquentTheme.textSecondary)
-
-                                                        if model.isRecommended {
-                                                            HStack(spacing: 4) {
-                                                                Image(systemName: "star.fill")
-                                                                    .font(.system(size: 9, weight: .bold))
-                                                                Text(model.badge)
-                                                                    .font(.system(size: 10.5, weight: .bold))
-                                                            }
-                                                            .foregroundStyle(Color(red: 0.08, green: 0.50, blue: 0.24))
-                                                            .padding(.horizontal, 8)
-                                                            .padding(.vertical, 2)
-                                                            .background(Color(red: 0.86, green: 0.96, blue: 0.89), in: Capsule())
-                                                        } else {
-                                                            Text(model.badge)
-                                                                .font(.system(size: 10.5, weight: .semibold))
-                                                                .foregroundStyle(EloquentTheme.sidebarActiveText)
-                                                                .padding(.horizontal, 7)
-                                                                .padding(.vertical, 2)
-                                                                .background(EloquentTheme.sidebarActivePill, in: Capsule())
-                                                        }
-                                                    }
-                                                    Text(model.subtitle)
-                                                        .font(.system(size: 12))
-                                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                            VStack(alignment: .leading, spacing: 6) {
+                                                HStack {
+                                                    Text("₹\(pack.amountInr)")
+                                                        .font(.system(size: 16, weight: .bold))
+                                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                                    Spacer()
+                                                    Text(pack.badge)
+                                                        .font(.system(size: 10, weight: .bold))
+                                                        .foregroundStyle(pack.isRecommended ? Color(red: 0.08, green: 0.50, blue: 0.24) : EloquentTheme.textSecondary)
+                                                        .padding(.horizontal, 6)
+                                                        .padding(.vertical, 2)
+                                                        .background(pack.isRecommended ? Color(red: 0.86, green: 0.96, blue: 0.89) : EloquentTheme.canvasBg, in: Capsule())
                                                 }
-                                                Spacer()
 
-                                                Text("Switch")
-                                                    .font(.system(size: 11.5, weight: .semibold))
-                                                    .foregroundStyle(EloquentTheme.googleBlue)
-                                                    .padding(.horizontal, 9)
-                                                    .padding(.vertical, 3.5)
-                                                    .background(EloquentTheme.googleBlue.opacity(0.08), in: Capsule())
+                                                Text("\(pack.credits) Minutes")
+                                                    .font(.system(size: 12.5, weight: .semibold))
+                                                    .foregroundStyle(EloquentTheme.textPrimary)
+
+                                                Text(pack.subtitle)
+                                                    .font(.system(size: 10.5))
+                                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                                    .lineLimit(2)
                                             }
-                                            .padding(10)
+                                            .padding(12)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
                                             .background(
-                                                RoundedRectangle(cornerRadius: 10)
-                                                    .fill(EloquentTheme.canvasBg.opacity(0.65))
+                                                RoundedRectangle(cornerRadius: 12)
+                                                    .fill(pack.isRecommended ? EloquentTheme.badgeCardBg : Color.white)
+                                            )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 12)
+                                                    .strokeBorder(pack.isRecommended ? EloquentTheme.googleBlue.opacity(0.4) : EloquentTheme.pillBorder, lineWidth: 1)
                                             )
                                         }
                                         .buttonStyle(.plain)
                                     }
                                 }
-                                .padding(.top, 4)
-                                .transition(.asymmetric(
-                                    insertion: .opacity.combined(with: .move(edge: .top)),
-                                    removal: .opacity.combined(with: .move(edge: .top))
-                                ))
-                            }
-                        }
-                    }
-
-                    if appState.useCustomModelId {
-                        HStack {
-                            TextField("Enter custom Gemini model ID (e.g., gemini-3.5-transcribe)", text: $appState.customModelId)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 13, design: .monospaced))
-                                .padding(10)
-                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 8))
-
-                            if !appState.fetchedRemoteModels.isEmpty {
-                                Menu("Fetched Models (\(appState.fetchedRemoteModels.count))") {
-                                    ForEach(appState.fetchedRemoteModels, id: \.self) { m in
-                                        Button(m) { appState.customModelId = m }
-                                    }
-                                }
-                                .frame(width: 200)
                             }
                         }
                     }
@@ -1450,6 +1297,67 @@ public struct HubWindowView: View {
                         .foregroundStyle(EloquentTheme.textSecondary)
                 }
                 .padding(22)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                // 5. Developer Options (Bring Your Own Key)
+                DisclosureGroup(isExpanded: $appState.isDeveloperByokEnabled) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Connect your personal Google AI Studio key directly. When enabled, Svaram bypasses the managed wallet and connects directly using your personal Gemini API quota.")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+
+                        HStack(spacing: 10) {
+                            SecureField("Paste AIzaSy... personal Gemini API key", text: $appState.apiKey)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 13, design: .monospaced))
+                                .padding(.horizontal, 14)
+                                .frame(height: 38)
+                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 8))
+
+                            Button {
+                                appState.verifyAndSaveApiKey()
+                            } label: {
+                                HStack(spacing: 5) {
+                                    if appState.apiKeyVerificationState == .verifying {
+                                        ProgressView().controlSize(.small)
+                                    }
+                                    Text("Save Key")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .frame(height: 38)
+                                .background(Capsule().fill(Color(red: 0.07, green: 0.07, blue: 0.07)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if appState.isApiKeySaved {
+                            HStack(spacing: 6) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(.green)
+                                Text("Personal key active and saved in macOS Keychain")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.green)
+                            }
+                        }
+                    }
+                    .padding(.top, 10)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "curlybraces")
+                            .font(.system(size: 13))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                        Text("Developer Mode — Bring Your Own Gemini Key")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                        Spacer()
+                        Text(appState.isDeveloperByokEnabled ? "Enabled" : "Off")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(appState.isDeveloperByokEnabled ? EloquentTheme.googleBlue : EloquentTheme.textSecondary)
+                    }
+                }
+                .padding(20)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .padding(32)

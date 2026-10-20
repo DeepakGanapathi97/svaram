@@ -366,7 +366,101 @@ assertEqual(smCancel.isRecording, false)
 assertEqual(smCancel.pillState, MockPillState.resting)
 print("  ✓ Hands-Free Single-Tap Toggle state machine & flutter guards verified.")
 
-print("\n🎉 All 11 Svaram Unit Test Suites Passed Successfully!")
+// Test 12: Wallet State Usability & Free Requests Logic
+print("  [12/14] Testing WalletState usability and free requests transitions...")
+struct TestWalletState {
+    var freeRequestsLeft: Int
+    var balanceCredits: Double
+    var hasUsableBalance: Bool {
+        return freeRequestsLeft > 0 || balanceCredits > 0.05
+    }
+    var formattedBalance: String {
+        if freeRequestsLeft > 0 {
+            return "\(freeRequestsLeft) free dictations left"
+        }
+        let mins = Int(floor(balanceCredits))
+        if mins >= 60 {
+            let hrs = mins / 60
+            let remMins = mins % 60
+            return "\(mins) credits (≈ \(hrs)h \(remMins)m left)"
+        }
+        return "\(mins) credits (≈ \(mins)m left)"
+    }
+}
+
+var testWallet = TestWalletState(freeRequestsLeft: 10, balanceCredits: 0.0)
+assertTrue(testWallet.hasUsableBalance)
+assertEqual(testWallet.formattedBalance, "10 free dictations left")
+
+// Decrement to 0 free requests
+testWallet.freeRequestsLeft = 0
+assertTrue(!testWallet.hasUsableBalance)
+assertEqual(testWallet.formattedBalance, "0 credits (≈ 0m left)")
+
+// Add 300 paid credits (Standard pack)
+testWallet.balanceCredits = 300.0
+assertTrue(testWallet.hasUsableBalance)
+assertEqual(testWallet.formattedBalance, "300 credits (≈ 5h 0m left)")
+print("  ✓ Wallet usability & balance transitions passed.")
+
+// Test 13: Credit Deduction & Audio Seconds Calculation
+print("  [13/14] Testing Pay-As-You-Go Credit Deduction calculation...")
+func calculateCreditsToDeduct(audioSeconds: Int, freeRequests: inout Int, balance: inout Double) -> Double {
+    if freeRequests > 0 {
+        freeRequests -= 1
+        return 0.0
+    }
+    let calculated = Double(audioSeconds) / 60.0
+    let deduct = max(0.10, round(calculated * 100) / 100)
+    balance = max(0.0, balance - deduct)
+    return deduct
+}
+
+var freeCount = 10
+var paidBalance = 0.0
+
+// First request consumes 1 free request and 0.0 credits
+let deduction1 = calculateCreditsToDeduct(audioSeconds: 45, freeRequests: &freeCount, balance: &paidBalance)
+assertEqual(deduction1, 0.0)
+assertEqual(freeCount, 9)
+
+// Drain remaining 9 free requests
+for _ in 0..<9 {
+    _ = calculateCreditsToDeduct(audioSeconds: 30, freeRequests: &freeCount, balance: &paidBalance)
+}
+assertEqual(freeCount, 0)
+
+// 11th request: Top-up 100 credits and deduct 60 seconds of audio
+paidBalance = 100.0
+let deduction11 = calculateCreditsToDeduct(audioSeconds: 60, freeRequests: &freeCount, balance: &paidBalance)
+assertEqual(deduction11, 1.0)
+assertEqual(paidBalance, 99.0)
+
+// 30 seconds audio deducts 0.50 credits
+let deduction12 = calculateCreditsToDeduct(audioSeconds: 30, freeRequests: &freeCount, balance: &paidBalance)
+assertEqual(deduction12, 0.50)
+assertEqual(paidBalance, 98.50)
+print("  ✓ Credit deduction & audio duration calculations passed.")
+
+// Test 14: Top-up Packs Pricing Integrity
+print("  [14/14] Testing Top-up Packs pricing & margin integrity...")
+struct TestTopUpPack {
+    let id: String
+    let amountInr: Int
+    let credits: Int
+    let isRecommended: Bool
+}
+let packs = [
+    TestTopUpPack(id: "starter", amountInr: 99, credits: 100, isRecommended: false),
+    TestTopUpPack(id: "standard", amountInr: 299, credits: 300, isRecommended: true),
+    TestTopUpPack(id: "pro", amountInr: 999, credits: 1000, isRecommended: false)
+]
+assertEqual(packs.count, 3)
+assertTrue(packs.first(where: { $0.id == "standard" })?.isRecommended == true)
+assertEqual(packs.first(where: { $0.id == "pro" })?.credits, 1000)
+print("  ✓ Top-up packs pricing integrity passed.")
+
+print("\n🎉 All 14 Svaram Unit Test Suites Passed Successfully!")
 
 
 

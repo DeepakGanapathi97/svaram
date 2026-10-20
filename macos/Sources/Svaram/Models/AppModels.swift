@@ -155,7 +155,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .structuredPrompt:
             return """
-            You are Svaram's Prompt Engineer engine (inspired by Wispr Flow).
+            You are Svaram's Structured Prompt engine.
             Convert the user's spoken audio or transcript—which may include rambling thoughts, filler words, or mid-sentence self-corrections—into a clean, structured, high-signal AI prompt ready to paste into an LLM or coding assistant.
 
             Rules:
@@ -606,6 +606,80 @@ public enum PillIndicatorState: Equatable {
     case processing(String)
     case completed(String)
     case error(String)
+}
+
+// MARK: - User Wallet & Pay-As-You-Go Credits State
+public struct WalletState: Codable, Equatable {
+    public var email: String
+    public var freeRequestsLeft: Int
+    public var balanceCredits: Double
+    public var isAuthenticated: Bool
+    public var isActive: Bool
+
+    public static let initialGuest = WalletState(
+        email: "",
+        freeRequestsLeft: 10,
+        balanceCredits: 0.0,
+        isAuthenticated: false,
+        isActive: true
+    )
+
+    public var hasUsableBalance: Bool {
+        return freeRequestsLeft > 0 || balanceCredits > 0.05
+    }
+
+    public var formattedBalance: String {
+        if freeRequestsLeft > 0 {
+            return "\(freeRequestsLeft) free dictations left"
+        }
+        let mins = Int(floor(balanceCredits))
+        if mins >= 60 {
+            let hrs = mins / 60
+            let remMins = mins % 60
+            return "\(mins) credits (≈ \(hrs)h \(remMins)m left)"
+        }
+        return "\(mins) credits (≈ \(mins)m left)"
+    }
+}
+
+public struct TopUpPack: Identifiable, Equatable {
+    public var id: String
+    public var name: String
+    public var amountInr: Int
+    public var credits: Int
+    public var badge: String
+    public var subtitle: String
+    public var isRecommended: Bool
+
+    public static let availablePacks: [TopUpPack] = [
+        TopUpPack(
+            id: "starter",
+            name: "Starter Pack",
+            amountInr: 99,
+            credits: 100,
+            badge: "Try It",
+            subtitle: "100 Minutes of voice dictation • Unlimited free rewrites",
+            isRecommended: false
+        ),
+        TopUpPack(
+            id: "standard",
+            name: "Standard Pack",
+            amountInr: 299,
+            credits: 300,
+            badge: "Most Popular",
+            subtitle: "300 Minutes (5 Hours) • Best for working professionals",
+            isRecommended: true
+        ),
+        TopUpPack(
+            id: "pro",
+            name: "Pro Value Pack",
+            amountInr: 999,
+            credits: 1000,
+            badge: "Best Value",
+            subtitle: "1,000 Minutes (16.6 Hours) • Lasts months for median users",
+            isRecommended: false
+        )
+    ]
 }
 
 // MARK: - Active Window & Accessibility Context

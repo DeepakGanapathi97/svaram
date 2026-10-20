@@ -89,6 +89,14 @@ public final class AppState: ObservableObject {
     }
     @Published public var history: [DictationRecord] = []
 
+    // MARK: - Pay-As-You-Go Wallet & Account State
+    @Published public var walletState: WalletState = .initialGuest
+    @Published public var isDeveloperByokEnabled: Bool = false {
+        didSet {
+            UserDefaults.standard.set(isDeveloperByokEnabled, forKey: "svara.isDeveloperByokEnabled")
+        }
+    }
+
     // MARK: - Live Runtime & UI State
     @Published public var selectedTab: HubTab = .history
     @Published public var historySearchQuery: String = ""
@@ -134,6 +142,43 @@ public final class AppState: ObservableObject {
     public var onOpenHubRequested: (() -> Void)?
     public var onModelChanged: ((String) -> Void)?
     public var onModeChanged: ((OutputMode) -> Void)?
+
+    // MARK: - Pay-As-You-Go Wallet Actions
+    public func refreshWalletStatus() async {
+        guard !isDeveloperByokEnabled else { return }
+        do {
+            let status = try await SvaramBackendService.shared.fetchWalletStatus()
+            self.walletState = status
+        } catch {
+            print("Failed to fetch wallet status: \(error)")
+        }
+    }
+
+    public func saveAuthToken(jwt: String, email: String) {
+        Task {
+            await SvaramBackendService.shared.saveAuthSession(jwt: jwt, email: email)
+            await refreshWalletStatus()
+        }
+    }
+
+    public func signOut() {
+        Task {
+            await SvaramBackendService.shared.clearAuthSession()
+            self.walletState = .initialGuest
+        }
+    }
+
+    public func topUp(packId: String) {
+        Task {
+            do {
+                let url = try await SvaramBackendService.shared.createTopUpLink(packId: packId)
+                NSWorkspace.shared.open(url)
+            } catch {
+                self.pillState = .error(error.localizedDescription)
+                self.schedulePillReset(after: 3.0)
+            }
+        }
+    }
 
     /// Atomically updates active model selection, guarding against redundant mutations
     public func selectModel(_ modelId: String) {
@@ -246,14 +291,19 @@ public final class AppState: ObservableObject {
         if let terms = defaults.stringArray(forKey: "svara.dictionaryTerms") {
             self.dictionaryTerms = terms
         } else {
-            self.dictionaryTerms = ["Svaram", "Gemini 3.8 Flash", "Wispr Flow", "Antigravity", "macOS", "SwiftUI"]
+            self.dictionaryTerms = ["Svaram", "Gemini 3.5 Transcribe", "Google AI", "Antigravity", "macOS", "SwiftUI"]
         }
 
         self.draftInstructionText = self.instruction(for: .structuredPrompt)
         loadHistory()
         purgeExpiredHistory()
         startRetentionSweepTimer()
+        self.isDeveloperByokEnabled = defaults.bool(forKey: "svara.isDeveloperByokEnabled")
         bindHotkeyCallbacks()
+
+        Task { [weak self] in
+            await self?.refreshWalletStatus()
+        }
     }
 
     private func bindHotkeyCallbacks() {
@@ -368,26 +418,54 @@ public final class AppState: ObservableObject {
         let customInstruction = instruction(for: currentMode)
         let terms = dictionaryTerms
 
+        if !isDeveloperByokEnabled && !walletState.hasUsableBalance {
+            pillState = .error("Low balance • Click to top up")
+            schedulePillReset(after: 4.0)
+            return
+        }
+
         pillState = .processing(currentMode.processingStatusText)
         let startClock = Date()
 
         activeProcessingTask?.cancel()
         activeProcessingTask = Task {
             do {
-                let result = try await GeminiService.shared.processAudio(
-                    wavData: capture.wavData,
-                    apiKey: currentKey,
-                    modelId: currentModel,
-                    mode: currentMode,
-                    customSystemInstruction: customInstruction,
-                    appContext: currentContext,
-                    dictionaryTerms: terms
-                )
+                let originalTranscriptText: String
+                let structuredOutputText: String
+                let latencyMs: Int
+
+                if !self.isDeveloperByokEnabled {
+                    let backendResult = try await SvaramBackendService.shared.processAudio(
+                        wavData: capture.wavData,
+                        audioDurationSeconds: capture.duration,
+                        mode: currentMode,
+                        customInstruction: customInstruction,
+                        appName: currentContext.appName,
+                        dictionaryTerms: terms
+                    )
+                    originalTranscriptText = backendResult.originalTranscript
+                    structuredOutputText = backendResult.structuredOutput
+                    latencyMs = backendResult.latencyMs
+                    self.walletState.freeRequestsLeft = backendResult.remainingFree
+                    self.walletState.balanceCredits = backendResult.remainingCredits
+                } else {
+                    let result = try await GeminiService.shared.processAudio(
+                        wavData: capture.wavData,
+                        apiKey: currentKey,
+                        modelId: currentModel,
+                        mode: currentMode,
+                        customSystemInstruction: customInstruction,
+                        appContext: currentContext,
+                        dictionaryTerms: terms
+                    )
+                    originalTranscriptText = result.originalTranscript
+                    structuredOutputText = result.structuredOutput
+                    latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
+                }
 
                 guard !Task.isCancelled else { return }
 
-                let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
-                let output = result.structuredOutput
+                let output = structuredOutputText
                 guard !output.isEmpty else {
                     self.pillState = .resting
                     return
@@ -398,9 +476,9 @@ public final class AppState: ObservableObject {
                 let record = DictationRecord(
                     durationSeconds: capture.duration,
                     activeMode: currentMode,
-                    modelId: currentModel,
+                    modelId: self.isDeveloperByokEnabled ? currentModel : "gemini-3.5-transcribe",
                     targetAppName: currentContext.appName,
-                    originalTranscript: result.originalTranscript,
+                    originalTranscript: originalTranscriptText,
                     structuredOutput: output,
                     latencyMs: latencyMs
                 )
@@ -457,28 +535,36 @@ public final class AppState: ObservableObject {
             return
         }
 
-        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedKey.isEmpty else {
-            selectedTab = .settings
-            return
-        }
-
         let source = history[idx].originalTranscript
-        let model = effectiveModelId
         let customInstruction = instruction(for: mode)
         let terms = dictionaryTerms
         transformingRecordId = recordId
 
         Task {
             do {
-                let transformed = try await GeminiService.shared.transformText(
-                    sourceText: source,
-                    apiKey: trimmedKey,
-                    modelId: model,
-                    targetMode: mode,
-                    customSystemInstruction: customInstruction,
-                    dictionaryTerms: terms
-                )
+                let transformed: String
+                if !self.isDeveloperByokEnabled {
+                    transformed = try await SvaramBackendService.shared.transformText(
+                        sourceText: source,
+                        targetMode: mode,
+                        customInstruction: customInstruction
+                    )
+                } else {
+                    let trimmedKey = self.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmedKey.isEmpty else {
+                        self.selectedTab = .settings
+                        self.transformingRecordId = nil
+                        return
+                    }
+                    transformed = try await GeminiService.shared.transformText(
+                        sourceText: source,
+                        apiKey: trimmedKey,
+                        modelId: "gemini-3.5-flash-lite",
+                        targetMode: mode,
+                        customSystemInstruction: customInstruction,
+                        dictionaryTerms: terms
+                    )
+                }
                 if let currentIdx = self.history.firstIndex(where: { $0.id == recordId }), !transformed.isEmpty {
                     self.history[currentIdx].variants[mode.rawValue] = transformed
                     self.history[currentIdx].activeMode = mode
@@ -687,47 +773,45 @@ public final class AppState: ObservableObject {
             return
         }
 
-        // Seed with realistic starter examples matching the Google Eloquent screenshot so the UI looks immediately rich
+        // Seed with realistic starter examples matching everyday voice dictation and prompt engineering
         var sample1 = DictationRecord(
             timestamp: Date().addingTimeInterval(-120),
-            durationSeconds: 82,
+            durationSeconds: 48,
             activeMode: .polish,
-            modelId: "gemini-3.8-flash",
-            targetAppName: "Antigravity",
-            originalTranscript: "uh run this in a loop and create a structured document helping me understand how whisper flow actually works the app I showed in the downloads folder is the very famous whisper flow app I have already shared the idea behind it I want you to create a structured document helping me understand how that works and also let's build a similar app",
-            structuredOutput: "Run this in a loop and create a structured document helping me understand how Wispr Flow actually works. The app I showed in the Downloads folder is the famous Wispr Flow app. I have already shared the idea behind it—create a structured document explaining its architecture, and let's build a native Gemini-powered clone called Svaram.",
-            latencyMs: 640
+            modelId: "gemini-3.5-transcribe",
+            targetAppName: "Slack",
+            originalTranscript: "hey team let's make sure the engineering specs for the payment gateway are reviewed by Wednesday and all pull requests are merged before sprint freeze on Friday",
+            structuredOutput: "Hey team, let's make sure the engineering specs for the payment gateway are reviewed by Wednesday, and all pull requests are merged before the sprint freeze on Friday.",
+            latencyMs: 420
         )
         sample1.variants[OutputMode.structuredPrompt.rawValue] = """
-        **Objective:** Reverse-engineer Wispr Flow for macOS and build a native Gemini-powered clone called **Svaram**.
+        **Objective:** Finalize payment gateway engineering review and merge open PRs before sprint freeze.
 
-        **Context & Key Points:**
-        - Analyze the `Flow-v1.6.1167.dmg` bundle in `~/Downloads` to document how it captures voice, active window context, and formats text without local LLM battery drain.
-        - Build **Svaram** with the clean Google AI Edge Eloquent UI aesthetic.
-        - Use the user's own Gemini API key (no login or subscription required) with selectable Gemini models (`gemini-3.8-flash`, `gemini-3.5-flash-lite`).
+        **Key Deliverables:**
+        - Complete engineering spec reviews by Wednesday.
+        - Verify and merge all open pull requests by Friday.
         """
         sample1.variants[OutputMode.keyPoints.rawValue] = """
-        • Reverse-engineer Wispr Flow (`Flow-v1.6.1167.dmg`) and document its cloud vs. local macOS architecture.
-        • Build a native macOS clone named **Svaram** modeled on the Google AI Edge Eloquent interface.
-        • Support Bring-Your-Own Gemini API Key with selectable Gemini models and zero local LLM RAM drain.
+        • Review payment gateway engineering specs by Wednesday.
+        • Merge all approved pull requests before Friday sprint freeze.
         """
 
         var sample2 = DictationRecord(
             timestamp: Date().addingTimeInterval(-600),
-            durationSeconds: 126,
+            durationSeconds: 74,
             activeMode: .polish,
-            modelId: "gemini-3.8-flash",
+            modelId: "gemini-3.5-transcribe",
             targetAppName: "Cursor",
-            originalTranscript: "in this downloads folder there is an app called flow v1.6 I want you to use reverse engineering skills to check how I can recreate the same app how it works and everything let's understand how this model actually works inside my macbook",
-            structuredOutput: "In the Downloads folder, there is an app called Flow v1.6. Use reverse-engineering skills to inspect how I can recreate the same app, how it works end-to-end, and how its model pipeline operates on my MacBook.",
-            latencyMs: 580
+            originalTranscript: "we need to optimize the checkout flow on mobile to reduce user drop-off at shipping make sure address auto-completion works and keep the total summary visible on small screens",
+            structuredOutput: "We need to optimize the mobile checkout flow to reduce user drop-off during the shipping step. Please ensure address auto-completion works smoothly and keep the order summary visible on smaller screens.",
+            latencyMs: 490
         )
         sample2.variants[OutputMode.structuredPrompt.rawValue] = """
-        **Objective:** Inspect `Flow-v1.6.1167.dmg` using static binary & bundle reverse engineering and provide a complete recreation blueprint.
+        **Objective:** Optimize mobile checkout flow to minimize user drop-off at the shipping step.
 
-        **Output Requirements:**
-        - Explain whether any speech or LLM model runs locally on the MacBook.
-        - Document the global hotkey, non-activating status pill, `AXUIElement` context reader, and `Cmd+V` paste synthesis.
+        **Requirements:**
+        1. Implement address auto-completion for shipping fields.
+        2. Keep order summary sticky/visible across mobile viewports.
         """
 
         self.history = [sample1, sample2]

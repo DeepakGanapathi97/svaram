@@ -203,7 +203,7 @@ public struct StatusPillView: View {
                     .foregroundStyle(.orange)
                     .font(.system(size: 14))
 
-                Text(msg.isEmpty ? "Set Gemini API Key" : msg)
+                Text(msg.isEmpty ? "Low balance • Top up to speak" : msg)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
