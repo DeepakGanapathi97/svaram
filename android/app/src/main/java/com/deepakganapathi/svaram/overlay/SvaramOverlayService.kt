@@ -178,8 +178,8 @@ class SvaramOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (screenWidth / 2) - 180
-            y = screenHeight - 260
+            x = screenWidth - 300
+            y = (screenHeight / 2) - 150
         }
         overlayParams = params
 

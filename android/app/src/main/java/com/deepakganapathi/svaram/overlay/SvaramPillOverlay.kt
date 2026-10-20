@@ -122,7 +122,7 @@ fun SvaramPillOverlay(
                     // Done Button (✓)
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(28.dp)
                             .clip(CircleShape)
                             .background(Color(0x3373C7FF))
                             .clickable(
@@ -143,7 +143,7 @@ fun SvaramPillOverlay(
                     // Close Button (✕)
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(28.dp)
                             .clip(CircleShape)
                             .background(Color(0x22FFFFFF))
                             .clickable(
