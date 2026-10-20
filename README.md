@@ -6,14 +6,12 @@
 
 ### Voice to structured text. Speak naturally into any app.
 
-Svaram turns your everyday speech into clean, polished writing or structured prompts—and types it directly into whatever app you are using.
+Svaram turns your everyday speech into clean, polished writing or structured promptsâ€”and types it directly into whatever app you are using.
 
-[![GitHub Release](https://img.shields.io/github/v/release/DeepakGanapathi97/svaram?color=18181B&label=Release&style=flat-square)](https://github.com/DeepakGanapathi97/svaram/releases/latest)
-[![Platforms](https://img.shields.io/badge/Available%20on-macOS%20%E2%80%A2%20Windows%20%E2%80%A2%20Android-18181B?style=flat-square)](#downloads--installation)
-[![Zero Subscription](https://img.shields.io/badge/Pricing-Free%20%26%20Open%20Source%20(Bring%20Your%20Own%20Key)-F59E0B?style=flat-square)](#why-svaram)
-[![License: MIT](https://img.shields.io/badge/License-MIT-15803D?style=flat-square)](LICENSE)
+[![Platforms](https://img.shields.io/badge/Available%20on-macOS%20%E2%80%A2%20Android-18181B?style=flat-square)](#downloads--installation)
+[![Zero Subscription](https://img.shields.io/badge/Pricing-Bring%20Your%20Own%20Key-F59E0B?style=flat-square)](#why-svaram)
 
-[Downloads](#downloads--installation) • [How It Works](#how-it-works-in-3-seconds) • [What Svaram Does](#what-svaram-does-to-your-voice) • [App Tour](#inside-the-app) • [FAQ](#frequently-asked-questions)
+[Downloads](#downloads--installation) â€¢ [How It Works](#how-it-works-in-3-seconds) â€¢ [What Svaram Does](#what-svaram-does-to-your-voice) â€¢ [App Tour](#inside-the-app) â€¢ [FAQ](#frequently-asked-questions)
 
 </div>
 
@@ -21,12 +19,12 @@ Svaram turns your everyday speech into clean, polished writing or structured pro
 
 ## Why Svaram?
 
-You speak **3× faster** than you type—but raw voice dictation usually leaves behind messy run-on sentences, filler words (*"um", "like", "you know"*), and misspelled names.
+You speak **3Ã— faster** than you typeâ€”but raw voice dictation usually leaves behind messy run-on sentences, filler words (*"um", "like", "you know"*), and misspelled names.
 
 **Svaram fixes that.** Instead of just transcribing words, Svaram understands what you mean, cleans it up into the exact style you want, and places the finished text right where your cursor is waiting.
 
 - **Works Everywhere You Type:** Emails, Slack, Notion, Google Docs, Word, ChatGPT, Claude, Cursor, or any text box on your computer.
-- **No Monthly Subscription:** Svaram is 100% free and open source. You simply connect your own Google Gemini API key—no Svaram account or login required.
+- **No Monthly Subscription:** You simply connect your own Google Gemini API keyâ€”no Svaram account or subscription required.
 - **Stays Out of Your Way:** A tiny floating bar appears at the bottom of your screen only while you speak, then disappears the moment your text is pasted.
 
 ---
@@ -49,10 +47,10 @@ Pre-compiled, standalone binaries are published for every version on the **[Rele
 
 > [!NOTE]
 > **First-Time macOS Gatekeeper Notice:**  
-> Because Svaram is a self-signed community open-source release, macOS Gatekeeper may prompt:  
+> Because Svaram is a standalone application, macOS Gatekeeper may prompt:  
 > *"Svaram can't be opened because Apple cannot check it for malicious software"*.  
 > **To approve:**
-> 1. Open **System Settings → Privacy & Security**.
+> 1. Open **System Settings â†’ Privacy & Security**.
 > 2. Scroll down to the **Security** section where it says *"Svaram was blocked from use because it is not from an identified developer."*
 > 3. Click **Open Anyway** and enter your Mac password.
 >
@@ -63,44 +61,32 @@ Pre-compiled, standalone binaries are published for every version on the **[Rele
 
 ---
 
-### Windows (Windows 10 & 11, 64-bit)
-
-| Platform | Download | Format | Description |
-| :--- | :--- | :--- | :--- |
-| **Windows (x64)** | [**`Svaram-v1.0.0-win-x64.exe`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | Portable Single-File EXE | Self-contained executable — no installer needed |
-
-1. Download **`Svaram-v1.0.0-win-x64.exe`** and place it in your preferred folder (e.g. `C:\Users\<You>\AppData\Local\Programs\Svaram` or Desktop).
-2. Double-click to launch. Svaram will run quietly in the system tray and status bar.
-
----
-
 ### Android (Android 8.0 through Android 15+)
 
 | Platform | Download | Format | Description |
 | :--- | :--- | :--- | :--- |
-| **Android (Universal APK)** | [**`Svaram-v1.1.0-android.apk`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | Standalone APK | Direct installable APK with Floating Pill, Quick Settings Tile & Direct IME hook |
+| **Android (Universal APK)** | [**Svaram-v1.1.0-android.apk**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | Standalone APK | Direct installable APK with Floating Pill, Quick Settings Tile & Direct IME hook |
 
-1. Download **`Svaram-v1.1.0-android.apk`** onto your Android device.
+1. Download **Svaram-v1.1.0-android.apk** onto your Android device.
 2. Tap the file to install (enable *"Install unknown apps"* if prompted).
 3. Open **Svaram**, connect your Google Gemini API key in Settings, and enable Accessibility & Overlay permissions to activate the floating pill and auto-typing into WhatsApp, Slack, Gmail, etc.
 
 ---
-
 ## How It Works in 3 Seconds
 
 | Step | What You Do | What Happens |
 | :--- | :--- | :--- |
 | **1. Click** | Click into any text box in any app on your computer. | Svaram quietly notes where you are typing. |
-| **2. Speak** | Press your shortcut key (**Right Option `⌥`** on Mac, **Right Alt** on Windows) once and talk naturally. | A small floating **"Svaram"** bar appears at the bottom of your screen to show it is listening hands-free. No need to hold any key down! |
+| **2. Speak** | Press your shortcut key (**Right Option `âŒ¥`** on Mac) once and talk naturally. | A small floating **"Svaram"** bar appears at the bottom of your screen to show it is listening hands-free. No need to hold any key down! |
 | **3. Done** | Press your shortcut key again when you finish speaking. | Svaram stops listening, polishes or structures what you said, and **pastes it directly into your text box**. |
 
-> **Hands-Free & Seamless:** Press once to speak for as long as you want, and press again when done. You can also click **✓ Done Speaking** on the floating bar, or press **Esc** (or click **✕**) anytime to cancel.
+> **Hands-Free & Seamless:** Press once to speak for as long as you want, and press again when done. You can also click **âœ“ Done Speaking** on the floating bar, or press **Esc** (or click **âœ•**) anytime to cancel.
 
 ---
 
 ## What Svaram Does to Your Voice
 
-Speak rough, unstructured thoughts out loud—even if you pause or change your mind mid-sentence—and Svaram turns them into clear writing.
+Speak rough, unstructured thoughts out loudâ€”even if you pause or change your mind mid-sentenceâ€”and Svaram turns them into clear writing.
 
 ### Example: Speaking a Prompt or Task
 
@@ -117,7 +103,7 @@ Speak rough, unstructured thoughts out loud—even if you pause or change your m
 
 ### 6 One-Click Writing Styles
 
-You can pick your favorite default style—or switch any past recording into another style with a single click:
+You can pick your favorite default styleâ€”or switch any past recording into another style with a single click:
 
 | Style | Best For | What It Produces |
 | :--- | :--- | :--- |
@@ -150,9 +136,9 @@ Tired of voice tools misspelling your name, your company, or industry terms? Add
 ### 4. Settings
 Tailor Svaram to the way you work:
 - **API Key:** Paste your Google Gemini API key and click **Save & Verify**. Once saved, your key is hidden behind a privacy mask so it is never visible on screen.
-- **AI Model:** Defaults to **Gemini 3.5 Transcribe (Recommended)**—purpose-built for fast, accurate voice transcription—with options to switch to Gemini 3.8 Flash or Pro anytime.
-- **Default Prompt Format:** Choose how Svaram structures your prompts (*Standard Spec, Direct & Concise, Role • Task • Constraints, Full Spec*, or write your own custom template).
-- **Shortcut Key:** Pick the shortcut key that feels most comfortable (**Right Option**, **Fn**, **Option + Space**, or **Control + Space** on Mac; **Right Alt**, **Left Alt**, or **Control + Space** on Windows). Press once to speak hands-free, and press again when done to paste.
+- **AI Model:** Defaults to **Gemini 3.5 Transcribe (Recommended)**â€”purpose-built for fast, accurate voice transcriptionâ€”with options to switch to Gemini 3.8 Flash or Pro anytime.
+- **Default Prompt Format:** Choose how Svaram structures your prompts (*Standard Spec, Direct & Concise, Role â€¢ Task â€¢ Constraints, Full Spec*, or write your own custom template).
+- **Shortcut Key:** Pick the shortcut key that feels most comfortable (**Right Option**, **Fn**, **Option + Space**, or **Control + Space** on Mac). Press once to speak hands-free, and press again when done to paste.
 - **History Auto-Cleanup:** Choose how long your past recordings are kept (**30 Days**, **7 Days**, **24 Hours**, or **1 Hour**). Svaram automatically clears expired items in the background so the app always stays fast and lightweight.
 
 ### 5. How It Works
@@ -162,11 +148,8 @@ A built-in, plain-English quick guide inside the app so you never have to guess 
 
 ## Building from Source
 
-If you prefer building from source:
-
 ### Prerequisites
 - **macOS:** Xcode Command Line Tools (`xcode-select --install`), macOS 14+ Sonoma or Sequoia.
-- **Windows:** [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), Windows 10/11.
 
 ### macOS Build:
 ```bash
@@ -177,14 +160,6 @@ chmod +x build_app.sh
 open /Applications/Svaram.app
 ```
 
-### Windows Build:
-```powershell
-git clone https://github.com/DeepakGanapathi97/svaram.git
-cd svaram\windows
-.\build_windows.ps1
-.\dist\Svaram.exe
-```
-
 ---
 
 ## Frequently Asked Questions
@@ -192,13 +167,13 @@ cd svaram\windows
 <details>
 <summary><strong>Does Svaram talk back to me like a voice assistant?</strong></summary>
 <br />
-No. Svaram is strictly a <strong>voice-to-text and prompt writing tool</strong>. You speak, and Svaram writes cleanly into your active app—it never speaks out loud or interrupts your workflow.
+No. Svaram is strictly a <strong>voice-to-text and prompt writing tool</strong>. You speak, and Svaram writes cleanly into your active appâ€”it never speaks out loud or interrupts your workflow.
 </details>
 
 <details>
 <summary><strong>Where is my data stored?</strong></summary>
 <br />
-Your settings, personal dictionary, and recording history are stored locally on your own computer—never on a third-party Svaram server. Plus, with <strong>History Auto-Cleanup</strong>, you can set your history to automatically erase itself after 30 days, 7 days, 24 hours, or even 1 hour.
+Your settings, personal dictionary, and recording history are stored locally on your own computerâ€”never on a third-party Svaram server. Plus, with <strong>History Auto-Cleanup</strong>, you can set your history to automatically erase itself after 30 days, 7 days, 24 hours, or even 1 hour.
 </details>
 
 <details>
@@ -209,8 +184,7 @@ You can toggle <strong>Auto-Paste</strong> on or off anytime in <strong>Settings
 
 ---
 
-## Contributing & License
+## License & Copyright
 
-Want to help improve Svaram or build new features? See our [Contributor Guide](CONTRIBUTING.md).
-
-Svaram is open-source software licensed under the [MIT License](LICENSE).
+All rights reserved. Copyright (c) 2026 Deepak Ganapathi.  
+Proprietary and confidential. Not licensed for public distribution or open-source use.
