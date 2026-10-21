@@ -110,6 +110,7 @@ public actor SvaramBackendService {
         struct WalletResponse: Decodable {
             let email: String?
             let free_requests_left: Int?
+            let free_transforms_left: Int?
             let balance_credits: Double?
             let is_active: Bool?
         }
@@ -118,6 +119,7 @@ public actor SvaramBackendService {
         return WalletState(
             email: decoded.email ?? getUserEmail() ?? "",
             freeRequestsLeft: decoded.free_requests_left ?? 0,
+            freeTransformsLeft: decoded.free_transforms_left ?? 20,
             balanceCredits: decoded.balance_credits ?? 0.0,
             isAuthenticated: true,
             isActive: decoded.is_active ?? true
@@ -193,12 +195,19 @@ public actor SvaramBackendService {
         )
     }
 
-    // MARK: - Pure Text Transform (/transform) - Free for Users
+    // MARK: - Text Transform (/transform) - Metered at 0.10 Credits (10 Paise) or Free Trial
+    public struct BackendTransformResult {
+        public let transformedText: String
+        public let remainingCredits: Double
+        public let remainingFreeTransforms: Int
+        public let remainingFreeRequests: Int
+    }
+
     public func transformText(
         sourceText: String,
         targetMode: OutputMode,
         customInstruction: String
-    ) async throws -> String {
+    ) async throws -> BackendTransformResult {
         guard let token = getAuthToken(), !token.isEmpty else {
             throw SvaramBackendError.unauthorized
         }
@@ -222,6 +231,11 @@ public actor SvaramBackendService {
             throw SvaramBackendError.invalidResponse
         }
 
+        if http.statusCode == 402 {
+            let msg = extractErrorMessage(from: data) ?? "Low balance. Please top up your wallet to rewrite text styles."
+            throw SvaramBackendError.serverError(402, msg)
+        }
+
         guard (200...299).contains(http.statusCode) else {
             let msg = extractErrorMessage(from: data) ?? "HTTP \(http.statusCode)"
             throw SvaramBackendError.serverError(http.statusCode, msg)
@@ -229,10 +243,18 @@ public actor SvaramBackendService {
 
         struct TransformResponse: Decodable {
             let transformed_text: String
+            let remaining_credits: Double?
+            let remaining_free_transforms: Int?
+            let remaining_free_requests: Int?
         }
 
         let decoded = try JSONDecoder().decode(TransformResponse.self, from: data)
-        return decoded.transformed_text
+        return BackendTransformResult(
+            transformedText: decoded.transformed_text,
+            remainingCredits: decoded.remaining_credits ?? 0.0,
+            remainingFreeTransforms: decoded.remaining_free_transforms ?? 0,
+            remainingFreeRequests: decoded.remaining_free_requests ?? 0
+        )
     }
 
     // MARK: - Create Razorpay Top-Up Payment Link

@@ -599,7 +599,7 @@ public struct HubWindowView: View {
                             Text("Svaram Account & Wallet")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(EloquentTheme.textPrimary)
-                            Text("Pay only for what you speak. No monthly subscriptions, credits never expire.")
+                            Text("1 Credit = 1 Minute of voice or 10 style rewrites (0.10 credits / 10 paise). Credits never expire.")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(EloquentTheme.textSecondary)
                         }
@@ -678,14 +678,28 @@ public struct HubWindowView: View {
                                         .font(.system(size: 13.5, weight: .semibold))
                                         .foregroundStyle(EloquentTheme.textPrimary)
 
-                                    if appState.walletState.freeRequestsLeft > 0 {
-                                        HStack(spacing: 4) {
-                                            Image(systemName: "gift.fill")
-                                                .font(.system(size: 10))
-                                                .foregroundStyle(EloquentTheme.googleGreen)
-                                            Text("\(appState.walletState.freeRequestsLeft) Free Dictations Left")
-                                                .font(.system(size: 11.5, weight: .bold))
-                                                .foregroundStyle(EloquentTheme.googleGreen)
+                                    if appState.walletState.freeRequestsLeft > 0 || appState.walletState.freeTransformsLeft > 0 {
+                                        HStack(spacing: 8) {
+                                            if appState.walletState.freeRequestsLeft > 0 {
+                                                HStack(spacing: 4) {
+                                                    Image(systemName: "gift.fill")
+                                                        .font(.system(size: 10))
+                                                        .foregroundStyle(EloquentTheme.googleGreen)
+                                                    Text("\(appState.walletState.freeRequestsLeft) Free Dictations")
+                                                        .font(.system(size: 11.5, weight: .bold))
+                                                        .foregroundStyle(EloquentTheme.googleGreen)
+                                                }
+                                            }
+                                            if appState.walletState.freeTransformsLeft > 0 {
+                                                HStack(spacing: 4) {
+                                                    Image(systemName: "wand.and.stars")
+                                                        .font(.system(size: 10))
+                                                        .foregroundStyle(EloquentTheme.googleBlue)
+                                                    Text("\(appState.walletState.freeTransformsLeft) Free Rewrites")
+                                                        .font(.system(size: 11.5, weight: .bold))
+                                                        .foregroundStyle(EloquentTheme.googleBlue)
+                                                }
+                                            }
                                         }
                                     } else {
                                         Text(appState.walletState.formattedBalance)

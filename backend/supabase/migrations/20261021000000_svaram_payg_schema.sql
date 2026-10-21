@@ -19,8 +19,10 @@ CREATE TABLE IF NOT EXISTS public.wallets (
     user_id UUID PRIMARY KEY REFERENCES public.profiles(id) ON DELETE CASCADE,
     balance_credits NUMERIC(12, 2) DEFAULT 0.00 NOT NULL,
     free_requests_left INT DEFAULT 10 NOT NULL,
+    free_transforms_left INT DEFAULT 20 NOT NULL,
     total_audio_seconds_used INT DEFAULT 0 NOT NULL,
     total_requests_count INT DEFAULT 0 NOT NULL,
+    total_transforms_count INT DEFAULT 0 NOT NULL,
     is_active BOOLEAN DEFAULT TRUE NOT NULL,
     updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
@@ -85,14 +87,14 @@ BEGIN
     )
     ON CONFLICT (id) DO NOTHING;
 
-    -- Initialize Wallet with 10 Free Requests and 0.00 Credits
-    INSERT INTO public.wallets (user_id, balance_credits, free_requests_left, total_audio_seconds_used, total_requests_count)
-    VALUES (NEW.id, 0.00, 10, 0, 0)
+    -- Initialize Wallet with 10 Free Dictations, 20 Free Transforms, and 0.00 Credits
+    INSERT INTO public.wallets (user_id, balance_credits, free_requests_left, free_transforms_left, total_audio_seconds_used, total_requests_count, total_transforms_count)
+    VALUES (NEW.id, 0.00, 10, 20, 0, 0, 0)
     ON CONFLICT (user_id) DO NOTHING;
 
     -- Record signup welcome grant transaction
     INSERT INTO public.transactions (user_id, type, amount_credits, balance_after, free_requests_after, description)
-    VALUES (NEW.id, 'signup_grant', 0.00, 0.00, 10, 'Welcome Grant: 10 Free Dictation Requests');
+    VALUES (NEW.id, 'signup_grant', 0.00, 0.00, 10, 'Welcome Grant: 10 Free Dictations + 20 Free Style Transforms');
 
     RETURN NEW;
 END;
@@ -283,6 +285,102 @@ BEGIN
         'credits_added', p_credits_to_add,
         'balance_credits', v_new_balance,
         'free_requests_left', v_wallet.free_requests_left
+    );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+
+-- 8. Atomic Function: Deduct Style Transform Usage from Wallet
+-- Uses free transforms first. When exhausted, deducts 0.10 credits (10 paise = 6s audio equivalent).
+-- Race-condition safe via SELECT ... FOR UPDATE.
+CREATE OR REPLACE FUNCTION public.deduct_transform_usage(
+    p_user_id UUID,
+    p_mode TEXT DEFAULT 'polish',
+    p_word_count INT DEFAULT 0,
+    p_session_id TEXT DEFAULT NULL
+)
+RETURNS JSONB AS $$
+DECLARE
+    v_wallet RECORD;
+    v_new_free_transforms INT;
+    v_new_balance NUMERIC(12, 2);
+    v_credits_to_deduct NUMERIC(12, 2);
+    v_is_free BOOLEAN;
+BEGIN
+    SELECT * INTO v_wallet
+    FROM public.wallets
+    WHERE user_id = p_user_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Wallet not found for user %', p_user_id;
+    END IF;
+
+    IF NOT v_wallet.is_active THEN
+        RAISE EXCEPTION 'Wallet is deactivated';
+    END IF;
+
+    IF v_wallet.free_transforms_left > 0 THEN
+        v_is_free := TRUE;
+        v_credits_to_deduct := 0.00;
+        v_new_free_transforms := v_wallet.free_transforms_left - 1;
+        v_new_balance := v_wallet.balance_credits;
+    ELSE
+        v_is_free := FALSE;
+        v_credits_to_deduct := 0.10;
+
+        IF v_wallet.balance_credits < v_credits_to_deduct THEN
+            RAISE EXCEPTION 'INSUFFICIENT_CREDITS: Balance is % credits, required % credits for transform',
+                v_wallet.balance_credits, v_credits_to_deduct;
+        END IF;
+
+        v_new_free_transforms := 0;
+        v_new_balance := v_wallet.balance_credits - v_credits_to_deduct;
+    END IF;
+
+    UPDATE public.wallets
+    SET balance_credits = v_new_balance,
+        free_transforms_left = v_new_free_transforms,
+        total_transforms_count = total_transforms_count + 1,
+        updated_at = NOW()
+    WHERE user_id = p_user_id;
+
+    INSERT INTO public.transactions (
+        user_id,
+        type,
+        amount_credits,
+        balance_after,
+        free_requests_after,
+        reference_id,
+        description,
+        metadata
+    )
+    VALUES (
+        p_user_id,
+        'usage_deduction',
+        -v_credits_to_deduct,
+        v_new_balance,
+        v_wallet.free_requests_left,
+        p_session_id,
+        CASE
+            WHEN v_is_free THEN 'Style rewrite: ' || p_mode || ' (Free trial transform)'
+            ELSE 'Style rewrite: ' || p_mode || ' (0.10 credits)'
+        END,
+        jsonb_build_object(
+            'target_mode', p_mode,
+            'word_count', p_word_count,
+            'is_transform', TRUE,
+            'is_free_transform', v_is_free
+        )
+    );
+
+    RETURN jsonb_build_object(
+        'success', TRUE,
+        'credits_deducted', v_credits_to_deduct,
+        'balance_credits', v_new_balance,
+        'free_transforms_left', v_new_free_transforms,
+        'free_requests_left', v_wallet.free_requests_left,
+        'is_free_transform', v_is_free
     );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;

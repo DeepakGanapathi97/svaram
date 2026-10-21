@@ -612,6 +612,7 @@ public enum PillIndicatorState: Equatable {
 public struct WalletState: Codable, Equatable {
     public var email: String
     public var freeRequestsLeft: Int
+    public var freeTransformsLeft: Int
     public var balanceCredits: Double
     public var isAuthenticated: Bool
     public var isActive: Bool
@@ -619,6 +620,7 @@ public struct WalletState: Codable, Equatable {
     public static let initialGuest = WalletState(
         email: "",
         freeRequestsLeft: 10,
+        freeTransformsLeft: 20,
         balanceCredits: 0.0,
         isAuthenticated: false,
         isActive: true
@@ -626,6 +628,10 @@ public struct WalletState: Codable, Equatable {
 
     public var hasUsableBalance: Bool {
         return freeRequestsLeft > 0 || balanceCredits > 0.05
+    }
+
+    public var hasUsableTransformBalance: Bool {
+        return freeTransformsLeft > 0 || balanceCredits >= 0.10
     }
 
     public var remainingMinutesInt: Int {

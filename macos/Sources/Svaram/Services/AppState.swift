@@ -535,6 +535,13 @@ public final class AppState: ObservableObject {
             return
         }
 
+        // Balance guard for managed users
+        if !isDeveloperByokEnabled && !walletState.hasUsableTransformBalance {
+            pillState = .error("Low balance • Top up to rewrite")
+            schedulePillReset(after: 3.5)
+            return
+        }
+
         let source = history[idx].originalTranscript
         let customInstruction = instruction(for: mode)
         let terms = dictionaryTerms
@@ -544,11 +551,15 @@ public final class AppState: ObservableObject {
             do {
                 let transformed: String
                 if !self.isDeveloperByokEnabled {
-                    transformed = try await SvaramBackendService.shared.transformText(
+                    let result = try await SvaramBackendService.shared.transformText(
                         sourceText: source,
                         targetMode: mode,
                         customInstruction: customInstruction
                     )
+                    transformed = result.transformedText
+                    self.walletState.balanceCredits = result.remainingCredits
+                    self.walletState.freeTransformsLeft = result.remainingFreeTransforms
+                    self.walletState.freeRequestsLeft = result.remainingFreeRequests
                 } else {
                     let trimmedKey = self.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmedKey.isEmpty else {

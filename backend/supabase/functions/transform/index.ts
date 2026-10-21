@@ -56,6 +56,38 @@ serve(async (req) => {
       });
     }
 
+    const wordCount = source_text.trim().split(/\s+/).length;
+
+    // Atomic wallet deduction: checks free_transforms_left, otherwise deducts 0.10 credits
+    const { data: deductResult, error: deductError } = await supabase.rpc(
+      "deduct_transform_usage",
+      {
+        p_user_id: user.id,
+        p_mode: target_mode,
+        p_word_count: wordCount,
+      }
+    );
+
+    if (deductError) {
+      const errMsg = deductError.message || "";
+      if (errMsg.includes("INSUFFICIENT_CREDITS")) {
+        return new Response(
+          JSON.stringify({
+            error: "Low balance. Please top up your wallet to rewrite text styles.",
+            code: "INSUFFICIENT_CREDITS",
+          }),
+          {
+            status: 402,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
+      }
+      return new Response(JSON.stringify({ error: `Deduction error: ${errMsg}` }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const systemInstruction = buildSystemPrompt(target_mode, custom_instruction);
     const rewriteUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${geminiApiKey}`;
 
@@ -106,6 +138,10 @@ serve(async (req) => {
       JSON.stringify({
         transformed_text: transformedText.trim().length > 0 ? transformedText.trim() : source_text,
         target_mode,
+        remaining_credits: deductResult?.balance_credits ?? 0.0,
+        remaining_free_transforms: deductResult?.free_transforms_left ?? 0,
+        remaining_free_requests: deductResult?.free_requests_left ?? 0,
+        is_free_transform: deductResult?.is_free_transform ?? false,
       }),
       {
         status: 200,

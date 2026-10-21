@@ -40,7 +40,7 @@ serve(async (req) => {
 
     const { data: wallet, error: walletError } = await supabase
       .from("wallets")
-      .select("balance_credits, free_requests_left, total_audio_seconds_used, total_requests_count, is_active")
+      .select("balance_credits, free_requests_left, free_transforms_left, total_audio_seconds_used, total_requests_count, total_transforms_count, is_active")
       .eq("user_id", user.id)
       .single();
 
@@ -56,9 +56,11 @@ serve(async (req) => {
         user_id: user.id,
         email: user.email,
         free_requests_left: wallet.free_requests_left,
+        free_transforms_left: wallet.free_transforms_left ?? 0,
         balance_credits: parseFloat(wallet.balance_credits.toString()),
         total_audio_seconds_used: wallet.total_audio_seconds_used,
         total_requests_count: wallet.total_requests_count,
+        total_transforms_count: wallet.total_transforms_count ?? 0,
         is_active: wallet.is_active,
       }),
       {

@@ -370,9 +370,13 @@ print("  ✓ Hands-Free Single-Tap Toggle state machine & flutter guards verifie
 print("  [12/14] Testing WalletState usability and free requests transitions...")
 struct TestWalletState {
     var freeRequestsLeft: Int
+    var freeTransformsLeft: Int = 20
     var balanceCredits: Double
     var hasUsableBalance: Bool {
         return freeRequestsLeft > 0 || balanceCredits > 0.05
+    }
+    var hasUsableTransformBalance: Bool {
+        return freeTransformsLeft > 0 || balanceCredits >= 0.10
     }
     var remainingMinutesInt: Int {
         Int(floor(balanceCredits))
@@ -510,7 +514,66 @@ assertTrue(packs.first(where: { $0.id == "standard" })?.isRecommended == true)
 assertEqual(packs.first(where: { $0.id == "pro" })?.credits, 1000)
 print("  ✓ Top-up packs pricing integrity passed.")
 
-print("\n🎉 All 14 Svaram Unit Test Suites Passed Successfully!")
+// Test 15: Text Style Transform Usage & 0.10 Micro-Credit Deduction
+print("  [15/15] Testing Text Style Transform usage & 0.10 micro-credit deduction...")
+func deductTransformUsage(mode: String, wordCount: Int, freeTransforms: inout Int, balance: inout Double) -> (deducted: Double, isFree: Bool) {
+    if freeTransforms > 0 {
+        freeTransforms -= 1
+        return (0.00, true)
+    }
+    let fee = 0.10
+    guard balance >= fee else {
+        return (-1.0, false) // Insufficient balance
+    }
+    balance = round((balance - fee) * 100) / 100
+    return (fee, false)
+}
+
+var freeTransformCount = 20
+var userBalance = 0.0
+
+var transformWallet = TestWalletState(freeRequestsLeft: 10, freeTransformsLeft: 20, balanceCredits: 0.0)
+assertTrue(transformWallet.hasUsableTransformBalance)
+
+// 1. First transform consumes 1 free transform and 0.0 credits
+let res1 = deductTransformUsage(mode: "formal", wordCount: 120, freeTransforms: &freeTransformCount, balance: &userBalance)
+assertEqual(res1.deducted, 0.00)
+assertTrue(res1.isFree)
+assertEqual(freeTransformCount, 19)
+
+// 2. Drain all remaining 19 free transforms
+for _ in 0..<19 {
+    _ = deductTransformUsage(mode: "short", wordCount: 85, freeTransforms: &freeTransformCount, balance: &userBalance)
+}
+assertEqual(freeTransformCount, 0)
+
+// 3. User with 0 free transforms and 0.0 credits cannot transform
+transformWallet.freeTransformsLeft = 0
+transformWallet.balanceCredits = 0.0
+assertTrue(!transformWallet.hasUsableTransformBalance)
+
+let blocked = deductTransformUsage(mode: "key_points", wordCount: 50, freeTransforms: &freeTransformCount, balance: &userBalance)
+assertEqual(blocked.deducted, -1.0) // Blocked by insufficient credits barrier
+
+// 4. Top up 10 credits -> can transform
+userBalance = 10.00
+transformWallet.balanceCredits = 10.00
+assertTrue(transformWallet.hasUsableTransformBalance)
+
+// 5. Each text transform deducts exactly 0.10 credits (10 paise = 6 seconds of voice equivalent)
+let paidRes = deductTransformUsage(mode: "formal", wordCount: 150, freeTransforms: &freeTransformCount, balance: &userBalance)
+assertEqual(paidRes.deducted, 0.10)
+assertTrue(!paidRes.isFree)
+assertEqual(userBalance, 9.90)
+
+// 6. 10 text transforms deduct exactly 1.00 credit (the cost of 1 voice minute!)
+for _ in 0..<9 {
+    _ = deductTransformUsage(mode: "short", wordCount: 60, freeTransforms: &freeTransformCount, balance: &userBalance)
+}
+assertEqual(userBalance, 9.00) // Exactly 1.00 credit deducted across 10 transforms
+print("  ✓ Text style transform 0.10 micro-credit deduction & free tier logic passed.")
+
+print("\n🎉 All 15 Svaram Unit Test Suites Passed Successfully!")
 
 
 
