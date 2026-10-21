@@ -116,20 +116,14 @@ public struct SvaramMain {
         state.isShortcutSettingsExpanded = false
         captureSnapshot(state: state, filename: "04_settings_compact_default.png", height: 1080)
 
-        // 5. Settings Tab - Model List Expanded & Deduplicated
-        state.selectModel("gemini-3.5-transcribe")
-        state.isModelListExpanded = true
-        state.isStylePresetsExpanded = false
-        state.isPromptEditorExpanded = false
-        state.isShortcutSettingsExpanded = false
+        // 4b. Settings Tab - Direct Verbatim Mode (0 Rewrite Tokens, no styles/editor)
+        state.selectedMode = .direct
+        captureSnapshot(state: state, filename: "04b_settings_direct_verbatim_mode.png", height: 1080)
+        state.selectedMode = .polish
 
-        let activeModel = GeminiModelInfo.sortedModels.first(where: { $0.modelId == state.selectedModelId })!
-        assert(activeModel.modelId == "gemini-3.5-transcribe", "Active model mismatch")
-
-        let alternativeModels = GeminiModelInfo.sortedModels.filter { $0.modelId != activeModel.modelId }
-        assert(!alternativeModels.contains(where: { $0.modelId == activeModel.modelId }), "Active model leaked into alternative list!")
-        assert(alternativeModels.count == GeminiModelInfo.sortedModels.count - 1, "Alternative count mismatch")
-        captureSnapshot(state: state, filename: "05_settings_model_selector_expanded.png", height: 1220)
+        // 5. Settings Tab - Gemini AI Engine Dual-Model Pipeline
+        assert(state.selectedModelId == "gemini-3.5-transcribe", "Active model mismatch")
+        captureSnapshot(state: state, filename: "05_settings_model_selector_expanded.png", height: 1080)
 
         // 6. Settings Tab - Style Presets Expanded
         state.isModelListExpanded = false
@@ -163,18 +157,11 @@ public struct SvaramMain {
         state.pillState = .completed("Polished & Pasted")
         capturePillSnapshot(state: state, filename: "12_floating_pill_completed.png")
 
-        // Redundancy Guard Verification
-        var modelChangeNotified = false
-        state.onModelChanged = { _ in modelChangeNotified = true }
-
-        state.selectModel("gemini-3.8-flash")
-        assert(state.selectedModelId == "gemini-3.8-flash", "State failed to mutate to gemini-3.8-flash")
-        assert(modelChangeNotified, "onModelChanged notification was not fired")
-
-        modelChangeNotified = false
-        state.selectModel("gemini-3.8-flash")
-        assert(!modelChangeNotified, "Redundant model selection triggered duplicate state change!")
-        print("  ✓ Global state mutation & redundancy guard verified.")
+        // Dual-Model Pipeline Verification
+        assert(state.selectedModelId == "gemini-3.5-transcribe", "STT model must be gemini-3.5-transcribe")
+        assert(GeminiService.transcriptionModelId == "gemini-3.5-transcribe", "STT model mismatch")
+        assert(GeminiService.rewritingModelId == "gemini-3.5-flash-lite", "Rewriter model mismatch")
+        print("  ✓ Fixed Dual-Model AI Engine pipeline (Gemini 3.5 Transcribe + Gemini 3.5 Flash-Lite Minimal Thinking) verified.")
 
         // Restore clean defaults
         state.selectModel("gemini-3.5-transcribe")
@@ -193,7 +180,6 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
     private var hubWindow: NSWindow?
     private var pillController: StatusPillWindowController?
     private var statusItem: NSStatusItem?
-    private var modelSubmenu: NSMenu?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let state = AppState.shared
@@ -213,13 +199,9 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         // 2. Setup the Menu Bar Status Item
         setupStatusBarItem()
 
-        // 3. Wire Open Hub & Model Change callbacks
+        // 3. Wire Open Hub callback
         state.onOpenHubRequested = { [weak self] in
             self?.showHubWindow()
-        }
-
-        state.onModelChanged = { [weak self] _ in
-            self?.updateModelMenuState()
         }
 
         // 4. Open Svaram Window on launch
@@ -360,23 +342,6 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         modeParent.submenu = modeMenu
         menu.addItem(modeParent)
 
-        let modelMenu = NSMenu()
-        for model in GeminiModelInfo.builtInModels {
-            let modItem = NSMenuItem(
-                title: "\(model.displayName) (\(model.modelId))",
-                action: #selector(selectModelAction(_:)),
-                keyEquivalent: ""
-            )
-            modItem.representedObject = model.modelId
-            modItem.target = self
-            modelMenu.addItem(modItem)
-        }
-        let modelParent = NSMenuItem(title: "Gemini Model", action: nil, keyEquivalent: "")
-        modelParent.submenu = modelMenu
-        menu.addItem(modelParent)
-        self.modelSubmenu = modelMenu
-        updateModelMenuState()
-
         menu.addItem(.separator())
 
         let togglePillItem = NSMenuItem(
@@ -401,17 +366,6 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         self.statusItem = item
     }
 
-    private func updateModelMenuState() {
-        guard let menu = modelSubmenu else { return }
-        let currentModel = AppState.shared.selectedModelId
-        let isCustom = AppState.shared.useCustomModelId
-        for item in menu.items {
-            if let id = item.representedObject as? String {
-                item.state = (!isCustom && id == currentModel) ? .on : .off
-            }
-        }
-    }
-
     @objc private func toggleRecordingAction() {
         AppState.shared.toggleVoiceSessionFromUI()
     }
@@ -428,12 +382,6 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         if let raw = sender.representedObject as? String,
            let mode = OutputMode(rawValue: raw) {
             AppState.shared.selectedMode = mode
-        }
-    }
-
-    @objc private func selectModelAction(_ sender: NSMenuItem) {
-        if let modelId = sender.representedObject as? String {
-            AppState.shared.selectModel(modelId)
         }
     }
 

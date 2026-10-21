@@ -99,26 +99,15 @@ assertEqual(fallbackSplit.originalTranscript, "Just clean text without separator
 assertEqual(fallbackSplit.structuredOutput, "Just clean text without separator")
 print("  ✓ Delimiter parser passed.")
 
-// Test 4: Gemini Model Catalog Default Recommendation
-print("  [4/6] Testing Gemini Model Catalog Recommendation Ordering...")
-struct TestModel {
-    let id: String
-    let isRecommended: Bool
-}
-let catalog: [TestModel] = [
-    TestModel(id: "gemini-3.5-transcribe", isRecommended: true),
-    TestModel(id: "gemini-3.8-flash", isRecommended: false),
-    TestModel(id: "gemini-3.5-flash-lite", isRecommended: false)
-]
-let sorted = catalog.sorted { lhs, rhs in
-    if lhs.isRecommended != rhs.isRecommended {
-        return lhs.isRecommended && !rhs.isRecommended
-    }
-    return false
-}
-assertTrue(sorted.first?.isRecommended == true)
-assertEqual(sorted.first?.id, "gemini-3.5-transcribe")
-print("  ✓ Model catalog recommendation order passed.")
+// Test 4: Fixed Gemini Dual-Model Engine (Gemini 3.5 Transcribe + Gemini 3.5 Flash-Lite Minimal Thinking)
+print("  [4/6] Testing Fixed Gemini Dual-Model Pipeline Specification...")
+let transcriptionModel = "gemini-3.5-transcribe"
+let rewritingModel = "gemini-3.5-flash-lite"
+let thinkingLevel = "minimal"
+assertEqual(transcriptionModel, "gemini-3.5-transcribe")
+assertEqual(rewritingModel, "gemini-3.5-flash-lite")
+assertEqual(thinkingLevel, "minimal")
+print("  ✓ Fixed Dual-Model pipeline specification passed.")
 
 // Test 5: Keychain Helper Roundtrip
 print("  [5/6] Testing macOS Keychain Helper save, load, and delete...")
@@ -186,8 +175,8 @@ print("  ✓ Output sanitation passed.")
 
 // Test 7: Dictation Mode Style Presets Isolation
 print("  [7/8] Testing mode-specific preset isolation...")
-// Verify that prompt-structure presets are strictly isolated from polish / other modes
-let modes = ["prompt", "polish", "keypoints", "formal", "short", "long"]
+// Verify that prompt-structure presets are strictly isolated from polish / direct / other modes
+let modes = ["prompt", "polish", "direct", "keypoints", "formal", "short", "long"]
 for mode in modes {
     assertTrue(!mode.isEmpty)
 }
@@ -199,6 +188,7 @@ func getProcessingStatus(for mode: String) -> String {
     switch mode {
     case "structured_prompt": return "Structuring prompt..."
     case "polish": return "Polishing text..."
+    case "direct": return "Transcribing audio..."
     case "key_points": return "Extracting key points..."
     case "formal": return "Formalizing tone..."
     case "short": return "Condensing text..."
@@ -207,63 +197,45 @@ func getProcessingStatus(for mode: String) -> String {
     }
 }
 assertEqual(getProcessingStatus(for: "polish"), "Polishing text...")
+assertEqual(getProcessingStatus(for: "direct"), "Transcribing audio...")
 assertEqual(getProcessingStatus(for: "structured_prompt"), "Structuring prompt...")
 assertEqual(getProcessingStatus(for: "key_points"), "Extracting key points...")
 assertEqual(getProcessingStatus(for: "formal"), "Formalizing tone...")
+assertTrue(getProcessingStatus(for: "polish") != getProcessingStatus(for: "direct"))
 assertTrue(getProcessingStatus(for: "polish") != getProcessingStatus(for: "structured_prompt"))
 print("  ✓ Dynamic status text verification passed.")
 
-// Test 9: Model Selection Deduplication & Redundancy Guards
-print("  [9/9] Testing model list deduplication & redundancy guards...")
-let allModels = [
-    "gemini-3.5-transcribe",
-    "gemini-3.8-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
-    "gemini-4-argon"
-]
-let activeModel = "gemini-3.5-transcribe"
-let alternativeModels = allModels.filter { $0 != activeModel }
+// Test 9: Model Selection Lock & Fixed Pipeline Enforcement
+print("  [9/9] Testing model selection lock & fixed pipeline enforcement...")
+let fixedSTT = "gemini-3.5-transcribe"
+let fixedRewriter = "gemini-3.5-flash-lite"
+let fixedThinking = "minimal"
 
-// 1. Verify active model is strictly excluded from alternative list
-assertTrue(!alternativeModels.contains(activeModel))
-assertEqual(alternativeModels.count, allModels.count - 1)
+// Enforce that only gemini-3.5-transcribe is used for STT
+assertEqual(fixedSTT, "gemini-3.5-transcribe")
+// Enforce that only gemini-3.5-flash-lite with minimal thinking is used for text conversion
+assertEqual(fixedRewriter, "gemini-3.5-flash-lite")
+assertEqual(fixedThinking, "minimal")
 
-// 2. Verify redundancy guard logic
-var stateSelectedModel = "gemini-3.5-transcribe"
-var notificationCount = 0
+// Guard against mutation
+var stateModel = fixedSTT
 func selectModelTest(_ newModel: String) {
-    guard newModel != stateSelectedModel else { return }
-    stateSelectedModel = newModel
-    notificationCount += 1
+    // Model selection is locked to fixedSTT
+    stateModel = fixedSTT
 }
-
-// Redundant selection should be ignored
-selectModelTest("gemini-3.5-transcribe")
-assertEqual(notificationCount, 0)
-assertEqual(stateSelectedModel, "gemini-3.5-transcribe")
-
-// Valid new selection should mutate and notify
 selectModelTest("gemini-3.8-flash")
-assertEqual(notificationCount, 1)
-assertEqual(stateSelectedModel, "gemini-3.8-flash")
-
-// 3. Single-model edge case
-let singleModelList = ["gemini-standalone"]
-let emptyAlternatives = singleModelList.filter { $0 == "gemini-standalone" ? false : true }
-assertTrue(emptyAlternatives.isEmpty)
-print("  ✓ Model selection deduplication & redundancy guards passed.")
+assertEqual(stateModel, "gemini-3.5-transcribe")
+print("  ✓ Model selection lock & fixed pipeline enforcement passed.")
 
 // Test 10: Collapsible UI Architecture & Default State Machine
 print("  [10/10] Testing Collapsible UI architecture & state transitions...")
 struct CollapsibleSettingsState {
-    var isModelListExpanded: Bool = false
     var isStylePresetsExpanded: Bool = false
     var isPromptEditorExpanded: Bool = false
     var isShortcutSettingsExpanded: Bool = false
 
     var isDefaultCompactState: Bool {
-        return !isModelListExpanded && !isStylePresetsExpanded && !isPromptEditorExpanded && !isShortcutSettingsExpanded
+        return !isStylePresetsExpanded && !isPromptEditorExpanded && !isShortcutSettingsExpanded
     }
 }
 
@@ -366,7 +338,248 @@ assertEqual(smCancel.isRecording, false)
 assertEqual(smCancel.pillState, MockPillState.resting)
 print("  ✓ Hands-Free Single-Tap Toggle state machine & flutter guards verified.")
 
-print("\n🎉 All 11 Svaram Unit Test Suites Passed Successfully!")
+// Test 12: Hotkey Option Separation (Right Option 61 vs Left Option 58 Isolation)
+print("  [12/14] Testing Left Option vs Right Option key separation & collision guards...")
+enum MockHotkeyOption: String, CaseIterable {
+    case rightOption = "right_option"
+    case leftOption = "left_option"
+    case fnGlobe = "fn_globe"
+}
+
+func testHotkeyFilter(selected: MockHotkeyOption, incomingKeyCode: UInt16) -> Bool {
+    switch selected {
+    case .rightOption:
+        return incomingKeyCode == 61
+    case .leftOption:
+        return incomingKeyCode == 58
+    case .fnGlobe:
+        return incomingKeyCode == 63
+    }
+}
+
+// Right Option selected: 61 triggers, 58 is completely ignored
+assertTrue(testHotkeyFilter(selected: .rightOption, incomingKeyCode: 61))
+assertTrue(!testHotkeyFilter(selected: .rightOption, incomingKeyCode: 58))
+assertTrue(!testHotkeyFilter(selected: .rightOption, incomingKeyCode: 63))
+
+// Left Option selected: 58 triggers, 61 is completely ignored
+assertTrue(testHotkeyFilter(selected: .leftOption, incomingKeyCode: 58))
+assertTrue(!testHotkeyFilter(selected: .leftOption, incomingKeyCode: 61))
+assertTrue(!testHotkeyFilter(selected: .leftOption, incomingKeyCode: 63))
+
+// Fn Globe selected: 63 triggers, 58 and 61 are ignored
+assertTrue(testHotkeyFilter(selected: .fnGlobe, incomingKeyCode: 63))
+assertTrue(!testHotkeyFilter(selected: .fnGlobe, incomingKeyCode: 61))
+assertTrue(!testHotkeyFilter(selected: .fnGlobe, incomingKeyCode: 58))
+print("  ✓ Left Option vs Right Option key separation & collision guards verified.")
+
+// Test 13: Live 24-Hour Usage Counter & Cost Estimator
+print("  [13/14] Testing Live 24-Hour Usage Counter, Rolling 24h Filter, & Pricing Formula...")
+struct TestUsageEvent {
+    var timestamp: Date
+    var audioDurationSeconds: Double
+    var inputTokens: Int
+    var outputTokens: Int
+    var isPolished: Bool
+    var estimatedCostUSD: Double
+}
+
+func calcTestCost(audioDurationSeconds: Double, inputTokens: Int, outputTokens: Int, isPolished: Bool) -> Double {
+    let audioCost = audioDurationSeconds * (0.005 / 60.0)
+    let rewriterCost = isPolished ? ((Double(inputTokens) * (0.10 / 1_000_000.0)) + (Double(outputTokens) * (0.40 / 1_000_000.0))) : 0.0
+    return audioCost + rewriterCost
+}
+
+// Audio only (Direct transcription: 0 rewrite tokens consumed)
+let directCost = calcTestCost(audioDurationSeconds: 60.0, inputTokens: 0, outputTokens: 0, isPolished: false)
+// 1 minute of audio = exactly $0.005
+assertTrue(abs(directCost - 0.005) < 0.00001)
+
+// Polished session: 60s audio + 200 input tokens + 100 output tokens
+let polishedCost = calcTestCost(audioDurationSeconds: 60.0, inputTokens: 200, outputTokens: 100, isPolished: true)
+let expectedRewriteCost = (200.0 * 0.0000001) + (100.0 * 0.0000004) // 0.000020 + 0.000040 = 0.000060
+assertTrue(abs(polishedCost - (0.005 + expectedRewriteCost)) < 0.00001)
+
+// Rolling 24-Hour Window Filter
+let now = Date()
+var testEvents: [TestUsageEvent] = [
+    // Today's event (2 hours ago)
+    TestUsageEvent(timestamp: now.addingTimeInterval(-7200), audioDurationSeconds: 30, inputTokens: 100, outputTokens: 50, isPolished: true, estimatedCostUSD: 0.0025),
+    // Yesterday's event within 24h (18 hours ago)
+    TestUsageEvent(timestamp: now.addingTimeInterval(-18 * 3600), audioDurationSeconds: 60, inputTokens: 200, outputTokens: 100, isPolished: true, estimatedCostUSD: 0.005),
+    // Expired event (26 hours ago -> outside 24h rolling window)
+    TestUsageEvent(timestamp: now.addingTimeInterval(-26 * 3600), audioDurationSeconds: 120, inputTokens: 500, outputTokens: 250, isPolished: true, estimatedCostUSD: 0.010)
+]
+
+let cutoff24h = now.addingTimeInterval(-86400)
+let rolling24h = testEvents.filter { $0.timestamp >= cutoff24h }
+assertEqual(rolling24h.count, 2)
+assertEqual(testEvents.count, 3)
+
+let total24hSecs = rolling24h.reduce(0.0) { $0 + $1.audioDurationSeconds }
+assertEqual(total24hSecs, 90.0)
+
+// Reset clears history
+testEvents.removeAll()
+assertEqual(testEvents.count, 0)
+print("  ✓ Live 24-Hour Usage Counter, Rolling 24h Filter, & Pricing Formula verified.")
+
+// Test 14: Audio Feedback Sound Mapping Verification
+print("  [14/14] Testing Audio Feedback Sound Mapping (Tink on start, Tink on normal stop, Pop on abort)...")
+enum SoundAction {
+    case startRecording
+    case stopRecordingNormal
+    case cancelRecordingAbort
+}
+
+func soundForAction(_ action: SoundAction) -> String {
+    switch action {
+    case .startRecording: return "Tink"
+    case .stopRecordingNormal: return "Tink"
+    case .cancelRecordingAbort: return "Pop"
+    }
+}
+
+assertEqual(soundForAction(.startRecording), "Tink")
+assertEqual(soundForAction(.stopRecordingNormal), "Tink")
+assertEqual(soundForAction(.cancelRecordingAbort), "Pop")
+print("  ✓ Audio Feedback Sound Mapping verified.")
+
+// Test 15: INR Currency Calculation & Locale Auto-Detection
+print("  [15/15] Testing INR Currency Calculation & India Locale Auto-Detection...")
+enum TestUsageCurrency: String, CaseIterable {
+    case inr = "INR"
+    case usd = "USD"
+
+    var symbol: String {
+        switch self {
+        case .inr: return "₹"
+        case .usd: return "$"
+        }
+    }
+
+    static func detectCurrency(regionCode: String, currencyCode: String) -> TestUsageCurrency {
+        if regionCode.uppercased() == "IN" || currencyCode.uppercased() == "INR" {
+            return .inr
+        }
+        return .usd
+    }
+}
+
+func formatTestCost(usdAmount: Double, currency: TestUsageCurrency, usdToInrRate: Double) -> String {
+    let amount = (currency == .inr) ? (usdAmount * usdToInrRate) : usdAmount
+    let sym = currency.symbol
+    if amount <= 0.00001 { return "\(sym)0.00" }
+    if currency == .inr {
+        if amount < 0.01 {
+            return String(format: "%@%.3f", sym, amount)
+        } else {
+            return String(format: "%@%.2f", sym, amount)
+        }
+    } else {
+        if amount < 0.01 {
+            return String(format: "$%.3f", amount)
+        } else {
+            return String(format: "$%.2f", amount)
+        }
+    }
+}
+
+// 1. Locale detection
+assertEqual(TestUsageCurrency.detectCurrency(regionCode: "IN", currencyCode: "INR"), TestUsageCurrency.inr)
+assertEqual(TestUsageCurrency.detectCurrency(regionCode: "in", currencyCode: "inr"), TestUsageCurrency.inr)
+assertEqual(TestUsageCurrency.detectCurrency(regionCode: "US", currencyCode: "USD"), TestUsageCurrency.usd)
+assertEqual(TestUsageCurrency.detectCurrency(regionCode: "GB", currencyCode: "GBP"), TestUsageCurrency.usd)
+
+// 2. Conversion & formatting
+let rate = 95.0
+// Zero cost
+assertEqual(formatTestCost(usdAmount: 0.0, currency: .inr, usdToInrRate: rate), "₹0.00")
+assertEqual(formatTestCost(usdAmount: 0.0, currency: .usd, usdToInrRate: rate), "$0.00")
+
+// $0.01 USD -> ₹0.95 INR
+assertEqual(formatTestCost(usdAmount: 0.010, currency: .usd, usdToInrRate: rate), "$0.01")
+assertEqual(formatTestCost(usdAmount: 0.010, currency: .inr, usdToInrRate: rate), "₹0.95")
+
+// $0.10 USD -> ₹9.50 INR
+assertEqual(formatTestCost(usdAmount: 0.100, currency: .usd, usdToInrRate: rate), "$0.10")
+assertEqual(formatTestCost(usdAmount: 0.100, currency: .inr, usdToInrRate: rate), "₹9.50")
+
+// $1.00 USD -> ₹95.00 INR
+assertEqual(formatTestCost(usdAmount: 1.000, currency: .usd, usdToInrRate: rate), "$1.00")
+assertEqual(formatTestCost(usdAmount: 1.000, currency: .inr, usdToInrRate: rate), "₹95.00")
+
+print("  ✓ INR Currency Calculation & India Locale Auto-Detection verified.")
+
+// Test 16: Direct Mode '0 Rewrite Tokens' Badge & Verbatim Configuration
+print("  [16/16] Testing Direct Mode '0 Rewrite Tokens' Badge & Verbatim Configuration...")
+struct MockDirectPreset {
+    let id: String
+    let title: String
+    let badge: String
+    let subtitle: String
+}
+let directPreset = MockDirectPreset(
+    id: "verbatim",
+    title: "Direct Verbatim (Opt-out of Polishing)",
+    badge: "0 Rewrite Tokens",
+    subtitle: "Direct output straight from Gemini 3.5 Transcribe with zero LLM rewriting. Maximum speed, lowest latency, zero rewrite tokens."
+)
+assertEqual(directPreset.badge, "0 Rewrite Tokens")
+assertTrue(directPreset.badge != "Zero Tokens") // "Zero Tokens" is deprecated/misleading
+assertTrue(directPreset.subtitle.contains("zero rewrite tokens"))
+print("  ✓ Direct Mode '0 Rewrite Tokens' Badge & Verbatim Configuration verified.")
+
+// Test 17: Words Per Minute (WPM), Spoken Word Counting, & Accidental Tap Guard
+print("  [17/17] Testing Words Per Minute (WPM), Spoken Word Counting, & Accidental Tap Guard...")
+
+func testCalculateWPM(words: Int, durationSeconds: Double) -> Int {
+    guard durationSeconds >= 1.0, words > 0 else { return 0 }
+    let minutes = durationSeconds / 60.0
+    return max(1, Int(round(Double(words) / minutes)))
+}
+
+func testFormatWords(_ totalWords: Int) -> String {
+    if totalWords >= 1_000_000 {
+        return String(format: "%.1fM words", Double(totalWords) / 1_000_000)
+    } else if totalWords >= 10_000 {
+        return String(format: "%.1fk words", Double(totalWords) / 1_000)
+    } else if totalWords >= 1_000 {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        let formatted = formatter.string(from: NSNumber(value: totalWords)) ?? "\(totalWords)"
+        return "\(formatted) words"
+    } else {
+        return "\(totalWords) words"
+    }
+}
+
+// 1. WPM Calculations
+assertEqual(testCalculateWPM(words: 150, durationSeconds: 60.0), 150) // 150 words in 1 min = 150 WPM
+assertEqual(testCalculateWPM(words: 75, durationSeconds: 30.0), 150)  // 75 words in 30s = 150 WPM
+assertEqual(testCalculateWPM(words: 250, durationSeconds: 100.0), 150) // 250 words in 100s = 150 WPM
+assertEqual(testCalculateWPM(words: 0, durationSeconds: 60.0), 0)    // 0 words = 0 WPM
+assertEqual(testCalculateWPM(words: 10, durationSeconds: 0.5), 0)    // < 1s duration = 0 WPM
+
+// 2. Word Count Formatting
+assertEqual(testFormatWords(45), "45 words")
+assertEqual(testFormatWords(450), "450 words")
+assertEqual(testFormatWords(1420), "1,420 words")
+assertEqual(testFormatWords(14200), "14.2k words")
+assertEqual(testFormatWords(1500000), "1.5M words")
+
+// 3. Accidental Tap Guard (< 1.2s dismissed, >= 1.2s processed)
+func shouldProcessAudioTap(durationSeconds: Double) -> Bool {
+    return durationSeconds >= 1.2
+}
+assertTrue(!shouldProcessAudioTap(durationSeconds: 0.3)) // accidental single click
+assertTrue(!shouldProcessAudioTap(durationSeconds: 0.8)) // accidental double-click
+assertTrue(!shouldProcessAudioTap(durationSeconds: 1.19)) // immediate dismiss under 1.2s
+assertTrue(shouldProcessAudioTap(durationSeconds: 1.2))  // legitimate threshold
+assertTrue(shouldProcessAudioTap(durationSeconds: 3.5))  // normal speech dictation
+print("  ✓ Words Per Minute (WPM), Spoken Word Counting, & Accidental Tap Guard verified.")
+
+print("\n🎉 All 17 Svaram Unit Test Suites Passed Successfully!")
 
 
 

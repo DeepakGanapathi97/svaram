@@ -64,8 +64,23 @@ public final class GlobalHotkeyService: ObservableObject {
     private func handleFlagsChanged(_ event: NSEvent) {
         switch selectedHotkey {
         case .rightOption:
-            // Support both Right Option (61) and Left Option (58) when no other modifier (Cmd/Ctrl) is held
-            guard event.keyCode == 61 || event.keyCode == 58 else { return }
+            // Strictly Right Option (keyCode 61) — leaves Left Option (58) completely free for macOS navigation/typing
+            guard event.keyCode == 61 else { return }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags.contains(.command) || flags.contains(.control) {
+                if isHotkeyPhysicallyDown {
+                    isHotkeyPhysicallyDown = false
+                    sessionStartTime = nil
+                    onCancelRecording?()
+                }
+                return
+            }
+            let isDown = flags.contains(.option)
+            processTriggerTransition(isDown: isDown)
+
+        case .leftOption:
+            // Strictly Left Option (keyCode 58) — leaves Right Option (61) completely free
+            guard event.keyCode == 58 else { return }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             if flags.contains(.command) || flags.contains(.control) {
                 if isHotkeyPhysicallyDown {
@@ -82,14 +97,6 @@ public final class GlobalHotkeyService: ObservableObject {
             guard event.keyCode == 63 || event.modifierFlags.contains(.function) != isHotkeyPhysicallyDown else { return }
             let isDown = event.modifierFlags.contains(.function)
             processTriggerTransition(isDown: isDown)
-
-        case .optionSpace, .controlSpace:
-            if isHotkeyPhysicallyDown {
-                let requiredFlag: NSEvent.ModifierFlags = (selectedHotkey == .optionSpace) ? .option : .control
-                if !event.modifierFlags.contains(requiredFlag) {
-                    processTriggerTransition(isDown: false)
-                }
-            }
         }
     }
 
@@ -103,7 +110,7 @@ public final class GlobalHotkeyService: ObservableObject {
         }
 
         // If Option alone is the trigger and the user presses another key while holding Option (e.g. Option+Arrow or Option+Char), cancel so normal shortcuts work
-        if selectedHotkey == .rightOption && isHotkeyPhysicallyDown && event.type == .keyDown {
+        if (selectedHotkey == .rightOption || selectedHotkey == .leftOption) && isHotkeyPhysicallyDown && event.type == .keyDown {
             let heldSoFar = sessionStartTime.map { Date().timeIntervalSince($0) } ?? 0
             if heldSoFar < 0.8 {
                 isHotkeyPhysicallyDown = false
@@ -111,29 +118,6 @@ public final class GlobalHotkeyService: ObservableObject {
                 onCancelRecording?()
                 return
             }
-        }
-
-        if event.isARepeat { return }
-
-        switch selectedHotkey {
-        case .optionSpace:
-            if event.keyCode == 49 {
-                if event.type == .keyDown && event.modifierFlags.contains(.option) {
-                    processTriggerTransition(isDown: true)
-                } else if event.type == .keyUp && isHotkeyPhysicallyDown {
-                    processTriggerTransition(isDown: false)
-                }
-            }
-        case .controlSpace:
-            if event.keyCode == 49 {
-                if event.type == .keyDown && event.modifierFlags.contains(.control) {
-                    processTriggerTransition(isDown: true)
-                } else if event.type == .keyUp && isHotkeyPhysicallyDown {
-                    processTriggerTransition(isDown: false)
-                }
-            }
-        case .rightOption, .fnGlobe:
-            break
         }
     }
 

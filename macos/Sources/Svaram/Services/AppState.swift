@@ -52,6 +52,9 @@ public final class AppState: ObservableObject {
     @Published public var autoPasteIntoActiveApp: Bool {
         didSet { UserDefaults.standard.set(autoPasteIntoActiveApp, forKey: "svara.autoPaste") }
     }
+    @Published public var skipPolishing: Bool {
+        didSet { UserDefaults.standard.set(skipPolishing, forKey: "svara.skipPolishing") }
+    }
     @Published public var restoreClipboardAfterPaste: Bool {
         didSet { UserDefaults.standard.set(restoreClipboardAfterPaste, forKey: "svara.restoreClipboard") }
     }
@@ -67,6 +70,19 @@ public final class AppState: ObservableObject {
             purgeExpiredHistory()
         }
     }
+    @Published public var selectedCurrency: UsageCurrency {
+        didSet {
+            UserDefaults.standard.set(selectedCurrency.rawValue, forKey: "svara.selectedCurrency")
+        }
+    }
+    @Published public var usdToInrRate: Double {
+        didSet {
+            UserDefaults.standard.set(usdToInrRate, forKey: "svara.usdToInrRate")
+        }
+    }
+    @Published public var isFetchingExchangeRate: Bool = false
+    @Published public var lastExchangeRateUpdateTime: Date? = nil
+    @Published public var exchangeRateFetchStatus: String? = nil
 
     @Published public var customPrompts: [String: String] = [:] {
         didSet {
@@ -88,6 +104,152 @@ public final class AppState: ObservableObject {
         }
     }
     @Published public var history: [DictationRecord] = []
+    @Published public var usageHistory: [UsageEvent] = []
+
+    // MARK: - Live Usage & Cost Metrics
+    public var rolling24HourUsage: UsageSummary {
+        let cutoff = Date().addingTimeInterval(-86400)
+        let recent = usageHistory.filter { $0.timestamp >= cutoff }
+        return summarize(events: recent)
+    }
+
+    public var totalUsage: UsageSummary {
+        return summarize(events: usageHistory)
+    }
+
+    private func summarize(events: [UsageEvent]) -> UsageSummary {
+        var totalSecs: Double = 0
+        var totalTokens: Int = 0
+        var totalWords: Int = 0
+        var totalCost: Double = 0
+        var polished = 0
+        var direct = 0
+
+        for e in events {
+            totalSecs += e.audioDurationSeconds
+            let audioTokens = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: e.audioDurationSeconds)
+            totalTokens += (audioTokens + e.inputTokens + e.outputTokens)
+            totalWords += e.wordCount
+            totalCost += e.estimatedCostUSD
+            if e.isPolished {
+                polished += 1
+            } else {
+                direct += 1
+            }
+        }
+
+        return UsageSummary(
+            audioDurationSeconds: totalSecs,
+            totalTokens: totalTokens,
+            totalWords: totalWords,
+            estimatedCostUSD: totalCost,
+            sessionCount: events.count,
+            polishedCount: polished,
+            directCount: direct
+        )
+    }
+
+    public func recordUsageEvent(
+        audioDurationSeconds: Double,
+        inputTokens: Int,
+        outputTokens: Int,
+        wordCount: Int = 0,
+        isPolished: Bool,
+        modelSTT: String = GeminiService.transcriptionModelId,
+        modelRewriter: String? = nil,
+        estimatedCostUSD: Double
+    ) {
+        let event = UsageEvent(
+            audioDurationSeconds: audioDurationSeconds,
+            inputTokens: inputTokens,
+            outputTokens: outputTokens,
+            wordCount: wordCount,
+            isPolished: isPolished,
+            modelSTT: modelSTT,
+            modelRewriter: modelRewriter,
+            estimatedCostUSD: estimatedCostUSD
+        )
+        usageHistory.append(event)
+        if usageHistory.count > 1000 {
+            usageHistory = Array(usageHistory.suffix(1000))
+        }
+        saveUsageHistory()
+    }
+
+    public func resetUsage() {
+        usageHistory.removeAll()
+        saveUsageHistory()
+    }
+
+    public var rolling24HourCostFormatted: String {
+        rolling24HourUsage.formattedCost(currency: selectedCurrency, usdToInrRate: usdToInrRate)
+    }
+
+    public var totalCostFormatted: String {
+        totalUsage.formattedCost(currency: selectedCurrency, usdToInrRate: usdToInrRate)
+    }
+
+    public func refreshExchangeRate() {
+        guard !isFetchingExchangeRate else { return }
+        isFetchingExchangeRate = true
+        exchangeRateFetchStatus = "Fetching live FX rates..."
+
+        Task { [weak self] in
+            var fetchedRate: Double? = nil
+            var sourceName = "ExchangeRate-API"
+
+            // 1. Primary endpoint: Open Exchange Rates / ExchangeRate-API
+            if let url = URL(string: "https://open.er-api.com/v6/latest/USD") {
+                do {
+                    let (data, response) = try await URLSession.shared.data(from: url)
+                    if let http = response as? HTTPURLResponse, http.statusCode == 200,
+                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let rates = json["rates"] as? [String: Any],
+                       let inr = rates["INR"] as? Double, inr > 0 {
+                        fetchedRate = inr
+                        sourceName = "ExchangeRate-API"
+                    }
+                } catch {
+                    // Fall through to secondary
+                }
+            }
+
+            // 2. Secondary fallback: European Central Bank / Frankfurter
+            if fetchedRate == nil, let url = URL(string: "https://api.frankfurter.dev/v1/latest?base=USD&symbols=INR") {
+                do {
+                    let (data, response) = try await URLSession.shared.data(from: url)
+                    if let http = response as? HTTPURLResponse, http.statusCode == 200,
+                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let rates = json["rates"] as? [String: Any],
+                       let inr = rates["INR"] as? Double, inr > 0 {
+                        fetchedRate = inr
+                        sourceName = "European Central Bank (ECB)"
+                    }
+                } catch {
+                    // Fall through
+                }
+            }
+
+            // Provide a minimum 350ms breather so the user visibly sees the refresh action
+            try? await Task.sleep(nanoseconds: 350_000_000)
+
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                self.isFetchingExchangeRate = false
+                if let rate = fetchedRate {
+                    let rounded = (rate * 100).rounded() / 100.0
+                    self.usdToInrRate = rounded
+                    self.lastExchangeRateUpdateTime = Date()
+                    let fmt = DateFormatter()
+                    fmt.dateFormat = "h:mm:ss a"
+                    let timeStr = fmt.string(from: Date())
+                    self.exchangeRateFetchStatus = "Updated at \(timeStr) (\(sourceName))"
+                } else {
+                    self.exchangeRateFetchStatus = "Using cached rate (offline)"
+                }
+            }
+        }
+    }
 
     // MARK: - Live Runtime & UI State
     @Published public var selectedTab: HubTab = .history
@@ -135,14 +297,10 @@ public final class AppState: ObservableObject {
     public var onModelChanged: ((String) -> Void)?
     public var onModeChanged: ((OutputMode) -> Void)?
 
-    /// Atomically updates active model selection, guarding against redundant mutations
-    public func selectModel(_ modelId: String) {
-        let trimmed = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        guard selectedModelId != trimmed || useCustomModelId else { return }
-        objectWillChange.send()
+    /// Model selection is locked to the fixed Gemini 3.5 Transcribe model
+    public func selectModel(_ modelId: String = GeminiService.transcriptionModelId) {
+        selectedModelId = GeminiService.transcriptionModelId
         useCustomModelId = false
-        selectedModelId = trimmed
     }
 
     private var statusResetTask: Task<Void, Never>?
@@ -150,10 +308,7 @@ public final class AppState: ObservableObject {
     private var retentionTimerTask: Task<Void, Never>?
 
     public var effectiveModelId: String {
-        if useCustomModelId && !customModelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return customModelId.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return selectedModelId
+        return GeminiService.transcriptionModelId
     }
 
     public var filteredHistory: [DictationRecord] {
@@ -180,16 +335,9 @@ public final class AppState: ObservableObject {
         defaults.removeObject(forKey: "svara.apiKey")
         defaults.removeObject(forKey: "geminiflow.apiKey")
 
-        if !defaults.bool(forKey: "svara.migratedDefaultTranscribeModel") {
-            defaults.set(true, forKey: "svara.migratedDefaultTranscribeModel")
-            let existing = defaults.string(forKey: "svara.selectedModelId")
-            if existing == nil || existing == "gemini-3.8-flash" {
-                defaults.set("gemini-3.5-transcribe", forKey: "svara.selectedModelId")
-            }
-        }
-        self.selectedModelId = defaults.string(forKey: "svara.selectedModelId") ?? "gemini-3.5-transcribe"
-        self.customModelId = defaults.string(forKey: "svara.customModelId") ?? ""
-        self.useCustomModelId = defaults.bool(forKey: "svara.useCustomModelId")
+        self.selectedModelId = GeminiService.transcriptionModelId
+        self.customModelId = ""
+        self.useCustomModelId = false
 
         if let modeRaw = defaults.string(forKey: "svara.selectedMode"),
            let mode = OutputMode(rawValue: modeRaw) {
@@ -219,6 +367,7 @@ public final class AppState: ObservableObject {
         }
 
         self.restoreClipboardAfterPaste = defaults.bool(forKey: "svara.restoreClipboard")
+        self.skipPolishing = defaults.bool(forKey: "svara.skipPolishing")
 
         if defaults.object(forKey: "svara.showFloatingPill") == nil {
             self.showFloatingPill = true
@@ -249,11 +398,23 @@ public final class AppState: ObservableObject {
             self.dictionaryTerms = ["Svaram", "Gemini 3.8 Flash", "Wispr Flow", "Antigravity", "macOS", "SwiftUI"]
         }
 
+        if let curRaw = defaults.string(forKey: "svara.selectedCurrency"),
+           let cur = UsageCurrency(rawValue: curRaw) {
+            self.selectedCurrency = cur
+        } else {
+            self.selectedCurrency = UsageCurrency.defaultCurrency()
+        }
+
+        let cachedRate = defaults.double(forKey: "svara.usdToInrRate")
+        self.usdToInrRate = cachedRate > 0 ? cachedRate : 95.0
+
         self.draftInstructionText = self.instruction(for: .structuredPrompt)
         loadHistory()
+        loadUsageHistory()
         purgeExpiredHistory()
         startRetentionSweepTimer()
         bindHotkeyCallbacks()
+        refreshExchangeRate()
     }
 
     private func bindHotkeyCallbacks() {
@@ -356,7 +517,8 @@ public final class AppState: ObservableObject {
             return
         }
 
-        if capture.duration < 0.22 {
+        if capture.duration < 1.2 {
+            audioService.cancelRecording()
             pillState = .resting
             return
         }
@@ -367,8 +529,9 @@ public final class AppState: ObservableObject {
         let currentContext = activeContext
         let customInstruction = instruction(for: currentMode)
         let terms = dictionaryTerms
+        let shouldSkip = (currentMode == .direct)
 
-        pillState = .processing(currentMode.processingStatusText)
+        pillState = .processing(shouldSkip ? OutputMode.direct.processingStatusText : currentMode.processingStatusText)
         let startClock = Date()
 
         activeProcessingTask?.cancel()
@@ -379,6 +542,7 @@ public final class AppState: ObservableObject {
                     apiKey: currentKey,
                     modelId: currentModel,
                     mode: currentMode,
+                    skipPolishing: shouldSkip,
                     customSystemInstruction: customInstruction,
                     appContext: currentContext,
                     dictionaryTerms: terms
@@ -405,6 +569,27 @@ public final class AppState: ObservableObject {
                     latencyMs: latencyMs
                 )
                 self.prependHistory(record)
+
+                // Track live usage & estimated billing
+                let inputToks = shouldSkip ? 0 : (GeminiPricingEstimator.estimateTextTokens(text: result.originalTranscript) + 120)
+                let outputToks = shouldSkip ? 0 : (GeminiPricingEstimator.estimateTextTokens(text: output) + 64)
+                let estCost = GeminiPricingEstimator.calculateCost(
+                    audioDurationSeconds: capture.duration,
+                    inputTokens: inputToks,
+                    outputTokens: outputToks,
+                    isPolished: !shouldSkip
+                )
+                let spokenWords = result.originalTranscript.split { $0.isWhitespace || $0.isNewline }.count
+                self.recordUsageEvent(
+                    audioDurationSeconds: capture.duration,
+                    inputTokens: inputToks,
+                    outputTokens: outputToks,
+                    wordCount: spokenWords,
+                    isPolished: !shouldSkip,
+                    modelSTT: GeminiService.transcriptionModelId,
+                    modelRewriter: shouldSkip ? nil : GeminiService.rewritingModelId,
+                    estimatedCostUSD: estCost
+                )
 
                 if self.autoPasteIntoActiveApp {
                     _ = await self.accessibilityBridge.pasteText(
@@ -450,6 +635,14 @@ public final class AppState: ObservableObject {
         history[idx].isShowingOriginal = false
         history[idx].activeMode = mode
 
+        // Direct mode immediately switches to original transcript without making an API call
+        if mode == .direct {
+            history[idx].variants[mode.rawValue] = history[idx].originalTranscript
+            saveHistory()
+            copyText(history[idx].originalTranscript, recordId: recordId)
+            return
+        }
+
         // If we already cached this variant on the card, switch to it immediately!
         if let existing = history[idx].variants[mode.rawValue], !existing.isEmpty {
             copyText(existing, recordId: recordId)
@@ -464,7 +657,6 @@ public final class AppState: ObservableObject {
         }
 
         let source = history[idx].originalTranscript
-        let model = effectiveModelId
         let customInstruction = instruction(for: mode)
         let terms = dictionaryTerms
         transformingRecordId = recordId
@@ -474,7 +666,7 @@ public final class AppState: ObservableObject {
                 let transformed = try await GeminiService.shared.transformText(
                     sourceText: source,
                     apiKey: trimmedKey,
-                    modelId: model,
+                    modelId: GeminiService.rewritingModelId,
                     targetMode: mode,
                     customSystemInstruction: customInstruction,
                     dictionaryTerms: terms
@@ -485,6 +677,25 @@ public final class AppState: ObservableObject {
                     self.history[currentIdx].isShowingOriginal = false
                     self.saveHistory()
                     self.copyText(transformed, recordId: recordId)
+
+                    // Track live usage for card style transformation
+                    let inToks = GeminiPricingEstimator.estimateTextTokens(text: source) + 120
+                    let outToks = GeminiPricingEstimator.estimateTextTokens(text: transformed) + 64
+                    let estCost = GeminiPricingEstimator.calculateCost(
+                        audioDurationSeconds: 0,
+                        inputTokens: inToks,
+                        outputTokens: outToks,
+                        isPolished: true
+                    )
+                    self.recordUsageEvent(
+                        audioDurationSeconds: 0,
+                        inputTokens: inToks,
+                        outputTokens: outToks,
+                        isPolished: true,
+                        modelSTT: GeminiService.transcriptionModelId,
+                        modelRewriter: GeminiService.rewritingModelId,
+                        estimatedCostUSD: estCost
+                    )
                 }
             } catch {
                 self.pillState = .error(error.localizedDescription)
@@ -527,26 +738,30 @@ public final class AppState: ObservableObject {
 
         isQuickTransforming = true
         let mode = selectedMode
-        let model = effectiveModelId
         let customInst = instruction(for: mode)
         let terms = dictionaryTerms
         let startClock = Date()
 
         Task {
             do {
-                let out = try await GeminiService.shared.transformText(
-                    sourceText: raw,
-                    apiKey: trimmedKey,
-                    modelId: model,
-                    targetMode: mode,
-                    customSystemInstruction: customInst,
-                    dictionaryTerms: terms
-                )
+                let out: String
+                if mode == .direct {
+                    out = raw
+                } else {
+                    out = try await GeminiService.shared.transformText(
+                        sourceText: raw,
+                        apiKey: trimmedKey,
+                        modelId: GeminiService.rewritingModelId,
+                        targetMode: mode,
+                        customSystemInstruction: customInst,
+                        dictionaryTerms: terms
+                    )
+                }
                 let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
                 let rec = DictationRecord(
                     durationSeconds: Double(max(3, raw.split(separator: " ").count / 3)),
                     activeMode: mode,
-                    modelId: model,
+                    modelId: GeminiService.transcriptionModelId,
                     targetAppName: "Svaram Studio",
                     originalTranscript: raw,
                     structuredOutput: out,
@@ -555,6 +770,27 @@ public final class AppState: ObservableObject {
                 self.prependHistory(rec)
                 self.quickComposeText = ""
                 self.copyText(out, recordId: rec.id)
+
+                let isPol = (mode != .direct)
+                if isPol {
+                    let inToks = GeminiPricingEstimator.estimateTextTokens(text: raw) + 120
+                    let outToks = GeminiPricingEstimator.estimateTextTokens(text: out) + 64
+                    let estCost = GeminiPricingEstimator.calculateCost(
+                        audioDurationSeconds: 0,
+                        inputTokens: inToks,
+                        outputTokens: outToks,
+                        isPolished: true
+                    )
+                    self.recordUsageEvent(
+                        audioDurationSeconds: 0,
+                        inputTokens: inToks,
+                        outputTokens: outToks,
+                        isPolished: true,
+                        modelSTT: GeminiService.transcriptionModelId,
+                        modelRewriter: GeminiService.rewritingModelId,
+                        estimatedCostUSD: estCost
+                    )
+                }
             } catch {
                 self.pillState = .error(error.localizedDescription)
                 self.schedulePillReset(after: 3.5)
@@ -692,7 +928,7 @@ public final class AppState: ObservableObject {
             timestamp: Date().addingTimeInterval(-120),
             durationSeconds: 82,
             activeMode: .polish,
-            modelId: "gemini-3.8-flash",
+            modelId: GeminiService.transcriptionModelId,
             targetAppName: "Antigravity",
             originalTranscript: "uh run this in a loop and create a structured document helping me understand how whisper flow actually works the app I showed in the downloads folder is the very famous whisper flow app I have already shared the idea behind it I want you to create a structured document helping me understand how that works and also let's build a similar app",
             structuredOutput: "Run this in a loop and create a structured document helping me understand how Wispr Flow actually works. The app I showed in the Downloads folder is the famous Wispr Flow app. I have already shared the idea behind it—create a structured document explaining its architecture, and let's build a native Gemini-powered clone called Svaram.",
@@ -704,19 +940,19 @@ public final class AppState: ObservableObject {
         **Context & Key Points:**
         - Analyze the `Flow-v1.6.1167.dmg` bundle in `~/Downloads` to document how it captures voice, active window context, and formats text without local LLM battery drain.
         - Build **Svaram** with the clean Google AI Edge Eloquent UI aesthetic.
-        - Use the user's own Gemini API key (no login or subscription required) with selectable Gemini models (`gemini-3.8-flash`, `gemini-3.5-flash-lite`).
+        - Pre-configured with Gemini 3.5 Transcribe for speech-to-text and Gemini 3.5 Flash-Lite with minimal thinking for rewriting.
         """
         sample1.variants[OutputMode.keyPoints.rawValue] = """
         • Reverse-engineer Wispr Flow (`Flow-v1.6.1167.dmg`) and document its cloud vs. local macOS architecture.
         • Build a native macOS clone named **Svaram** modeled on the Google AI Edge Eloquent interface.
-        • Support Bring-Your-Own Gemini API Key with selectable Gemini models and zero local LLM RAM drain.
+        • Built-in Gemini 3.5 Transcribe and Gemini 3.5 Flash-Lite with minimal thinking tokens.
         """
 
         var sample2 = DictationRecord(
             timestamp: Date().addingTimeInterval(-600),
             durationSeconds: 126,
             activeMode: .polish,
-            modelId: "gemini-3.8-flash",
+            modelId: GeminiService.transcriptionModelId,
             targetAppName: "Cursor",
             originalTranscript: "in this downloads folder there is an app called flow v1.6 I want you to use reverse engineering skills to check how I can recreate the same app how it works and everything let's understand how this model actually works inside my macbook",
             structuredOutput: "In the Downloads folder, there is an app called Flow v1.6. Use reverse-engineering skills to inspect how I can recreate the same app, how it works end-to-end, and how its model pipeline operates on my MacBook.",
@@ -779,5 +1015,57 @@ public final class AppState: ObservableObject {
     public func clearHistory() {
         history.removeAll()
         try? FileManager.default.removeItem(at: historyFileURL)
+    }
+
+    // MARK: - Usage History Persistence
+    private var usageFileURL: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = appSupport.appendingPathComponent("Svaram", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("usage.json")
+    }
+
+    private func loadUsageHistory() {
+        if let data = try? Data(contentsOf: usageFileURL),
+           let decoded = try? JSONDecoder().decode([UsageEvent].self, from: data) {
+            self.usageHistory = decoded
+            return
+        }
+
+        // Initialize with realistic initial usage matching starter history
+        let sampleEvent1 = UsageEvent(
+            timestamp: Date().addingTimeInterval(-120),
+            audioDurationSeconds: 82,
+            inputTokens: 160,
+            outputTokens: 110,
+            wordCount: 205,
+            isPolished: true,
+            modelSTT: GeminiService.transcriptionModelId,
+            modelRewriter: GeminiService.rewritingModelId,
+            estimatedCostUSD: GeminiPricingEstimator.calculateCost(audioDurationSeconds: 82, inputTokens: 160, outputTokens: 110, isPolished: true)
+        )
+        let sampleEvent2 = UsageEvent(
+            timestamp: Date().addingTimeInterval(-600),
+            audioDurationSeconds: 126,
+            inputTokens: 140,
+            outputTokens: 90,
+            wordCount: 315,
+            isPolished: true,
+            modelSTT: GeminiService.transcriptionModelId,
+            modelRewriter: GeminiService.rewritingModelId,
+            estimatedCostUSD: GeminiPricingEstimator.calculateCost(audioDurationSeconds: 126, inputTokens: 140, outputTokens: 90, isPolished: true)
+        )
+        self.usageHistory = [sampleEvent1, sampleEvent2]
+        saveUsageHistory()
+    }
+
+    private func saveUsageHistory() {
+        let snapshot = usageHistory
+        let url = usageFileURL
+        Task.detached(priority: .utility) {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: url, options: .atomic)
+            }
+        }
     }
 }

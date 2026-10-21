@@ -37,11 +37,11 @@ Pre-compiled, standalone binaries are published for every version on the **[Rele
 
 | Platform | Download | Format | Description |
 | :--- | :--- | :--- | :--- |
-| **macOS (Apple Silicon)** | [**`Svaram-v1.0.0-macos-arm64.dmg`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | DMG Installer | Drag-and-drop installer for Apple Silicon Macs |
-| **macOS (Portable)** | [**`Svaram-v1.0.0-macos-arm64.zip`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | ZIP Archive | Standalone portable application bundle |
+| **macOS (Apple Silicon)** | [**`Svaram-v1.2.0-macos-arm64.dmg`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | DMG Installer | Drag-and-drop installer for Apple Silicon Macs |
+| **macOS (Portable)** | [**`Svaram-v1.2.0-macos-arm64.zip`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | ZIP Archive | Standalone portable application bundle |
 
 #### Standard macOS Install:
-1. Download **`Svaram-v1.0.0-macos-arm64.dmg`** from the link above.
+1. Download **`Svaram-v1.2.0-macos-arm64.dmg`** from the link above.
 2. Open the downloaded `.dmg` file and drag **Svaram** into your **Applications** folder.
 3. Open **Svaram** from Applications or Launchpad.
 

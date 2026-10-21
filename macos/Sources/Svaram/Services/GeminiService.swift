@@ -23,6 +23,9 @@ public enum GeminiServiceError: LocalizedError {
 public actor GeminiService {
     public static let shared = GeminiService()
 
+    public static let transcriptionModelId = "gemini-3.5-transcribe"
+    public static let rewritingModelId = "gemini-3.5-flash-lite"
+
     private let session: URLSession
 
     public init() {
@@ -71,8 +74,9 @@ public actor GeminiService {
     public func processAudio(
         wavData: Data,
         apiKey: String,
-        modelId: String,
+        modelId: String = transcriptionModelId,
         mode: OutputMode,
+        skipPolishing: Bool = false,
         customSystemInstruction: String,
         appContext: ActiveAppContext,
         dictionaryTerms: [String]
@@ -86,19 +90,20 @@ public actor GeminiService {
         }
 
         let base64Audio = wavData.base64EncodedString()
+        let transcriptionModel = Self.transcriptionModelId
         let systemPrompt = buildFullSystemInstruction(
             baseInstruction: customSystemInstruction.isEmpty ? mode.defaultSystemInstruction : customSystemInstruction,
             mode: mode,
             appContext: appContext,
             dictionaryTerms: dictionaryTerms
         )
-        let userDirective = buildAudioDirective(mode: mode, modelId: modelId, appContext: appContext)
+        let userDirective = buildAudioDirective(mode: mode, modelId: transcriptionModel, appContext: appContext)
 
         var rawResponse = ""
         do {
             rawResponse = try await callInteractionsAPI(
                 apiKey: trimmedKey,
-                modelId: modelId,
+                modelId: transcriptionModel,
                 systemInstruction: systemPrompt,
                 base64Audio: base64Audio,
                 userDirective: userDirective
@@ -106,7 +111,7 @@ public actor GeminiService {
         } catch {
             rawResponse = try await callGenerateContentAPI(
                 apiKey: trimmedKey,
-                modelId: modelId,
+                modelId: transcriptionModel,
                 systemInstruction: systemPrompt,
                 base64Audio: base64Audio,
                 userDirective: userDirective
@@ -118,15 +123,17 @@ public actor GeminiService {
             throw GeminiServiceError.emptyModelOutput
         }
 
-        if modelId.contains("transcribe") {
-            if mode == .polish {
-                // Polish mode expects clean, verbatim dictation which transcribe models already produce directly
+        if transcriptionModel.contains("transcribe") {
+            if mode == .direct || skipPolishing {
+                // Direct transcription mode / opt-out: return raw speech directly without secondary LLM processing
                 return (originalTranscript: cleaned, structuredOutput: cleaned)
             }
+            // For all rewriting modes (Polish, Structured Prompt, Key points, Formal, Short, Long):
+            // run through Gemini 3.5 Flash-Lite with minimal thinking to fix grammar, remove stutter, and polish text
             let structured = (try? await transformText(
                 sourceText: cleaned,
                 apiKey: trimmedKey,
-                modelId: "gemini-3.8-flash",
+                modelId: Self.rewritingModelId,
                 targetMode: mode,
                 customSystemInstruction: customSystemInstruction,
                 dictionaryTerms: dictionaryTerms
@@ -137,15 +144,19 @@ public actor GeminiService {
         return splitOriginalAndStructured(from: cleaned)
     }
 
-    // MARK: - Transform Existing Text Into Any Eloquent Pill Style (Polish, Key points, Formal, Short, Long, Prompt)
+    // MARK: - Transform Existing Text (Rewriting Text with Gemini 3.5 Flash-Lite & Minimal Thinking)
     public func transformText(
         sourceText: String,
         apiKey: String,
-        modelId: String,
+        modelId: String = rewritingModelId,
         targetMode: OutputMode,
         customSystemInstruction: String,
         dictionaryTerms: [String]
     ) async throws -> String {
+        if targetMode == .direct {
+            return sourceText
+        }
+
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else {
             throw GeminiServiceError.missingApiKey
@@ -158,7 +169,7 @@ public actor GeminiService {
             dictionaryTerms: dictionaryTerms
         )
 
-        let effectiveModel = modelId.contains("transcribe") ? "gemini-3.8-flash" : modelId
+        let effectiveModel = Self.rewritingModelId
         let prompt = """
         Transform the following spoken transcript using the '\(targetMode.title)' style rules in your system instructions.
         Output ONLY the final transformed text with no preamble or commentary:
@@ -174,7 +185,8 @@ public actor GeminiService {
                 modelId: effectiveModel,
                 systemInstruction: systemPrompt,
                 base64Audio: nil,
-                userDirective: prompt
+                userDirective: prompt,
+                thinkingLevel: "minimal"
             )
             let cleaned = cleanModelOutput(res)
             if !cleaned.isEmpty { return cleaned }
@@ -187,7 +199,8 @@ public actor GeminiService {
             modelId: effectiveModel,
             systemInstruction: systemPrompt,
             base64Audio: nil,
-            userDirective: prompt
+            userDirective: prompt,
+            thinkingLevel: "minimal"
         )
         return cleanModelOutput(fallback)
     }
@@ -198,7 +211,8 @@ public actor GeminiService {
         modelId: String,
         systemInstruction: String,
         base64Audio: String?,
-        userDirective: String
+        userDirective: String,
+        thinkingLevel: String? = nil
     ) async throws -> String {
         let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/interactions")!
         var request = URLRequest(url: url)
@@ -228,6 +242,12 @@ public actor GeminiService {
             body["system_instruction"] = systemInstruction
         }
 
+        if let level = thinkingLevel {
+            body["generation_config"] = [
+                "thinking_level": level
+            ]
+        }
+
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await session.data(for: request)
@@ -252,7 +272,8 @@ public actor GeminiService {
         modelId: String,
         systemInstruction: String,
         base64Audio: String?,
-        userDirective: String
+        userDirective: String,
+        thinkingLevel: String? = nil
     ) async throws -> String {
         let encodedModel = modelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? modelId
         let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):generateContent")!
@@ -287,6 +308,14 @@ public actor GeminiService {
             body["systemInstruction"] = [
                 "parts": [
                     ["text": systemInstruction]
+                ]
+            ]
+        }
+
+        if let level = thinkingLevel {
+            body["generationConfig"] = [
+                "thinkingConfig": [
+                    "thinkingLevel": level
                 ]
             ]
         }

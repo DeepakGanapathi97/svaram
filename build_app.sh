@@ -22,6 +22,7 @@ fi
 cp ".build/release/Svaram" "$APP_DIR/Contents/MacOS/Svaram"
 cp "macos/Info.plist" "$APP_DIR/Contents/Info.plist"
 cp "assets/icons/macos/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+cp "assets/icons/svaram-icon-1024.png" "$APP_DIR/Contents/Resources/AppIcon.png"
 chmod +x "$APP_DIR/Contents/MacOS/Svaram"
 
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"

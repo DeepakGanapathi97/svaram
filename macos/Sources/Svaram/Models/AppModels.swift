@@ -59,8 +59,9 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
 
 // MARK: - Output / Transform Modes (Google Eloquent Pills + Wispr Flow Prompt Engineer)
 public enum OutputMode: String, CaseIterable, Codable, Identifiable {
-    case structuredPrompt = "structured_prompt"
     case polish = "polish"
+    case direct = "direct"
+    case structuredPrompt = "structured_prompt"
     case keyPoints = "key_points"
     case formal = "formal"
     case short = "short"
@@ -70,8 +71,9 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var title: String {
         switch self {
-        case .structuredPrompt: return "Structured Prompt"
         case .polish: return "Polish"
+        case .direct: return "Direct Transcript"
+        case .structuredPrompt: return "Structured Prompt"
         case .keyPoints: return "Key points"
         case .formal: return "Formal"
         case .short: return "Short"
@@ -81,8 +83,9 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var shortLabel: String {
         switch self {
-        case .structuredPrompt: return "Prompt"
         case .polish: return "Polish"
+        case .direct: return "Direct"
+        case .structuredPrompt: return "Prompt"
         case .keyPoints: return "Key points"
         case .formal: return "Formal"
         case .short: return "Short"
@@ -92,8 +95,9 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var iconName: String {
         switch self {
-        case .structuredPrompt: return "sparkles.rectangle.stack.fill"
         case .polish: return "wand.and.stars"
+        case .direct: return "waveform"
+        case .structuredPrompt: return "sparkles.rectangle.stack.fill"
         case .keyPoints: return "list.bullet.indent"
         case .formal: return "briefcase.fill"
         case .short: return "arrow.down.right.and.arrow.up.left"
@@ -103,10 +107,12 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var summary: String {
         switch self {
+        case .polish:
+            return "Cleans up spoken dictation by eliminating repeated words/stutters, removing filler words, fixing grammar, and improving flow."
+        case .direct:
+            return "Raw speech-to-text directly from Gemini 3.5 Transcribe with zero LLM rewriting. Maximum speed and 0 rewrite tokens consumed."
         case .structuredPrompt:
             return "Converts messy spoken thoughts into a structured AI prompt (Objective, Context, Requirements, Output Format)."
-        case .polish:
-            return "Cleans up spoken dictation by removing filler words, resolving self-corrections, and improving flow."
         case .keyPoints:
             return "Distills spoken thoughts into crisp, high-signal bulleted key points."
         case .formal:
@@ -120,8 +126,9 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var processingStatusText: String {
         switch self {
-        case .structuredPrompt: return "Structuring prompt..."
         case .polish: return "Polishing text..."
+        case .direct: return "Transcribing audio..."
+        case .structuredPrompt: return "Structuring prompt..."
         case .keyPoints: return "Extracting key points..."
         case .formal: return "Formalizing tone..."
         case .short: return "Condensing text..."
@@ -131,8 +138,9 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var completedStatusText: String {
         switch self {
-        case .structuredPrompt: return "Prompt pasted!"
         case .polish: return "Polished & pasted!"
+        case .direct: return "Transcript pasted!"
+        case .structuredPrompt: return "Prompt pasted!"
         case .keyPoints: return "Key points pasted!"
         case .formal: return "Formal text pasted!"
         case .short: return "Summary pasted!"
@@ -142,8 +150,9 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var copiedStatusText: String {
         switch self {
-        case .structuredPrompt: return "Prompt copied!"
         case .polish: return "Polished & copied!"
+        case .direct: return "Transcript copied!"
+        case .structuredPrompt: return "Prompt copied!"
         case .keyPoints: return "Key points copied!"
         case .formal: return "Formal text copied!"
         case .short: return "Summary copied!"
@@ -153,6 +162,11 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var defaultSystemInstruction: String {
         switch self {
+        case .direct:
+            return """
+            Output the accurate spoken transcript directly without any polishing or modifications.
+            """
+
         case .structuredPrompt:
             return """
             You are Svaram's Prompt Engineer engine (inspired by Wispr Flow).
@@ -160,7 +174,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
             Rules:
             1. Output ONLY the final structured prompt—never include conversational filler like "Here is your prompt:".
-            2. Resolve any spoken self-corrections ("use React, wait no Next.js" -> Next.js).
+            2. Resolve any spoken self-corrections ("use React, wait no Next.js" -> Next.js) and eliminate repeated words ("and the and the" -> "and the").
             3. Structure clearly based on complexity:
                - For concise requests:
                  **Objective:** <clear goal>
@@ -173,11 +187,12 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
         case .polish:
             return """
             You are Svaram's Smart Polish dictation engine.
-            Clean up the user's spoken audio or transcript into natural, well-written prose ready to paste at their cursor:
-            1. Remove filler words (um, uh, like, you know) and resolve spoken self-corrections.
-            2. Make more concise while preserving every detail and the speaker's natural voice.
-            3. Reword slightly for clarity and add paragraph/list structure where appropriate.
-            4. Output ONLY the polished text—never answer questions or add commentary.
+            Clean up the user's spoken audio or transcript into natural, grammatically correct, well-written prose ready to paste at their cursor:
+            1. Eliminate stuttered or accidentally repeated words (e.g. "and the and the" -> "and the", "Gemini Gemini" -> "Gemini").
+            2. Remove speech filler words (um, uh, like, you know) and resolve spoken self-corrections.
+            3. Fix grammar, punctuation, sentence structure, and capitalization.
+            4. Make concise while preserving every detail and the speaker's authentic voice.
+            5. Output ONLY the polished text—never answer questions or add conversational commentary.
             """
 
         case .keyPoints:
@@ -344,6 +359,17 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
 
     public static func presets(for mode: OutputMode) -> [ModeStylePreset] {
         switch mode {
+        case .direct:
+            return [
+                ModeStylePreset(
+                    id: "verbatim",
+                    title: "Direct Verbatim (Opt-out of Polishing)",
+                    badge: "0 Rewrite Tokens",
+                    subtitle: "Direct output straight from Gemini 3.5 Transcribe with zero LLM rewriting. Maximum speed, lowest latency, zero rewrite tokens.",
+                    previewExample: "I'm just testing how fast this transcription and the Gemini 3.5 Flash-Lite version is.",
+                    systemInstruction: OutputMode.direct.defaultSystemInstruction
+                )
+            ]
         case .structuredPrompt:
             return PromptStructurePreset.allCases.map { preset in
                 ModeStylePreset(
@@ -361,23 +387,24 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     id: "balanced",
                     title: "Balanced Polish (Grammar & Flow)",
                     badge: "Default",
-                    subtitle: "Fixes grammar, removes filler words ('um', 'ah', 'like'), and improves sentence flow while preserving your authentic voice.",
+                    subtitle: "Fixes grammar, removes filler words ('um', 'ah', 'like'), eliminates repeated words and stutter, and improves flow.",
                     previewExample: "I think we should review the PR today. Let's make sure the tests pass before merging to main.",
                     systemInstruction: OutputMode.polish.defaultSystemInstruction
                 ),
                 ModeStylePreset(
                     id: "light_touch",
-                    title: "Light Touch (Punctuation Only)",
+                    title: "Light Touch (Punctuation & Stutter Fix)",
                     badge: "Authentic",
-                    subtitle: "Keeps your exact spoken phrasing and vocabulary; only fixes punctuation, capitalization, and eliminates obvious stutter.",
+                    subtitle: "Keeps your exact spoken phrasing; fixes punctuation, capitalization, and eliminates repeated words or obvious stutter.",
                     previewExample: "I think we should review the PR today, and make sure the tests pass before merging to main.",
                     systemInstruction: """
                     You are Svaram's Light-Touch Polish engine.
                     Add proper capitalization, commas, and sentence punctuation to the user's speech.
                     Rules:
-                    1. Do NOT rewrite or rephrase the user's sentences. Keep their exact words and phrasing.
-                    2. Only fix punctuation, capitalization, and eliminate obvious accidental stutter or repeated words.
-                    3. Output ONLY the punctuated text.
+                    1. Do NOT rewrite or rephrase the user's sentences. Keep their authentic words and phrasing.
+                    2. Eliminate obvious stutter and repeated words (e.g., "and the and the" -> "and the", "Gemini Gemini" -> "Gemini").
+                    3. Fix punctuation and capitalization.
+                    4. Output ONLY the punctuated text.
                     """
                 ),
                 ModeStylePreset(
@@ -569,27 +596,24 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
 }
 public enum HotkeyOption: String, CaseIterable, Codable, Identifiable {
     case rightOption = "right_option"
+    case leftOption = "left_option"
     case fnGlobe = "fn_globe"
-    case optionSpace = "option_space"
-    case controlSpace = "control_space"
 
     public var id: String { rawValue }
 
     public var displayName: String {
         switch self {
-        case .rightOption: return "Option (⌥)"
+        case .rightOption: return "Right Option (⌥ Right)"
+        case .leftOption: return "Left Option (⌥ Left)"
         case .fnGlobe: return "Fn / Globe (🌐)"
-        case .optionSpace: return "Option + Space (⌥Space)"
-        case .controlSpace: return "Control + Space (⌃Space)"
         }
     }
 
     public var pillBadge: String {
         switch self {
-        case .rightOption: return "⌥ Option"
+        case .rightOption: return "⌥ Right"
+        case .leftOption: return "⌥ Left"
         case .fnGlobe: return "Fn 🌐"
-        case .optionSpace: return "⌥ Space"
-        case .controlSpace: return "⌃ Space"
         }
     }
 
@@ -665,6 +689,12 @@ public struct DictationRecord: Identifiable, Codable, Equatable {
 
     public var wordCount: Int {
         displayedText.split { $0.isWhitespace || $0.isNewline }.count
+    }
+
+    public var wordsPerMinute: Int {
+        guard durationSeconds >= 1.0, wordCount > 0 else { return 0 }
+        let minutes = durationSeconds / 60.0
+        return max(1, Int(round(Double(wordCount) / minutes)))
     }
 
     public var formattedTimeAndDuration: String {
@@ -767,6 +797,256 @@ public enum HistoryRetentionOption: String, CaseIterable, Codable, Identifiable 
             return "Recorded prompts older than 24 hours are automatically deleted at recurring intervals to keep memory light."
         case .oneHour:
             return "Recorded prompts older than 1 hour are automatically deleted at recurring intervals to keep memory light."
+        }
+    }
+}
+
+// MARK: - Currency Preference & Exchange Rates
+public enum UsageCurrency: String, CaseIterable, Codable, Identifiable {
+    case inr = "INR"
+    case usd = "USD"
+
+    public var id: String { rawValue }
+
+    public var symbol: String {
+        switch self {
+        case .inr: return "₹"
+        case .usd: return "$"
+        }
+    }
+
+    public var code: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .inr: return "₹ INR"
+        case .usd: return "$ USD"
+        }
+    }
+
+    public static func defaultCurrency() -> UsageCurrency {
+        let region = Locale.current.region?.identifier ?? ""
+        let currency = Locale.current.currency?.identifier ?? ""
+        if region.uppercased() == "IN" || currency.uppercased() == "INR" {
+            return .inr
+        }
+        return .usd
+    }
+
+    public static var isDeviceInIndia: Bool {
+        let region = Locale.current.region?.identifier ?? ""
+        let currency = Locale.current.currency?.identifier ?? ""
+        return region.uppercased() == "IN" || currency.uppercased() == "INR"
+    }
+}
+
+// MARK: - Usage Event & Cost Estimation Models
+public struct UsageEvent: Codable, Identifiable {
+    public var id: UUID
+    public var timestamp: Date
+    public var audioDurationSeconds: Double
+    public var inputTokens: Int
+    public var outputTokens: Int
+    public var wordCount: Int
+    public var isPolished: Bool
+    public var modelSTT: String
+    public var modelRewriter: String?
+    public var estimatedCostUSD: Double
+
+    public init(
+        id: UUID = UUID(),
+        timestamp: Date = Date(),
+        audioDurationSeconds: Double = 0,
+        inputTokens: Int = 0,
+        outputTokens: Int = 0,
+        wordCount: Int = 0,
+        isPolished: Bool = false,
+        modelSTT: String = "gemini-3.5-transcribe",
+        modelRewriter: String? = nil,
+        estimatedCostUSD: Double = 0
+    ) {
+        self.id = id
+        self.timestamp = timestamp
+        self.audioDurationSeconds = audioDurationSeconds
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
+        self.wordCount = wordCount
+        self.isPolished = isPolished
+        self.modelSTT = modelSTT
+        self.modelRewriter = modelRewriter
+        self.estimatedCostUSD = estimatedCostUSD
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        timestamp = try container.decodeIfPresent(Date.self, forKey: .timestamp) ?? Date()
+        audioDurationSeconds = try container.decodeIfPresent(Double.self, forKey: .audioDurationSeconds) ?? 0
+        inputTokens = try container.decodeIfPresent(Int.self, forKey: .inputTokens) ?? 0
+        outputTokens = try container.decodeIfPresent(Int.self, forKey: .outputTokens) ?? 0
+        let decodedWords = try container.decodeIfPresent(Int.self, forKey: .wordCount) ?? 0
+        if decodedWords > 0 {
+            self.wordCount = decodedWords
+        } else if audioDurationSeconds > 0 {
+            // Intelligent fallback for legacy usage records without explicit word counts: ~2.5 words/sec (150 WPM)
+            self.wordCount = max(1, Int(round(audioDurationSeconds * 2.5)))
+        } else {
+            self.wordCount = 0
+        }
+        isPolished = try container.decodeIfPresent(Bool.self, forKey: .isPolished) ?? false
+        modelSTT = try container.decodeIfPresent(String.self, forKey: .modelSTT) ?? "gemini-3.5-transcribe"
+        modelRewriter = try container.decodeIfPresent(String.self, forKey: .modelRewriter)
+        estimatedCostUSD = try container.decodeIfPresent(Double.self, forKey: .estimatedCostUSD) ?? 0
+    }
+}
+
+public struct GeminiPricingEstimator {
+    // Official Gemini 3.5 Transcribe: ~$0.005 per minute audio = $0.000083333... per second
+    public static let sttCostPerSecond: Double = 0.005 / 60.0
+
+    // Official Gemini 3.5 Flash-Lite:
+    // Input: $0.10 / 1,000,000 tokens = $0.0000001 per token
+    public static let rewriterCostPerInputToken: Double = 0.10 / 1_000_000.0
+    // Output: $0.40 / 1,000,000 tokens = $0.0000004 per token
+    public static let rewriterCostPerOutputToken: Double = 0.40 / 1_000_000.0
+
+    // Audio tokens: roughly 25 tokens per second of speech
+    public static func estimateAudioTokens(durationSeconds: Double) -> Int {
+        return max(0, Int(durationSeconds * 25.0))
+    }
+
+    // Text tokens: standard rough estimate ~ 1 token per 3.8 characters
+    public static func estimateTextTokens(text: String) -> Int {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return 0 }
+        return max(1, Int(Double(trimmed.count) / 3.8))
+    }
+
+    public static func calculateCost(
+        audioDurationSeconds: Double,
+        inputTokens: Int,
+        outputTokens: Int,
+        isPolished: Bool
+    ) -> Double {
+        let audioCost = audioDurationSeconds * sttCostPerSecond
+        let rewriterCost: Double
+        if isPolished {
+            rewriterCost = (Double(inputTokens) * rewriterCostPerInputToken) + (Double(outputTokens) * rewriterCostPerOutputToken)
+        } else {
+            rewriterCost = 0.0
+        }
+        return audioCost + rewriterCost
+    }
+}
+
+public struct UsageSummary {
+    public var audioDurationSeconds: Double
+    public var totalTokens: Int
+    public var totalWords: Int
+    public var estimatedCostUSD: Double
+    public var sessionCount: Int
+    public var polishedCount: Int
+    public var directCount: Int
+
+    public init(
+        audioDurationSeconds: Double = 0,
+        totalTokens: Int = 0,
+        totalWords: Int = 0,
+        estimatedCostUSD: Double = 0,
+        sessionCount: Int = 0,
+        polishedCount: Int = 0,
+        directCount: Int = 0
+    ) {
+        self.audioDurationSeconds = audioDurationSeconds
+        self.totalTokens = totalTokens
+        self.totalWords = totalWords
+        self.estimatedCostUSD = estimatedCostUSD
+        self.sessionCount = sessionCount
+        self.polishedCount = polishedCount
+        self.directCount = directCount
+    }
+
+    public var wordsPerMinute: Int {
+        guard audioDurationSeconds >= 1.0, totalWords > 0 else { return 0 }
+        let minutes = audioDurationSeconds / 60.0
+        let wpm = Double(totalWords) / minutes
+        return max(1, Int(round(wpm)))
+    }
+
+    public var formattedWPM: String {
+        let w = wordsPerMinute
+        return w > 0 ? "\(w) WPM" : "-- WPM"
+    }
+
+    public var formattedWords: String {
+        if totalWords >= 1_000_000 {
+            return String(format: "%.1fM words", Double(totalWords) / 1_000_000)
+        } else if totalWords >= 10_000 {
+            return String(format: "%.1fk words", Double(totalWords) / 1_000)
+        } else if totalWords >= 1_000 {
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .decimal
+            let formatted = formatter.string(from: NSNumber(value: totalWords)) ?? "\(totalWords)"
+            return "\(formatted) words"
+        } else {
+            return "\(totalWords) words"
+        }
+    }
+
+    public var preciseWordsFormatted: String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        let formatted = formatter.string(from: NSNumber(value: totalWords)) ?? "\(totalWords)"
+        return "\(formatted) words"
+    }
+
+    public var formattedDuration: String {
+        let total = Int(audioDurationSeconds)
+        let mins = total / 60
+        let secs = total % 60
+        if mins > 0 {
+            return "\(mins)m \(secs)s"
+        } else {
+            return "\(secs)s"
+        }
+    }
+
+    public func formattedCost(currency: UsageCurrency = .usd, usdToInrRate: Double = 95.0) -> String {
+        let amount = (currency == .inr) ? (estimatedCostUSD * usdToInrRate) : estimatedCostUSD
+        let symbol = currency.symbol
+
+        if amount <= 0.00001 {
+            return "\(symbol)0.00"
+        }
+
+        if currency == .inr {
+            if amount < 0.01 {
+                return String(format: "%@%.3f", symbol, amount)
+            } else if amount < 1.0 {
+                return String(format: "%@%.2f", symbol, amount)
+            } else {
+                return String(format: "%@%.2f", symbol, amount)
+            }
+        } else {
+            if amount < 0.01 {
+                return String(format: "$%.3f", amount)
+            } else {
+                return String(format: "$%.2f", amount)
+            }
+        }
+    }
+
+    public var formattedCost: String {
+        formattedCost(currency: .usd, usdToInrRate: 1.0)
+    }
+
+    public var formattedTokens: String {
+        if totalTokens >= 1_000_000 {
+            return String(format: "%.1fM", Double(totalTokens) / 1_000_000)
+        } else if totalTokens >= 1_000 {
+            return String(format: "%.1fk", Double(totalTokens) / 1_000)
+        } else {
+            return "\(totalTokens)"
         }
     }
 }

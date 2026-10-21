@@ -86,7 +86,8 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         recorder.stop()
         stopRecordingCleanup()
 
-        NSSound(named: "Pop")?.play()
+        // Crisp, clean completion confirmation sound
+        NSSound(named: "Tink")?.play()
 
         defer {
             try? FileManager.default.removeItem(at: fileURL)
@@ -106,7 +107,8 @@ public final class AudioCaptureService: NSObject, ObservableObject {
             try? FileManager.default.removeItem(at: fileURL)
         }
         stopRecordingCleanup()
-        NSSound(named: "Bottle")?.play()
+        // Distinct abort/cancel sound (only plays when cancelling in between)
+        NSSound(named: "Pop")?.play()
     }
 
     private func stopRecordingCleanup() {
