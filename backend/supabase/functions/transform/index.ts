@@ -76,7 +76,7 @@ serve(async (req) => {
       generationConfig: {
         temperature: 0.3,
         thinkingConfig: {
-          thinkingBudget: 0,
+          thinkingLevel: "minimal",
         },
       },
     };

@@ -191,7 +191,7 @@ serve(async (req) => {
         generationConfig: {
           temperature: 0.3,
           thinkingConfig: {
-            thinkingBudget: 0, // Strict zero-thinking budget to save cost & latency
+            thinkingLevel: "minimal",
           },
         },
       };

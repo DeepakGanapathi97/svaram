@@ -232,6 +232,67 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         }
     }
 
+    // MARK: - Deep Link / URL Scheme Handling (svaram://auth/callback, svaram://payment/success)
+    public func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            handleIncomingUrl(url)
+        }
+    }
+
+    private func handleIncomingUrl(_ url: URL) {
+        guard url.scheme == "svaram" else { return }
+
+        // 1. Handle Payment Success: svaram://payment/success
+        if url.host == "payment" || url.path.contains("payment") {
+            Task {
+                await AppState.shared.refreshWalletStatus()
+                AppState.shared.pillState = .completed("Wallet Updated")
+                AppState.shared.schedulePillReset(after: 3.0)
+            }
+            return
+        }
+
+        // 2. Handle Auth Callback: svaram://auth/callback?access_token=...&email=...
+        if url.host == "auth" || url.path.contains("auth") {
+            guard let components = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return }
+            var token: String?
+            var email: String?
+
+            if let items = components.queryItems {
+                for item in items {
+                    if item.name == "access_token" || item.name == "jwt" || item.name == "token" {
+                        token = item.value
+                    } else if item.name == "email" {
+                        email = item.value
+                    }
+                }
+            }
+
+            if let fragment = components.fragment {
+                let pairs = fragment.components(separatedBy: "&")
+                for pair in pairs {
+                    let kv = pair.components(separatedBy: "=")
+                    if kv.count == 2 {
+                        let k = kv[0]
+                        let v = kv[1].removingPercentEncoding ?? kv[1]
+                        if k == "access_token" || k == "jwt" || k == "token" {
+                            token = v
+                        } else if k == "email" {
+                            email = v
+                        }
+                    }
+                }
+            }
+
+            if let validToken = token, !validToken.isEmpty {
+                AppState.shared.saveAuthToken(jwt: validToken, email: email ?? "User")
+                AppState.shared.pillState = .completed("Signed in to Svaram")
+                AppState.shared.schedulePillReset(after: 3.0)
+                showHubWindow()
+            }
+        }
+    }
+
     private func setupMainMenu() {
         let mainMenu = NSMenu()
 

@@ -619,7 +619,7 @@ public struct HubWindowView: View {
 
                             HStack(spacing: 12) {
                                 Button {
-                                    if let url = URL(string: "https://svaram.app/auth/login") {
+                                    if let url = URL(string: "https://svaram-app.vercel.app") {
                                         NSWorkspace.shared.open(url)
                                     }
                                 } label: {
