@@ -91,6 +91,7 @@ public final class AppState: ObservableObject {
 
     // MARK: - Pay-As-You-Go Wallet & Account State
     @Published public var walletState: WalletState = .initialGuest
+    @Published public var isRefreshingWallet: Bool = false
     @Published public var isDeveloperByokEnabled: Bool = false {
         didSet {
             UserDefaults.standard.set(isDeveloperByokEnabled, forKey: "svara.isDeveloperByokEnabled")
@@ -146,9 +147,18 @@ public final class AppState: ObservableObject {
     // MARK: - Pay-As-You-Go Wallet Actions
     public func refreshWalletStatus() async {
         guard !isDeveloperByokEnabled else { return }
+        await MainActor.run { isRefreshingWallet = true }
+        defer {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                self.isRefreshingWallet = false
+            }
+        }
         do {
             let status = try await SvaramBackendService.shared.fetchWalletStatus()
-            self.walletState = status
+            await MainActor.run {
+                self.walletState = status
+            }
         } catch {
             print("Failed to fetch wallet status: \(error)")
         }

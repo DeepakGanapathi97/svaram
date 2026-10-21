@@ -60,13 +60,17 @@ public struct HubWindowView: View {
     // MARK: - Left Sidebar (Google AI Edge Eloquent Style)
     private var sidebarView: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Top Brand Header (Clean "Svaram" wordmark — no star icon or "AI Voice")
-            Text("Svaram")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(EloquentTheme.textPrimary)
-                .padding(.horizontal, 24)
-                .padding(.top, 28)
-                .padding(.bottom, 26)
+            // Top Brand Header: App Icon + Svaram Wordmark
+            HStack(spacing: 12) {
+                appIconView
+
+                Text("Svaram")
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundStyle(EloquentTheme.textPrimary)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 26)
+            .padding(.bottom, 24)
 
             // Navigation Pill Items
             VStack(alignment: .leading, spacing: 6) {
@@ -715,11 +719,15 @@ public struct HubWindowView: View {
                                 } label: {
                                     Image(systemName: "arrow.clockwise")
                                         .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                        .foregroundStyle(appState.isRefreshingWallet ? EloquentTheme.googleBlue : EloquentTheme.textSecondary)
+                                        .rotationEffect(.degrees(appState.isRefreshingWallet ? 360 : 0))
+                                        .animation(appState.isRefreshingWallet ? .linear(duration: 0.7).repeatForever(autoreverses: false) : .default, value: appState.isRefreshingWallet)
                                         .padding(8)
                                         .background(EloquentTheme.canvasBg, in: Circle())
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(appState.isRefreshingWallet)
+                                .help("Sync latest wallet balance from cloud")
                             }
                             .padding(14)
                             .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
@@ -1524,6 +1532,48 @@ public struct HubWindowView: View {
         }
         return sections
     }
+    // MARK: - App Icon Rendering (Icon Left of Svaram Title)
+    private var appIconView: some View {
+        Group {
+            if let img = loadAppIconImage() {
+                Image(nsImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                SvaramVectorIconView()
+            }
+        }
+        .frame(width: 30, height: 30)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.2), lineWidth: 0.8)
+        )
+        .shadow(color: Color.black.opacity(0.12), radius: 2.5, x: 0, y: 1.5)
+    }
+
+    private func loadAppIconImage() -> NSImage? {
+        if let img = NSImage(named: "AppIcon"), img.isValid {
+            return img
+        }
+        if let resPath = Bundle.main.path(forResource: "AppIcon", ofType: "icns"),
+           let img = NSImage(contentsOfFile: resPath), img.isValid {
+            return img
+        }
+        if let resPath = Bundle.main.path(forResource: "AppIcon", ofType: "png"),
+           let img = NSImage(contentsOfFile: resPath), img.isValid {
+            return img
+        }
+        if let img = NSImage(contentsOfFile: "assets/icons/svaram-icon-1024.png"), img.isValid {
+            return img
+        }
+        let appIcon = NSApplication.shared.applicationIconImage
+        if appIcon.isValid && appIcon.size.width > 0 {
+            return appIcon
+        }
+        return nil
+    }
+
 }
 
 // MARK: - Google AI Edge Eloquent Dictation Card Component (Matches Screenshot Pixel-for-Pixel)
@@ -1682,6 +1732,46 @@ private struct EloquentSparkleLogo: View {
                     endPoint: CGPoint(x: w, y: h)
                 )
             )
+        }
+    }
+}
+
+
+// MARK: - Svaram Vector Icon View (Pixel-perfect tactile obsidian squircle + waveform)
+public struct SvaramVectorIconView: View {
+    public init() {}
+
+    public var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.11, green: 0.11, blue: 0.14), Color(red: 0.05, green: 0.05, blue: 0.07)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            HStack(spacing: 2.2) {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(Color(red: 0.94, green: 0.94, blue: 0.96))
+                    .frame(width: 2.6, height: 9.5)
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(Color(red: 0.94, green: 0.94, blue: 0.96))
+                    .frame(width: 2.6, height: 16.0)
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(Color(red: 0.94, green: 0.94, blue: 0.96))
+                    .frame(width: 2.6, height: 21.0)
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(red: 0.98, green: 0.75, blue: 0.14), Color(red: 0.96, green: 0.62, blue: 0.04)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 2.6, height: 15.0)
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(Color(red: 0.94, green: 0.94, blue: 0.96))
+                    .frame(width: 2.6, height: 8.5)
+            }
         }
     }
 }
