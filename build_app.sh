@@ -3,6 +3,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+echo "==> Terminating any running Svaram instances..."
+killall Svaram 2>/dev/null || pkill -x Svaram 2>/dev/null || true
+killall Svara 2>/dev/null || pkill -x Svara 2>/dev/null || true
+sleep 0.5
+
 echo "==> Compiling Svaram (Release arm64)..."
 swift build -c release
 
@@ -50,3 +55,7 @@ touch "$TARGET_APP"
 
 echo "==> Done! Installed $TARGET_APP"
 ls -lh "$TARGET_APP/Contents/MacOS/Svaram" "$TARGET_APP/Contents/Resources/AppIcon.icns"
+
+echo "==> Launching latest Svaram app..."
+open "$TARGET_APP"
+echo "==> Svaram is now running with all latest UI updates on your desktop!"
