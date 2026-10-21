@@ -25,7 +25,13 @@ local.properties
 # Local secrets & user environment
 .env
 .env.*
+!.env.example
 *.iconset/
+
+# Supabase & Vercel local cache
+.temp/
+**/supabase/.temp/
+.vercel/
 
 # Build artifacts & media
 dist/

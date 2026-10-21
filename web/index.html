@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Svaram — Voice-to-Text for Thinkers & Builders | 100% Pay-As-You-Go</title>
+  <meta name="description" content="AI voice dictation for macOS & Android with zero monthly subscriptions. Pay ₹1 for 1 minute of voice dictation. Free unlimited formatting and prompt restructuring.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              900: '#1e3a8a',
+            },
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #0b0f19;
+      color: #f1f5f9;
+    }
+    .gradient-glow {
+      background: radial-gradient(circle at 50% 20%, rgba(59, 130, 246, 0.15), transparent 70%);
+    }
+    .glass-card {
+      background: rgba(17, 24, 39, 0.7);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .glass-card:hover {
+      border-color: rgba(59, 130, 246, 0.3);
+    }
+  </style>
+</head>
+<body class="min-h-screen gradient-glow text-slate-100 antialiased selection:bg-blue-600 selection:text-white">
+
+  <!-- Navigation -->
+  <header class="sticky top-0 z-50 backdrop-blur-md bg-slate-950/70 border-b border-slate-800/80">
+    <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center font-bold text-white shadow-lg shadow-blue-500/25">
+          Sv
+        </div>
+        <div>
+          <span class="font-bold text-lg tracking-tight text-white">Svaram</span>
+          <span class="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 font-semibold border border-blue-500/20 ml-1.5">PAYG</span>
+        </div>
+      </div>
+
+      <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-slate-300">
+        <a href="#why-svaram" class="hover:text-white transition">Why PAYG?</a>
+        <a href="#calculator" class="hover:text-white transition">Savings Calculator</a>
+        <a href="#pricing" class="hover:text-white transition">Top-Up Packs</a>
+        <a href="#download" class="hover:text-white transition">macOS App</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <button id="auth-btn" onclick="openAuthModal()" class="px-4 py-2 text-sm font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition">
+          Sign In
+        </button>
+        <a href="#pricing" class="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg shadow-md shadow-blue-600/30 transition">
+          Get Started
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <main class="max-w-6xl mx-auto px-6 pt-16 pb-24">
+    <div class="text-center max-w-3xl mx-auto">
+      <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-400 text-xs font-semibold uppercase tracking-wider mb-6">
+        <span class="w-2 h-2 rounded-full bg-blue-400 animate-pulse"></span>
+        Zero Subscriptions. Zero Expiry. 10 Free Dictations on Signup.
+      </div>
+
+      <h1 class="text-4xl md:text-6xl font-extrabold tracking-tight text-white leading-tight">
+        Voice-to-Text for Thinkers.<br>
+        <span class="bg-gradient-to-r from-blue-400 via-indigo-300 to-purple-400 bg-clip-text text-transparent">
+          Pay Only For What You Speak.
+        </span>
+      </h1>
+
+      <p class="mt-6 text-lg text-slate-400 leading-relaxed">
+        Stop paying ₹1,425/month for subscriptions you barely use. Svaram turns your voice into structured prompts, emails, and notes with Gemini 3.5. 
+        <br class="hidden sm:inline">
+        <strong class="text-slate-200 font-semibold">₹1 = 1 Minute of Voice Dictation.</strong> Text rewrites are unlimited and free.
+      </p>
+
+      <div class="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
+        <a href="#pricing" class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold shadow-lg shadow-blue-600/30 text-center transition flex items-center justify-center gap-2">
+          <span>Start Free with 10 Dictations</span>
+          <span>→</span>
+        </a>
+        <a href="#calculator" class="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 font-semibold border border-slate-700 text-center transition">
+          Calculate Your Savings
+        </a>
+      </div>
+
+      <!-- Quick Stats -->
+      <div class="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-4 text-left">
+        <div class="p-4 rounded-xl glass-card">
+          <div class="text-2xl font-bold text-white font-mono">₹1 / min</div>
+          <div class="text-xs text-slate-400 mt-1">Simple prepaid rate</div>
+        </div>
+        <div class="p-4 rounded-xl glass-card">
+          <div class="text-2xl font-bold text-emerald-400 font-mono">0 Expiry</div>
+          <div class="text-xs text-slate-400 mt-1">Credits never expire</div>
+        </div>
+        <div class="p-4 rounded-xl glass-card">
+          <div class="text-2xl font-bold text-blue-400 font-mono">0.7s</div>
+          <div class="text-xs text-slate-400 mt-1">Instant text rewrite</div>
+        </div>
+        <div class="p-4 rounded-xl glass-card">
+          <div class="text-2xl font-bold text-purple-400 font-mono">10 Free</div>
+          <div class="text-xs text-slate-400 mt-1">Full dictations on signup</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Savings Calculator Section -->
+    <section id="calculator" class="mt-28">
+      <div class="p-8 sm:p-12 rounded-2xl glass-card border border-blue-500/20">
+        <div class="max-w-2xl">
+          <h2 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Interactive Savings Calculator</h2>
+          <p class="text-slate-400 mt-2 text-sm sm:text-base">
+            See how much you save each month compared to Wispr Flow or Superwhisper subscriptions.
+          </p>
+        </div>
+
+        <div class="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+          <div>
+            <div class="flex justify-between items-center mb-2">
+              <label for="minutes-slider" class="text-sm font-semibold text-slate-300">How many minutes do you dictate per day?</label>
+              <span id="slider-value" class="font-mono text-lg font-bold text-blue-400">3 mins / day</span>
+            </div>
+            <input id="minutes-slider" type="range" min="1" max="25" value="3" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-500">
+            <div class="flex justify-between text-xs text-slate-500 mt-2 font-mono">
+              <span>1 min (Quick thoughts)</span>
+              <span>10 mins (Emails & code)</span>
+              <span>25 mins (Heavy writer)</span>
+            </div>
+
+            <div class="mt-6 space-y-3 text-xs text-slate-400 border-t border-slate-800 pt-4">
+              <div class="flex justify-between">
+                <span>Estimated Monthly Dictation:</span>
+                <span id="monthly-mins" class="font-mono font-semibold text-slate-200">90 minutes</span>
+              </div>
+              <div class="flex justify-between">
+                <span>Estimated Words Produced:</span>
+                <span id="monthly-words" class="font-mono font-semibold text-slate-200">~12,600 words</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Comparison Display -->
+          <div class="grid grid-cols-2 gap-4 bg-slate-950/60 p-6 rounded-xl border border-slate-800">
+            <div class="border-r border-slate-800/80 pr-4">
+              <div class="text-xs text-slate-400 uppercase font-semibold">Typical Subscription</div>
+              <div class="text-xs text-rose-400 font-medium mt-0.5">(Wispr Flow / Monthly)</div>
+              <div class="text-3xl font-bold font-mono text-rose-300 mt-4">₹1,425</div>
+              <div class="text-xs text-slate-500 mt-1">Billed every single month, whether you speak or not.</div>
+            </div>
+            <div class="pl-2">
+              <div class="text-xs text-blue-400 uppercase font-semibold">Svaram PAYG</div>
+              <div class="text-xs text-emerald-400 font-medium mt-0.5">(Pay for what you use)</div>
+              <div id="svaram-cost" class="text-3xl font-bold font-mono text-emerald-400 mt-4">₹90</div>
+              <div id="savings-percent" class="text-xs font-semibold text-emerald-300 mt-1">You save 93% (₹1,335/mo)!</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing / Top-Up Packs Section -->
+    <section id="pricing" class="mt-28">
+      <div class="text-center max-w-2xl mx-auto mb-12">
+        <h2 class="text-3xl font-bold text-white tracking-tight">Simple, Transparent Top-Up Packs</h2>
+        <p class="text-slate-400 mt-3 text-sm sm:text-base">
+          Load credits whenever you need. 1 Credit = 1 Minute of voice dictation. Unlimited formatting & prompt engineering included at zero extra cost.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- Starter Pack -->
+        <div class="p-8 rounded-2xl glass-card flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-mono font-semibold uppercase tracking-wider text-slate-400">Starter Pack</div>
+            <div class="text-4xl font-extrabold text-white mt-4 font-mono">₹99</div>
+            <div class="text-sm text-slate-400 mt-1">100 Credits (~100 Minutes)</div>
+            <ul class="mt-6 space-y-3 text-sm text-slate-300">
+              <li class="flex items-center gap-2">✓ ~14,000 words spoken</li>
+              <li class="flex items-center gap-2">✓ Unlimited text rewrites</li>
+              <li class="flex items-center gap-2">✓ Gemini 3.5 Transcribe STT</li>
+              <li class="flex items-center gap-2">✓ Credits never expire</li>
+            </ul>
+          </div>
+          <button onclick="startTopUp('starter')" class="mt-8 w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold border border-slate-700 transition">
+            Buy Starter Pack (₹99)
+          </button>
+        </div>
+
+        <!-- Standard Pack (Popular) -->
+        <div class="p-8 rounded-2xl glass-card border-blue-500/50 bg-blue-950/20 relative flex flex-col justify-between shadow-xl shadow-blue-500/10">
+          <div class="absolute -top-3.5 right-6 px-3 py-1 rounded-full bg-blue-600 text-white text-xs font-bold uppercase tracking-wider">
+            Most Popular
+          </div>
+          <div>
+            <div class="text-xs font-mono font-semibold uppercase tracking-wider text-blue-400">Standard Pack</div>
+            <div class="text-4xl font-extrabold text-white mt-4 font-mono">₹299</div>
+            <div class="text-sm text-blue-200/80 mt-1">300 Credits (~300 Minutes)</div>
+            <ul class="mt-6 space-y-3 text-sm text-slate-200">
+              <li class="flex items-center gap-2">✓ ~42,000 words spoken</li>
+              <li class="flex items-center gap-2">✓ Lasts 3-4 months for median users</li>
+              <li class="flex items-center gap-2">✓ Gemini 3.5 Flash-Lite Rewriter</li>
+              <li class="flex items-center gap-2">✓ Full macOS & Android sync</li>
+            </ul>
+          </div>
+          <button onclick="startTopUp('standard')" class="mt-8 w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold shadow-lg shadow-blue-600/30 transition">
+            Buy Standard Pack (₹299)
+          </button>
+        </div>
+
+        <!-- Pro Pack -->
+        <div class="p-8 rounded-2xl glass-card flex flex-col justify-between">
+          <div>
+            <div class="text-xs font-mono font-semibold uppercase tracking-wider text-purple-400">Pro Pack</div>
+            <div class="text-4xl font-extrabold text-white mt-4 font-mono">₹999</div>
+            <div class="text-sm text-slate-400 mt-1">1,000 Credits (~1,000 Minutes)</div>
+            <ul class="mt-6 space-y-3 text-sm text-slate-300">
+              <li class="flex items-center gap-2">✓ ~140,000 words spoken</li>
+              <li class="flex items-center gap-2">✓ Lasts nearly a full year</li>
+              <li class="flex items-center gap-2">✓ Priority Edge latency route</li>
+              <li class="flex items-center gap-2">✓ Dedicated Telegram support</li>
+            </ul>
+          </div>
+          <button onclick="startTopUp('pro')" class="mt-8 w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold border border-slate-700 transition">
+            Buy Pro Pack (₹999)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- macOS Download CTA -->
+    <section id="download" class="mt-28">
+      <div class="p-8 sm:p-12 rounded-2xl bg-gradient-to-tr from-slate-900 to-slate-800 border border-slate-700/80 text-center">
+        <h2 class="text-3xl font-bold text-white tracking-tight">Run Svaram on your Mac today</h2>
+        <p class="text-slate-400 mt-3 max-w-xl mx-auto text-sm sm:text-base">
+          Native Swift & SwiftUI application with a floating HUD status pill, hotkey triggers (Double Fn or Caps Lock), and direct text injection into VS Code, Slack, Notion, and terminal.
+        </p>
+
+        <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <a href="https://github.com/deepaksrinivas8/svaram/releases" target="_blank" class="px-6 py-3 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-semibold shadow-md transition flex items-center gap-2">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 0.92-2.87-.9.04-2.01.6-2.65 1.35-.57.65-.98 1.69-.85 2.73 1.01.08 2.05-.51 2.58-1.21z"/></svg>
+            <span>Download for macOS (Apple Silicon / Intel)</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Auth / Account Modal -->
+  <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card max-w-md w-full p-6 rounded-2xl relative border border-slate-700">
+      <button onclick="closeAuthModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-lg">✕</button>
+
+      <div id="auth-view-signin">
+        <h3 class="text-xl font-bold text-white tracking-tight">Sign in to Svaram</h3>
+        <p class="text-sm text-slate-400 mt-1">Access your wallet, view credits, or top up balance.</p>
+
+        <form onsubmit="handleMagicLinkSignIn(event)" class="mt-6 space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Email Address</label>
+            <input id="auth-email" type="email" required placeholder="you@example.com" class="w-full px-3.5 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-blue-500 font-mono text-sm">
+          </div>
+          <button type="submit" id="magic-btn" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition">
+            Send Magic Link
+          </button>
+        </form>
+
+        <div class="mt-4 pt-4 border-t border-slate-800 text-center">
+          <p id="auth-status" class="text-xs text-slate-400"></p>
+        </div>
+      </div>
+
+      <div id="auth-view-wallet" class="hidden">
+        <h3 class="text-xl font-bold text-white tracking-tight">Your Svaram Wallet</h3>
+        <p id="user-email-display" class="text-xs text-slate-400 mt-1 font-mono truncate"></p>
+
+        <div class="mt-6 grid grid-cols-2 gap-3">
+          <div class="p-3 bg-slate-900 rounded-xl border border-slate-800">
+            <div class="text-[11px] text-slate-400 uppercase font-semibold">Free Requests</div>
+            <div id="wallet-free-left" class="text-2xl font-bold font-mono text-emerald-400 mt-1">10</div>
+          </div>
+          <div class="p-3 bg-slate-900 rounded-xl border border-slate-800">
+            <div class="text-[11px] text-slate-400 uppercase font-semibold">Wallet Credits</div>
+            <div id="wallet-balance" class="text-2xl font-bold font-mono text-blue-400 mt-1">0</div>
+          </div>
+        </div>
+
+        <div class="mt-6 space-y-2">
+          <div class="text-xs font-semibold text-slate-300 uppercase">Top Up Credits</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="startTopUp('starter')" class="p-2 text-center rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">
+              <div class="font-bold text-white">Starter</div>
+              <div class="text-slate-400 mt-0.5">₹99</div>
+            </button>
+            <button onclick="startTopUp('standard')" class="p-2 text-center rounded-lg bg-blue-900/30 hover:bg-blue-800/40 border border-blue-500/40 text-xs">
+              <div class="font-bold text-blue-300">Standard</div>
+              <div class="text-blue-200 mt-0.5">₹299</div>
+            </button>
+            <button onclick="startTopUp('pro')" class="p-2 text-center rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs">
+              <div class="font-bold text-white">Pro</div>
+              <div class="text-slate-400 mt-0.5">₹999</div>
+            </button>
+          </div>
+        </div>
+
+        <button onclick="handleSignOut()" class="mt-6 w-full py-2 text-xs font-medium text-slate-400 hover:text-rose-400 border border-slate-800 rounded-lg transition">
+          Sign Out
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800 py-10 text-center text-xs text-slate-500">
+    <div class="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div>© 2026 Svaram. All rights reserved. Private & Proprietary.</div>
+      <div class="flex items-center gap-6">
+        <span>₹1 = 1 Minute of Voice Dictation</span>
+        <span>Made with Gemini 3.5</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const SUPABASE_URL = "https://bphgqkpyuebnqaoosszg.supabase.co";
+    const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJwaGdxa3B5dWVibnFhb29zc3pnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI1ODkzMDIsImV4cCI6MjEwODE2NTMwMn0.h6yFf_wU_zM4H4sO6e7sC9xQ_eZ3w1wX-6P6yB44qK4";
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+    // Interactive Calculator
+    const slider = document.getElementById('minutes-slider');
+    const sliderValue = document.getElementById('slider-value');
+    const monthlyMins = document.getElementById('monthly-mins');
+    const monthlyWords = document.getElementById('monthly-words');
+    const svaramCost = document.getElementById('svaram-cost');
+    const savingsPercent = document.getElementById('savings-percent');
+
+    function updateCalculator() {
+      const minsPerDay = parseInt(slider.value, 10);
+      sliderValue.textContent = `${minsPerDay} mins / day`;
+      const minsPerMonth = minsPerDay * 30;
+      monthlyMins.textContent = `${minsPerMonth} minutes`;
+      monthlyWords.textContent = `~${(minsPerMonth * 140).toLocaleString()} words`;
+
+      const cost = minsPerMonth; // ₹1/min
+      svaramCost.textContent = `₹${cost}`;
+
+      const wisprCost = 1425;
+      const savings = Math.max(0, wisprCost - cost);
+      const percent = Math.round((savings / wisprCost) * 100);
+      savingsPercent.textContent = `You save ${percent}% (₹${savings.toLocaleString()}/mo)!`;
+    }
+
+    slider.addEventListener('input', updateCalculator);
+    updateCalculator();
+
+    // Modal & Auth
+    const authModal = document.getElementById('auth-modal');
+    const viewSignin = document.getElementById('auth-view-signin');
+    const viewWallet = document.getElementById('auth-view-wallet');
+    const authStatus = document.getElementById('auth-status');
+    const authBtn = document.getElementById('auth-btn');
+
+    function openAuthModal() {
+      authModal.classList.remove('hidden');
+      checkSession();
+    }
+
+    function closeAuthModal() {
+      authModal.classList.add('hidden');
+    }
+
+    async function checkSession() {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        authBtn.textContent = "My Wallet";
+        viewSignin.classList.add('hidden');
+        viewWallet.classList.remove('hidden');
+        document.getElementById('user-email-display').textContent = session.user.email;
+        loadWallet(session);
+      } else {
+        authBtn.textContent = "Sign In";
+        viewSignin.classList.remove('hidden');
+        viewWallet.classList.add('hidden');
+      }
+    }
+
+    async function loadWallet(session) {
+      try {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/wallet`, {
+          headers: {
+            "Authorization": `Bearer ${session.access_token}`
+          }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          document.getElementById('wallet-free-left').textContent = data.free_requests_left ?? 0;
+          document.getElementById('wallet-balance').textContent = (data.balance_credits ?? 0).toFixed(1);
+        }
+      } catch (e) {
+        console.error("Failed to load wallet", e);
+      }
+    }
+
+    async function handleMagicLinkSignIn(e) {
+      e.preventDefault();
+      const email = document.getElementById('auth-email').value;
+      const btn = document.getElementById('magic-btn');
+      btn.disabled = true;
+      btn.textContent = "Sending link...";
+      authStatus.textContent = "";
+
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: {
+          emailRedirectTo: window.location.origin
+        }
+      });
+
+      if (error) {
+        authStatus.textContent = `Error: ${error.message}`;
+        btn.disabled = false;
+        btn.textContent = "Send Magic Link";
+      } else {
+        authStatus.textContent = "Check your email inbox for the sign-in link!";
+        btn.textContent = "Sent!";
+      }
+    }
+
+    async function handleSignOut() {
+      await supabase.auth.signOut();
+      checkSession();
+    }
+
+    async function startTopUp(pack) {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        openAuthModal();
+        return;
+      }
+
+      try {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/create-topup-link`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${session.access_token}`
+          },
+          body: JSON.stringify({ pack })
+        });
+        const data = await res.json();
+        if (data.payment_url) {
+          window.location.href = data.payment_url;
+        } else {
+          alert(data.error || "Failed to create payment link. Please ensure Razorpay keys are configured.");
+        }
+      } catch (e) {
+        alert("Top-up request failed: " + e.message);
+      }
+    }
+
+    // Initialize session check on load
+    checkSession();
+  </script>
+</body>
+</html>

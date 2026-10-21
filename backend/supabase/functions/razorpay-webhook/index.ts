@@ -3,7 +3,21 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
-import { hmac } from "https://deno.land/x/hmac@v2.0.1/mod.ts";
+
+async function verifyHmacSha256(secret: string, body: string, signature: string): Promise<boolean> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signatureBytes = await crypto.subtle.sign("HMAC", key, encoder.encode(body));
+  const hashArray = Array.from(new Uint8Array(signatureBytes));
+  const computedHex = hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  return computedHex.toLowerCase() === signature.toLowerCase();
+}
 
 serve(async (req) => {
   if (req.method !== "POST") {
@@ -20,9 +34,9 @@ serve(async (req) => {
 
     const rawBody = await req.text();
 
-    // Verify HMAC-SHA256 signature
-    const expectedSignature = hmac("sha256", webhookSecret, rawBody, "utf8", "hex");
-    if (signature !== expectedSignature) {
+    // Verify HMAC-SHA256 signature using native Web Crypto API
+    const isValid = await verifyHmacSha256(webhookSecret, rawBody, signature);
+    if (!isValid) {
       console.error("Razorpay webhook signature mismatch");
       return new Response("Invalid signature", { status: 400 });
     }

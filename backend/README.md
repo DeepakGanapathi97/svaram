@@ -2,16 +2,24 @@
 
 This directory contains the production-ready Supabase backend for Svaram's managed pay-as-you-go credit wallet.
 
+## Live Deployment Status
+
+- **Supabase Project:** `svaram` (`bphgqkpyuebnqaoosszg`)
+- **Supabase Region:** `ap-south-1` (Mumbai, India)
+- **Supabase Base URL:** `https://bphgqkpyuebnqaoosszg.supabase.co`
+- **Edge Functions Base URL:** `https://bphgqkpyuebnqaoosszg.supabase.co/functions/v1`
+- **Web App & Top-Up Portal:** `https://svaram-app.vercel.app` (Vercel Project `svaram`)
+
 ## Architecture
 
 - **Database:** PostgreSQL with Row Level Security (RLS) and atomic credit reservation/deduction functions.
 - **Ledger:** Append-only `transactions` table recording all grants, top-ups, and audio usage.
-- **Edge Functions (Deno in `ap-south-1` Mumbai):**
-  - `/dictate`: Dual-engine pipeline (`gemini-3.5-transcribe` + `gemini-3.5-flash-lite`), atomic wallet deduction, returns transcript + formatted text.
-  - `/transform`: Style pill reformatting with `gemini-3.5-flash-lite` (0 credits / free).
-  - `/create-topup-link`: Generates Razorpay Payment Links for ₹99, ₹299, and ₹999 packs.
-  - `/razorpay-webhook`: Verifies HMAC-SHA256 signature and credits user wallet atomically.
-  - `/wallet`: Returns user wallet balance and free requests left.
+- **Active Edge Functions:**
+  - `/dictate` (ACTIVE): Dual-engine pipeline (`gemini-3.5-transcribe` + `gemini-3.5-flash-lite`), atomic wallet deduction, returns transcript + formatted text.
+  - `/transform` (ACTIVE): Style pill reformatting with `gemini-3.5-flash-lite` (0 credits / free).
+  - `/create-topup-link` (ACTIVE): Generates Razorpay Payment Links for ₹99, ₹299, and ₹999 packs.
+  - `/razorpay-webhook` (ACTIVE): Verifies HMAC-SHA256 signature and credits user wallet atomically.
+  - `/wallet` (ACTIVE): Returns user wallet balance and free requests left.
 
 ---
 

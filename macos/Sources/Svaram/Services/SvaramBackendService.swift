@@ -34,10 +34,10 @@ public actor SvaramBackendService {
     private let emailAccountKey = "svaram_user_email"
 
     // Default Supabase Edge Functions Base URL
-    // Can be overridden via UserDefaults for staging / custom projects
+    // Can be overridden via UserDefaults for custom environments
     public var baseUrl: String {
         get {
-            UserDefaults.standard.string(forKey: "svaram.backend_url") ?? "https://api.svaram.app/functions/v1"
+            UserDefaults.standard.string(forKey: "svaram.backend_url") ?? "https://bphgqkpyuebnqaoosszg.supabase.co/functions/v1"
         }
         set {
             UserDefaults.standard.set(newValue, forKey: "svaram.backend_url")
