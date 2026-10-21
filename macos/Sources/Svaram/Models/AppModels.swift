@@ -628,11 +628,67 @@ public struct WalletState: Codable, Equatable {
         return freeRequestsLeft > 0 || balanceCredits > 0.05
     }
 
+    public var remainingMinutesInt: Int {
+        Int(floor(balanceCredits))
+    }
+
+    public var remainingTimeSummary: String {
+        if freeRequestsLeft > 0 {
+            return "\(freeRequestsLeft) Free Dictations Left"
+        }
+        let mins = remainingMinutesInt
+        if mins >= 60 {
+            let hrs = mins / 60
+            let remMins = mins % 60
+            return "\(mins) Mins Left (\(hrs)h \(remMins)m)"
+        } else if mins > 0 {
+            return "\(mins) Mins Left"
+        }
+        return "0 Mins Left • Top Up"
+    }
+
+    public var shortTimeRemaining: String {
+        if freeRequestsLeft > 0 {
+            return "\(freeRequestsLeft) free left"
+        }
+        let mins = remainingMinutesInt
+        return "\(mins)m left"
+    }
+
+    public var hoursAndMinutesDescription: String {
+        if freeRequestsLeft > 0 {
+            return "10 Trial Runs"
+        }
+        let mins = remainingMinutesInt
+        let hrs = mins / 60
+        let remMins = mins % 60
+        if hrs > 0 {
+            return "\(hrs) hr \(remMins) min"
+        }
+        return "\(mins) min"
+    }
+
+    public var estimatedWordsRemaining: Int {
+        if freeRequestsLeft > 0 {
+            return freeRequestsLeft * 50
+        }
+        // Average speaking pace: ~140 words per minute
+        return Int(balanceCredits * 140.0)
+    }
+
+    public var estimatedWordsDescription: String {
+        let count = estimatedWordsRemaining
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        let countFormatted = formatter.string(from: NSNumber(value: count)) ?? "\(count)"
+        return "≈ \(countFormatted) spoken words"
+    }
+
     public var formattedBalance: String {
         if freeRequestsLeft > 0 {
             return "\(freeRequestsLeft) free dictations left"
         }
-        let mins = Int(floor(balanceCredits))
+        let mins = remainingMinutesInt
         if mins >= 60 {
             let hrs = mins / 60
             let remMins = mins % 60

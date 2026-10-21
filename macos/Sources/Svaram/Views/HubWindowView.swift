@@ -258,7 +258,7 @@ public struct HubWindowView: View {
 
                 // Main Recording Studio Card
                 VStack(spacing: 18) {
-                    // Active Shortcut Indicator (No model ID shown here)
+                    // Active Shortcut Indicator & Live Voice Balance Pill
                     HStack {
                         HStack(spacing: 6) {
                             Image(systemName: "keyboard")
@@ -272,6 +272,30 @@ public struct HubWindowView: View {
                         .background(EloquentTheme.badgeCardBg, in: Capsule())
 
                         Spacer()
+
+                        // Live Voice Time Remaining Pill (Always visible to user)
+                        if !appState.isDeveloperByokEnabled {
+                            Button {
+                                appState.selectedTab = .settings
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: appState.walletState.freeRequestsLeft > 0 ? "gift.fill" : "timer")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(appState.walletState.hasUsableBalance ? EloquentTheme.googleBlue : Color.orange)
+                                    Text(appState.walletState.remainingTimeSummary)
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(EloquentTheme.badgeCardBg, in: Capsule())
+                                .overlay(
+                                    Capsule().strokeBorder(EloquentTheme.pillBorder, lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .help("Voice dictation balance remaining. Click to view account wallet.")
+                        }
 
                         if audioService.isRecording {
                             Button {
@@ -685,6 +709,43 @@ public struct HubWindowView: View {
                             }
                             .padding(14)
                             .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+
+                            // Balance & Speech Time Metrics Grid
+                            HStack(spacing: 20) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Voice Balance")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                    Text(appState.walletState.freeRequestsLeft > 0 ? "\(appState.walletState.freeRequestsLeft) free dictations" : "\(appState.walletState.remainingMinutesInt) minutes")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                }
+
+                                Divider().frame(height: 24)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Dictation Time")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                    Text(appState.walletState.hoursAndMinutesDescription)
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                }
+
+                                Divider().frame(height: 24)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Estimated Words")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                    Text(appState.walletState.estimatedWordsDescription)
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
 
                             // Top-Up Credit Packs
                             VStack(alignment: .leading, spacing: 8) {

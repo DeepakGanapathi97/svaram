@@ -374,11 +374,52 @@ struct TestWalletState {
     var hasUsableBalance: Bool {
         return freeRequestsLeft > 0 || balanceCredits > 0.05
     }
+    var remainingMinutesInt: Int {
+        Int(floor(balanceCredits))
+    }
+    var remainingTimeSummary: String {
+        if freeRequestsLeft > 0 {
+            return "\(freeRequestsLeft) Free Dictations Left"
+        }
+        let mins = remainingMinutesInt
+        if mins >= 60 {
+            let hrs = mins / 60
+            let remMins = mins % 60
+            return "\(mins) Mins Left (\(hrs)h \(remMins)m)"
+        } else if mins > 0 {
+            return "\(mins) Mins Left"
+        }
+        return "0 Mins Left • Top Up"
+    }
+    var shortTimeRemaining: String {
+        if freeRequestsLeft > 0 {
+            return "\(freeRequestsLeft) free left"
+        }
+        return "\(remainingMinutesInt)m left"
+    }
+    var hoursAndMinutesDescription: String {
+        if freeRequestsLeft > 0 {
+            return "10 Trial Runs"
+        }
+        let mins = remainingMinutesInt
+        let hrs = mins / 60
+        let remMins = mins % 60
+        if hrs > 0 {
+            return "\(hrs) hr \(remMins) min"
+        }
+        return "\(mins) min"
+    }
+    var estimatedWordsRemaining: Int {
+        if freeRequestsLeft > 0 {
+            return freeRequestsLeft * 50
+        }
+        return Int(balanceCredits * 140.0)
+    }
     var formattedBalance: String {
         if freeRequestsLeft > 0 {
             return "\(freeRequestsLeft) free dictations left"
         }
-        let mins = Int(floor(balanceCredits))
+        let mins = remainingMinutesInt
         if mins >= 60 {
             let hrs = mins / 60
             let remMins = mins % 60
@@ -391,16 +432,25 @@ struct TestWalletState {
 var testWallet = TestWalletState(freeRequestsLeft: 10, balanceCredits: 0.0)
 assertTrue(testWallet.hasUsableBalance)
 assertEqual(testWallet.formattedBalance, "10 free dictations left")
+assertEqual(testWallet.remainingTimeSummary, "10 Free Dictations Left")
+assertEqual(testWallet.shortTimeRemaining, "10 free left")
+assertEqual(testWallet.estimatedWordsRemaining, 500)
 
 // Decrement to 0 free requests
 testWallet.freeRequestsLeft = 0
 assertTrue(!testWallet.hasUsableBalance)
 assertEqual(testWallet.formattedBalance, "0 credits (≈ 0m left)")
+assertEqual(testWallet.remainingTimeSummary, "0 Mins Left • Top Up")
+assertEqual(testWallet.shortTimeRemaining, "0m left")
 
 // Add 300 paid credits (Standard pack)
 testWallet.balanceCredits = 300.0
 assertTrue(testWallet.hasUsableBalance)
 assertEqual(testWallet.formattedBalance, "300 credits (≈ 5h 0m left)")
+assertEqual(testWallet.remainingTimeSummary, "300 Mins Left (5h 0m)")
+assertEqual(testWallet.shortTimeRemaining, "300m left")
+assertEqual(testWallet.hoursAndMinutesDescription, "5 hr 0 min")
+assertEqual(testWallet.estimatedWordsRemaining, 42000)
 print("  ✓ Wallet usability & balance transitions passed.")
 
 // Test 13: Credit Deduction & Audio Seconds Calculation

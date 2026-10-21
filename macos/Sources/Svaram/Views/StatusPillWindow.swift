@@ -194,6 +194,14 @@ public struct StatusPillView: View {
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
 
+                if !appState.isDeveloperByokEnabled {
+                    Text("•")
+                        .foregroundStyle(.white.opacity(0.35))
+                    Text(appState.walletState.shortTimeRemaining)
+                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+
                 closeButton
             }
 
