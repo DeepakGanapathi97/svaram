@@ -111,7 +111,7 @@ public struct HubWindowView: View {
 
             Spacer()
 
-            // Live 24-Hour Usage & Billing Estimator Card (Bottom-Left)
+            // Live Today Usage & Billing Estimator Card (Bottom-Left)
             sidebarUsageCard
                 .padding(.horizontal, 14)
                 .padding(.bottom, 16)
@@ -158,9 +158,9 @@ public struct HubWindowView: View {
         .shadow(color: Color.black.opacity(0.14), radius: 2.5, x: 0, y: 1.5)
     }
 
-    // MARK: - Live 24-Hour Usage Counter & Speech Metrics Card
+    // MARK: - Live Today Speech Metrics Card (Calendar Day: 12:00 AM - 11:59 PM)
     private var sidebarUsageCard: some View {
-        let usage = appState.rolling24HourUsage
+        let usage = appState.todayUsage
         let curr = appState.selectedCurrency
         let rate = appState.usdToInrRate
 
@@ -168,7 +168,7 @@ public struct HubWindowView: View {
             appState.selectedTab = .settings
         } label: {
             VStack(alignment: .leading, spacing: 8) {
-                // Header: live indicator + label + 24h currency tag
+                // Header: live indicator + label + Today currency tag
                 HStack(spacing: 6) {
                     Circle()
                         .fill(Color(red: 0.12, green: 0.70, blue: 0.35))
@@ -180,7 +180,7 @@ public struct HubWindowView: View {
 
                     Spacer()
 
-                    Text("24h • \(curr.symbol)")
+                    Text("Today • \(curr.symbol)")
                         .font(.system(size: 9.5, weight: .bold, design: .rounded))
                         .foregroundStyle(EloquentTheme.textSecondary)
                         .padding(.horizontal, 5)
@@ -243,7 +243,7 @@ public struct HubWindowView: View {
             )
         }
         .buttonStyle(.plain)
-        .help("Live speech stats in the last 24 hours: \(usage.preciseWordsFormatted), \(usage.formattedWPM) pace, \(usage.formattedDuration) audio, estimated \(usage.formattedCost(currency: curr, usdToInrRate: rate)). Click to view all-time breakdown in Settings.")
+        .help("Live speech stats for today (12:00 AM – 11:59 PM): \(usage.preciseWordsFormatted), \(usage.formattedWPM) pace, \(usage.formattedDuration) audio, estimated \(usage.formattedCost(currency: curr, usdToInrRate: rate)). Click to view all-time breakdown in Settings.")
     }
 
     // MARK: - Detail Router
@@ -1016,21 +1016,21 @@ public struct HubWindowView: View {
                     }
 
                     let tot = appState.totalUsage
-                    let rolling = appState.rolling24HourUsage
+                    let today = appState.todayUsage
                     let curr = appState.selectedCurrency
                     let rate = appState.usdToInrRate
 
                     // 3 Metric Cards Grid
                     HStack(spacing: 12) {
-                        // Card 1: 24h Estimated Cost
+                        // Card 1: Today Estimated Cost
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Past 24 Hours (\(curr.code))")
+                            Text("Today (\(curr.code))")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(EloquentTheme.textSecondary)
-                            Text(rolling.formattedCost(currency: curr, usdToInrRate: rate))
+                            Text(today.formattedCost(currency: curr, usdToInrRate: rate))
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
                                 .foregroundStyle(EloquentTheme.textPrimary)
-                            Text("\(rolling.formattedDuration) • \(rolling.sessionCount) sessions")
+                            Text("\(today.formattedDuration) • \(today.sessionCount) sessions today")
                                 .font(.system(size: 11))
                                 .foregroundStyle(EloquentTheme.textSecondary)
                         }

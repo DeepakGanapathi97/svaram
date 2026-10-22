@@ -400,29 +400,36 @@ let polishedCost = calcTestCost(audioDurationSeconds: 60.0, inputTokens: 200, ou
 let expectedRewriteCost = (200.0 * 0.0000001) + (100.0 * 0.0000004) // 0.000020 + 0.000040 = 0.000060
 assertTrue(abs(polishedCost - (0.005 + expectedRewriteCost)) < 0.00001)
 
-// Rolling 24-Hour Window Filter
+// Calendar Day (12:00 AM - 11:59 PM) Filter vs Rolling 24-Hour Window Filter
 let now = Date()
+let startOfToday = Calendar.current.startOfDay(for: now)
 var testEvents: [TestUsageEvent] = [
-    // Today's event (2 hours ago)
-    TestUsageEvent(timestamp: now.addingTimeInterval(-7200), audioDurationSeconds: 30, inputTokens: 100, outputTokens: 50, isPolished: true, estimatedCostUSD: 0.0025),
-    // Yesterday's event within 24h (18 hours ago)
-    TestUsageEvent(timestamp: now.addingTimeInterval(-18 * 3600), audioDurationSeconds: 60, inputTokens: 200, outputTokens: 100, isPolished: true, estimatedCostUSD: 0.005),
-    // Expired event (26 hours ago -> outside 24h rolling window)
-    TestUsageEvent(timestamp: now.addingTimeInterval(-26 * 3600), audioDurationSeconds: 120, inputTokens: 500, outputTokens: 250, isPolished: true, estimatedCostUSD: 0.010)
+    // Today's event: 10 minutes ago, guaranteed today
+    TestUsageEvent(timestamp: now.addingTimeInterval(-600), audioDurationSeconds: 30, inputTokens: 100, outputTokens: 50, isPolished: true, estimatedCostUSD: 0.0025),
+    // Yesterday's event: 1 hour before midnight of today (belongs to yesterday)
+    TestUsageEvent(timestamp: startOfToday.addingTimeInterval(-3600), audioDurationSeconds: 60, inputTokens: 200, outputTokens: 100, isPolished: true, estimatedCostUSD: 0.005),
+    // Expired event (2 days ago -> outside rolling 24h and calendar day)
+    TestUsageEvent(timestamp: startOfToday.addingTimeInterval(-48 * 3600), audioDurationSeconds: 120, inputTokens: 500, outputTokens: 250, isPolished: true, estimatedCostUSD: 0.010)
 ]
 
+// 1. Calendar Day Filter: Only events strictly >= startOfToday (12:00 AM)
+let todayEvents = testEvents.filter { $0.timestamp >= startOfToday }
+assertEqual(todayEvents.count, 1) // Only the event from today is counted
+let totalTodaySecs = todayEvents.reduce(0.0) { $0 + $1.audioDurationSeconds }
+assertEqual(totalTodaySecs, 30.0)
+
+// 2. Rolling 24-Hour Window Filter: Events within the last 86,400 seconds
 let cutoff24h = now.addingTimeInterval(-86400)
 let rolling24h = testEvents.filter { $0.timestamp >= cutoff24h }
-assertEqual(rolling24h.count, 2)
-assertEqual(testEvents.count, 3)
-
-let total24hSecs = rolling24h.reduce(0.0) { $0 + $1.audioDurationSeconds }
-assertEqual(total24hSecs, 90.0)
+// If 'now' is less than 23 hours past midnight, yesterday's event 1 hr before midnight falls into rolling 24h
+if now.timeIntervalSince(startOfToday) < 23 * 3600 {
+    assertEqual(rolling24h.count, 2)
+}
 
 // Reset clears history
 testEvents.removeAll()
 assertEqual(testEvents.count, 0)
-print("  ✓ Live 24-Hour Usage Counter, Rolling 24h Filter, & Pricing Formula verified.")
+print("  ✓ Calendar Day Filter (12 AM - 11:59 PM), Rolling 24h Filter, & Pricing Formula verified.")
 
 // Test 14: Audio Feedback Sound Mapping Verification
 print("  [14/14] Testing Audio Feedback Sound Mapping (Tink on start, Tink on normal stop, Pop on abort)...")

@@ -107,6 +107,12 @@ public final class AppState: ObservableObject {
     @Published public var usageHistory: [UsageEvent] = []
 
     // MARK: - Live Usage & Cost Metrics
+    public var todayUsage: UsageSummary {
+        let startOfToday = Calendar.current.startOfDay(for: Date())
+        let todayEvents = usageHistory.filter { $0.timestamp >= startOfToday }
+        return summarize(events: todayEvents)
+    }
+
     public var rolling24HourUsage: UsageSummary {
         let cutoff = Date().addingTimeInterval(-86400)
         let recent = usageHistory.filter { $0.timestamp >= cutoff }
@@ -179,6 +185,10 @@ public final class AppState: ObservableObject {
     public func resetUsage() {
         usageHistory.removeAll()
         saveUsageHistory()
+    }
+
+    public var todayCostFormatted: String {
+        todayUsage.formattedCost(currency: selectedCurrency, usdToInrRate: usdToInrRate)
     }
 
     public var rolling24HourCostFormatted: String {
