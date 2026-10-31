@@ -554,11 +554,12 @@ public final class AppState: ObservableObject {
         let terms = dictionaryTerms
         let shouldSkip = (currentMode == .direct)
 
-        pillState = .processing(shouldSkip ? OutputMode.direct.processingStatusText : currentMode.processingStatusText)
+        pillState = .processing("⚡ Transcribing speech...")
         let startClock = Date()
 
         activeProcessingTask?.cancel()
-        activeProcessingTask = Task {
+        activeProcessingTask = Task { [weak self] in
+            guard let self = self else { return }
             do {
                 let result = try await GeminiService.shared.processAudio(
                     wavData: capture.wavData,
@@ -568,7 +569,12 @@ public final class AppState: ObservableObject {
                     skipPolishing: shouldSkip,
                     customSystemInstruction: customInstruction,
                     appContext: currentContext,
-                    dictionaryTerms: terms
+                    dictionaryTerms: terms,
+                    onStatusUpdate: { [weak self] status in
+                        Task { @MainActor [weak self] in
+                            self?.pillState = .processing(status)
+                        }
+                    }
                 )
 
                 guard !Task.isCancelled else { return }
@@ -576,11 +582,15 @@ public final class AppState: ObservableObject {
                 let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
                 let output = result.structuredOutput
                 guard !output.isEmpty else {
-                    self.pillState = .resting
+                    await MainActor.run {
+                        self.pillState = .resting
+                    }
                     return
                 }
 
-                self.lastOutputText = output
+                await MainActor.run {
+                    self.lastOutputText = output
+                }
 
                 let record = DictationRecord(
                     durationSeconds: capture.duration,
@@ -591,7 +601,9 @@ public final class AppState: ObservableObject {
                     structuredOutput: output,
                     latencyMs: latencyMs
                 )
-                self.prependHistory(record)
+                await MainActor.run {
+                    self.prependHistory(record)
+                }
 
                 // Track live usage & estimated billing
                 let inputToks = shouldSkip ? 0 : (GeminiPricingEstimator.estimateTextTokens(text: result.originalTranscript) + 120)
@@ -603,36 +615,51 @@ public final class AppState: ObservableObject {
                     isPolished: !shouldSkip
                 )
                 let spokenWords = result.originalTranscript.split { $0.isWhitespace || $0.isNewline }.count
-                self.recordUsageEvent(
-                    audioDurationSeconds: capture.duration,
-                    inputTokens: inputToks,
-                    outputTokens: outputToks,
-                    wordCount: spokenWords,
-                    isPolished: !shouldSkip,
-                    modelSTT: GeminiService.transcriptionModelId,
-                    modelRewriter: shouldSkip ? nil : GeminiService.rewritingModelId,
-                    estimatedCostUSD: estCost
-                )
+                await MainActor.run {
+                    self.recordUsageEvent(
+                        audioDurationSeconds: capture.duration,
+                        inputTokens: inputToks,
+                        outputTokens: outputToks,
+                        wordCount: spokenWords,
+                        isPolished: !shouldSkip,
+                        modelSTT: GeminiService.transcriptionModelId,
+                        modelRewriter: shouldSkip ? nil : GeminiService.rewritingModelId,
+                        estimatedCostUSD: estCost
+                    )
+                }
 
                 let statusMessage = result.displayStatus.isEmpty ? currentMode.completedStatusText : result.displayStatus
                 if self.autoPasteIntoActiveApp {
+                    let pasteStatus = "📋 Pasting to \(currentContext.appName.isEmpty ? "active app" : currentContext.appName)..."
+                    await MainActor.run {
+                        self.pillState = .processing(pasteStatus)
+                    }
+
                     _ = await self.accessibilityBridge.pasteText(
                         output,
                         into: currentContext,
                         restoreClipboard: self.restoreClipboardAfterPaste
                     )
-                    self.pillState = .completed(statusMessage)
+                    await MainActor.run {
+                        self.pillState = .completed(statusMessage)
+                    }
                 } else {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(output, forType: .string)
-                    self.pillState = .completed(statusMessage)
+                    await MainActor.run {
+                        self.pillState = .completed(statusMessage)
+                    }
                 }
 
-                self.schedulePillReset(after: 2.2)
+                await MainActor.run {
+                    self.schedulePillReset(after: 2.2)
+                }
             } catch {
                 guard !Task.isCancelled else { return }
-                self.pillState = .error(error.localizedDescription)
-                self.schedulePillReset(after: 3.0)
+                await MainActor.run {
+                    self.pillState = .error(error.localizedDescription)
+                    self.schedulePillReset(after: 3.0)
+                }
             }
         }
     }
@@ -761,9 +788,11 @@ public final class AppState: ObservableObject {
         }
 
         isQuickTransforming = true
-        let mode = selectedMode
+        let effectiveMode: OutputMode = isSmartContextualPolishingEnabled ? .smartContextual : selectedMode
+        let mode = effectiveMode
         let customInst = instruction(for: mode)
         let terms = dictionaryTerms
+        let currentContext = activeContext
         let startClock = Date()
 
         Task {
@@ -771,6 +800,15 @@ public final class AppState: ObservableObject {
                 let out: String
                 if mode == .direct {
                     out = raw
+                } else if mode == .smartContextual {
+                    let smartResult = try await GeminiService.shared.smartTransformText(
+                        sourceText: raw,
+                        apiKey: trimmedKey,
+                        modelId: GeminiService.rewritingModelId,
+                        appContext: currentContext,
+                        dictionaryTerms: terms
+                    )
+                    out = smartResult.transformedText
                 } else {
                     out = try await GeminiService.shared.transformText(
                         sourceText: raw,

@@ -79,7 +79,8 @@ public actor GeminiService {
         skipPolishing: Bool = false,
         customSystemInstruction: String,
         appContext: ActiveAppContext,
-        dictionaryTerms: [String]
+        dictionaryTerms: [String],
+        onStatusUpdate: ((String) -> Void)? = nil
     ) async throws -> (originalTranscript: String, structuredOutput: String, actionTag: String, displayStatus: String) {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else {
@@ -88,6 +89,8 @@ public actor GeminiService {
         guard wavData.count > 1024 else {
             throw GeminiServiceError.emptyAudio
         }
+
+        onStatusUpdate?("⚡ Transcribing speech...")
 
         let base64Audio = wavData.base64EncodedString()
         let transcriptionModel = Self.transcriptionModelId
@@ -123,6 +126,8 @@ public actor GeminiService {
             throw GeminiServiceError.emptyModelOutput
         }
 
+        let appName = appContext.appName.isEmpty ? "Active App" : appContext.appName
+
         if transcriptionModel.contains("transcribe") {
             if mode == .direct || skipPolishing {
                 // Direct transcription mode / opt-out: return raw speech directly without secondary LLM processing
@@ -130,24 +135,47 @@ public actor GeminiService {
             }
 
             if mode == .smartContextual {
-                let smartResult = (try? await smartTransformText(
-                    sourceText: cleaned,
-                    apiKey: trimmedKey,
-                    modelId: Self.rewritingModelId,
-                    appContext: appContext,
-                    dictionaryTerms: dictionaryTerms
-                )) ?? (transformedText: cleaned, actionTag: "Direct", displayStatus: "✓ \(appContext.appName) • Pasted")
+                let actionWord: String
+                let cat = appContext.category.lowercased()
+                if cat.contains("code") || cat.contains("ide") || cat.contains("ai assistant") || appContext.appName.lowercased().contains("antigravity") {
+                    actionWord = "Structuring for"
+                } else if cat.contains("message") || cat.contains("chat") {
+                    actionWord = "Formatting for"
+                } else if cat.contains("email") {
+                    actionWord = "Polishing for"
+                } else {
+                    actionWord = "Adapting for"
+                }
+                onStatusUpdate?("✨ \(actionWord) \(appName)...")
 
-                return (
-                    originalTranscript: cleaned,
-                    structuredOutput: smartResult.transformedText,
-                    actionTag: smartResult.actionTag,
-                    displayStatus: smartResult.displayStatus
-                )
+                do {
+                    let smartResult = try await smartTransformText(
+                        sourceText: cleaned,
+                        apiKey: trimmedKey,
+                        modelId: Self.rewritingModelId,
+                        appContext: appContext,
+                        dictionaryTerms: dictionaryTerms
+                    )
+
+                    return (
+                        originalTranscript: cleaned,
+                        structuredOutput: smartResult.transformedText,
+                        actionTag: smartResult.actionTag,
+                        displayStatus: smartResult.displayStatus
+                    )
+                } catch {
+                    print("[Svaram] Smart Contextual Polishing failed: \(error). Falling back to raw transcript.")
+                    return (
+                        originalTranscript: cleaned,
+                        structuredOutput: cleaned,
+                        actionTag: "Raw Transcript",
+                        displayStatus: "⚠️ \(appName) • Pasted Raw"
+                    )
+                }
             }
 
             // For all rewriting modes (Polish, Structured Prompt, Key points, Formal, Short, Long):
-            // run through Gemini 3.5 Flash-Lite with minimal thinking to fix grammar, remove stutter, and polish text
+            onStatusUpdate?("✨ \(mode.processingStatusText)")
             let structured = (try? await transformText(
                 sourceText: cleaned,
                 apiKey: trimmedKey,
@@ -186,19 +214,32 @@ public actor GeminiService {
         }
 
         let systemPrompt = """
-        You are Svaram's in-place text polisher for \(appName) (\(category)).
+        You are Svaram's intelligent context-preserving text polisher for \(appName) (\(category)).
         First line MUST be: [DECISION: <Action Tag>]
-        Followed immediately by the final text.
+        Followed immediately by the final transformed text.
 
-        Rules:
-        1. In \(appName) (AI/IDE like Antigravity, Cursor, Xcode):
-           - If user asks a simple question or short chat, output a clean, punctuated direct question without markdown headers. (Tag: Clean Question)
-           - If user dictates a multi-clause task or code spec, format into concise bulleted requirements. (Tag: Task Spec)
-        2. In Chat/Messaging (Slack, Teams, WhatsApp, Messages):
-           - Keep casual, concise, natural voice without markdown headers. (Tag: Chat Message)
-        3. Fallback / General Apps:
-           - Light conversational polish: fix stutters, grammar, and punctuation. (Tag: Light Polish)
-        4. Output ONLY the [DECISION: ...] tag line, then the final text. No extra conversation.
+        Directives:
+        1. In AI Coding Environments & IDEs (\(appName) such as Antigravity, Cursor, Xcode, VS Code, Terminal):
+           - If user asks a simple question or short query (< 2 sentences):
+             Output a clean, well-punctuated direct question without markdown headers or boilerplate. (Tag: Clean Question)
+           - If user speaks detailed instructions, task descriptions, or multi-sentence thoughts:
+             CRITICAL: PRESERVE ALL CONTEXT, background rationale, technical constraints, and specific details spoken by the user. Do NOT summarize or discard details into terse bullet points.
+             Structure the speech into an agent-ready prompt:
+             **Context & Goal:** [Preserve full context, background, and intent in clear, articulate prose]
+             **Requirements & Details:** [Clean, comprehensive breakdown of technical requirements and specific steps mentioned]
+             (Tag: Structured Prompt)
+
+        2. In Chat & Messaging Apps (Slack, Teams, WhatsApp, Messages, Discord):
+           - Format into a natural, conversational messaging tone with fillers and stutters removed.
+           - Maintain the user's authentic voice and full meaning without markdown headers or formal corporate structures. (Tag: Chat Message)
+
+        3. In Email & Formal Communications (Mail, Outlook):
+           - Polish into an articulate, professional email format with proper paragraphs, courteous tone, and clear flow, retaining every specific detail and action item. (Tag: Executive Email)
+
+        4. In General & Document Apps (Browsers, Notes, Docs, Other):
+           - Natural conversational polish: correct grammar, stutters, and punctuation while faithfully preserving all context, ideas, and complete thoughts. (Tag: Polished Speech)
+
+        Output ONLY the [DECISION: ...] tag line, followed by the transformed text.
         \(dictHint)
         """
 
@@ -245,9 +286,9 @@ public actor GeminiService {
             let icon: String
             switch tag.lowercased() {
             case let t where t.contains("question"): icon = "⚡"
-            case let t where t.contains("task") || t.contains("spec"): icon = "✨"
+            case let t where t.contains("prompt") || t.contains("task") || t.contains("spec"): icon = "✨"
             case let t where t.contains("chat") || t.contains("message"): icon = "💬"
-            case let t where t.contains("formal"): icon = "✉️"
+            case let t where t.contains("email") || t.contains("mail") || t.contains("formal"): icon = "✉️"
             default: icon = "✓"
             }
 

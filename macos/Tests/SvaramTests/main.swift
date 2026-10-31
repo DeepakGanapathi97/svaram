@@ -669,9 +669,9 @@ func parseDecisionAndTextTest(
         let icon: String
         switch tag.lowercased() {
         case let t where t.contains("question"): icon = "⚡"
-        case let t where t.contains("task") || t.contains("spec"): icon = "✨"
+        case let t where t.contains("prompt") || t.contains("task") || t.contains("spec"): icon = "✨"
         case let t where t.contains("chat") || t.contains("message"): icon = "💬"
-        case let t where t.contains("formal"): icon = "✉️"
+        case let t where t.contains("email") || t.contains("mail") || t.contains("formal"): icon = "✉️"
         default: icon = "✓"
         }
 
@@ -692,7 +692,20 @@ assertEqual(res1.actionTag, "Clean Question")
 assertEqual(res1.displayStatus, "⚡ Antigravity • Clean Question")
 assertEqual(res1.transformedText, "Is this API key valid or not?")
 
-// 2. Antigravity task spec test
+// 2. Antigravity structured prompt test (Context-Preserving)
+let sampleAntigravityPrompt = """
+[DECISION: Structured Prompt]
+**Context & Goal:** We are refactoring authentication to use JWT rotation. The current system lacks token invalidation.
+**Requirements & Details:**
+- Implement token refresh endpoint
+- Rotate refresh token on each request
+"""
+let resPrompt = parseDecisionAndTextTest(rawText: sampleAntigravityPrompt, appName: "Antigravity", fallbackText: "raw")
+assertEqual(resPrompt.actionTag, "Structured Prompt")
+assertEqual(resPrompt.displayStatus, "✨ Antigravity • Structured Prompt")
+assertTrue(resPrompt.transformedText.contains("**Context & Goal:**"))
+
+// 3. Antigravity task spec test
 let sampleAntigravitySpec = """
 [DECISION: Task Spec]
 **Task:** Build user auth module.
@@ -704,7 +717,7 @@ assertEqual(res2.actionTag, "Task Spec")
 assertEqual(res2.displayStatus, "✨ Antigravity • Task Spec")
 assertTrue(res2.transformedText.contains("**Task:** Build user auth module."))
 
-// 3. Slack chat test
+// 4. Slack chat test
 let sampleSlackChat = """
 [DECISION: Chat Message]
 Sounds good, let's meet at 3:00 PM.
