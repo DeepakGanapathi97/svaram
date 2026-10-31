@@ -52,6 +52,12 @@ public final class AppState: ObservableObject {
     @Published public var autoPasteIntoActiveApp: Bool {
         didSet { UserDefaults.standard.set(autoPasteIntoActiveApp, forKey: "svara.autoPaste") }
     }
+    @Published public var isSmartContextualPolishingEnabled: Bool {
+        didSet { UserDefaults.standard.set(isSmartContextualPolishingEnabled, forKey: "svara.isSmartContextualPolishingEnabled") }
+    }
+    public var shouldShowOutputStyleControls: Bool {
+        return !isSmartContextualPolishingEnabled
+    }
     @Published public var skipPolishing: Bool {
         didSet { UserDefaults.standard.set(skipPolishing, forKey: "svara.skipPolishing") }
     }
@@ -353,7 +359,7 @@ public final class AppState: ObservableObject {
            let mode = OutputMode(rawValue: modeRaw) {
             self.selectedMode = mode
         } else {
-            self.selectedMode = .structuredPrompt
+            self.selectedMode = .smartContextual
         }
 
         if let presetRaw = defaults.string(forKey: "svara.promptStructurePreset"),
@@ -374,6 +380,12 @@ public final class AppState: ObservableObject {
             self.autoPasteIntoActiveApp = true
         } else {
             self.autoPasteIntoActiveApp = defaults.bool(forKey: "svara.autoPaste")
+        }
+
+        if defaults.object(forKey: "svara.isSmartContextualPolishingEnabled") == nil {
+            self.isSmartContextualPolishingEnabled = true
+        } else {
+            self.isSmartContextualPolishingEnabled = defaults.bool(forKey: "svara.isSmartContextualPolishingEnabled")
         }
 
         self.restoreClipboardAfterPaste = defaults.bool(forKey: "svara.restoreClipboard")
@@ -533,7 +545,8 @@ public final class AppState: ObservableObject {
             return
         }
 
-        let currentMode = selectedMode
+        let effectiveMode: OutputMode = isSmartContextualPolishingEnabled ? .smartContextual : selectedMode
+        let currentMode = effectiveMode
         let currentModel = effectiveModelId
         let currentKey = apiKey
         let currentContext = activeContext
@@ -601,20 +614,21 @@ public final class AppState: ObservableObject {
                     estimatedCostUSD: estCost
                 )
 
+                let statusMessage = result.displayStatus.isEmpty ? currentMode.completedStatusText : result.displayStatus
                 if self.autoPasteIntoActiveApp {
                     _ = await self.accessibilityBridge.pasteText(
                         output,
                         into: currentContext,
                         restoreClipboard: self.restoreClipboardAfterPaste
                     )
-                    self.pillState = .completed(currentMode.completedStatusText)
+                    self.pillState = .completed(statusMessage)
                 } else {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(output, forType: .string)
-                    self.pillState = .completed(currentMode.copiedStatusText)
+                    self.pillState = .completed(statusMessage)
                 }
 
-                self.schedulePillReset(after: 1.2)
+                self.schedulePillReset(after: 2.2)
             } catch {
                 guard !Task.isCancelled else { return }
                 self.pillState = .error(error.localizedDescription)

@@ -80,7 +80,7 @@ public actor GeminiService {
         customSystemInstruction: String,
         appContext: ActiveAppContext,
         dictionaryTerms: [String]
-    ) async throws -> (originalTranscript: String, structuredOutput: String) {
+    ) async throws -> (originalTranscript: String, structuredOutput: String, actionTag: String, displayStatus: String) {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else {
             throw GeminiServiceError.missingApiKey
@@ -126,8 +126,26 @@ public actor GeminiService {
         if transcriptionModel.contains("transcribe") {
             if mode == .direct || skipPolishing {
                 // Direct transcription mode / opt-out: return raw speech directly without secondary LLM processing
-                return (originalTranscript: cleaned, structuredOutput: cleaned)
+                return (originalTranscript: cleaned, structuredOutput: cleaned, actionTag: "Direct", displayStatus: "⚡ Direct • Pasted!")
             }
+
+            if mode == .smartContextual {
+                let smartResult = (try? await smartTransformText(
+                    sourceText: cleaned,
+                    apiKey: trimmedKey,
+                    modelId: Self.rewritingModelId,
+                    appContext: appContext,
+                    dictionaryTerms: dictionaryTerms
+                )) ?? (transformedText: cleaned, actionTag: "Direct", displayStatus: "✓ \(appContext.appName) • Pasted")
+
+                return (
+                    originalTranscript: cleaned,
+                    structuredOutput: smartResult.transformedText,
+                    actionTag: smartResult.actionTag,
+                    displayStatus: smartResult.displayStatus
+                )
+            }
+
             // For all rewriting modes (Polish, Structured Prompt, Key points, Formal, Short, Long):
             // run through Gemini 3.5 Flash-Lite with minimal thinking to fix grammar, remove stutter, and polish text
             let structured = (try? await transformText(
@@ -136,12 +154,108 @@ public actor GeminiService {
                 modelId: Self.rewritingModelId,
                 targetMode: mode,
                 customSystemInstruction: customSystemInstruction,
+                appContext: appContext,
                 dictionaryTerms: dictionaryTerms
             )) ?? cleaned
-            return (originalTranscript: cleaned, structuredOutput: structured.isEmpty ? cleaned : structured)
+            return (originalTranscript: cleaned, structuredOutput: structured.isEmpty ? cleaned : structured, actionTag: mode.title, displayStatus: mode.completedStatusText)
         }
 
-        return splitOriginalAndStructured(from: cleaned)
+        let split = splitOriginalAndStructured(from: cleaned)
+        return (originalTranscript: split.originalTranscript, structuredOutput: split.structuredOutput, actionTag: mode.title, displayStatus: mode.completedStatusText)
+    }
+
+    // MARK: - Smart Contextual Polishing (Unified Gemini 3.5 Flash-Lite Brain)
+    public func smartTransformText(
+        sourceText: String,
+        apiKey: String,
+        modelId: String = rewritingModelId,
+        appContext: ActiveAppContext,
+        dictionaryTerms: [String]
+    ) async throws -> (transformedText: String, actionTag: String, displayStatus: String) {
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
+
+        let appName = appContext.appName.isEmpty ? "Active App" : appContext.appName
+        let category = appContext.category
+
+        var dictHint = ""
+        if !dictionaryTerms.isEmpty {
+            dictHint = "Dictionary: \(dictionaryTerms.joined(separator: ", "))\n"
+        }
+
+        let systemPrompt = """
+        You are Svaram's in-place text polisher for \(appName) (\(category)).
+        First line MUST be: [DECISION: <Action Tag>]
+        Followed immediately by the final text.
+
+        Rules:
+        1. In \(appName) (AI/IDE like Antigravity, Cursor, Xcode):
+           - If user asks a simple question or short chat, output a clean, punctuated direct question without markdown headers. (Tag: Clean Question)
+           - If user dictates a multi-clause task or code spec, format into concise bulleted requirements. (Tag: Task Spec)
+        2. In Chat/Messaging (Slack, Teams, WhatsApp, Messages):
+           - Keep casual, concise, natural voice without markdown headers. (Tag: Chat Message)
+        3. Fallback / General Apps:
+           - Light conversational polish: fix stutters, grammar, and punctuation. (Tag: Light Polish)
+        4. Output ONLY the [DECISION: ...] tag line, then the final text. No extra conversation.
+        \(dictHint)
+        """
+
+        let prompt = sourceText
+
+        let rawResult: String
+        do {
+            let res = try await callInteractionsAPI(
+                apiKey: trimmedKey,
+                modelId: modelId,
+                systemInstruction: systemPrompt,
+                base64Audio: nil,
+                userDirective: prompt,
+                thinkingLevel: "minimal"
+            )
+            rawResult = res
+        } catch {
+            rawResult = try await callGenerateContentAPI(
+                apiKey: trimmedKey,
+                modelId: modelId,
+                systemInstruction: systemPrompt,
+                base64Audio: nil,
+                userDirective: prompt,
+                thinkingLevel: "minimal"
+            )
+        }
+
+        let cleaned = cleanModelOutput(rawResult)
+        return parseDecisionAndText(rawText: cleaned, appName: appName, fallbackText: sourceText)
+    }
+
+    public func parseDecisionAndText(
+        rawText: String,
+        appName: String,
+        fallbackText: String
+    ) -> (transformedText: String, actionTag: String, displayStatus: String) {
+        let lines = rawText.components(separatedBy: .newlines)
+        if let firstLine = lines.first, firstLine.contains("[DECISION:"), let tagEnd = firstLine.range(of: "]") {
+            let start = firstLine.range(of: "[DECISION:")!.upperBound
+            let tag = String(firstLine[start..<tagEnd.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let remainingText = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            let finalOutput = remainingText.isEmpty ? rawText : remainingText
+
+            let icon: String
+            switch tag.lowercased() {
+            case let t where t.contains("question"): icon = "⚡"
+            case let t where t.contains("task") || t.contains("spec"): icon = "✨"
+            case let t where t.contains("chat") || t.contains("message"): icon = "💬"
+            case let t where t.contains("formal"): icon = "✉️"
+            default: icon = "✓"
+            }
+
+            let status = "\(icon) \(appName) • \(tag)"
+            return (transformedText: finalOutput, actionTag: tag, displayStatus: status)
+        }
+
+        return (transformedText: rawText.isEmpty ? fallbackText : rawText, actionTag: "Polished", displayStatus: "✓ \(appName) • Polished")
     }
 
     // MARK: - Transform Existing Text (Rewriting Text with Gemini 3.5 Flash-Lite & Minimal Thinking)
@@ -151,6 +265,7 @@ public actor GeminiService {
         modelId: String = rewritingModelId,
         targetMode: OutputMode,
         customSystemInstruction: String,
+        appContext: ActiveAppContext = .empty,
         dictionaryTerms: [String]
     ) async throws -> String {
         if targetMode == .direct {
@@ -165,7 +280,7 @@ public actor GeminiService {
         let systemPrompt = buildFullSystemInstruction(
             baseInstruction: customSystemInstruction.isEmpty ? targetMode.defaultSystemInstruction : customSystemInstruction,
             mode: targetMode,
-            appContext: .empty,
+            appContext: appContext,
             dictionaryTerms: dictionaryTerms
         )
 

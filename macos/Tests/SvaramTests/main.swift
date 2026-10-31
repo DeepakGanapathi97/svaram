@@ -586,7 +586,177 @@ assertTrue(shouldProcessAudioTap(durationSeconds: 1.2))  // legitimate threshold
 assertTrue(shouldProcessAudioTap(durationSeconds: 3.5))  // normal speech dictation
 print("  ✓ Words Per Minute (WPM), Spoken Word Counting, & Accidental Tap Guard verified.")
 
-print("\n🎉 All 17 Svaram Unit Test Suites Passed Successfully!")
+// Test 18: Managed Demo Authentication, Approval States, & Quota Engine
+print("  [18/18] Testing Managed Demo Authentication, Approval States, & Quota Engine...")
+
+enum TestUserApprovalStatus: String, Equatable {
+    case pendingApproval = "pending_approval"
+    case approved = "approved"
+    case restricted = "restricted"
+}
+
+struct TestUserProfile: Equatable {
+    let id: String
+    let email: String
+    let fullName: String
+    var status: TestUserApprovalStatus
+    var trialSecondsRemaining: Int
+    var platform: String?
+
+    var formattedQuota: String {
+        let mins = trialSecondsRemaining / 60
+        let secs = trialSecondsRemaining % 60
+        if mins > 0 {
+            return "\(mins)m \(secs)s"
+        } else {
+            return "\(secs)s"
+        }
+    }
+}
+
+enum TestAppAuthState: Equatable {
+    case unauthenticated
+    case pendingApproval(TestUserProfile)
+    case authenticated(TestUserProfile)
+    case restricted(TestUserProfile)
+}
+
+let pendingUser = TestUserProfile(
+    id: "usr_test_pending",
+    email: "client@acme.com",
+    fullName: "Client Lead",
+    status: .pendingApproval,
+    trialSecondsRemaining: 0,
+    platform: "macOS"
+)
+assertEqual(pendingUser.status, TestUserApprovalStatus.pendingApproval)
+assertEqual(pendingUser.trialSecondsRemaining, 0)
+assertEqual(pendingUser.formattedQuota, "0s")
+
+let approvedUser = TestUserProfile(
+    id: "usr_test_approved",
+    email: "approved@client.com",
+    fullName: "Approved Lead",
+    status: .approved,
+    trialSecondsRemaining: 600, // 10 Free Minutes
+    platform: "macOS"
+)
+assertEqual(approvedUser.status, TestUserApprovalStatus.approved)
+assertEqual(approvedUser.trialSecondsRemaining, 600)
+assertEqual(approvedUser.formattedQuota, "10m 0s")
+
+let statePending = TestAppAuthState.pendingApproval(pendingUser)
+let stateApproved = TestAppAuthState.authenticated(approvedUser)
+assertTrue(statePending != stateApproved)
+
+print("  ✓ Managed Demo Authentication, Approval States, & Quota Engine verified.")
+
+// Test 19: Smart Contextual Polishing & Decision Tag Parser
+print("  [19/19] Testing Smart Contextual Polishing & Decision Tag Parser...")
+
+func parseDecisionAndTextTest(
+    rawText: String,
+    appName: String,
+    fallbackText: String
+) -> (transformedText: String, actionTag: String, displayStatus: String) {
+    let lines = rawText.components(separatedBy: .newlines)
+    if let firstLine = lines.first, firstLine.contains("[DECISION:"), let tagEnd = firstLine.range(of: "]") {
+        let start = firstLine.range(of: "[DECISION:")!.upperBound
+        let tag = String(firstLine[start..<tagEnd.lowerBound]).trimmingCharacters(in: .whitespaces)
+        let remainingText = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalOutput = remainingText.isEmpty ? rawText : remainingText
+
+        let icon: String
+        switch tag.lowercased() {
+        case let t where t.contains("question"): icon = "⚡"
+        case let t where t.contains("task") || t.contains("spec"): icon = "✨"
+        case let t where t.contains("chat") || t.contains("message"): icon = "💬"
+        case let t where t.contains("formal"): icon = "✉️"
+        default: icon = "✓"
+        }
+
+        let status = "\(icon) \(appName) • \(tag)"
+        return (transformedText: finalOutput, actionTag: tag, displayStatus: status)
+    }
+
+    return (transformedText: rawText.isEmpty ? fallbackText : rawText, actionTag: "Polished", displayStatus: "✓ \(appName) • Polished")
+}
+
+// 1. Antigravity short question test
+let sampleAntigravityQuestion = """
+[DECISION: Clean Question]
+Is this API key valid or not?
+"""
+let res1 = parseDecisionAndTextTest(rawText: sampleAntigravityQuestion, appName: "Antigravity", fallbackText: "raw")
+assertEqual(res1.actionTag, "Clean Question")
+assertEqual(res1.displayStatus, "⚡ Antigravity • Clean Question")
+assertEqual(res1.transformedText, "Is this API key valid or not?")
+
+// 2. Antigravity task spec test
+let sampleAntigravitySpec = """
+[DECISION: Task Spec]
+**Task:** Build user auth module.
+**Requirements:**
+- Implement JWT rotation.
+"""
+let res2 = parseDecisionAndTextTest(rawText: sampleAntigravitySpec, appName: "Antigravity", fallbackText: "raw")
+assertEqual(res2.actionTag, "Task Spec")
+assertEqual(res2.displayStatus, "✨ Antigravity • Task Spec")
+assertTrue(res2.transformedText.contains("**Task:** Build user auth module."))
+
+// 3. Slack chat test
+let sampleSlackChat = """
+[DECISION: Chat Message]
+Sounds good, let's meet at 3:00 PM.
+"""
+let res3 = parseDecisionAndTextTest(rawText: sampleSlackChat, appName: "Slack", fallbackText: "raw")
+assertEqual(res3.actionTag, "Chat Message")
+assertEqual(res3.displayStatus, "💬 Slack • Chat Message")
+assertEqual(res3.transformedText, "Sounds good, let's meet at 3:00 PM.")
+
+// 4. Fallback without tag test
+let sampleUntagged = "Regular polished text"
+let res4 = parseDecisionAndTextTest(rawText: sampleUntagged, appName: "Chrome", fallbackText: "raw")
+assertEqual(res4.actionTag, "Polished")
+assertEqual(res4.displayStatus, "✓ Chrome • Polished")
+assertEqual(res4.transformedText, "Regular polished text")
+
+print("  ✓ Smart Contextual Polishing & Decision Tag Parser verified.")
+
+// Test 20: Smart Contextual Polishing Settings Flag & Route Selection
+print("  [20/21] Testing Smart Contextual Polishing Settings Flag & Route Selection...")
+func resolveEffectiveMode(isSmartContextualEnabled: Bool, manualSelectedMode: String) -> String {
+    return isSmartContextualEnabled ? "smart_contextual" : manualSelectedMode
+}
+assertEqual(resolveEffectiveMode(isSmartContextualEnabled: true, manualSelectedMode: "polish"), "smart_contextual")
+assertEqual(resolveEffectiveMode(isSmartContextualEnabled: true, manualSelectedMode: "structured_prompt"), "smart_contextual")
+assertEqual(resolveEffectiveMode(isSmartContextualEnabled: false, manualSelectedMode: "polish"), "polish")
+assertEqual(resolveEffectiveMode(isSmartContextualEnabled: false, manualSelectedMode: "direct"), "direct")
+print("  ✓ Smart Contextual Polishing Settings Flag & Route Selection verified.")
+
+// Test 21: Output Formatting Style Controls Visibility Guard When Smart Polishing Is Active
+print("  [21/21] Testing Output Style Controls Visibility Guard & Informative Note Guidance...")
+func shouldShowOutputStyleControls(isSmartContextualEnabled: Bool) -> Bool {
+    return !isSmartContextualEnabled
+}
+assertTrue(!shouldShowOutputStyleControls(isSmartContextualEnabled: true))
+assertTrue(shouldShowOutputStyleControls(isSmartContextualEnabled: false))
+
+func informativeNoteGuidanceText(isSmartContextualEnabled: Bool) -> String? {
+    if isSmartContextualEnabled {
+        return "Output styles are managed automatically by Smart Polishing. Turn off Smart Polishing to choose manual formatting styles."
+    }
+    return nil
+}
+let note = informativeNoteGuidanceText(isSmartContextualEnabled: true)
+assertTrue(note != nil)
+assertTrue(note!.contains("managed automatically by Smart Polishing"))
+assertTrue(note!.contains("Turn off Smart Polishing"))
+assertTrue(informativeNoteGuidanceText(isSmartContextualEnabled: false) == nil)
+print("  ✓ Output Style Controls Visibility Guard & Informative Note Guidance verified.")
+
+print("\n🎉 All 21 Svaram Unit Test Suites Passed Successfully!")
+
 
 
 

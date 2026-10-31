@@ -59,6 +59,7 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
 
 // MARK: - Output / Transform Modes (Google Eloquent Pills + Wispr Flow Prompt Engineer)
 public enum OutputMode: String, CaseIterable, Codable, Identifiable {
+    case smartContextual = "smart_contextual"
     case polish = "polish"
     case direct = "direct"
     case structuredPrompt = "structured_prompt"
@@ -71,6 +72,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var title: String {
         switch self {
+        case .smartContextual: return "Smart Contextual"
         case .polish: return "Polish"
         case .direct: return "Direct Transcript"
         case .structuredPrompt: return "Structured Prompt"
@@ -83,6 +85,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var shortLabel: String {
         switch self {
+        case .smartContextual: return "Smart"
         case .polish: return "Polish"
         case .direct: return "Direct"
         case .structuredPrompt: return "Prompt"
@@ -95,6 +98,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var iconName: String {
         switch self {
+        case .smartContextual: return "sparkles"
         case .polish: return "wand.and.stars"
         case .direct: return "waveform"
         case .structuredPrompt: return "sparkles.rectangle.stack.fill"
@@ -107,6 +111,8 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var summary: String {
         switch self {
+        case .smartContextual:
+            return "Intelligently adapts your speech to the active app. Short queries stay clean questions; complex instructions become structured specs."
         case .polish:
             return "Cleans up spoken dictation by eliminating repeated words/stutters, removing filler words, fixing grammar, and improving flow."
         case .direct:
@@ -126,6 +132,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var processingStatusText: String {
         switch self {
+        case .smartContextual: return "Adapting to context..."
         case .polish: return "Polishing text..."
         case .direct: return "Transcribing audio..."
         case .structuredPrompt: return "Structuring prompt..."
@@ -138,6 +145,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var completedStatusText: String {
         switch self {
+        case .smartContextual: return "Smart adapted & pasted!"
         case .polish: return "Polished & pasted!"
         case .direct: return "Transcript pasted!"
         case .structuredPrompt: return "Prompt pasted!"
@@ -150,6 +158,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var copiedStatusText: String {
         switch self {
+        case .smartContextual: return "Smart adapted & copied!"
         case .polish: return "Polished & copied!"
         case .direct: return "Transcript copied!"
         case .structuredPrompt: return "Prompt copied!"
@@ -162,6 +171,22 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var defaultSystemInstruction: String {
         switch self {
+        case .smartContextual:
+            return """
+            You are Svaram's Smart Contextual text polisher.
+            First line MUST be: [DECISION: <Action Tag>]
+            Followed immediately by the final text.
+            Rules:
+            1. In AI/IDE apps (Antigravity, Cursor, Xcode):
+               - If user asks a simple question or short query, output a clean, well-punctuated direct question without headers. (Tag: Clean Question)
+               - If user dictates a multi-clause task, structure into concise bulleted requirements. (Tag: Task Spec)
+            2. In Chat/Messaging (Slack, Teams, WhatsApp):
+               - Keep casual, concise, natural voice without markdown headers. (Tag: Chat Message)
+            3. Fallback / General Apps:
+               - Light conversational polish: fix stutters, grammar, and punctuation. (Tag: Light Polish)
+            Output ONLY the [DECISION: ...] tag line, then the final text.
+            """
+
         case .direct:
             return """
             Output the accurate spoken transcript directly without any polishing or modifications.
@@ -359,6 +384,17 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
 
     public static func presets(for mode: OutputMode) -> [ModeStylePreset] {
         switch mode {
+        case .smartContextual:
+            return [
+                ModeStylePreset(
+                    id: "smart_auto",
+                    title: "Smart Contextual (Adaptive)",
+                    badge: "Recommended",
+                    subtitle: "Intelligently adapts formatting based on the destination app and speech semantics. Powered by Gemini 3.5 Flash-Lite.",
+                    previewExample: "In Antigravity: Keeps questions clean, turns specs into tasks. In Slack: Casual, natural messaging.",
+                    systemInstruction: OutputMode.smartContextual.defaultSystemInstruction
+                )
+            ]
         case .direct:
             return [
                 ModeStylePreset(
@@ -1050,3 +1086,4 @@ public struct UsageSummary {
         }
     }
 }
+

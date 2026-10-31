@@ -512,37 +512,71 @@ public struct HubWindowView: View {
 
                     // Default Style Selector Pills (Same Eloquent Pill Style)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Default Output Style When You Speak:")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-
-                        HStack(spacing: 8) {
-                            ForEach(OutputMode.allCases) { mode in
-                                let isSelected = (appState.selectedMode == mode)
-                                Button {
-                                    appState.selectedMode = mode
-                                } label: {
-                                    Text(mode.title)
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 7)
-                                        .background(
-                                            Capsule()
-                                                .fill(isSelected ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.white)
-                                        )
-                                        .overlay(
-                                            Capsule()
-                                                .strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
-                                        )
+                        if appState.isSmartContextualPolishingEnabled {
+                            HStack(spacing: 8) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(Color(red: 0.96, green: 0.62, blue: 0.04))
+                                Text("Smart Contextual Polishing is Active")
+                                    .font(.system(size: 12.5, weight: .bold))
+                                    .foregroundStyle(EloquentTheme.textPrimary)
+                                Text("• Adapts to \(appState.activeContext.appName.isEmpty ? "active app" : appState.activeContext.appName)")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                Spacer()
+                                Button("Customize Styles") {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        appState.isSmartContextualPolishingEnabled = false
+                                    }
                                 }
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.googleBlue)
                                 .buttonStyle(.plain)
                             }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
                         }
 
-                        Text(appState.selectedMode.summary)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                        if appState.shouldShowOutputStyleControls {
+                            Text("Default Output Style When You Speak:")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(OutputMode.allCases) { mode in
+                                        let isSelected = (appState.selectedMode == mode)
+                                        Button {
+                                            appState.selectedMode = mode
+                                        } label: {
+                                            HStack(spacing: 6) {
+                                                Image(systemName: mode.iconName)
+                                                    .font(.system(size: 11.5, weight: .semibold))
+                                                Text(mode.title)
+                                                    .font(.system(size: 13, weight: .medium))
+                                            }
+                                            .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 7)
+                                            .background(
+                                                Capsule()
+                                                    .fill(isSelected ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.white)
+                                            )
+                                            .overlay(
+                                                Capsule()
+                                                    .strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                            )
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+
+                            Text(appState.selectedMode.summary)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1109,7 +1143,125 @@ public struct HubWindowView: View {
                 .padding(20)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                // 3. Prompt Structuring & Default Output Format Card
+                // 3. Smart Contextual Polishing Master Card
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(alignment: .top) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(Color(red: 0.96, green: 0.62, blue: 0.04))
+                            .padding(.top, 2)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) {
+                                Text("Smart Contextual Polishing")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(EloquentTheme.textPrimary)
+
+                                if appState.isSmartContextualPolishingEnabled {
+                                    Text("AI Active")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(EloquentTheme.sidebarActiveText)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                                }
+                            }
+
+                            Text("When enabled, Svaram automatically detects the destination app and your speech intent to choose the optimal formatting. Powered by Gemini 3.5 Flash-Lite.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .lineSpacing(2)
+                        }
+
+                        Spacer()
+
+                        Toggle("", isOn: $appState.isSmartContextualPolishingEnabled.animation(.easeInOut(duration: 0.22)))
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                    }
+
+                    if appState.isSmartContextualPolishingEnabled {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 12) {
+                                // Rule 1: Antigravity & IDEs
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "chevron.left.forwardslash.chevron.right")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(EloquentTheme.googleBlue)
+                                        Text("Antigravity & Cursor")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundStyle(EloquentTheme.textPrimary)
+                                    }
+                                    Text("Short queries stay clean questions; complex instructions become structured task specs.")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+
+                                // Rule 2: Chat & Messaging
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "bubble.left.and.bubble.right.fill")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(Color(red: 0.12, green: 0.70, blue: 0.35))
+                                        Text("Slack & WhatsApp")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundStyle(EloquentTheme.textPrimary)
+                                    }
+                                    Text("Casual, natural messaging voice with fillers removed and zero markdown headers.")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+
+                                // Rule 3: Mail & Docs
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "envelope.fill")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(Color.orange)
+                                        Text("Mail & Outlook")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundStyle(EloquentTheme.textPrimary)
+                                    }
+                                    Text("Articulate, professional executive tone and polished grammar.")
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+                            }
+
+                            HStack(spacing: 6) {
+                                Image(systemName: "macbook")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                Text("Current Active Target:")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                Text(appState.activeContext.appName.isEmpty ? "Mac System" : "\(appState.activeContext.appName) (\(appState.activeContext.category))")
+                                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(EloquentTheme.googleBlue)
+                            }
+                            .padding(.top, 4)
+                        }
+                    } else {
+                        Text("Disabled: Svaram will strictly apply the manually chosen default style below to all spoken speech.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .padding(.vertical, 4)
+                    }
+                }
+                .padding(20)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                // 4. Prompt Structuring & Default Output Format Card
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Output Formatting & Style Presets")
@@ -1120,7 +1272,48 @@ public struct HubWindowView: View {
                             .foregroundStyle(EloquentTheme.textSecondary)
                     }
 
-                    // A. Default Dictation Mode Pills
+                    if appState.isSmartContextualPolishingEnabled {
+                        // Clean, minimal note when Smart Polishing is active
+                        HStack(spacing: 12) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 16))
+                                .foregroundStyle(EloquentTheme.googleBlue)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Output styles are managed automatically by Smart Polishing")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(EloquentTheme.textPrimary)
+                                Text("Turn off Smart Polishing to choose manual formatting styles or custom presets.")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(EloquentTheme.textSecondary)
+                            }
+
+                            Spacer()
+
+                            Button("Turn Off") {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    appState.isSmartContextualPolishingEnabled = false
+                                }
+                            }
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(EloquentTheme.canvasBg, in: Capsule())
+                            .overlay(Capsule().strokeBorder(EloquentTheme.pillBorder, lineWidth: 1))
+                            .buttonStyle(.plain)
+                        }
+                        .padding(14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(EloquentTheme.badgeCardBg.opacity(0.6))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
+                        )
+                    } else {
+                        // A. Default Dictation Mode Pills
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Default Dictation Mode")
                             .font(.system(size: 13, weight: .semibold))
@@ -1481,6 +1674,7 @@ public struct HubWindowView: View {
                                 .transition(.opacity)
                             }
                         }
+                    }
                     }
                 }
                 .padding(22)
@@ -1939,8 +2133,8 @@ private struct EloquentHistoryCard: View {
             // Bottom Row of Transform Pills (Polish, Structured Prompt, Key points, Formal, Short, Long)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    // Order pills starting with Polish & Direct, then Structured Prompt, Key points, Formal, Short, Long
-                    ForEach([OutputMode.polish, .direct, .structuredPrompt, .keyPoints, .formal, .short, .long]) { mode in
+                    // Order pills starting with Smart Contextual, Polish & Direct, then Structured Prompt, Key points, Formal, Short, Long
+                    ForEach([OutputMode.smartContextual, .polish, .direct, .structuredPrompt, .keyPoints, .formal, .short, .long]) { mode in
                         let isSelected = (!record.isShowingOriginal && record.activeMode == mode)
                         Button {
                             onSelectMode(mode)
