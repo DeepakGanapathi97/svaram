@@ -20,7 +20,7 @@ if [ ! -f "assets/icons/macos/AppIcon.icns" ]; then
 fi
 
 cp ".build/release/Svaram" "$APP_DIR/Contents/MacOS/Svaram"
-cp "macos/Info.plist" "$APP_DIR/Contents/Info.plist"
+cp "macOS/Info.plist" "$APP_DIR/Contents/Info.plist"
 cp "assets/icons/macos/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 cp "assets/icons/svaram-icon-1024.png" "$APP_DIR/Contents/Resources/AppIcon.png"
 chmod +x "$APP_DIR/Contents/MacOS/Svaram"
@@ -42,8 +42,8 @@ cp -R "$APP_DIR" "$TARGET_APP"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$(pwd)/$APP_DIR" 2>/dev/null || true
 rm -rf "$APP_DIR"
 
-echo "==> Signing $TARGET_APP with macos/Svaram.entitlements and stable designated requirement..."
-codesign --force --deep --entitlements "macos/Svaram.entitlements" --sign - -r='designated => identifier "com.deepakganapathi.svaram"' "$TARGET_APP"
+echo "==> Signing $TARGET_APP with macOS/Svaram.entitlements and stable designated requirement..."
+codesign --force --deep --entitlements "macOS/Svaram.entitlements" --sign - -r='designated => identifier "com.deepakganapathi.svaram"' "$TARGET_APP"
 
 touch "$TARGET_APP"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET_APP" 2>/dev/null || true

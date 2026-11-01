@@ -12,7 +12,7 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Svaram",
-            path: "macos/Sources/Svaram",
+            path: "macOS/Sources/Svaram",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),
@@ -25,7 +25,7 @@ let package = Package(
         .executableTarget(
             name: "SvaramUnitTests",
             dependencies: [],
-            path: "macos/Tests/SvaramTests",
+            path: "macOS/Tests/SvaramTests",
             linkerSettings: [
                 .linkedFramework("Foundation"),
                 .linkedFramework("Security")

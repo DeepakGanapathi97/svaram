@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Svaram: Voice to structured text</title>
+  <meta name="description" content="Svaram turns rough everyday speech into structured prompts, executive emails, and clear writing, typed right into your active cursor with zero cloud transcript retention.">
+  <link rel="icon" type="image/svg+xml" href="/assets/svaram-icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Geist:wght@400;500&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <!-- Floating Pill Navigation -->
+  <nav class="site-nav" aria-label="Primary Navigation">
+    <div class="site-nav__pill">
+      <a href="/" class="site-nav__brand">
+        <img src="/assets/svaram-icon.svg" alt="Svaram Logo" class="site-nav__brand-mark" width="24" height="24">
+        <span>svaram</span>
+      </a>
+      <ul class="site-nav__links">
+        <li><a href="#workflow" class="site-nav__link">workflow</a></li>
+        <li><a href="#styles" class="site-nav__link">styles</a></li>
+        <li><a href="#privacy" class="site-nav__link">privacy</a></li>
+        <li><a href="#download" class="site-nav__link">download</a></li>
+      </ul>
+      <a href="/admin" class="btn btn--secondary" style="padding: 6px 14px; font-size: 13px;">admin demo console</a>
+    </div>
+  </nav>
+
+  <main>
+    <!-- Settled Hero Section -->
+    <section class="hero container">
+      <div class="hero__grid">
+        <div class="hero__lead-col">
+          <h1 class="hero__title">
+            speak into any app, svaram <span class="verb">structures</span> your thought.
+          </h1>
+
+          <p class="hero__sentence">
+            Svaram listens hands-free, cleans rough speech into structured specs, and pastes instantly.
+          </p>
+
+          <div class="hero__actions">
+            <a href="#download" class="btn btn--primary">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              download for macos
+            </a>
+            <a href="#register-demo" class="btn btn--secondary" id="open-register-btn">
+              register demo account
+            </a>
+          </div>
+
+          <div class="hero__meta">
+            <span>Apple Silicon M1 to M4</span>
+            <span>Zero Cloud Transcripts</span>
+            <span>Gemini 3.8 Flash</span>
+          </div>
+        </div>
+
+        <!-- Interactive Workbench Widget -->
+        <div class="hero__screen-col">
+          <div class="well well--elevated blueprint-grid workbench">
+            <div class="workbench__header">
+              <div class="workbench__meta-bar">
+                <span>Right Option ⌥ hands-free</span>
+              </div>
+              <div class="workbench__controls" role="tablist">
+                <button class="workbench__tab workbench__tab--active" data-mode="prompt">prompt</button>
+                <button class="workbench__tab" data-mode="polish">polish</button>
+                <button class="workbench__tab" data-mode="points">points</button>
+                <button class="workbench__tab" data-mode="formal">formal</button>
+              </div>
+            </div>
+
+            <div class="workbench__pane-split">
+              <div class="workbench__pane">
+                <div class="workbench__pane-label">spoken into microphone (raw audio):</div>
+                <div class="workbench__pane-text mono" id="raw-speech-display">“Hey so we need to redesign the checkout flow because people drop off at shipping, make sure the address form autocompletes, and keep the order summary visible on mobile.”</div>
+              </div>
+
+              <div class="workbench__pane">
+                <div class="workbench__pane-label">pasted into cursor (structured output):</div>
+                <div class="workbench__pane-text mono" id="structured-output-display">Objective: Redesign checkout flow to reduce drop-offs.
+Key Requirements:
+• Implement Google Maps address autocomplete on shipping form.
+• Keep order summary dock visible on mobile viewports.</div>
+              </div>
+            </div>
+
+            <div class="workbench__pill-preview">
+              <span>status: <strong style="color: var(--color-live);">listening completed</strong></span>
+              <span class="mono">pasted in 320ms, zero cloud logs</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Narrative Workflow Section -->
+    <section id="workflow" class="section container">
+      <div class="section__head-block">
+        <h2 class="section__title">how svaram operates in three seconds</h2>
+        <p class="section__lead">Designed to remain invisible until called upon.</p>
+      </div>
+
+      <div class="workflow-steps">
+        <div class="well workflow-card">
+          <div class="workflow-card__number">1</div>
+          <h3 class="workflow-card__title">place your cursor</h3>
+          <p class="workflow-card__text">
+            Click into any text box across your system: Slack, Cursor, VS Code, Notion, Gmail, or your terminal.
+          </p>
+        </div>
+
+        <div class="well workflow-card">
+          <div class="workflow-card__number">2</div>
+          <h3 class="workflow-card__title">speak hands-free</h3>
+          <p class="workflow-card__text">
+            Press Right Option once. A calm floating pill appears at the bottom of your monitor. Speak for ten seconds or ten minutes.
+          </p>
+        </div>
+
+        <div class="well workflow-card">
+          <div class="workflow-card__number">3</div>
+          <h3 class="workflow-card__title">pastes instantly</h3>
+          <p class="workflow-card__text">
+            Press the shortcut again when finished. Svaram synthesizes your thoughts into structured text and pastes it right where you were typing.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Local Privacy & Zero-Knowledge Architecture -->
+    <section id="privacy" class="section container">
+      <div class="well privacy-well">
+        <div class="privacy-well__info">
+          <h2 class="section__title">your transcripts never touch a cloud database.</h2>
+          <p>
+            Unlike legacy transcription tools that store your transcripts on remote servers for model retraining, Svaram operates on a strict ephemeral memory pipeline.
+          </p>
+          <p>
+            Speech audio is processed in volatile server RAM to query Gemini 3.8 Flash and discarded immediately. Your search timeline and history live solely inside local storage on your Mac.
+          </p>
+        </div>
+
+        <div class="privacy-well__comparison">
+          <div class="comparison-box">
+            <span class="mono" style="color: var(--color-error);">standard surveillance tools:</span>
+            <p style="font-size: 13px;">Transcripts stored indefinitely in cloud databases, analyzed for ad targeting, team surveillance, and corporate data leaks.</p>
+          </div>
+          <div class="comparison-box comparison-box--highlight">
+            <span class="mono" style="color: var(--color-live);">svaram local privacy model:</span>
+            <p style="font-size: 13px;">Zero cloud transcript records. Zero audio recordings saved. Full history stays 100% on your local machine with automatic cleanup.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download Section -->
+    <section id="download" class="section container">
+      <div class="section__head-block">
+        <h2 class="section__title">install svaram on your device</h2>
+        <p class="section__lead">Native binary packages for macOS and Android.</p>
+      </div>
+
+      <div class="specs-grid">
+        <div class="well spec-card">
+          <h3 class="workflow-card__title">macOS Apple Silicon</h3>
+          <p class="workflow-card__text">Optimized native Swift binary for M1, M2, M3, and M4 Macs running macOS 14 Sonoma or macOS 15 Sequoia.</p>
+          <ul class="spec-card__list">
+            <li>✓ Drag-and-drop DMG installer</li>
+            <li>✓ Global hardware key intercept (Right Option or Fn)</li>
+            <li>✓ Non-activating floating status pill</li>
+            <li>✓ 10-minute managed demo quota</li>
+          </ul>
+          <div style="margin-top: var(--space-md);">
+            <a href="https://github.com/DeepakGanapathi97/svaram/releases/latest" class="btn btn--primary" target="_blank" rel="noopener">
+              download macos installer
+            </a>
+          </div>
+        </div>
+
+        <div class="well spec-card">
+          <h3 class="workflow-card__title">Android 8.0 to 15+</h3>
+          <p class="workflow-card__text">Universal APK featuring floating pill overlay, Quick Settings tile, and Accessibility typing hooks.</p>
+          <ul class="spec-card__list">
+            <li>✓ Floating bubble overlay on all apps</li>
+            <li>✓ Quick Settings tile for one-tap dictation</li>
+            <li>✓ Types directly into WhatsApp, Slack and Gmail</li>
+            <li>✓ Shared account quota and settings</li>
+          </ul>
+          <div style="margin-top: var(--space-md);">
+            <a href="https://github.com/DeepakGanapathi97/svaram/releases/latest" class="btn btn--secondary" target="_blank" rel="noopener">
+              download android package
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Demo Account Registration Card -->
+    <section id="register-demo" class="section container" style="padding-top: 0;">
+      <div class="well" style="padding: var(--space-2xl); max-width: 640px; margin-inline: auto;">
+        <div style="margin-bottom: var(--space-lg);">
+          <h3 style="font-size: var(--text-section); margin-top: var(--space-xs);">register demo account</h3>
+          <p style="font-size: var(--text-sm); color: var(--color-muted);">
+            Create your account to activate your 10 free minutes. During our private demo period, new accounts are manually approved by the admin.
+          </p>
+        </div>
+
+        <form id="demo-register-form" style="display: flex; flex-direction: column; gap: var(--space-md);">
+          <div style="display: flex; flex-direction: column; gap: var(--space-2xs);">
+            <label for="reg-name" style="font-family: var(--font-outlier); font-size: 13px;">full name</label>
+            <input type="text" id="reg-name" required placeholder="Alex Rivera" style="background: var(--color-paper); border: var(--rule-hair) solid var(--color-rule-2); padding: 10px 14px; border-radius: var(--radius-card); color: var(--color-ink);">
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: var(--space-2xs);">
+            <label for="reg-email" style="font-family: var(--font-outlier); font-size: 13px;">work email</label>
+            <input type="email" id="reg-email" required placeholder="alex@company.com" style="background: var(--color-paper); border: var(--rule-hair) solid var(--color-rule-2); padding: 10px 14px; border-radius: var(--radius-card); color: var(--color-ink);">
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: var(--space-2xs);">
+            <label for="reg-pass" style="font-family: var(--font-outlier); font-size: 13px;">password</label>
+            <input type="password" id="reg-pass" required placeholder="••••••••••••" style="background: var(--color-paper); border: var(--rule-hair) solid var(--color-rule-2); padding: 10px 14px; border-radius: var(--radius-card); color: var(--color-ink);">
+          </div>
+
+          <div id="register-status-msg" style="display: none; padding: 12px; border-radius: var(--radius-card); font-size: 13px;" class="mono"></div>
+
+          <button type="submit" class="btn btn--primary" id="reg-submit-btn" style="width: 100%; margin-top: var(--space-xs);">
+            create demo account
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mast Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div class="site-footer__brand-col">
+          <div class="site-nav__brand" style="margin-bottom: var(--space-xs);">
+            <img src="/assets/svaram-icon.svg" alt="Svaram Logo" width="24" height="24">
+            <span>svaram</span>
+          </div>
+          <p style="font-size: 14px; color: var(--color-muted);">
+            Voice to structured text. Types cleanly into any app without stealing focus or retaining cloud history.
+          </p>
+        </div>
+
+        <div class="site-footer__links-col">
+          <small>resources</small>
+          <a href="#workflow" class="site-nav__link">how it works</a>
+          <a href="#privacy" class="site-nav__link">privacy guarantee</a>
+          <a href="https://github.com/DeepakGanapathi97/svaram" target="_blank" rel="noopener" class="site-nav__link">github source</a>
+        </div>
+
+        <div class="site-footer__admin-col">
+          <small>administration</small>
+          <a href="/admin" class="site-nav__link" style="color: var(--color-accent); white-space: nowrap;">open svaram owner console</a>
+          <p style="font-size: 12px; color: var(--color-muted); margin-top: 6px;">
+            Owner-restricted interface to review user registrations, approve client demo accounts, and grant quota minutes.
+          </p>
+        </div>
+      </div>
+
+      <div class="site-footer__bottom">
+        <span>© 2026 Svaram.</span>
+        <span class="mono">powered by Google Gemini 3.8 Flash</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Interactive Workbench Scripts -->
+  <script>
+    const modes = {
+      prompt: {
+        raw: `“Hey so we need to redesign the checkout flow because people drop off at shipping, make sure the address form autocompletes, and keep the order summary visible on mobile.”`,
+        structured: `Objective: Redesign checkout flow to reduce drop-offs.
+Key Requirements:
+• Implement Google Maps address autocomplete on shipping form.
+• Keep order summary dock visible on mobile viewports.`
+      },
+      polish: {
+        raw: `“Um, so basically, what I'm trying to say is that we should probably, you know, schedule the team retro for Thursday afternoon instead of Friday because people usually check out early on Friday.”`,
+        structured: `Let's move our team retrospective to Thursday afternoon. Team attendance and focus are significantly better on Thursdays than late Friday.`
+      },
+      points: {
+        raw: `“In the client meeting we agreed on three deliverables: first the Figma tokens need export by Tuesday, then Deepak will verify the gateway latency on Wednesday, and we present the working build on Friday morning.”`,
+        structured: `• Tuesday: Export final Figma design tokens.
+• Wednesday: Benchmark and verify API gateway latency.
+• Friday: Present working live client build.`
+      },
+      formal: {
+        raw: `“Thanks for the email, yeah the contract looks fine to me, send over the docu-sign and we'll get it signed right away.”`,
+        structured: `Thank you for forwarding the agreement. We have reviewed the terms and found them satisfactory. Please transmit the document for execution and we shall process it promptly.`
+      }
+    };
+
+    const tabs = document.querySelectorAll('.workbench__tab');
+    const rawEl = document.getElementById('raw-speech-display');
+    const structuredEl = document.getElementById('structured-output-display');
+
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        tabs.forEach(t => t.classList.remove('workbench__tab--active'));
+        tab.classList.add('workbench__tab--active');
+        const mode = tab.dataset.mode;
+        if (modes[mode]) {
+          rawEl.textContent = modes[mode].raw;
+          structuredEl.textContent = modes[mode].structured;
+        }
+      });
+    });
+
+    // Demo Registration Form Handler
+    const regForm = document.getElementById('demo-register-form');
+    const statusMsg = document.getElementById('register-status-msg');
+    const submitBtn = document.getElementById('reg-submit-btn');
+
+    regForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('reg-name').value.trim();
+      const email = document.getElementById('reg-email').value.trim();
+      const password = document.getElementById('reg-pass').value;
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'registering demo account…';
+      statusMsg.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fullName: name, email, password, platform: 'web' })
+        });
+        const data = await res.json();
+
+        statusMsg.style.display = 'block';
+        if (res.ok) {
+          statusMsg.style.background = 'oklch(20% 0.05 150)';
+          statusMsg.style.color = 'var(--color-live)';
+          statusMsg.style.border = '1px solid var(--color-live)';
+          statusMsg.innerHTML = `✓ Demo Account Registered!<br><strong>Status: ${data.user.status}</strong><br>An admin can now approve your account in the <a href="/admin" style="text-decoration: underline; color: var(--color-ink);">Admin Console</a> to unlock your 10 free minutes.`;
+          regForm.reset();
+        } else {
+          statusMsg.style.background = 'oklch(20% 0.05 27)';
+          statusMsg.style.color = 'var(--color-error)';
+          statusMsg.style.border = '1px solid var(--color-error)';
+          statusMsg.textContent = `Error: ${data.error || 'Failed to register'}`;
+        }
+      } catch (err) {
+        statusMsg.style.display = 'block';
+        statusMsg.style.background = 'oklch(20% 0.05 27)';
+        statusMsg.style.color = 'var(--color-error)';
+        statusMsg.textContent = 'Connection error: ensure the Svaram backend server is running.';
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'create demo account';
+      }
+    });
+  </script>
+</body>
+</html>

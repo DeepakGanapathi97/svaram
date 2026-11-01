@@ -1,0 +1,14 @@
+.build
+.git
+macOS
+Android
+Windows
+videos
+renders
+dist
+backend
+test-results
+tests
+docs
+assets
+web/landing-page

@@ -22,6 +22,11 @@ local.properties
 *.apk
 *.aab
 
+# Node / Web / Next.js
+**/node_modules/
+**/.next/
+**/.turbo/
+
 # Local secrets & user environment
 .env
 .env.*
@@ -32,3 +37,5 @@ dist/
 renders/
 videos/
 test-results/
+.vercel
+.env*
