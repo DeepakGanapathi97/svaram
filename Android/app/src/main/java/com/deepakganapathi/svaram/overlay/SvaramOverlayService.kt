@@ -6,36 +6,30 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.content.ServiceConnection
+import android.content.*
 import android.graphics.PixelFormat
 import android.os.*
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
-import android.view.WindowManager
+import android.view.*
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.app.NotificationCompat
 import com.deepakganapathi.svaram.R
 import com.deepakganapathi.svaram.SvaramApp
 import com.deepakganapathi.svaram.accessibility.AccessibilityBridgeService
-import com.deepakganapathi.svaram.accessibility.SvaramAccessibilityService
+import com.deepakganapathi.svaram.api.DictationResult
 import com.deepakganapathi.svaram.api.SvaramApiClient
-import com.deepakganapathi.svaram.api.SvaramApiException
 import com.deepakganapathi.svaram.audio.AudioCaptureService
 import com.deepakganapathi.svaram.data.AppDatabase
 import com.deepakganapathi.svaram.data.PreferencesManager
 import com.deepakganapathi.svaram.ipc.ISvaramAccessibilityService
 import com.deepakganapathi.svaram.ipc.ISvaramCallback
-import com.deepakganapathi.svaram.models.ActiveAppContext
 import com.deepakganapathi.svaram.models.DictationRecord
 import com.deepakganapathi.svaram.models.PillState
+import com.deepakganapathi.svaram.session.DictationSession
+import com.deepakganapathi.svaram.session.InsertionOutcome
+import com.deepakganapathi.svaram.session.ToggleAction
 import com.deepakganapathi.svaram.ui.MainActivity
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
 
 class SvaramOverlayService : Service() {
 
@@ -54,13 +48,14 @@ class SvaramOverlayService : Service() {
     private lateinit var prefsManager: PreferencesManager
     private lateinit var database: AppDatabase
     private lateinit var apiClient: SvaramApiClient
+    private lateinit var dictationSession: DictationSession
     private val audioCapture = AudioCaptureService()
     private var overlayContainer: BubbleOverlayContainer? = null
     private var overlayParams: WindowManager.LayoutParams? = null
-    private val pillStateFlow = MutableStateFlow<PillState>(PillState.Resting)
     private var vibrator: Vibrator? = null
     private var accessibilityBinder: ISvaramAccessibilityService? = null
     private var isBoundToAccessibility = false
+    private var activeTargetPackage: String = ""
 
     private val accessibilityCallback = object : ISvaramCallback.Stub() {
         override fun onFocusStateChanged(isFocused: Boolean, packageName: String) {
@@ -69,7 +64,7 @@ class SvaramOverlayService : Service() {
             }
         }
         override fun onTypingDetected() {
-            if (pillStateFlow.value is PillState.Resting) return
+            if (dictationSession.pillState.value is PillState.Resting) return
         }
     }
 
@@ -77,21 +72,13 @@ class SvaramOverlayService : Service() {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             accessibilityBinder = ISvaramAccessibilityService.Stub.asInterface(service)
             isBoundToAccessibility = true
-            try {
-                accessibilityBinder?.registerCallback(accessibilityCallback)
-            } catch (_: Exception) {}
+            try { accessibilityBinder?.registerCallback(accessibilityCallback) } catch (_: Exception) {}
         }
-
         override fun onServiceDisconnected(name: ComponentName?) {
-            accessibilityBinder = null
-            isBoundToAccessibility = false
-            scheduleAccessibilityRebind()
+            accessibilityBinder = null; isBoundToAccessibility = false; scheduleAccessibilityRebind()
         }
-
         override fun onBindingDied(name: ComponentName?) {
-            accessibilityBinder = null
-            isBoundToAccessibility = false
-            scheduleAccessibilityRebind()
+            accessibilityBinder = null; isBoundToAccessibility = false; scheduleAccessibilityRebind()
         }
     }
 
@@ -106,6 +93,19 @@ class SvaramOverlayService : Service() {
         } else {
             @Suppress("DEPRECATION") getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
+        dictationSession = DictationSession(
+            scope = serviceScope,
+            apiClient = apiClient,
+            onTextReceived = { result, durationMs, latencyMs -> handleDictationResult(result, durationMs, latencyMs) },
+            onHaptic = { type ->
+                when (type) {
+                    DictationSession.HapticType.START -> triggerHaptic(HapticType.START)
+                    DictationSession.HapticType.TICK -> triggerHaptic(HapticType.TICK)
+                    DictationSession.HapticType.SUCCESS -> triggerHaptic(HapticType.SUCCESS)
+                    DictationSession.HapticType.ERROR -> triggerHaptic(HapticType.ERROR)
+                }
+            }
+        )
         audioCapture.onDurationWarning = { triggerHaptic(HapticType.TICK) }
         audioCapture.onMaxDurationReached = { stopVoiceCaptureAndProcess() }
         createNotificationChannel()
@@ -118,7 +118,13 @@ class SvaramOverlayService : Service() {
         when (intent?.action) {
             ACTION_START_RECORDING -> startVoiceCapture()
             ACTION_STOP_RECORDING -> stopVoiceCaptureAndProcess()
-            ACTION_TOGGLE_RECORDING -> if (audioCapture.isRecording) stopVoiceCaptureAndProcess() else startVoiceCapture()
+            ACTION_TOGGLE_RECORDING -> {
+                when (dictationSession.handleToggle()) {
+                    ToggleAction.START -> startVoiceCapture()
+                    ToggleAction.STOP -> stopVoiceCaptureAndProcess()
+                    ToggleAction.IGNORED_PROCESSING -> {}
+                }
+            }
             ACTION_HIDE_PILL -> dismissPill()
         }
         return START_NOT_STICKY
@@ -128,6 +134,7 @@ class SvaramOverlayService : Service() {
         super.onDestroy()
         isServiceRunning = false
         serviceScope.cancel()
+        dictationSession.cancel()
         audioCapture.cancelRecording()
         removeOverlayView()
         unbindFromAccessibilityService()
@@ -180,7 +187,7 @@ class SvaramOverlayService : Service() {
         val container = BubbleOverlayContainer(this)
         val composeView = ComposeView(this).apply {
             setContent {
-                val state = pillStateFlow.collectAsState().value
+                val state = dictationSession.pillState.collectAsState().value
                 val waveBars = audioCapture.waveformBars.collectAsState().value
                 val isPillEnabled = prefsManager.isFloatingPillEnabled()
 
@@ -188,17 +195,22 @@ class SvaramOverlayService : Service() {
                     pillState = state,
                     waveformBars = waveBars,
                     showRestingPill = isPillEnabled,
-                    onStartRecording = { startVoiceCapture() },
+                    onStartRecording = {
+                        when (dictationSession.handleToggle()) {
+                            ToggleAction.START -> startVoiceCapture()
+                            ToggleAction.STOP -> stopVoiceCaptureAndProcess()
+                            ToggleAction.IGNORED_PROCESSING -> {}
+                        }
+                    },
                     onDone = { stopVoiceCaptureAndProcess() },
-                    onCancel = { cancelVoiceCapture() }
+                    onCancel = { cancelVoiceCapture() },
+                    onRetry = { dictationSession.retry() }
                 )
             }
         }
 
-        // Draggable floating pill behavior with touch movement
         container.setOnTouchListener(object : View.OnTouchListener {
             private var initX = 0; private var initY = 0; private var touchX = 0f; private var touchY = 0f
-
             override fun onTouch(v: View?, event: MotionEvent?): Boolean {
                 if (event == null) return false
                 when (event.action) {
@@ -221,134 +233,109 @@ class SvaramOverlayService : Service() {
 
         container.addView(composeView)
         overlayContainer = container
-
         try {
             windowManager.addView(container, params)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+        } catch (_: Exception) {}
     }
 
     private fun removeOverlayView() {
         overlayContainer?.let {
             it.destroy()
-            try {
-                windowManager.removeView(it)
-            } catch (_: Exception) {}
+            try { windowManager.removeView(it) } catch (_: Exception) {}
         }
         overlayContainer = null
     }
 
-    private var activeTargetPackage: String = ""
-
-    // Dictation Flow
     private fun startVoiceCapture() {
         val started = audioCapture.startRecording(serviceScope)
         if (started) {
-            triggerHaptic(HapticType.START)
-            pillStateFlow.value = PillState.Listening
-            // AND-05: Capture active target package on IO dispatcher when recording starts
+            dictationSession.startListening()
             serviceScope.launch(Dispatchers.IO) {
                 activeTargetPackage = try { accessibilityBinder?.currentPackageName ?: "" } catch (_: Exception) { "" }
             }
             (application as? SvaramApp)?.appContainer?.httpClientProvider?.prewarm()
         } else {
-            pillStateFlow.value = PillState.Error("Mic Permission Needed")
+            dictationSession.cancel()
         }
     }
 
     private fun stopVoiceCaptureAndProcess() {
         if (!audioCapture.isRecording) return
-        triggerHaptic(HapticType.TICK)
-        val stopTime = System.currentTimeMillis()
-
         val mode = prefsManager.getActiveMode()
-        val autoPaste = prefsManager.isAutoPasteEnabled()
-        val dictTerms = prefsManager.getDictionaryTerms()
         val targetPackage = activeTargetPackage
-        pillStateFlow.value = PillState.Processing(mode.processingStatusText)
+        val dictTerms = prefsManager.getDictionaryTerms()
 
         serviceScope.launch {
-            val captureResult = withContext(Dispatchers.IO) {
-                audioCapture.stopRecording()
+            val captureResult = withContext(Dispatchers.IO) { audioCapture.stopRecording() }
+            dictationSession.processAudio(
+                audioBytes = captureResult.audioData,
+                mimeType = captureResult.mimeType,
+                durationSeconds = captureResult.durationSeconds,
+                modeId = mode.id,
+                targetPackage = targetPackage,
+                dictionary = dictTerms,
+                processingStatusText = mode.processingStatusText
+            )
+        }
+    }
+
+    private suspend fun handleDictationResult(
+        result: DictationResult,
+        durationMs: Long,
+        latencyMs: Long
+    ): InsertionOutcome {
+        val autoPaste = prefsManager.isAutoPasteEnabled()
+        val inserted = if (autoPaste) {
+            withContext(Dispatchers.IO) {
+                try { accessibilityBinder?.insertText(result.text) ?: false } catch (_: Exception) { false }
             }
+        } else false
 
-            if (captureResult.durationSeconds < 0.6) {
-                pillStateFlow.value = PillState.Error("Hold on, keep talking")
-                triggerHaptic(HapticType.TICK)
-                delay(1500)
-                if (pillStateFlow.value is PillState.Error) {
-                    pillStateFlow.value = PillState.Resting
-                }
-                return@launch
-            }
+        val outcome = if (inserted) {
+            InsertionOutcome.INSERTED
+        } else {
+            val copied = copyToClipboard(result.text)
+            if (copied) InsertionOutcome.COPIED else InsertionOutcome.FAILED
+        }
 
-            try {
-                val result = apiClient.postDictation(
-                    audioBytes = captureResult.audioData,
-                    mimeType = captureResult.mimeType,
-                    modeId = mode.id,
-                    packageName = targetPackage,
-                    dictionary = dictTerms
+        val timings = com.deepakganapathi.svaram.net.StageTimings(audioDurationMs = durationMs, totalLatencyMs = latencyMs)
+        serviceScope.launch(Dispatchers.IO) {
+            database.dictationDao().insertDictation(
+                DictationRecord(
+                    originalTranscript = result.transcript ?: result.text,
+                    structuredOutput = result.text,
+                    modeTitle = prefsManager.getActiveMode().title,
+                    targetAppPackage = activeTargetPackage,
+                    durationMs = durationMs,
+                    billedSeconds = result.billedSeconds.coerceAtLeast(1),
+                    latencyMs = latencyMs,
+                    stageTimingsJson = timings.toJson()
                 )
+            )
+            (application as? SvaramApp)?.appContainer?.httpClientProvider?.sendMetricsBeacon(
+                dictationId = result.id,
+                outcome = if (outcome == InsertionOutcome.INSERTED) "inserted" else "copied",
+                timings = timings.toMap(),
+                connectionReused = false
+            )
+        }
+        return outcome
+    }
 
-                val durationMs = (captureResult.durationSeconds * 1000).toLong()
-                val billedSec = result.billedSeconds.coerceAtLeast(1)
-                val latencyMs = System.currentTimeMillis() - stopTime
-
-                // AND-05: Critical path reordered: insert text FIRST on IO dispatcher before Room disk write
-                val inserted = if (autoPaste) {
-                    withContext(Dispatchers.IO) {
-                        try { accessibilityBinder?.insertText(result.text) ?: false } catch (_: Exception) { false }
-                    }
-                } else false
-
-                triggerHaptic(HapticType.SUCCESS)
-                pillStateFlow.value = PillState.Completed(
-                    if (inserted) (result.displayStatus ?: mode.completedStatusText) else "Copied to Clipboard"
-                )
-
-                // AND-05: Save to Room and metrics beacon asynchronously off the critical path
-                val timings = com.deepakganapathi.svaram.net.StageTimings(
-                    audioDurationMs = durationMs,
-                    totalLatencyMs = latencyMs
-                )
-                serviceScope.launch(Dispatchers.IO) {
-                    database.dictationDao().insertDictation(
-                        DictationRecord(
-                            originalTranscript = result.transcript ?: result.text,
-                            structuredOutput = result.text,
-                            modeTitle = mode.title,
-                            targetAppPackage = targetPackage,
-                            durationMs = durationMs,
-                            billedSeconds = billedSec,
-                            latencyMs = latencyMs,
-                            stageTimingsJson = timings.toJson()
-                        )
-                    )
-                    (application as? SvaramApp)?.appContainer?.httpClientProvider?.sendMetricsBeacon(
-                        dictationId = result.id,
-                        outcome = if (inserted) "inserted" else "copied",
-                        timings = timings.toMap(),
-                        connectionReused = false
-                    )
-                }
-
-                delay(1200)
-                pillStateFlow.value = PillState.Resting
-
-            } catch (e: Exception) {
-                triggerHaptic(HapticType.ERROR)
-                val errTitle = (e as? SvaramApiException)?.code?.title ?: "Something went wrong"
-                pillStateFlow.value = PillState.Error(errTitle)
-                delay(2500)
-                pillStateFlow.value = PillState.Resting
-            }
+    private fun copyToClipboard(text: String): Boolean {
+        return try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+            val clip = ClipData.newPlainText("Svaram Dictation", text)
+            cm.setPrimaryClip(clip)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
     private fun cancelVoiceCapture() {
-        audioCapture.cancelRecording(); triggerHaptic(HapticType.TICK); pillStateFlow.value = PillState.Resting
+        audioCapture.cancelRecording()
+        dictationSession.cancel()
     }
 
     private fun dismissPill() = cancelVoiceCapture()

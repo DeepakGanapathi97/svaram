@@ -17,9 +17,9 @@ import java.util.UUID
  * SvaramApiClient executes authenticated calls to /api/v1 on the hosted Svaram backend.
  * Replaces legacy provider API calls (AND-03).
  */
-class SvaramApiClient(
-    private val authManager: AuthManager,
-    private val httpClientProvider: HttpClientProvider,
+open class SvaramApiClient(
+    private val authManager: AuthManager? = null,
+    private val httpClientProvider: HttpClientProvider? = null,
     private val baseUrl: String = HttpClientProvider.DEFAULT_BASE_URL
 ) {
     companion object {
@@ -28,7 +28,7 @@ class SvaramApiClient(
         private const val PLATFORM = "android"
     }
 
-    suspend fun postDictation(
+    open suspend fun postDictation(
         audioBytes: ByteArray,
         mimeType: String,
         modeId: String,
@@ -41,7 +41,7 @@ class SvaramApiClient(
         dictionary: List<String> = emptyList(),
         idempotencyKey: String = UUID.randomUUID().toString()
     ): DictationResult = withContext(Dispatchers.IO) {
-        val token = authManager.refreshSessionIfNeeded()
+        val token = authManager?.refreshSessionIfNeeded() ?: ""
         val url = "$baseUrl/dictations"
 
         val metaJson = JSONObject().apply {
@@ -83,7 +83,8 @@ class SvaramApiClient(
             .header("User-Agent", "Svaram-Android/$CLIENT_VERSION")
             .build()
 
-        val response = httpClientProvider.okHttpClient.newCall(request).execute()
+        val client = httpClientProvider?.okHttpClient ?: throw IOException("Client not configured")
+        val response = client.newCall(request).execute()
         val respBody = response.body?.string() ?: ""
 
         if (!response.isSuccessful) {
@@ -104,7 +105,7 @@ class SvaramApiClient(
     }
 
     suspend fun fetchWallet(): WalletInfo = withContext(Dispatchers.IO) {
-        val token = authManager.refreshSessionIfNeeded()
+        val token = authManager?.refreshSessionIfNeeded() ?: ""
         val url = "$baseUrl/wallet"
 
         val request = Request.Builder()
@@ -114,7 +115,8 @@ class SvaramApiClient(
             .header("User-Agent", "Svaram-Android/$CLIENT_VERSION")
             .build()
 
-        val response = httpClientProvider.okHttpClient.newCall(request).execute()
+        val client = httpClientProvider?.okHttpClient ?: throw IOException("Client not configured")
+        val response = client.newCall(request).execute()
         val respBody = response.body?.string() ?: ""
 
         if (!response.isSuccessful) {
@@ -138,7 +140,8 @@ class SvaramApiClient(
             .header("User-Agent", "Svaram-Android/$CLIENT_VERSION")
             .build()
 
-        val response = httpClientProvider.okHttpClient.newCall(request).execute()
+        val client = httpClientProvider?.okHttpClient ?: throw IOException("Client not configured")
+        val response = client.newCall(request).execute()
         val respBody = response.body?.string() ?: "{}"
         if (!response.isSuccessful) {
             throw IOException("Config request failed: HTTP ${response.code}")

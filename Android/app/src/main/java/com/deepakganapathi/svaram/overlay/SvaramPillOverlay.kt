@@ -38,7 +38,8 @@ fun SvaramPillOverlay(
     showRestingPill: Boolean = true,
     onStartRecording: () -> Unit = {},
     onDone: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onRetry: () -> Unit = {}
 ) {
     if (pillState is PillState.Resting && !showRestingPill) return
 
@@ -170,7 +171,7 @@ fun SvaramPillOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
-                    // Brand Dot + "Svaram"
+                    // Brand Dot + "Svaram" or message
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -182,7 +183,7 @@ fun SvaramPillOverlay(
                                 .background(Color(0xFF59A6FF))
                         )
                         Text(
-                            text = "Svaram",
+                            text = pillState.message.ifEmpty { "Svaram" },
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
@@ -247,7 +248,7 @@ fun SvaramPillOverlay(
             is PillState.Error -> {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Warning,
@@ -256,12 +257,32 @@ fun SvaramPillOverlay(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = pillState.message.ifEmpty { "Sign In Required" },
+                        text = pillState.message.ifEmpty { "Sign in required" },
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
+                    if (pillState.canRetry) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF2563EB))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onRetry
+                                )
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "Retry",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                     CloseIconButton(onCancel)
                 }
             }
