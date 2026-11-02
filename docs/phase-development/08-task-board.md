@@ -79,7 +79,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | ADM-02 | Reporting functions | [04](04-admin-console.md) | FND-06, FND-07, FND-08 | High | Agent | Done |
 | ADM-03 | Users list and detail | [04](04-admin-console.md) | ADM-01, ADM-02 | Normal | Agent | Done |
 | ADM-04 | Economics | [04](04-admin-console.md) | ADM-02 | Normal | Agent | Done |
-| ADM-05 | Reliability | [04](04-admin-console.md) | ADM-02, FND-11 | Normal | Agent | Todo |
+| ADM-05 | Reliability | [04](04-admin-console.md) | ADM-02, FND-11 | Normal | Agent | Done |
 | ADM-06 | Routing, kill switch, prices | [04](04-admin-console.md) | FND-08, FND-10 | Normal | Agent | Todo |
 | ADM-07 | Growth | [04](04-admin-console.md) | ADM-02, FND-07 | Normal | Agent | Done |
 | FND-17 | Retire old gateways, consolidate the key | [01](01-foundation-hosted-api.md) | MAC-05, AND-03, WEB-02 | Normal | Both | Todo |

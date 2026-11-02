@@ -74,6 +74,29 @@ export interface AdminReliabilityGroup {
   error_count: number;
   p50_latency_ms: number;
   p95_latency_ms: number;
+  client_p50_ms?: number;
+  client_p95_ms?: number;
+}
+
+export interface AdminSlowDictation {
+  id: string;
+  created_at: string;
+  platform: string;
+  route_id: string;
+  client_version: string;
+  status: string;
+  error_code: string | null;
+  server_total_ms: number;
+  client_inserted_ms: number;
+  insertion_outcome: string | null;
+  network_type: string | null;
+  fraud_flag: boolean;
+}
+
+export interface AdminErrorBreakdownItem {
+  error_code: string;
+  platform: string;
+  occurrences: number;
 }
 
 export interface AdminGrowthWeek {
@@ -222,6 +245,32 @@ export async function fetchAdminReliability(from?: string, to?: string): Promise
   }
 
   return (data as AdminReliabilityGroup[]) || [];
+}
+
+export async function fetchAdminSlowDictations(limit?: number): Promise<AdminSlowDictation[]> {
+  const db = getDbClient();
+  const { data, error } = await db.rpc('admin_recent_slow_dictations', {
+    p_limit: limit || 25,
+  });
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to fetch admin slow dictations: ${error.message}`);
+  }
+
+  return (data as AdminSlowDictation[]) || [];
+}
+
+export async function fetchAdminErrorsBreakdown(days?: number): Promise<AdminErrorBreakdownItem[]> {
+  const db = getDbClient();
+  const { data, error } = await db.rpc('admin_errors_breakdown', {
+    p_days: days || 7,
+  });
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to fetch admin errors breakdown: ${error.message}`);
+  }
+
+  return (data as AdminErrorBreakdownItem[]) || [];
 }
 
 export async function fetchAdminGrowth(from?: string, to?: string): Promise<AdminGrowthWeek[]> {
