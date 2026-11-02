@@ -77,8 +77,10 @@ export type TopupRequest = z.infer<typeof TopupRequestSchema>;
 
 export const MetricsRequestSchema = z
   .object({
-    insertion_outcome: z.enum(['pasted', 'clipboard_fallback', 'cancelled']),
+    insertion_outcome: z.string().max(64).optional(),
     client_timings: z.record(z.string(), z.number()).optional(),
+    timings: z.record(z.string(), z.number()).optional(),
+    network: z.string().max(32).optional(),
     network_type: z.string().max(32).optional(),
     connection_reused: z.boolean().optional(),
   })
@@ -86,7 +88,10 @@ export const MetricsRequestSchema = z
 
 export type MetricsRequest = z.infer<typeof MetricsRequestSchema>;
 
-export function validateSchema<T>(schema: z.ZodSchema<T>, data: unknown): T {
+export function validateSchema<TOut, TDef extends z.ZodTypeDef = z.ZodTypeDef, TIn = unknown>(
+  schema: z.ZodType<TOut, TDef, TIn>,
+  data: unknown
+): TOut {
   const result = schema.safeParse(data);
   if (!result.success) {
     const errorDetails = result.error.errors.map((e) => ({

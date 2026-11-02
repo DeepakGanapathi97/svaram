@@ -108,17 +108,17 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
   3. Hardened functions with `SET search_path = ''` and fully-qualified table identifiers.
 - **Verify:** Run `select proname, prosecdef, proacl from pg_proc where proname like 'admin_%';`, then run the grant query in the checklist or run `supabase/tests/lockdown.test.sql`.
 
-### SEC-04 · High · `Open`: Billing trusts the client-reported audio duration
+### SEC-04 · High · `Fixed (FND-11 / 2026-11-02)`: Billing trusts the client-reported audio duration
 
 - **Where:**
   - `backend/src/routes/transcribe.ts:70` (`audioSeconds = 5` default, used at `:97`)
   - `web/admin-console/app/api/transcribe/route.ts:63` and `:158`
   - Branch: `backend/supabase/functions/dictate/index.ts` (`audio_duration_seconds`)
 - **Problem:** The client says how long the audio was. A modified client can send a 10-minute recording with `audioSeconds: 1` and pay for one second. If the field is omitted, the default of 5 seconds applies.
-- **Fix:** Compute the duration on the server from the decoded audio. For WAV, use `data_chunk_bytes / (sample_rate × channels × bytes_per_sample)`. For Opus or AAC, read it from the container or decoder. Reject the request if the client value and the server value differ by more than about 10%, and log the mismatch as a fraud signal. Bill only from the server value.
-- **Verify:** Add a unit test that sends a 30-second fixture with `audioSeconds: 1` and asserts that 30 seconds are billed.
+- **Fix:** In FND-11, implemented `web/svaram/lib/server/audio.ts` which computes duration directly from container headers without full decoding (RIFF byte rate for WAV, ADTS frames for AAC, and granule position for Ogg Opus). In `POST /api/v1/dictations`, server measures actual audio duration; if client estimate deviates by >10%, server bills server-measured duration and sets `fraud_flag = true` on `dictation_events`.
+- **Verify:** Automated in `web/svaram/tests/dictations-fnd11.test.mjs`: a 30-second fixture declared as 1 second is billed for 30 seconds with `fraudFlag: true`.
 
-### SEC-05 · High · `Open`: Charge-after-inference with ignored deduction errors and a racy balance check
+### SEC-05 · High · `Fixed (FND-11 / 2026-11-02)`: Charge-after-inference with ignored deduction errors and a racy balance check
 
 - **Where:** `backend/src/routes/transcribe.ts` checks the quota at about line 59, calls Gemini, then deducts at lines 94 to 98 and ignores the RPC `error`. `web/admin-console/app/api/transcribe/route.ts` does the same: check at line 52, deduct at line 155. On the branch, `functions/dictate/index.ts` deducts after inference and only logs failures.
 - **Problem:**
@@ -126,15 +126,8 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
   2. **Free usage:** If the deduction raises an error (for example, insufficient balance), the transcript has already been returned.
   3. **Minimum-charge gap:** On the branch, a balance between 0 and the 0.10 minimum is allowed through, but the deduction then fails.
   4. **No session idempotency:** The session id is `ses_${Date.now()}_${Math.random()}` (`transcribe.ts:93`), so a client retry is charged twice.
-- **Fix:** Use **reserve, then settle or release**:
-  1. `reserve_usage(user, idempotency_key, max_seconds)` locks the wallet row (`SELECT ... FOR UPDATE`), checks that the available balance minus outstanding reservations is at least `max_seconds`, and inserts the reservation.
-  2. Run inference.
-  3. `settle_usage(key, actual_seconds)` on success, or `release_usage(key)` on failure.
-  4. Expire stale reservations after 5 minutes.
-  5. Use a client-generated UUID as the idempotency key, enforced by a unique index.
-
-  The full design is in [02-system-architecture.md §6](02-system-architecture.md#6-wallet-ledger-and-billing).
-- **Verify:** A load test fires 20 parallel requests against a wallet that has 1 minute of balance. Exactly one minute must be billed and the rest must get `402 INSUFFICIENT_BALANCE`.
+- **Fix:** In FND-11, implemented hold-before-inference via `begin_dictation` (`SELECT ... FOR UPDATE` row lock, balance verification with 60s grace, and usage hold). On inference failure or silence detection, `reverse_dictation` automatically restores held trial and paid balances and records `usage_reversal`. Retries with the same client UUID idempotency key replay safely without double-charging.
+- **Verify:** Automated in `web/svaram/tests/dictations-fnd11.test.mjs` verifying exact trial and paid bucket restoration on provider reversal.
 
 ### SEC-06 · High · `Fixed (FND-03 / 2026-11-02)`: Silent fallback from the service-role key to the anon key
 
