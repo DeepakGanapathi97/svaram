@@ -7,11 +7,19 @@ let package = Package(
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "Svaram", targets: ["Svaram"])
+        .executable(name: "Svaram", targets: ["Svaram"]),
+        .library(name: "SvaramCore", targets: ["SvaramCore"])
     ],
     targets: [
+        .target(
+            name: "SvaramCore",
+            path: "macOS/Sources/SvaramCore"
+        ),
         .executableTarget(
             name: "Svaram",
+            dependencies: [
+                "SvaramCore"
+            ],
             path: "macOS/Sources/Svaram",
             linkerSettings: [
                 .linkedFramework("AppKit"),
@@ -23,13 +31,11 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "SvaramUnitTests",
-            dependencies: [],
-            path: "macOS/Tests/SvaramTests",
-            linkerSettings: [
-                .linkedFramework("Foundation"),
-                .linkedFramework("Security")
-            ]
+            name: "SvaramCoreTests",
+            dependencies: [
+                "SvaramCore"
+            ],
+            path: "macOS/Tests/SvaramCoreTests"
         )
     ]
 )

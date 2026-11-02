@@ -1,4 +1,5 @@
 import Foundation
+@_exported import SvaramCore
 
 // MARK: - Gemini Model Catalog
 public struct GeminiModelInfo: Identifiable, Codable, Hashable {
@@ -1034,6 +1035,12 @@ public struct UsageSummary {
         formatter.numberStyle = .decimal
         let formatted = formatter.string(from: NSNumber(value: totalWords)) ?? "\(totalWords)"
         return "\(formatted) words"
+    }
+
+    public var formattedWordCountOnly: String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        return formatter.string(from: NSNumber(value: totalWords)) ?? "\(totalWords)"
     }
 
     public var formattedDuration: String {

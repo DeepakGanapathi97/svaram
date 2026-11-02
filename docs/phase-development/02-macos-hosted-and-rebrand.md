@@ -63,7 +63,7 @@ Cancellation: Esc and the pill's ✕ cancel only while recording (BUG-01). After
 
 ### MAC-01 · Core library target and real tests
 - **Files:** `Package.swift` at the repo root (add the `SvaramCore` library target and a `SvaramCoreTests` test target; make the `Svaram` executable depend on the library; remove the `SvaramUnitTests` executable target), `macOS/Sources/SvaramCore/` (new; move pure types verbatim from `AppModels.swift` first), `macOS/Tests/SvaramCoreTests/` (new), `macOS/Tests/SvaramTests/main.swift` (delete; it re-implements logic, ARCH-08).
-- **Change:** move only types that need no AppKit. Check whether XCTest or Swift Testing is available in the installed toolchain (`swift test --help`, and try a one-test target) and use what works; record the choice in this document.
+- **Change:** move only types that need no AppKit. Check whether XCTest or Swift Testing is available in the installed toolchain (`swift test --help`, and try a one-test target) and use what works; record the choice in this document. *Choice recorded:* Swift Testing (`import Testing`, `@Suite`, `@Test`, `#expect`) is natively supported by Apple Swift 6.4.2 without requiring Xcode framework bundles, so `SvaramCoreTests` is authored using Swift Testing.
 - **Acceptance:** `swift test` from the repo root runs tests that import `SvaramCore` and exercise history retention, WPM, and mode metadata decoding.
 - **Verify:** `swift build && swift test` from the repo root.
 
