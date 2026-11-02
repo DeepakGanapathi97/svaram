@@ -1,8 +1,21 @@
 import { updateSession } from './lib/supabase/middleware';
-import type { NextRequest } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 
 export async function middleware(request: NextRequest) {
-  return await updateSession(request);
+  const response = await updateSession(request);
+
+  // Early convenience redirect for /admin routes when no auth session cookie is present
+  if (request.nextUrl.pathname.startsWith('/admin')) {
+    const hasAuthCookie = request.cookies
+      .getAll()
+      .some((c) => c.name.startsWith('sb-') && c.name.endsWith('-auth-token'));
+
+    if (!hasAuthCookie) {
+      return NextResponse.redirect(new URL('/login?next=/admin', request.url));
+    }
+  }
+
+  return response;
 }
 
 export const config = {

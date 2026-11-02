@@ -178,11 +178,11 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 - **Problem:** `next=//evil.example` or `next=https://evil.example` resolves to an external origin, so a phishing link can bounce users through real login.
 - **Fix:** Fixed in FND-14 via `getSafeRedirectPath`. Only accepts paths matching `^/(?!/)` without backslashes (`\`) or protocol specifiers (`:`), falling back strictly to `/`. Proved in automated test suite.
 
-### SEC-11 · Medium · `Open`: Hardcoded admin emails in source
+### SEC-11 · Medium · `Fixed`: Hardcoded admin emails in source
 
-- **Where:** `web/admin-console/lib/auth.ts` (`PRIMARY_ADMIN_EMAILS` contains two personal Gmail addresses).
+- **Where:** `web/svaram/lib/auth.ts` (`PRIMARY_ADMIN_EMAILS` previously held hardcoded Gmail addresses).
 - **Problem:** Admin access cannot be revoked without a deploy, personal emails are published in the source, and anyone who compromises one of those Google accounts has permanent admin access.
-- **Fix:** Use a `user_roles` table (see SEC-02) managed through an audited script, and require Google accounts with 2-step verification.
+- **Fix:** Fixed in ADM-01: deleted `PRIMARY_ADMIN_EMAILS` from source; admin access is enforced via `ADMIN_EMAILS` environment variable and `profiles.role` database verification in `guard.ts`, returning 404 to unauthorized users.
 
 ### SEC-12 · Medium · `Open`: No rate limiting, wildcard CORS, and a 50 MB body limit
 
