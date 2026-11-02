@@ -66,7 +66,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | AND-05 | Critical path off the main thread | [03](03-android-latency-and-hosted.md) | AND-03 | Normal | Agent | Done |
 | AND-06 | Insertion at the cursor | [03](03-android-latency-and-hosted.md) | AND-05 | High | Both | Done |
 | AND-07 | Session state machine, cancellation, errors | [03](03-android-latency-and-hosted.md) | AND-03 | Normal | Agent | Done |
-| AND-08 | Service lifecycle and manifest hygiene | [03](03-android-latency-and-hosted.md) | AND-07 | Normal | Agent | Todo |
+| AND-08 | Service lifecycle and manifest hygiene | [03](03-android-latency-and-hosted.md) | AND-07 | Normal | Agent | Done |
 | AND-09 | Parity with macOS | [03](03-android-latency-and-hosted.md) | AND-03, FND-13 | Normal | Agent | Todo |
 | AND-10 | Release build, brand, start-up speed | [03](03-android-latency-and-hosted.md) | DSN-01, AND-03 | Normal | Both | Todo |
 | AND-11 | Tests | [03](03-android-latency-and-hosted.md) | AND-02, AND-06, AND-07 | Normal | Agent | Todo |

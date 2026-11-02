@@ -7,8 +7,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.*
+import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.*
+import android.service.quicksettings.TileService
 import android.view.*
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.ComposeView
@@ -28,6 +30,7 @@ import com.deepakganapathi.svaram.models.PillState
 import com.deepakganapathi.svaram.session.DictationSession
 import com.deepakganapathi.svaram.session.InsertionOutcome
 import com.deepakganapathi.svaram.session.ToggleAction
+import com.deepakganapathi.svaram.tiles.SvaramTileService
 import com.deepakganapathi.svaram.ui.MainActivity
 import kotlinx.coroutines.*
 
@@ -109,7 +112,11 @@ class SvaramOverlayService : Service() {
         audioCapture.onDurationWarning = { triggerHaptic(HapticType.TICK) }
         audioCapture.onMaxDurationReached = { stopVoiceCaptureAndProcess() }
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildForegroundNotification())
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        startForeground(NOTIFICATION_ID, buildForegroundNotification(), fgsType)
+        updateTileState()
         bindToAccessibilityService()
         setupOverlayView()
     }
@@ -133,11 +140,16 @@ class SvaramOverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         isServiceRunning = false
+        updateTileState()
         serviceScope.cancel()
         dictationSession.cancel()
         audioCapture.cancelRecording()
         removeOverlayView()
         unbindFromAccessibilityService()
+    }
+
+    private fun updateTileState() {
+        try { TileService.requestListeningState(this, ComponentName(this, SvaramTileService::class.java)) } catch (_: Exception) {}
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
