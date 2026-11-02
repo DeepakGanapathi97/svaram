@@ -38,7 +38,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | WEB-02 | Port the landing page, remove violations | [06](06-landing-page-and-videos.md) | FND-03, DSN-01 | Normal | Agent | Done |
 | WEB-03 | Pricing, calculator, comparison, FAQ | [06](06-landing-page-and-videos.md) | WEB-02, FND-13 | Normal | Agent | Done |
 | WEB-04 | Downloads and sign-up path | [06](06-landing-page-and-videos.md) | WEB-02, FND-14 (download links fill in after MAC-09, AND-10) | Normal | Agent | Done |
-| WEB-05 | SEO, metadata, mobile, accessibility | [06](06-landing-page-and-videos.md) | WEB-02, Q-01 | Normal | Agent | Todo |
+| WEB-05 | SEO, metadata, mobile, accessibility | [06](06-landing-page-and-videos.md) | WEB-02, Q-01 | Normal | Agent | Done |
 | VID-01 | Video source in git, encode pipeline | [06](06-landing-page-and-videos.md) | none | Normal | Agent | Todo |
 
 ## 23 to 30 November: macOS on the hosted API (wallet live 30 November)
