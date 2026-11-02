@@ -104,8 +104,7 @@ class SvaramOverlayService : Service() {
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            @Suppress("DEPRECATION") getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
         audioCapture.onDurationWarning = { triggerHaptic(HapticType.TICK) }
         audioCapture.onMaxDurationReached = { stopVoiceCaptureAndProcess() }
@@ -191,24 +190,19 @@ class SvaramOverlayService : Service() {
 
         // Draggable floating pill behavior with touch movement
         container.setOnTouchListener(object : View.OnTouchListener {
-            private var initialX = 0
-            private var initialY = 0
-            private var initialTouchX = 0f
-            private var initialTouchY = 0f
+            private var initX = 0; private var initY = 0; private var touchX = 0f; private var touchY = 0f
 
             override fun onTouch(v: View?, event: MotionEvent?): Boolean {
                 if (event == null) return false
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        initialX = params.x; initialY = params.y
-                        initialTouchX = event.rawX; initialTouchY = event.rawY
+                        initX = params.x; initY = params.y; touchX = event.rawX; touchY = event.rawY
                         return false
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        val dx = (event.rawX - initialTouchX).toInt()
-                        val dy = (event.rawY - initialTouchY).toInt()
+                        val dx = (event.rawX - touchX).toInt(); val dy = (event.rawY - touchY).toInt()
                         if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
-                            params.x = initialX + dx; params.y = initialY + dy
+                            params.x = initX + dx; params.y = initY + dy
                             try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
                             return true
                         }
@@ -238,12 +232,18 @@ class SvaramOverlayService : Service() {
         overlayContainer = null
     }
 
+    private var activeTargetPackage: String = ""
+
     // Dictation Flow
     private fun startVoiceCapture() {
         val started = audioCapture.startRecording(serviceScope)
         if (started) {
             triggerHaptic(HapticType.START)
             pillStateFlow.value = PillState.Listening
+            // AND-05: Capture active target package on IO dispatcher when recording starts
+            serviceScope.launch(Dispatchers.IO) {
+                activeTargetPackage = try { accessibilityBinder?.currentPackageName ?: "" } catch (_: Exception) { "" }
+            }
             (application as? SvaramApp)?.appContainer?.httpClientProvider?.prewarm()
         } else {
             pillStateFlow.value = PillState.Error("Mic Permission Needed")
@@ -256,6 +256,9 @@ class SvaramOverlayService : Service() {
         val stopTime = System.currentTimeMillis()
 
         val mode = prefsManager.getActiveMode()
+        val autoPaste = prefsManager.isAutoPasteEnabled()
+        val dictTerms = prefsManager.getDictionaryTerms()
+        val targetPackage = activeTargetPackage
         pillStateFlow.value = PillState.Processing(mode.processingStatusText)
 
         serviceScope.launch {
@@ -273,9 +276,6 @@ class SvaramOverlayService : Service() {
                 return@launch
             }
 
-            val dictTerms = prefsManager.getDictionaryTerms()
-            val targetPackage = accessibilityBinder?.currentPackageName ?: ""
-
             try {
                 val result = apiClient.postDictation(
                     audioBytes = captureResult.audioData,
@@ -288,12 +288,25 @@ class SvaramOverlayService : Service() {
                 val durationMs = (captureResult.durationSeconds * 1000).toLong()
                 val billedSec = result.billedSeconds.coerceAtLeast(1)
                 val latencyMs = System.currentTimeMillis() - stopTime
+
+                // AND-05: Critical path reordered: insert text FIRST on IO dispatcher before Room disk write
+                val inserted = if (autoPaste) {
+                    withContext(Dispatchers.IO) {
+                        try { accessibilityBinder?.insertText(result.text) ?: false } catch (_: Exception) { false }
+                    }
+                } else false
+
+                triggerHaptic(HapticType.SUCCESS)
+                pillStateFlow.value = PillState.Completed(
+                    if (inserted) (result.displayStatus ?: mode.completedStatusText) else "Copied to Clipboard"
+                )
+
+                // AND-05: Save to Room and metrics beacon asynchronously off the critical path
                 val timings = com.deepakganapathi.svaram.net.StageTimings(
                     audioDurationMs = durationMs,
                     totalLatencyMs = latencyMs
                 )
-
-                withContext(Dispatchers.IO) {
+                serviceScope.launch(Dispatchers.IO) {
                     database.dictationDao().insertDictation(
                         DictationRecord(
                             originalTranscript = result.transcript ?: result.text,
@@ -306,24 +319,13 @@ class SvaramOverlayService : Service() {
                             stageTimingsJson = timings.toJson()
                         )
                     )
+                    (application as? SvaramApp)?.appContainer?.httpClientProvider?.sendMetricsBeacon(
+                        dictationId = result.id,
+                        outcome = if (inserted) "inserted" else "copied",
+                        timings = timings.toMap(),
+                        connectionReused = false
+                    )
                 }
-
-                // Insert text via Accessibility Service
-                triggerHaptic(HapticType.SUCCESS)
-                val inserted = if (prefsManager.isAutoPasteEnabled()) {
-                    accessibilityBinder?.insertText(result.text) ?: false
-                } else false
-                pillStateFlow.value = PillState.Completed(
-                    if (inserted) (result.displayStatus ?: mode.completedStatusText) else "Copied to Clipboard"
-                )
-
-                // Send metrics beacon asynchronously (AND-04)
-                (application as? SvaramApp)?.appContainer?.httpClientProvider?.sendMetricsBeacon(
-                    dictationId = result.id,
-                    outcome = if (inserted) "inserted" else "copied",
-                    timings = timings.toMap(),
-                    connectionReused = false
-                )
 
                 delay(1200)
                 pillStateFlow.value = PillState.Resting
@@ -367,11 +369,7 @@ class SvaramOverlayService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                NOTIFICATION_CHANNEL_ID,
-                getString(R.string.notification_channel_name),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
+            val channel = NotificationChannel(NOTIFICATION_CHANNEL_ID, getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
                 description = getString(R.string.notification_channel_desc)
                 setShowBadge(false)
             }
