@@ -48,12 +48,10 @@ When sources disagree, trust them in this order, and fix the lower one in the sa
 |---|---|---|
 | `macOS/` | SwiftPM macOS app (SwiftUI + AppKit). **Capital `OS`.** `Package.swift` is at the **repo root**. | `swift build` from the repo root (outside the agent sandbox). `./build_app.sh` also **installs into /Applications and relaunches**. |
 | `Android/` | Kotlin + Compose app (`:main` + `:accessibility` processes) | `cd Android && ./gradlew assembleDebug` |
-| `backend/` | TypeScript (Bun/Express) gateway. **Retired in FND-17**; do not extend. | — |
 | `web/svaram/` | Unified Next.js app (admin console, landing, account, `/api/v1`). | `cd web/svaram && npm i && npm run build` |
-| `web/landing-page/` | Static marketing site. **Ported then deleted in WEB-02 / FND-17.** | Open `index.html` |
-| `Windows/` | Rebuild planned (WPF on .NET 10). See [phase-development/05](phase-development/05-windows-rebuild.md). | — |
-| `videos/` | HyperFrames compositions. **Gitignored today**; VID-01 brings sources under version control. | — |
-| `tests/` | JS e2e spec (doesn't exercise production code yet; see ARCH-08) | — |
+| `Windows/` | WPF client on .NET 10 LTS (`Svaram.slnx`, CsWin32, Concentus Opus). | `dotnet build Windows/Svaram.slnx` |
+| `videos/` | HyperFrames marketing compositions and production video pipeline. | `scripts/encode-video.sh` |
+| `tests/` | E2E specification and verification test suite | `node tests/e2e-smart-polishing.spec.js` |
 | `docs/` | You are here | — |
 | `docs/phase-development/` | Phase 2 implementation plan (tickets FND, MAC, AND, ADM, WIN, WEB, VID, LCH) | — |
 

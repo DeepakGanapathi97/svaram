@@ -85,22 +85,24 @@ flowchart LR
 |---|---|---|---|
 | macOS app | `macOS/` | Swift 5.9+, SwiftPM executable (no `.xcodeproj`), SwiftUI + AppKit, macOS 14+ | Shipping (v1.2.1, build 4) as BYOK. Ad-hoc signed. |
 | Android app | `Android/` | Kotlin, Jetpack Compose, minSdk 33 / targetSdk 35, Room, `:main` + `:accessibility` processes with an AIDL bridge | BYOK. v1.0.0 (versionCode 1). Release is debug-signed. |
-| Express backend | `backend/` | Bun 1.1 (Docker, Alpine), Express, `@supabase/supabase-js` | Exists; deployment target not documented. Duplicates the Next.js route. |
-| Admin console | `web/admin-console/` | Next.js 14.2.15 App Router, Supabase SSR, Tailwind, Vercel (`bom1`) | Deployed. Hosts admin UI **and** a second transcribe gateway. |
-| Landing page | `web/landing-page/` | Static HTML/CSS (`tokens.css`, dark plum + amber) | Deployed. The sign-up form posts to a nonexistent endpoint (BUG-17). |
-| Edge Functions + PAYG schema | branch `feat/macos-payg-wallet`: `backend/supabase/**` | Deno, Supabase Edge Runtime, SQL migration | Unmerged. Security issues SEC-01, SEC-07. |
-| Windows | `Windows/README.md` | Only a README (planned .NET 8 / WinUI 3) | Implementation removed in `c5a54ed`. |
+| Express backend | `backend/` | Bun 1.1 (Docker, Alpine), Express, `@supabase/supabase-js` | **Retired & deleted (FND-17 / ARCH-01).** Consolidated into `web/svaram/app/api/v1/*`. |
+| Admin console | `web/admin-console/` (now `web/svaram`) | Next.js 14.2.15 App Router, Supabase SSR, Tailwind, Vercel (`bom1`) | Unified into `web/svaram` (ADR-008). Hosts marketing, account, admin UI, and `/api/v1/*`. |
+| Landing page | `web/landing-page/` | Static HTML/CSS (`tokens.css`, dark plum + amber) | **Retired & deleted (FND-17).** Ported to `web/svaram/app/(marketing)`. |
+| Edge Functions + PAYG schema | branch `feat/macos-payg-wallet`: `backend/supabase/**` | Deno, Supabase Edge Runtime, SQL migration | **Retired (FND-17).** Logic moved to server-side Postgres functions and Next.js `/api/v1`. |
+| Windows | `Windows/` | .NET 10 LTS, C# 13, WPF Fluent, NAudio, Concentus, P/Invoke | Implemented in Phase 2 (WIN-01 to WIN-11). |
 
 ### 2.3 Gateway comparison (ARCH-01)
 
-| | Express `backend/` | Next.js `/api/transcribe` | Edge `dictate` (branch) |
-|---|---|---|---|
-| Request | JSON `{audioBase64, audioSeconds, mode, customSystemInstruction, appContext, dictionaryTerms}` | Same as Express | JSON `{audio_base64, audio_duration_seconds, mode, ...}` |
-| Model | `gemini-2.5-flash` (one pass) | `gemini-2.5-flash` (one pass) | `gemini-3.5-transcribe`, then `gemini-3.5-flash-lite` (two passes) |
-| Gate | `profiles.status = approved` + `free_requests_left`/`balance_credits` | Same | Wallet credits |
-| Billing input | Client `audioSeconds` (default 5) | Client `audioSeconds` (default 5) | Client `audio_duration_seconds` |
-| Charge timing | After inference, errors ignored | After inference, errors ignored | After inference, errors logged |
-| Limits | 50 MB JSON, CORS `*` | Vercel ~4.5 MB body (≈105 s WAV) | Edge runtime limits |
+> **Resolved in FND-17:** Express `backend/`, legacy `/api/transcribe`, and branch Edge Functions have all been retired and deleted. All client platforms (macOS, Android, Windows) and web features connect exclusively to `/api/v1/*` in the unified `web/svaram` Next.js application on Vercel `bom1`.
+
+| | Express `backend/` (Retired) | Next.js `/api/transcribe` (Retired) | Edge `dictate` (Retired) | Unified `/api/v1/dictations` (Active) |
+|---|---|---|---|---|
+| Request | JSON `{audioBase64, ...}` | Same as Express | JSON `{audio_base64, ...}` | Multipart form data with compressed audio (`audio/m4a`, `audio/aac`, `audio/ogg; codecs=opus`) |
+| Model | `gemini-2.5-flash` | `gemini-2.5-flash` | `gemini-3.5-transcribe` | Server-routed via `model_routes` (e.g. `gemini-2.5-flash`) |
+| Gate | `profiles.status = approved` | Same | Wallet credits | Server-side wallet balance + active account check |
+| Billing input | Client `audioSeconds` | Client `audioSeconds` | Client `audio_duration_seconds` | Server-probed audio duration via container parser (SEC-04) |
+| Charge timing | After inference | After inference | After inference | Atomic `charge_dictation` reservation + settlement |
+| Limits | 50 MB JSON, CORS `*` | Vercel ~4.5 MB body | Edge runtime limits | Strict payload limits (< 5 MB compressed), CORS origin whitelist |
 
 ### 2.4 macOS client internals (today)
 
@@ -920,8 +922,16 @@ Record decisions here (short form). Use the next number and never rewrite an acc
 | ADR-008 | One Next.js app on Vercel `bom1` for web, account, admin, and `/api/v1` | Accepted (2 Nov 2026) | Supersedes ADR-001. The admin console's Vercel project already runs in Mumbai next to Supabase `ap-south-1`; one deploy, one key (`GEMINI_API_KEY` only there), no container to operate. Audio is compressed on device so requests stay far below function body limits; `maxDuration` 60 s on the dictation route. Revisit if dictations need streaming responses or bodies beyond the platform limit. |
 | ADR-009 | Windows client on WPF with .NET 10 LTS and the Fluent theme | Accepted (2 Nov 2026) | Mature low-level window control for the non-activating pill and hook thread, smaller footprint than WinUI 3, LTS support to November 2028. Builds on macOS with `EnableWindowsTargeting`; runs and is verified on a real Windows PC. |
 | ADR-010 | Compressed audio on device: AAC (macOS, Android), Ogg Opus (Windows) | Accepted pending FND-04 | About 10 times smaller than WAV, the largest single latency win on mobile networks; the server measures duration from container headers without decoding. |
+| ADR-011 | Retire legacy backend, transcribe route, and static landing page | Accepted (2 Nov 2026) | Deletes `backend/`, `web/landing-page/`, and legacy `/api/transcribe` in `web/svaram/`. All traffic consolidated into Next.js App Router on Vercel `bom1` under `/api/v1/*` with single server Gemini API key (ARCH-01, FND-17). |
 
 Template for new ADRs (append below the table):
+
+### ADR-011: Retire legacy backend, transcribe route, and static landing page
+- Status: Accepted (2 Nov 2026)
+- Context: Prior to Phase 2, three duplicate gateways existed (`backend/` Express, `web/admin-console/app/api/transcribe`, and Edge Functions), alongside a separate static landing page with an unhandled registration form (BUG-17). Multiple copies of AI keys and database credentials were scattered across environments.
+- Decision: Completely delete `backend/`, `web/landing-page/`, and legacy `app/api/transcribe`. Consolidate all web, auth, API, and admin traffic into the unified Next.js App Router application (`web/svaram`) deployed on Vercel `bom1` with a single server-side `GEMINI_API_KEY`.
+- Consequences: Resolves ARCH-01, eliminating duplicate gateway drift and reducing attack surface. Clients talk strictly to `/api/v1/*`. Legacy endpoints return 404. All marketing traffic serves from `web/svaram/app/(marketing)`.
+- Date / Author: 2 Nov 2026 / Svaram Engineering (FND-17)
 
 ```
 ### ADR-NNN: Title
