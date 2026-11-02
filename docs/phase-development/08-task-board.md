@@ -76,7 +76,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | ID | Title | Doc | Depends on | Complexity | Owner | Status |
 |---|---|---|---|---|---|---|
 | ADM-01 | Auth hardening and console shell | [04](04-admin-console.md) | FND-03 | Normal | Agent | Done |
-| ADM-02 | Reporting functions | [04](04-admin-console.md) | FND-06, FND-07, FND-08 | High | Agent | Todo |
+| ADM-02 | Reporting functions | [04](04-admin-console.md) | FND-06, FND-07, FND-08 | High | Agent | Done |
 | ADM-03 | Users list and detail | [04](04-admin-console.md) | ADM-01, ADM-02 | Normal | Agent | Todo |
 | ADM-04 | Economics | [04](04-admin-console.md) | ADM-02 | Normal | Agent | Todo |
 | ADM-05 | Reliability | [04](04-admin-console.md) | ADM-02, FND-11 | Normal | Agent | Todo |
