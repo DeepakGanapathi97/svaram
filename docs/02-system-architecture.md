@@ -339,7 +339,15 @@ Response `200`:
 - **Transforms:** billed in seconds using a token-to-seconds conversion (for example, 1 s per 50 output words, at least 1 s) and configured server-side. Free transforms during the trial are a PRD decision.
 - **Failures:** model failure, timeout, or `NO_SPEECH_DETECTED` reverses the charge.
 
-### 6.2 Schema (*Proposed*: ADR-003)
+### 6.2 Schema (*Implemented in migration `20261102000002_minutes_ledger.sql` / FND-06*)
+
+> [!NOTE]
+> Implemented via migration `supabase/migrations/20261102000002_minutes_ledger.sql` with test suite `supabase/tests/ledger.test.sql`.
+> Key production enhancements from the initial sketch:
+> - `ledger_entries`: Includes `founding_credit` and `price_cut` kinds; records explicit `trial_balance_after` and `paid_balance_after`; unique constraint on `(kind, bucket, idempotency_key)`.
+> - `pricing`: Replaces static pack enum with dynamic pricing configuration (`seconds_per_rupee = 60`, `min_topup_paise = 1000`, `price_lock_date = 2028-01-01`, `transform_tokens_per_second = 20`).
+> - `topups`: Incorporates statutory GST breakdown (`gst_portion_paise` = 18/118) and Razorpay order/payment linkage.
+> - Functions: Canonical RPC suite (`grant_trial`, `begin_dictation`, `reverse_dictation`, `complete_dictation`, `charge_transform`, `credit_topup`, `refund_topup`, `admin_adjust`, `expire_trials`, `apply_price_cut`), all `SECURITY DEFINER`, `SET search_path = ''`, `service_role` only.
 
 ```sql
 -- Money is stored in paise, usage in seconds. All tables RLS-enabled.
