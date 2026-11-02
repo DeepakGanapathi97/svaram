@@ -168,7 +168,8 @@ do {
     assert(plaintextData.first == 0x5B, "Plaintext JSON starts with '['")
 
     let encryptedData = try HistoryEncryption.encrypt(data: plaintextData)
-    assert(encryptedData.first != 0x5B, "Encrypted data must NOT be plaintext JSON")
+    assert(encryptedData != plaintextData, "Encrypted data must not match plaintext")
+    assert((try? JSONDecoder().decode([DictationRecord].self, from: encryptedData)) == nil, "Encrypted data must NOT decode as valid JSON directly")
     let plaintextString = String(data: encryptedData, encoding: .utf8) ?? ""
     assert(!plaintextString.contains("Secret user speech"), "Ciphertext must not leak words in plaintext")
 
