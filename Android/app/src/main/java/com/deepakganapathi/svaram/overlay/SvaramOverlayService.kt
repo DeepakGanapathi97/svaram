@@ -59,6 +59,7 @@ class SvaramOverlayService : Service() {
     private var accessibilityBinder: ISvaramAccessibilityService? = null
     private var isBoundToAccessibility = false
     private var activeTargetPackage: String = ""
+    private var activeTargetAppLabel: String = ""
 
     private val accessibilityCallback = object : ISvaramCallback.Stub() {
         override fun onFocusStateChanged(isFocused: Boolean, packageName: String) {
@@ -97,19 +98,11 @@ class SvaramOverlayService : Service() {
             @Suppress("DEPRECATION") getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
         dictationSession = DictationSession(
-            scope = serviceScope,
-            apiClient = apiClient,
-            onTextReceived = { result, durationMs, latencyMs -> handleDictationResult(result, durationMs, latencyMs) },
-            onHaptic = { type ->
-                when (type) {
-                    DictationSession.HapticType.START -> triggerHaptic(HapticType.START)
-                    DictationSession.HapticType.TICK -> triggerHaptic(HapticType.TICK)
-                    DictationSession.HapticType.SUCCESS -> triggerHaptic(HapticType.SUCCESS)
-                    DictationSession.HapticType.ERROR -> triggerHaptic(HapticType.ERROR)
-                }
-            }
+            scope = serviceScope, apiClient = apiClient,
+            onTextReceived = { res, dur, lat -> handleDictationResult(res, dur, lat) },
+            onHaptic = { type -> triggerHaptic(type) }
         )
-        audioCapture.onDurationWarning = { triggerHaptic(HapticType.TICK) }
+        audioCapture.onDurationWarning = { triggerHaptic(DictationSession.HapticType.TICK) }
         audioCapture.onMaxDurationReached = { stopVoiceCaptureAndProcess() }
         createNotificationChannel()
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -264,6 +257,7 @@ class SvaramOverlayService : Service() {
             dictationSession.startListening()
             serviceScope.launch(Dispatchers.IO) {
                 activeTargetPackage = try { accessibilityBinder?.currentPackageName ?: "" } catch (_: Exception) { "" }
+                activeTargetAppLabel = try { accessibilityBinder?.currentAppLabel ?: "" } catch (_: Exception) { "" }
             }
             (application as? SvaramApp)?.appContainer?.httpClientProvider?.prewarm()
         } else {
@@ -275,7 +269,10 @@ class SvaramOverlayService : Service() {
         if (!audioCapture.isRecording) return
         val mode = prefsManager.getActiveMode()
         val targetPackage = activeTargetPackage
+        val targetAppLabel = activeTargetAppLabel
         val dictTerms = prefsManager.getDictionaryTerms()
+        val activePresetId = prefsManager.getActivePresetId(mode.id)
+        val customStyle = prefsManager.getCustomStyle()
 
         serviceScope.launch {
             val captureResult = withContext(Dispatchers.IO) { audioCapture.stopRecording() }
@@ -284,7 +281,10 @@ class SvaramOverlayService : Service() {
                 mimeType = captureResult.mimeType,
                 durationSeconds = captureResult.durationSeconds,
                 modeId = mode.id,
+                stylePresetId = activePresetId,
+                customStyle = customStyle,
                 targetPackage = targetPackage,
+                appLabel = targetAppLabel,
                 dictionary = dictTerms,
                 processingStatusText = mode.processingStatusText
             )
@@ -352,17 +352,15 @@ class SvaramOverlayService : Service() {
 
     private fun dismissPill() = cancelVoiceCapture()
 
-    private enum class HapticType { START, TICK, SUCCESS, ERROR }
-
-    private fun triggerHaptic(type: HapticType) {
+    private fun triggerHaptic(type: DictationSession.HapticType) {
         if (!prefsManager.isHapticsEnabled()) return
         val v = vibrator ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val effect = when (type) {
-                HapticType.START -> VibrationEffect.createOneShot(35, VibrationEffect.DEFAULT_AMPLITUDE)
-                HapticType.TICK -> VibrationEffect.createOneShot(20, 80)
-                HapticType.SUCCESS -> VibrationEffect.createWaveform(longArrayOf(0, 40, 60, 40), -1)
-                HapticType.ERROR -> VibrationEffect.createWaveform(longArrayOf(0, 80, 80, 80), -1)
+                DictationSession.HapticType.START -> VibrationEffect.createOneShot(35, VibrationEffect.DEFAULT_AMPLITUDE)
+                DictationSession.HapticType.TICK -> VibrationEffect.createOneShot(20, 80)
+                DictationSession.HapticType.SUCCESS -> VibrationEffect.createWaveform(longArrayOf(0, 40, 60, 40), -1)
+                DictationSession.HapticType.ERROR -> VibrationEffect.createWaveform(longArrayOf(0, 80, 80, 80), -1)
             }
             v.vibrate(effect)
         } else {

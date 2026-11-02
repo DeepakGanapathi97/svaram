@@ -28,8 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepakganapathi.svaram.data.AppDatabase
 import com.deepakganapathi.svaram.models.DictationRecord
+import com.deepakganapathi.svaram.ui.components.MarkdownText
 import com.deepakganapathi.svaram.ui.theme.*
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @Composable
 fun HistoryScreen(database: AppDatabase) {
@@ -139,6 +141,11 @@ private fun HistoryItemCard(
         DateUtils.MINUTE_IN_MILLIS
     ).toString()
 
+    val words = record.structuredOutput.trim().split("\\s+".toRegex()).filter { it.isNotBlank() }.size
+    val durationSec = if (record.durationMs > 0) record.durationMs / 1000.0 else record.billedSeconds.toDouble()
+    val wpm = if (durationSec > 0 && words > 0) ((words / durationSec) * 60).toInt() else 0
+    val metricsStr = if (words > 0) "${String.format(Locale.US, "%.1f", durationSec)}s • $words words • $wpm wpm" else "${String.format(Locale.US, "%.1f", durationSec)}s"
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = colors.cardBg),
@@ -176,7 +183,7 @@ private fun HistoryItemCard(
                     }
 
                     Text(
-                        text = relativeTime,
+                        text = "$relativeTime • $metricsStr",
                         color = colors.textSecondary,
                         fontSize = 11.sp
                     )
@@ -192,16 +199,17 @@ private fun HistoryItemCard(
                 }
             }
 
-            // Structured Output Text
-            Text(
+            // Structured Output Text (Rendered via MarkdownText to prevent raw asterisks, UX-02)
+            MarkdownText(
                 text = record.structuredOutput,
                 color = colors.textPrimary,
                 fontSize = 13.sp,
                 lineHeight = 19.sp
             )
 
-            // Original Speech toggle
-            if (record.originalTranscript.isNotBlank() && record.originalTranscript != record.structuredOutput) {
+            // Original Speech toggle (Hidden when there is no transcript or it matches output)
+            val hasTranscript = !record.originalTranscript.isNullOrBlank() && record.originalTranscript != record.structuredOutput
+            if (hasTranscript) {
                 Text(
                     text = if (expanded) "Hide original transcript" else "Show original transcript",
                     color = colors.accentPrimary,

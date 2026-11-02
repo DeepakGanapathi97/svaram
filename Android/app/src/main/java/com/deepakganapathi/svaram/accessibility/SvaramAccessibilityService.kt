@@ -66,6 +66,22 @@ class SvaramAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun getCurrentAppLabel(): String {
+        val pkg = getCurrentPackageName()
+        if (pkg.isEmpty() || pkg == packageName) return ""
+        return try {
+            val pm = packageManager
+            val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getApplicationInfo(pkg, android.content.pm.PackageManager.ApplicationInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION") pm.getApplicationInfo(pkg, 0)
+            }
+            pm.getApplicationLabel(appInfo).toString()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     // Android 13+ (API 33+) Hook for Direct InputConnection
     override fun onCreateInputMethod(): InputMethod {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

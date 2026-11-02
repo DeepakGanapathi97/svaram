@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.deepakganapathi.svaram.data.PreferencesManager
 import com.deepakganapathi.svaram.models.DictationRecord
 import com.deepakganapathi.svaram.models.OutputMode
+import com.deepakganapathi.svaram.ui.components.MarkdownText
 import com.deepakganapathi.svaram.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
@@ -288,7 +289,7 @@ fun RecordScreen(
 
                         HorizontalDivider(thickness = 0.8.dp, color = colors.cardBorder)
 
-                        Text(
+                        MarkdownText(
                             text = latestRecord.structuredOutput,
                             color = colors.textPrimary,
                             fontSize = 14.sp,

@@ -157,6 +157,7 @@ enum class NavigationTab(val title: String, val icon: ImageVector) {
     RECORD("Record", Icons.Default.Mic),
     HISTORY("History", Icons.Default.History),
     DICTIONARIES("Dictionary", Icons.Default.MenuBook),
+    WALLET("Wallet", Icons.Default.AccountBalanceWallet),
     SETTINGS("Settings", Icons.Default.Settings),
     HOW_IT_WORKS("Guide", Icons.Default.HelpOutline)
 }
@@ -228,7 +229,7 @@ fun MainHubScaffold(
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        text = "BYOK Zero-Sub",
+                        text = "Prepaid Wallet",
                         color = colors.activePillText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
@@ -353,6 +354,7 @@ fun MainHubScaffold(
                     )
                     NavigationTab.HISTORY -> HistoryScreen(database = app.database)
                     NavigationTab.DICTIONARIES -> DictionariesScreen(prefsManager = app.preferencesManager)
+                    NavigationTab.WALLET -> WalletScreen(apiClient = app.apiClient)
                     NavigationTab.SETTINGS -> SettingsScreen(prefsManager = app.preferencesManager, authManager = app.authManager)
                     NavigationTab.HOW_IT_WORKS -> HowItWorksScreen()
                 }

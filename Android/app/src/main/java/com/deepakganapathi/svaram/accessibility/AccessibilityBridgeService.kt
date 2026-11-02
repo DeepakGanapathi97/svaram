@@ -53,6 +53,11 @@ class AccessibilityBridgeService : Service() {
             return service?.getCurrentPackageName() ?: ""
         }
 
+        override fun getCurrentAppLabel(): String {
+            val service = SvaramAccessibilityService.instance
+            return service?.getCurrentAppLabel() ?: ""
+        }
+
         override fun registerCallback(callback: ISvaramCallback) {
             val binder = callback.asBinder()
             synchronized(callbackLock) {

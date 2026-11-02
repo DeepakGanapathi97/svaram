@@ -32,7 +32,10 @@ data class FailedAudioSession(
     val mimeType: String,
     val durationSeconds: Double,
     val modeId: String,
+    val stylePresetId: String? = null,
+    val customStyle: String? = null,
     val targetPackage: String,
+    val appLabel: String? = null,
     val dictionary: List<String>,
     val idempotencyKey: String,
     val timestamp: Long = System.currentTimeMillis()
@@ -95,7 +98,10 @@ class DictationSession(
             mimeType = cached.mimeType,
             durationSeconds = cached.durationSeconds,
             modeId = cached.modeId,
+            stylePresetId = cached.stylePresetId,
+            customStyle = cached.customStyle,
             targetPackage = cached.targetPackage,
+            appLabel = cached.appLabel,
             dictionary = cached.dictionary,
             processingStatusText = "Retrying...",
             idempotencyKey = cached.idempotencyKey
@@ -107,7 +113,10 @@ class DictationSession(
         mimeType: String,
         durationSeconds: Double,
         modeId: String,
+        stylePresetId: String? = null,
+        customStyle: String? = null,
         targetPackage: String,
+        appLabel: String? = null,
         dictionary: List<String>,
         processingStatusText: String = "Polishing...",
         idempotencyKey: String = UUID.randomUUID().toString()
@@ -131,7 +140,10 @@ class DictationSession(
                     audioBytes = audioBytes,
                     mimeType = mimeType,
                     modeId = modeId,
+                    stylePresetId = stylePresetId,
+                    customStyle = customStyle,
                     packageName = targetPackage,
+                    appLabel = appLabel,
                     dictionary = dictionary,
                     idempotencyKey = idempotencyKey
                 )
@@ -172,7 +184,10 @@ class DictationSession(
                         mimeType = mimeType,
                         durationSeconds = durationSeconds,
                         modeId = modeId,
+                        stylePresetId = stylePresetId,
+                        customStyle = customStyle,
                         targetPackage = targetPackage,
+                        appLabel = appLabel,
                         dictionary = dictionary,
                         idempotencyKey = idempotencyKey
                     )

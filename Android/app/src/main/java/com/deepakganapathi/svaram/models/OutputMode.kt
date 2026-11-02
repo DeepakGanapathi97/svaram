@@ -1,97 +1,140 @@
 package com.deepakganapathi.svaram.models
 
-enum class OutputMode(
+data class ModePreset(
+    val id: String,
     val title: String,
-    val description: String,
+    val badge: String = "",
+    val subtitle: String = "",
+    val previewExample: String = ""
+)
+
+enum class OutputMode(
+    val id: String,
+    val title: String,
+    val shortLabel: String,
+    val iconName: String,
+    val summary: String,
     val processingStatusText: String,
     val completedStatusText: String,
-    val defaultSystemInstruction: String
+    val presets: List<ModePreset>
 ) {
+    SMART_CONTEXTUAL(
+        id = "smart_contextual",
+        title = "Smart Contextual",
+        shortLabel = "Smart",
+        iconName = "sparkles",
+        summary = "Intelligently adapts your speech to the active app. Short queries stay clean questions; complex instructions become structured specs.",
+        processingStatusText = "Adapting to context...",
+        completedStatusText = "Smart adapted & pasted!",
+        presets = listOf(
+            ModePreset("smart_auto", "Smart Contextual (Adaptive)", "Recommended", "Intelligently adapts formatting based on the destination app and speech semantics."),
+            ModePreset("smart_raw", "Light Conversational Polish", "", "Fixes stutters, grammar, and punctuation while preserving speech structure.")
+        )
+    ),
     POLISH(
+        id = "polish",
         title = "Polish",
-        description = "Clean, natural transcription with filler words removed and grammar polished.",
+        shortLabel = "Polish",
+        iconName = "wand.and.stars",
+        summary = "Cleans up spoken dictation by eliminating repeated words/stutters, removing filler words, fixing grammar, and improving flow.",
         processingStatusText = "Polishing text...",
-        completedStatusText = "Polished & Pasted",
-        defaultSystemInstruction = """
-            You are Svaram's voice transcription and polishing engine.
-            Transform spoken audio into clean, natural writing.
-            Remove filler words (um, uh, you know, like, ah, I mean) and stuttered repetitions.
-            Fix grammar, punctuation, and capitalization seamlessly.
-            Preserve the speaker's original intent, tone, vocabulary, and meaning exactly.
-            Output ONLY the clean, polished transcript. Do NOT include greetings, preamble, quotes, or commentary.
-        """.trimIndent()
+        completedStatusText = "Polished & pasted!",
+        presets = listOf(
+            ModePreset("polish_natural", "Natural Polish", "Default", "Removes filler words and fixes grammar while keeping your natural voice."),
+            ModePreset("polish_clean", "Grammar Only", "", "Only fixes punctuation and grammar; keeps every spoken word.")
+        )
+    ),
+    DIRECT(
+        id = "direct",
+        title = "Direct Transcript",
+        shortLabel = "Direct",
+        iconName = "waveform",
+        summary = "Raw speech-to-text directly with zero LLM rewriting. Maximum speed and lowest latency.",
+        processingStatusText = "Transcribing audio...",
+        completedStatusText = "Transcript pasted!",
+        presets = listOf(
+            ModePreset("direct_raw", "Raw Verbatim", "Fastest", "Outputs exact transcription immediately without rewriting.")
+        )
     ),
     STRUCTURED_PROMPT(
+        id = "structured_prompt",
         title = "Structured Prompt",
-        description = "Turns thoughts into clean, structured prompts for AI assistants.",
+        shortLabel = "Prompt",
+        iconName = "sparkles.rectangle.stack.fill",
+        summary = "Converts messy spoken thoughts into a structured AI prompt (Objective, Context, Requirements, Output Format).",
         processingStatusText = "Structuring prompt...",
-        completedStatusText = "Prompt Created & Pasted",
-        defaultSystemInstruction = """
-            You are Svaram's prompt structuring engine.
-            Convert the spoken audio into a well-crafted, clear, and highly structured prompt optimized for AI models.
-            Organize with clear Context, Objective, Instructions, and Constraints using markdown headings where helpful.
-            Output ONLY the structured prompt with no preamble or explanations.
-        """.trimIndent()
+        completedStatusText = "Prompt pasted!",
+        presets = listOf(
+            ModePreset("standard_spec", "Standard Task Spec", "Recommended", "Turns speech into clear task specifications with context and requirements."),
+            ModePreset("role_task_constraints", "Role, Task & Constraints", "", "Organizes speech with Persona, Context, Task, and Constraints."),
+            ModePreset("full_technical_spec", "Full Technical Spec", "", "Technical architectural specification format."),
+            ModePreset("custom_template", "Custom Template", "Custom", "Use your own custom style prompt up to 1,000 characters.")
+        )
     ),
     KEY_POINTS(
+        id = "key_points",
         title = "Key points",
-        description = "Extracts core takeaways into a concise markdown bullet-point list.",
+        shortLabel = "Key points",
+        iconName = "list.bullet.indent",
+        summary = "Distills spoken thoughts into crisp, high-signal bulleted key points.",
         processingStatusText = "Extracting key points...",
-        completedStatusText = "Key points Pasted",
-        defaultSystemInstruction = """
-            You are Svaram's summarization engine.
-            Analyze the spoken audio and extract the key points, decisions, and action items.
-            Format as a clean markdown bulleted list (- Key point).
-            Be concise, punchy, and informative.
-            Output ONLY the bulleted list with no introductory text or conclusions.
-        """.trimIndent()
+        completedStatusText = "Key points pasted!",
+        presets = listOf(
+            ModePreset("bullet_summary", "Bullet Summary", "Default", "Key takeaways and conclusions as bullet points."),
+            ModePreset("action_items", "Action Items & Next Steps", "", "Decisions, owners, and immediate action items.")
+        )
     ),
     FORMAL(
+        id = "formal",
         title = "Formal",
-        description = "Elevates phrasing into professional, formal business correspondence.",
-        processingStatusText = "Rewriting formal...",
-        completedStatusText = "Formal Text Pasted",
-        defaultSystemInstruction = """
-            You are Svaram's professional voice editor.
-            Rewrite the spoken audio into formal, articulate, and professional business English suitable for executive communication.
-            Ensure refined vocabulary, polite phrasing, and complete sentences.
-            Output ONLY the final formal text with no meta-commentary.
-        """.trimIndent()
+        shortLabel = "Formal",
+        iconName = "briefcase.fill",
+        summary = "Rewrites your spoken message in a polished, professional, executive tone.",
+        processingStatusText = "Formalizing tone...",
+        completedStatusText = "Formal text pasted!",
+        presets = listOf(
+            ModePreset("executive_tone", "Executive Business", "Default", "Articulate, professional business correspondence."),
+            ModePreset("client_facing", "Client Correspondence", "", "Polite, warm, and highly professional client communications.")
+        )
     ),
     SHORT(
+        id = "short",
         title = "Short",
-        description = "Condenses message into 1-2 ultra-concise, punchy sentences.",
-        processingStatusText = "Summarizing...",
-        completedStatusText = "Short Text Pasted",
-        defaultSystemInstruction = """
-            You are Svaram's brevity engine.
-            Condense the core message of the spoken audio into 1-2 punchy, crystal-clear sentences.
-            Omit all fluff, pleasantries, and unnecessary elaboration.
-            Output ONLY the condensed sentence(s).
-        """.trimIndent()
+        shortLabel = "Short",
+        iconName = "arrow.down.right.and.arrow.up.left",
+        summary = "Condenses what you said into its shortest, punchiest version without losing meaning.",
+        processingStatusText = "Condensing text...",
+        completedStatusText = "Summary pasted!",
+        presets = listOf(
+            ModePreset("one_liner", "1-2 Punchy Sentences", "Default", "Ultra-concise condensation without fluff."),
+            ModePreset("headline_lead", "Headline & Core Lead", "", "Key headline followed by a one-sentence summary.")
+        )
     ),
     LONG(
+        id = "long",
         title = "Long",
-        description = "Expands thoughts into detailed, thorough paragraphs with complete context.",
+        shortLabel = "Long",
+        iconName = "text.alignleft",
+        summary = "Expands brief spoken thoughts into a comprehensive, well-structured paragraph or specification.",
         processingStatusText = "Expanding text...",
-        completedStatusText = "Detailed Text Pasted",
-        defaultSystemInstruction = """
-            You are Svaram's long-form articulation engine.
-            Expand the thoughts in the spoken audio into a comprehensive, richly developed piece with well-structured paragraphs.
-            Provide clarity, context, smooth transitions, and depth while maintaining the speaker's viewpoint.
-            Output ONLY the expanded text.
-        """.trimIndent()
+        completedStatusText = "Expanded text pasted!",
+        presets = listOf(
+            ModePreset("thorough_expansion", "Thorough Expansion", "Default", "Well-developed paragraphs with context, depth, and transitions."),
+            ModePreset("detailed_memo", "Detailed Memo", "", "Structured memo with background, analysis, and recommendations.")
+        )
     );
 
-    val id: String
-        get() = when (this) {
-            POLISH -> "smart"
-            else -> "smart"
-        }
+    val description: String get() = summary
+    val defaultSystemInstruction: String get() = summary
 
     companion object {
-        fun fromTitle(title: String): OutputMode {
-            return entries.firstOrNull { it.title.equals(title, ignoreCase = true) } ?: POLISH
+        fun fromId(id: String): OutputMode {
+            return entries.firstOrNull { it.id.equals(id, ignoreCase = true) }
+                ?: entries.firstOrNull { it.title.equals(id, ignoreCase = true) }
+                ?: entries.firstOrNull { it.shortLabel.equals(id, ignoreCase = true) }
+                ?: SMART_CONTEXTUAL
         }
+
+        fun fromTitle(title: String): OutputMode = fromId(title)
     }
 }

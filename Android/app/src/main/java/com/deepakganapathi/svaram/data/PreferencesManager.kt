@@ -80,16 +80,37 @@ class PreferencesManager(context: Context) {
         }
     }
 
-    // Active Mode
+    // Active Mode (Defaults to SMART_CONTEXTUAL for parity with macOS and backend)
     fun getActiveMode(): OutputMode {
-        val title = standardPrefs.getString(KEY_MODE, OutputMode.POLISH.title) ?: OutputMode.POLISH.title
-        return OutputMode.fromTitle(title)
+        val raw = standardPrefs.getString(KEY_MODE, OutputMode.SMART_CONTEXTUAL.id) ?: OutputMode.SMART_CONTEXTUAL.id
+        return OutputMode.fromId(raw)
     }
 
     fun setActiveMode(mode: OutputMode) {
-        standardPrefs.edit().putString(KEY_MODE, mode.title).apply()
+        standardPrefs.edit().putString(KEY_MODE, mode.id).apply()
         _activeModeFlow.value = mode
     }
+
+    // Active Preset per mode
+    fun getActivePresetId(modeId: String): String? {
+        return standardPrefs.getString("${KEY_PRESET_PREFIX}_$modeId", null)
+    }
+
+    fun setActivePresetId(modeId: String, presetId: String) {
+        standardPrefs.edit().putString("${KEY_PRESET_PREFIX}_$modeId", presetId).apply()
+    }
+
+    // Custom Style Text (up to 1,000 characters)
+    fun getCustomStyle(): String = standardPrefs.getString(KEY_CUSTOM_STYLE, "") ?: ""
+
+    fun setCustomStyle(style: String) {
+        val trimmed = style.take(1000)
+        standardPrefs.edit().putString(KEY_CUSTOM_STYLE, trimmed).apply()
+    }
+
+    // Config Cache for offline display
+    fun getCachedConfig(): String? = standardPrefs.getString(KEY_CACHED_CONFIG, null)
+    fun setCachedConfig(configJson: String) = standardPrefs.edit().putString(KEY_CACHED_CONFIG, configJson).apply()
 
     // Custom System Prompt Template
     fun getCustomPrompt(): String = standardPrefs.getString(KEY_CUSTOM_PROMPT, "") ?: ""
@@ -149,5 +170,8 @@ class PreferencesManager(context: Context) {
         private const val KEY_HAPTICS = "svaram_haptics"
         private const val KEY_FLOATING_PILL = "svaram_floating_pill"
         private const val KEY_THEME = "svaram_app_theme"
+        private const val KEY_PRESET_PREFIX = "svaram_preset"
+        private const val KEY_CUSTOM_STYLE = "svaram_custom_style"
+        private const val KEY_CACHED_CONFIG = "svaram_cached_config"
     }
 }

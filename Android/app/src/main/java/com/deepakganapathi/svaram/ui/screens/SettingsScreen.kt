@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.deepakganapathi.svaram.auth.AuthManager
 import com.deepakganapathi.svaram.auth.AuthStatus
 import com.deepakganapathi.svaram.data.PreferencesManager
+import com.deepakganapathi.svaram.ui.screens.settings.ModesSection
 import com.deepakganapathi.svaram.ui.theme.*
 import com.deepakganapathi.svaram.util.PermissionUtils
 
@@ -172,6 +173,9 @@ fun SettingsScreen(
                 }
             }
         }
+
+        // 3. Formatting Modes & Style Presets Section (Parity with macOS)
+        ModesSection(prefsManager = prefsManager)
 
         // 3. System Permissions & Diagnostics Accordion
         Card(
