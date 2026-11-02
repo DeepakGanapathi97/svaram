@@ -791,7 +791,7 @@ The thin-client architecture makes Windows cheap once `/v1` exists. Prerequisite
 | Distribution | Developer ID + notarization | MSIX signed with an OV/EV certificate or Azure Trusted Signing (avoids SmartScreen warnings). WinGet listing. |
 | Updates | Sparkle | MSIX App Installer auto-update or Velopack. |
 
-Stack (**decided, ADR-009**): **C# on .NET 10 LTS with WPF and the Fluent theme**, rebuilt from scratch with macOS as the specification. .NET 8 support ends 10 November 2026, and the deleted .NET 8 attempt failed for the reasons listed in [phase-development/05](phase-development/05-windows-rebuild.md#why-the-last-attempt-failed-do-not-repeat). The full plan, solution layout, parity matrix, and tickets are in that document. Mirror the macOS `SvaramCore` module boundaries.
+Stack (**decided, ADR-009**): **C# on .NET 10 LTS with WPF and the Fluent theme**, built with macOS as the specification. CsWin32 provides typed P/Invoke definitions, Concentus provides pure managed 16 kHz Ogg Opus encoding, Windows Credential Manager and DPAPI manage secure storage (WIN-09), and `Windows/packaging/build-msix.ps1` produces MSIX packages distributed and auto-updated via `Svaram.appinstaller` (WIN-11). The download endpoint `/download/windows` routes directly to the MSIX/AppInstaller release channel. The full plan, solution layout, parity matrix, and tickets are in [phase-development/05](phase-development/05-windows-rebuild.md). All module boundaries mirror macOS `SvaramCore`.
 
 ---
 

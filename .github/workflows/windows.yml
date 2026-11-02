@@ -5,6 +5,8 @@ on:
     paths:
       - 'Windows/**'
       - '.github/workflows/windows.yml'
+    tags:
+      - 'v*'
   pull_request:
     paths:
       - 'Windows/**'
@@ -41,6 +43,16 @@ jobs:
       - name: Publish Arm64 Binary
         run: |
           dotnet publish Windows/src/Svaram.App/Svaram.App.csproj -c Release -r win-arm64 --self-contained false -o dist/win-arm64
+
+      - name: Build and Sign MSIX Package
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        shell: pwsh
+        run: |
+          ./Windows/packaging/build-msix.ps1 -Configuration Release -Architecture x64 -Sign
+          Copy-Item Windows/packaging/Svaram.appinstaller dist/Svaram.appinstaller
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4

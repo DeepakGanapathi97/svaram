@@ -4,7 +4,8 @@
 param(
     [string]$Configuration = "Release",
     [string]$Architecture = "x64",
-    [string]$OutputDir = "$PSScriptRoot/../../dist"
+    [string]$OutputDir = "$PSScriptRoot/../../dist",
+    [switch]$Sign = $false
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,5 +40,32 @@ $MsixFile = "$OutputDir/Svaram-$Architecture.msix"
 
 Write-Host "Creating MSIX: $MsixFile"
 & makeappx.exe pack /d $LayoutDir /p $MsixFile /nv
+
+# 4. Code Signing (Optional / CI Tag Release)
+if ($Sign) {
+    Write-Host "Signing MSIX package: $MsixFile..."
+    $CertBase64 = $env:WINDOWS_CERTIFICATE_BASE64
+    $CertPass = $env:WINDOWS_CERTIFICATE_PASSWORD
+
+    if (-not [string]::IsNullOrEmpty($CertBase64)) {
+        $PfxPath = "$PSScriptRoot/temp_cert.pfx"
+        try {
+            [System.IO.File]::WriteAllBytes($PfxPath, [System.Convert]::FromBase64String($CertBase64))
+            & signtool.exe sign /fd SHA256 /a /f $PfxPath /p $CertPass /tr http://timestamp.digicert.com /td SHA256 $MsixFile
+            Write-Host "Successfully signed $MsixFile"
+        }
+        finally {
+            if (Test-Path $PfxPath) { Remove-Item $PfxPath -Force }
+        }
+    }
+    elseif (-not [string]::IsNullOrEmpty($env:WINDOWS_CERTIFICATE_THUMBPRINT)) {
+        $Thumbprint = $env:WINDOWS_CERTIFICATE_THUMBPRINT
+        & signtool.exe sign /fd SHA256 /sha1 $Thumbprint /tr http://timestamp.digicert.com /td SHA256 $MsixFile
+        Write-Host "Successfully signed $MsixFile with thumbprint $Thumbprint"
+    }
+    else {
+        Write-Warning "Sign flag was set, but no certificate secrets were found. MSIX left unsigned."
+    }
+}
 
 Write-Host "MSIX Packaging Complete: $MsixFile"

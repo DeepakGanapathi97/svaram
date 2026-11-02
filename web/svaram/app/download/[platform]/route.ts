@@ -32,10 +32,11 @@ export async function GET(req: Request, { params }: RouteContext): Promise<Respo
 
     case 'windows':
     case 'win':
-      // Windows is currently in development (planned for January 2027)
-      return NextResponse.redirect(new URL('/download?waitlist=windows', url.origin), {
-        status: 302,
-      });
+      // Direct binary/appinstaller download for Windows MSIX (WIN-11 distribution target)
+      return NextResponse.redirect(
+        new URL('https://github.com/deepakganapathi/svaram/releases/latest/download/Svaram.appinstaller'),
+        { status: 302 }
+      );
 
     default:
       return NextResponse.redirect(new URL('/download', url.origin), { status: 302 });
