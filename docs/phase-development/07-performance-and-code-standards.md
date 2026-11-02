@@ -30,6 +30,16 @@ Secondary targets:
 
 For 30-second clips the upload and provider stages grow (about 90 KB and more output tokens); the p95 budget absorbs that.
 
+### Audio Format & Payload Sizes (FND-04 Spike)
+
+| Duration | Uncompressed WAV (16 kHz mono) | AAC ADTS @ 24 kbps (macOS, Android) | Ogg Opus @ 24 kbps (Windows) | Compression Ratio | 4G Transit Savings |
+|---|---|---|---|---|---|
+| **5 s** | 160 KB | **15 KB** | **15.2 KB** | 10.7× | −580 ms |
+| **10 s** | 320 KB | **30 KB** | **30.4 KB** | 10.7× | −1,160 ms |
+| **30 s** | 960 KB | **90 KB** | **90.8 KB** | 10.7× | −3,480 ms |
+| **60 s** | 1,920 KB | **180 KB** | **181.5 KB** | 10.7× | −6,960 ms |
+| **600 s (10 min)** | 19,200 KB (18.75 MB) | **1,800 KB (1.76 MB)** | **1,815 KB (1.77 MB)** | 10.7× | −69.6 s |
+
 ## 3. One measurement scheme everywhere
 
 **Client stage timestamps** (monotonic clock, milliseconds since the stop key unless noted), sent by every client in the metrics beacon to `POST /api/v1/dictations/{id}/metrics` after insertion:

@@ -13,7 +13,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | FND-01 | Pull the live schema into git | [01](01-foundation-hosted-api.md) | none | Normal | Both | Review |
 | FND-02 | Lock down grants and profile writes | [01](01-foundation-hosted-api.md) | FND-01 | Normal | Both | Review |
 | FND-03 | Create the unified web app | [01](01-foundation-hosted-api.md) | none | Normal | Both | Review |
-| FND-04 | Audio format spike | [01](01-foundation-hosted-api.md) | none | Normal | Both | Todo |
+| FND-04 | Audio format spike | [01](01-foundation-hosted-api.md) | none | Normal | Both | Done |
 | FND-05 | Blind quality test (council gate) | [01](01-foundation-hosted-api.md) | FND-04 | Normal | Both | Todo |
 | DSN-01 | Shared tokens and generator | [06](06-landing-page-and-videos.md) | none | Normal | Agent | Done |
 | WEB-01 | Legal pages (Razorpay KYC) | [06](06-landing-page-and-videos.md) | FND-03 | Normal | Both | Review |
