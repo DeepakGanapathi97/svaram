@@ -192,11 +192,11 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 - **Problem:** Several Next.js security advisories have been fixed in later 14.2.x releases. The most notable is the `x-middleware-subrequest` middleware authorization bypass, CVE-2025-29927, fixed in 14.2.25.
 - **Fix:** Upgraded `next` to `14.2.35` in `web/svaram/package.json`.
 
-### SEC-15 · Medium · `Open`: macOS app is ad-hoc signed, not notarized, and over-entitled
+### SEC-15 · Medium · `Review (MAC-09 / 2026-11-02)`: macOS app is ad-hoc signed, not notarized, and over-entitled
 
 - **Where:** `build_app.sh:50` (`codesign --sign -`) and `macOS/Svaram.entitlements` (`com.apple.security.cs.allow-jit` and `com.apple.security.automation.apple-events`, neither required). The README tells users to run `xattr -cr`.
 - **Problem:** Users must bypass Gatekeeper, which you cannot ask paying customers to do. Ad-hoc signatures change on every build, so macOS **revokes Accessibility and Microphone grants after each update** (this is the root cause of many "paste stopped working" reports). Unneeded entitlements widen the attack surface.
-- **Fix:** Sign with Developer ID and the hardened runtime, then notarize and staple. Remove `allow-jit` and `apple-events` unless a feature needs them. Ship updates through Sparkle with EdDSA-signed appcasts.
+- **Fix:** Trimmed `macOS/Svaram.entitlements` to strictly `com.apple.security.device.audio-input` (removed unneeded `allow-jit` and `apple-events`). Implemented `scripts/macos-release.sh` and `.github/workflows/macos.yml` for automated release packaging, Developer ID code signing with hardened runtime, notarization submission via `xcrun notarytool`, ticket stapling via `xcrun stapler`, and DMG artifact generation. **Founder action:** Configure Apple Developer Program membership credentials (`APPLE_SIGNING_IDENTITY` and `NOTARY_KEYCHAIN_PROFILE` / App Store Connect API Key, Q-03).
 
 ### SEC-16 · Medium · `Fixed (AND-10 / 2026-11-02)`: Android release signed with the debug key; no minification
 

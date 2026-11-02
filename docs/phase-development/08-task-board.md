@@ -53,7 +53,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | MAC-06 | Wallet in the app | [02](02-macos-hosted-and-rebrand.md) | MAC-05, FND-13, FND-15 | Normal | Agent | Done |
 | MAC-07 | Pill to specification | [02](02-macos-hosted-and-rebrand.md) | MAC-03 | Normal | Agent | Done |
 | MAC-08 | Bug sweep | [02](02-macos-hosted-and-rebrand.md) | MAC-02 | Normal | Agent | Done |
-| MAC-09 | Signed, notarized distribution | [02](02-macos-hosted-and-rebrand.md) | MAC-05, Q-03 | Normal | Both | Todo |
+| MAC-09 | Signed, notarized distribution | [02](02-macos-hosted-and-rebrand.md) | MAC-05, Q-03 | Normal | Both | Review |
 
 ## 1 to 10 December: Android
 
