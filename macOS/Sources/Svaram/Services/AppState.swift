@@ -311,6 +311,9 @@ public final class AppState: ObservableObject {
     public func finishVoiceSession() {
         env.session.finishVoiceSession()
     }
+    public func retryLastFailedVoiceSession() {
+        env.session.retryLastFailedVoiceSession()
+    }
     public func selectOrGenerateVariant(for recordId: UUID, mode: OutputMode) {
         env.session.transformRecord(recordId: recordId, mode: mode)
     }

@@ -180,7 +180,7 @@ public struct StatusPillView: View {
             Spacer(minLength: 4)
 
             Button("Retry") {
-                appState.startVoiceSession(locked: true)
+                appState.retryLastFailedVoiceSession()
             }
             .font(SvaramTheme.fontSans(size: 11, weight: .semibold))
             .foregroundStyle(SvaramTheme.accentOnFill)

@@ -2,6 +2,25 @@ import Foundation
 import AVFoundation
 import AppKit
 
+public struct AudioCaptureResult: Sendable {
+    public let audioData: Data
+    public let duration: TimeInterval
+    public let mimeType: String
+    public let filename: String
+
+    public init(
+        audioData: Data,
+        duration: TimeInterval,
+        mimeType: String = "audio/aac",
+        filename: String = "audio.aac"
+    ) {
+        self.audioData = audioData
+        self.duration = duration
+        self.mimeType = mimeType
+        self.filename = filename
+    }
+}
+
 @MainActor
 public final class AudioCaptureService: NSObject, ObservableObject {
     @Published public var isRecording: Bool = false
@@ -39,16 +58,15 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         stopRecordingCleanup()
 
         let tempDir = FileManager.default.temporaryDirectory
-        let fileURL = tempDir.appendingPathComponent("svara_capture_\(UUID().uuidString).wav")
+        let fileURL = tempDir.appendingPathComponent("svaram_capture_\(UUID().uuidString).aac")
         self.currentFileURL = fileURL
 
+        // D-P2-12: AAC ADTS at 16 kHz mono, 24 kbps (0xFFF sync word)
         let settings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatLinearPCM),
+            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
             AVSampleRateKey: 16000.0,
             AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsBigEndianKey: false,
-            AVLinearPCMIsFloatKey: false,
+            AVEncoderBitRateKey: 24000,
             AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
         ]
 
@@ -76,7 +94,7 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         }
     }
 
-    public func stopRecording() -> (wavData: Data, duration: TimeInterval)? {
+    public func stopRecording() async -> AudioCaptureResult? {
         guard isRecording, let recorder = audioRecorder, let fileURL = currentFileURL else {
             stopRecordingCleanup()
             return nil
@@ -86,17 +104,28 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         recorder.stop()
         stopRecordingCleanup()
 
-        // Crisp, clean completion confirmation sound
+        // Crisp completion confirmation sound
         NSSound(named: "Tink")?.play()
+
+        // Read the finished file off the main thread (MAC-05)
+        let fileData = await Task.detached(priority: .userInitiated) {
+            return try? Data(contentsOf: fileURL)
+        }.value
 
         defer {
             try? FileManager.default.removeItem(at: fileURL)
         }
 
-        guard let data = try? Data(contentsOf: fileURL), data.count > 1024 else {
+        guard let rawData = fileData, rawData.count > 100 else {
             return nil
         }
-        return (wavData: data, duration: duration)
+
+        return AudioCaptureResult(
+            audioData: rawData,
+            duration: duration,
+            mimeType: "audio/aac",
+            filename: "audio.aac"
+        )
     }
 
     public func cancelRecording() {

@@ -33,8 +33,14 @@ public final class SessionStore: ObservableObject {
     let accessibilityBridge: AccessibilityBridge
 
     // Background task management
-    private var statusResetTask: Task<Void, Never>?
-    private var activeProcessingTask: Task<Void, Never>?
+    var statusResetTask: Task<Void, Never>?
+    var activeProcessingTask: Task<Void, Never>?
+    var contextCaptureTask: Task<ActiveAppContext, Never>?
+
+    // Retry state (MAC-05)
+    var lastFailedCapture: AudioCaptureResult?
+    var lastFailedContext: ActiveAppContext?
+    var lastFailedIdempotencyKey: String?
 
     // Callbacks
     public var onPillStateChanged: ((PillIndicatorState) -> Void)?
@@ -93,8 +99,15 @@ public final class SessionStore: ObservableObject {
             return
         }
 
+        // MAC-05: Pre-warm TLS connection immediately at key-down
+        SvaramAPIClient.shared.prewarm()
+
         self.pillState = locked ? .listeningLocked : .listeningPTT
-        self.activeContext = accessibilityBridge.captureContext()
+
+        // MAC-05: Capture context on background task with 150ms budget; non-blocking
+        self.contextCaptureTask = Task {
+            await ContextCaptureService.shared.captureContext(budgetMs: 150)
+        }
 
         if audioService.micPermissionGranted {
             do {
@@ -124,77 +137,123 @@ public final class SessionStore: ObservableObject {
     public func cancelVoiceSession() {
         statusResetTask?.cancel()
         activeProcessingTask?.cancel()
+        contextCaptureTask?.cancel()
         audioService.cancelRecording()
+        lastFailedCapture = nil
+        lastFailedIdempotencyKey = nil
         pillState = .resting
     }
 
     public func finishVoiceSession() {
         statusResetTask?.cancel()
-        guard let capture = audioService.stopRecording() else {
+        activeProcessingTask?.cancel()
+
+        activeProcessingTask = Task { [weak self] in
+            guard let self = self else { return }
+            await self.handleFinishVoiceSession()
+        }
+    }
+
+    private func handleFinishVoiceSession() async {
+        guard let capture = await audioService.stopRecording() else {
             pillState = .resting
             return
         }
 
-        guard capture.duration >= 0.5 else {
-            pillState = .error("Too short")
+        // BUG-07: Recordings under 0.6s show hint instead of being dropped silently
+        guard capture.duration >= 0.6 else {
+            pillState = .error("Hold on, keep talking")
             schedulePillReset(after: 1.5)
             return
         }
 
         let isSmart = settings?.isSmartContextualPolishingEnabled ?? true
         let currentMode = isSmart ? OutputMode.smartContextual : (settings?.selectedMode ?? .smartContextual)
-        let customInstruction = settings?.instruction(for: currentMode) ?? currentMode.defaultSystemInstruction
         let terms = dictionary?.dictionaryTerms ?? []
-        let currentContext = activeContext
         let shouldSkip = (currentMode == .direct)
 
         pillState = .processing("⚡ Transcribing speech...")
         let startClock = Date()
 
-        activeProcessingTask?.cancel()
-        activeProcessingTask = Task { [weak self] in
-            guard let self = self else { return }
-            do {
-                let result = try await SvaramAPIClient.shared.processAudio(
-                    wavData: capture.wavData,
-                    durationSeconds: capture.duration,
-                    mode: currentMode,
-                    skipPolishing: shouldSkip,
-                    customSystemInstruction: customInstruction,
-                    appContext: currentContext,
-                    dictionaryTerms: terms,
-                    onStatusUpdate: { [weak self] status in
-                        Task { @MainActor [weak self] in
-                            self?.pillState = .processing(status)
-                        }
+        let context = await contextCaptureTask?.value ?? activeContext
+        self.activeContext = context
+
+        let idempotencyKey = UUID().uuidString
+
+        do {
+            let result = try await SvaramAPIClient.shared.processAudio(
+                audioData: capture.audioData,
+                durationSeconds: capture.duration,
+                mode: currentMode,
+                skipPolishing: shouldSkip,
+                appContext: context,
+                dictionaryTerms: terms,
+                mimeType: capture.mimeType,
+                filename: capture.filename,
+                idempotencyKey: idempotencyKey,
+                onStatusUpdate: { [weak self] status in
+                    Task { @MainActor [weak self] in
+                        self?.pillState = .processing(status)
                     }
-                )
-
-                guard !Task.isCancelled else { return }
-                let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
-                let output = result.structuredOutput
-                guard !output.isEmpty else {
-                    await MainActor.run { self.pillState = .resting }
-                    return
                 }
+            )
 
-                await MainActor.run { self.lastOutputText = output }
+            guard !Task.isCancelled else { return }
+            let output = result.structuredOutput
+            guard !output.isEmpty else {
+                pillState = .resting
+                return
+            }
 
+            self.lastOutputText = output
+            self.lastFailedCapture = nil
+            self.lastFailedIdempotencyKey = nil
+
+            // MAC-05: Insert text FIRST (critical path)
+            var pasteSuccess = false
+            if self.settings?.autoPasteIntoActiveApp ?? true {
+                let outcome = await TextInsertionService.shared.pasteText(
+                    output,
+                    into: context,
+                    isAccessibilityTrusted: self.accessibilityBridge.isAccessibilityTrusted,
+                    isTextFieldFocusedInSvaram: self.accessibilityBridge.isTextFieldFocusedInSvaram,
+                    savedFocusedElement: ContextCaptureService.shared.savedFocusedElement,
+                    savedTargetPID: ContextCaptureService.shared.savedTargetPID,
+                    lastTargetApp: (bundleId: context.bundleId, appName: context.appName, processIdentifier: context.processIdentifier),
+                    restoreClipboard: self.settings?.restoreClipboardAfterPaste ?? true
+                )
+                pasteSuccess = outcome.success
+            } else {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(output, forType: .string)
+                pasteSuccess = true
+            }
+
+            // BUG-03: Show completed state for 1.2s with label from response
+            self.pillState = .completed(result.displayStatus)
+            self.schedulePillReset(after: 1.2)
+
+            // MAC-05: Off-critical-path persistence and metrics beacon
+            Task.detached(priority: .utility) { [weak self] in
+                guard let self = self else { return }
+                let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
                 let record = DictationRecord(
                     durationSeconds: capture.duration,
                     activeMode: currentMode,
                     modelId: "",
-                    targetAppName: currentContext.appName,
+                    targetAppName: context.appName,
                     originalTranscript: result.originalTranscript,
                     structuredOutput: output,
                     latencyMs: latencyMs
                 )
                 await MainActor.run {
                     self.history?.prependHistory(record, retention: self.settings?.historyRetention ?? .sevenDays)
-                }
-
-                let spokenWords = result.originalTranscript.split { $0.isWhitespace || $0.isNewline }.count
-                await MainActor.run {
+                    self.wallet?.updateBalance(
+                        trialMinutes: self.wallet?.trialMinutesRemaining ?? 0,
+                        paidMinutes: result.newBalanceSeconds / 60,
+                        trialExpiresAt: self.wallet?.trialExpiresAt
+                    )
+                    let spokenWords = result.originalTranscript.split { $0.isWhitespace || $0.isNewline }.count
                     self.wallet?.recordUsageEvent(
                         audioDurationSeconds: capture.duration,
                         inputTokens: 0,
@@ -207,28 +266,22 @@ public final class SessionStore: ObservableObject {
                     )
                 }
 
-                if self.settings?.autoPasteIntoActiveApp ?? true {
-                    _ = await self.accessibilityBridge.pasteText(
-                        output,
-                        into: currentContext,
-                        restoreClipboard: self.settings?.restoreClipboardAfterPaste ?? false
-                    )
-                } else {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(output, forType: .string)
-                }
-
-                await MainActor.run {
-                    self.pillState = .completed(currentMode.completedStatusText)
-                    self.schedulePillReset(after: 1.2)
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    self.pillState = .error(error.localizedDescription)
-                    self.schedulePillReset(after: 4.0)
-                }
+                var timings = result.timings
+                timings["inserted_ms"] = Date().timeIntervalSince1970 * 1000
+                timings["total_latency_ms"] = Double(latencyMs)
+                SvaramAPIClient.shared.sendMetricsBeacon(
+                    dictationId: result.dictationId,
+                    timings: timings,
+                    insertionOutcome: pasteSuccess ? "pasted" : "copied"
+                )
             }
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.lastFailedCapture = capture
+            self.lastFailedContext = context
+            self.lastFailedIdempotencyKey = idempotencyKey
+            self.pillState = .error(error.localizedDescription)
+            self.schedulePillReset(after: 4.0)
         }
     }
 
@@ -238,57 +291,6 @@ public final class SessionStore: ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
             self?.pillState = .resting
-        }
-    }
-
-    public func transformRecord(recordId: UUID, mode: OutputMode) {
-        guard let hist = history,
-              let idx = hist.history.firstIndex(where: { $0.id == recordId }) else {
-            return
-        }
-
-        guard AuthService.shared.isAuthenticated || CommandLine.arguments.contains("--validate-ui") else {
-            settings?.selectedTab = .settings
-            return
-        }
-
-        let source = hist.history[idx].originalTranscript
-        let customInstruction = settings?.instruction(for: mode) ?? mode.defaultSystemInstruction
-        let terms = dictionary?.dictionaryTerms ?? []
-        hist.transformingRecordId = recordId
-
-        Task {
-            do {
-                let transformed = try await SvaramAPIClient.shared.transformText(
-                    sourceText: source,
-                    targetMode: mode,
-                    appContext: activeContext,
-                    customSystemInstruction: customInstruction,
-                    dictionaryTerms: terms
-                )
-                if let currentIdx = hist.history.firstIndex(where: { $0.id == recordId }), !transformed.isEmpty {
-                    hist.history[currentIdx].variants[mode.rawValue] = transformed
-                    hist.history[currentIdx].activeMode = mode
-                    hist.history[currentIdx].isShowingOriginal = false
-                    hist.saveHistory()
-                    hist.copyText(transformed, recordId: recordId)
-
-                    self.wallet?.recordUsageEvent(
-                        audioDurationSeconds: 0,
-                        inputTokens: 0,
-                        outputTokens: 0,
-                        wordCount: 0,
-                        isPolished: true,
-                        modelSTT: "",
-                        modelRewriter: nil,
-                        estimatedCostUSD: 0
-                    )
-                }
-            } catch {
-                self.pillState = .error(error.localizedDescription)
-                self.schedulePillReset(after: 3.5)
-            }
-            hist.transformingRecordId = nil
         }
     }
 }

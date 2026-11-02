@@ -4,6 +4,17 @@
 import Foundation
 import SvaramCore
 
+public struct DictationAPIResult: Sendable {
+    public let dictationId: String
+    public let structuredOutput: String
+    public let originalTranscript: String
+    public let displayStatus: String
+    public let billedSeconds: Int
+    public let newBalanceSeconds: Int
+    public let lowBalance: Bool
+    public let timings: [String: Double]
+}
+
 public final class SvaramAPIClient: @unchecked Sendable {
     public static let shared = SvaramAPIClient()
 
@@ -17,6 +28,19 @@ public final class SvaramAPIClient: @unchecked Sendable {
             "User-Agent": "Svaram-macOS/1.2.1"
         ]
         self.session = URLSession(configuration: config)
+    }
+
+    // MARK: - Pre-warm (/api/v1/health)
+
+    public func prewarm() {
+        guard !CommandLine.arguments.contains("--validate-ui") else { return }
+        let url = SvaramConfig.apiBaseURL.appendingPathComponent("health")
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 5.0
+        Task.detached(priority: .utility) { [session] in
+            _ = try? await session.data(for: request)
+        }
     }
 
     // MARK: - Transform Text (/api/v1/transforms)
@@ -72,69 +96,71 @@ public final class SvaramAPIClient: @unchecked Sendable {
     // MARK: - Process Audio (/api/v1/dictations)
 
     public func processAudio(
-        wavData: Data,
+        audioData: Data,
         durationSeconds: Double,
         mode: OutputMode,
         skipPolishing: Bool,
-        customSystemInstruction: String? = nil,
         appContext: ActiveAppContext,
         dictionaryTerms: [String] = [],
+        mimeType: String = "audio/aac",
+        filename: String = "audio.aac",
+        idempotencyKey: String = UUID().uuidString,
         onStatusUpdate: @escaping (String) -> Void
-    ) async throws -> (structuredOutput: String, originalTranscript: String) {
+    ) async throws -> DictationAPIResult {
         if CommandLine.arguments.contains("--validate-ui") {
             onStatusUpdate("Polished for \(appContext.appName)")
-            return (
+            return DictationAPIResult(
+                dictationId: "val_\(UUID().uuidString)",
                 structuredOutput: "Automated test dictation output for \(appContext.appName).",
-                originalTranscript: "automated test dictation output"
+                originalTranscript: "automated test dictation output",
+                displayStatus: "Polished for \(appContext.appName)",
+                billedSeconds: Int(durationSeconds),
+                newBalanceSeconds: 3600,
+                lowBalance: false,
+                timings: [:]
             )
         }
 
         onStatusUpdate("Uploading audio...")
+        let uploadStartMs = Date().timeIntervalSince1970 * 1000
+
         let token = try await AuthService.shared.refreshSessionIfNeeded()
         let url = SvaramConfig.apiBaseURL.appendingPathComponent("dictations")
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let boundary = "Boundary-\(UUID().uuidString)"
-        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        request.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
+        request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
 
-        var body = Data()
-
-        func appendField(name: String, value: String) {
-            body.append("--\(boundary)\r\n".data(using: .utf8)!)
-            body.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".data(using: .utf8)!)
-            body.append("\(value)\r\n".data(using: .utf8)!)
-        }
-
-        appendField(name: "declared_duration_seconds", value: String(format: "%.1f", durationSeconds))
-        appendField(name: "target_mode", value: mode.rawValue)
-        appendField(name: "app_name", value: appContext.appName)
-        appendField(name: "app_category", value: appContext.category)
+        var multipart = MultipartFormData()
+        multipart.append(name: "declared_duration_seconds", value: String(format: "%.1f", durationSeconds))
+        multipart.append(name: "target_mode", value: mode.rawValue)
+        multipart.append(name: "app_name", value: appContext.appName)
+        multipart.append(name: "app_category", value: appContext.category)
         if skipPolishing {
-            appendField(name: "skip_polishing", value: "true")
+            multipart.append(name: "skip_polishing", value: "true")
         }
+        multipart.append(name: "audio", filename: filename, mimeType: mimeType, data: audioData)
 
-        // Audio file part
-        body.append("--\(boundary)\r\n".data(using: .utf8)!)
-        body.append("Content-Disposition: form-data; name=\"audio\"; filename=\"audio.wav\"\r\n".data(using: .utf8)!)
-        body.append("Content-Type: audio/wav\r\n\r\n".data(using: .utf8)!)
-        body.append(wavData)
-        body.append("\r\n".data(using: .utf8)!)
-        body.append("--\(boundary)--\r\n".data(using: .utf8)!)
+        request.setValue(multipart.contentType, forHTTPHeaderField: "Content-Type")
+        request.httpBody = multipart.finalize()
 
-        request.httpBody = body
-
-        onStatusUpdate("Processing...")
+        onStatusUpdate("Processing speech...")
         let (data, response) = try await session.data(for: request)
+        let responseDoneMs = Date().timeIntervalSince1970 * 1000
+
         guard let http = response as? HTTPURLResponse else {
             throw NSError(domain: "SvaramAPIClient", code: 0, userInfo: [NSLocalizedDescriptionKey: "Invalid server response"])
         }
 
         guard (200...299).contains(http.statusCode) else {
             if let errEnv = try? JSONDecoder().decode(SvaramErrorEnvelope.self, from: data) {
-                throw NSError(domain: "SvaramAPIClient", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: errEnv.error.message])
+                let userMsg = errEnv.error.code.title
+                throw NSError(domain: "SvaramAPIClient", code: http.statusCode, userInfo: [
+                    NSLocalizedDescriptionKey: userMsg,
+                    "errorCode": errEnv.error.code.rawValue,
+                    "retryable": errEnv.error.retryable
+                ])
             }
             throw NSError(domain: "SvaramAPIClient", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Dictation failed (\(http.statusCode))"])
         }
@@ -142,9 +168,51 @@ public final class SvaramAPIClient: @unchecked Sendable {
         let decoded = try JSONDecoder().decode(DictationResponsePayload.self, from: data)
         let displayStatus = decoded.display_status ?? "Polished for \(appContext.appName)"
         onStatusUpdate(displayStatus)
-        return (
+
+        let timings: [String: Double] = [
+            "upload_start_ms": uploadStartMs,
+            "response_done_ms": responseDoneMs,
+            "roundtrip_ms": responseDoneMs - uploadStartMs
+        ]
+
+        return DictationAPIResult(
+            dictationId: decoded.dictation_id,
             structuredOutput: decoded.text,
-            originalTranscript: decoded.transcript ?? decoded.text
+            originalTranscript: decoded.transcript ?? decoded.text,
+            displayStatus: displayStatus,
+            billedSeconds: decoded.billed_seconds,
+            newBalanceSeconds: decoded.new_balance_seconds,
+            lowBalance: decoded.low_balance,
+            timings: timings
         )
+    }
+
+    // MARK: - Metrics Beacon (/api/v1/dictations/{id}/metrics)
+
+    public func sendMetricsBeacon(
+        dictationId: String,
+        timings: [String: Double],
+        insertionOutcome: String = "pasted",
+        network: String = "wifi",
+        connectionReused: Bool = true
+    ) {
+        guard !CommandLine.arguments.contains("--validate-ui"), !dictationId.isEmpty else { return }
+        Task.detached(priority: .utility) { [session] in
+            guard let token = try? await AuthService.shared.refreshSessionIfNeeded() else { return }
+            let url = SvaramConfig.apiBaseURL.appendingPathComponent("dictations/\(dictationId)/metrics")
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+            let payload: [String: Any] = [
+                "insertion_outcome": insertionOutcome,
+                "timings": timings,
+                "network": network,
+                "connection_reused": connectionReused
+            ]
+            request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+            _ = try? await session.data(for: request)
+        }
     }
 }

@@ -170,7 +170,7 @@ public final class AccessibilityBridge: ObservableObject {
         }
     }
 
-    private var isTextFieldFocusedInSvaram: Bool {
+    public var isTextFieldFocusedInSvaram: Bool {
         guard NSApp.isActive, let keyWindow = NSApp.keyWindow else { return false }
         return keyWindow.firstResponder is NSTextView
     }
