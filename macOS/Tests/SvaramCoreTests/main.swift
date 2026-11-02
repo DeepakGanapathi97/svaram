@@ -153,4 +153,32 @@ do {
     print("  ✔ WalletResponsePayload decodes API v1 wallet response accurately")
 }
 
+// 6. History Encryption Roundtrip & Ciphertext Verification (MAC-10, SEC-18)
+do {
+    let sampleRecord = DictationRecord(
+        durationSeconds: 45.0,
+        activeMode: .smartContextual,
+        targetAppName: "Xcode",
+        originalTranscript: "Secret user speech transcript that must never be in plaintext",
+        structuredOutput: "Secret user speech transcript that must never be in plaintext.",
+        latencyMs: 720
+    )
+    let records = [sampleRecord]
+    let plaintextData = try JSONEncoder().encode(records)
+    assert(plaintextData.first == 0x5B, "Plaintext JSON starts with '['")
+
+    let encryptedData = try HistoryEncryption.encrypt(data: plaintextData)
+    assert(encryptedData.first != 0x5B, "Encrypted data must NOT be plaintext JSON")
+    let plaintextString = String(data: encryptedData, encoding: .utf8) ?? ""
+    assert(!plaintextString.contains("Secret user speech"), "Ciphertext must not leak words in plaintext")
+
+    let decryptedData = try HistoryEncryption.decrypt(data: encryptedData)
+    let decodedRecords = try JSONDecoder().decode([DictationRecord].self, from: decryptedData)
+    assert(decodedRecords.count == 1)
+    assert(decodedRecords[0].id == sampleRecord.id)
+    assert(decodedRecords[0].originalTranscript == sampleRecord.originalTranscript)
+
+    print("  ✔ HistoryEncryption AES-GCM encryption & decryption roundtrip verified (SEC-18)")
+}
+
 print("\nAll SvaramCore tests passed successfully!")

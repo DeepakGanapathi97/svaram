@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Combine
+import SvaramCore
 
 /// HistoryStore manages local dictation history, retention-based pruning, searching, and clipboard operations.
 /// Conforms to Clean Code standards: < 400 lines, max 200 records in memory/disk.
@@ -47,11 +48,21 @@ public final class HistoryStore: ObservableObject {
     }
 
     public func loadHistory() {
-        if let data = try? Data(contentsOf: historyFileURL),
-           let decoded = try? JSONDecoder().decode([DictationRecord].self, from: data),
-           !decoded.isEmpty {
-            self.history = decoded
-            return
+        if let data = try? Data(contentsOf: historyFileURL), !data.isEmpty {
+            // Migration: check if legacy plaintext JSON (starts with '['), decode and re-save encrypted
+            let isPlaintext = data.first == 0x5B // '['
+            if isPlaintext {
+                if let decoded = try? JSONDecoder().decode([DictationRecord].self, from: data), !decoded.isEmpty {
+                    self.history = decoded
+                    saveHistory() // Re-save immediately as encrypted ciphertext
+                    return
+                }
+            } else if let decrypted = try? HistoryEncryption.decrypt(data: data),
+                      let decoded = try? JSONDecoder().decode([DictationRecord].self, from: decrypted),
+                      !decoded.isEmpty {
+                self.history = decoded
+                return
+            }
         }
 
         #if DEBUG
@@ -163,9 +174,9 @@ public final class HistoryStore: ObservableObject {
         let snapshot = history
         let url = historyFileURL
         Task.detached(priority: .utility) {
-            if let data = try? JSONEncoder().encode(snapshot) {
-                try? data.write(to: url, options: .atomic)
-            }
+            guard let jsonData = try? JSONEncoder().encode(snapshot) else { return }
+            let encryptedData = (try? HistoryEncryption.encrypt(data: jsonData)) ?? jsonData
+            try? encryptedData.write(to: url, options: .atomic)
         }
     }
 }

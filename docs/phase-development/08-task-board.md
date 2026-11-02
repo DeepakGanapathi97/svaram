@@ -112,7 +112,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | VID-04 | Vertical cuts | [06](06-landing-page-and-videos.md) | VID-03 | Normal | Agent | Todo |
 | VID-05 | Final encode and hand-off | [06](06-landing-page-and-videos.md) | VID-04 | Normal | Agent | Todo |
 | WEB-06 | Embed the videos | [06](06-landing-page-and-videos.md) | VID-05, WEB-02 | Normal | Agent | Todo |
-| MAC-10 | Encrypt local history | [02](02-macos-hosted-and-rebrand.md) | MAC-02 | Normal | Agent | Todo |
+| MAC-10 | Encrypt local history | [02](02-macos-hosted-and-rebrand.md) | MAC-02 | Normal | Agent | Done |
 
 ## 15 January 2027: public-launch decision
 

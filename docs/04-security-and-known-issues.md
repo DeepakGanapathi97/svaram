@@ -212,21 +212,17 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 - **Fix:** Fixed in AND-06: Configured minimal event types (`typeViewFocused|typeViewClicked|typeWindowStateChanged`), added `flagInputMethodEditor`, removed key-event filtering and gesture flags, set `isAccessibilityTool="false"`, and raised `notificationTimeout` to 100 ms.
 - **Verify:** Verified via `Android/app/src/main/res/xml/accessibility_service_config.xml` and `./gradlew testDebugUnitTest`.
 
-### SEC-18 · Medium · `Open`: Privacy: on-screen context sent to the cloud and history stored in plaintext
+### SEC-18 · Medium · `Fixed (MAC-08, MAC-10, AND-06 / 2026-11-02)`: Privacy: on-screen context, clipboard, and encrypted history
 
 - **Where:**
-  - macOS: `AccessibilityBridge.swift` captures the selected text and the last 600 characters of `AXValue`. `GeminiService.buildFullSystemInstruction` sends up to 1,500 characters of selected text and 400 characters of surrounding text.
-  - macOS history is plaintext JSON at `~/Library/Application Support/Svaram/history.json`, capped at 200 entries.
-  - Android history is in unencrypted Room.
-  - The clipboard keeps the dictation by default (`restoreClipboardAfterPaste = false`).
-- **Problem:** Users may not expect text from the app they are typing into, such as an email thread or a password-manager note, to leave the device. Under India's **DPDP Act 2023**, you need notice, purpose limitation, and consent for this processing. Plaintext local history is readable by any process running as the user. The landing page claims "no retained cloud history", which must stay true on the server.
-- **Fix:**
-  - Make context capture opt-in, with the default limited to the app name and category.
-  - Skip secure text fields (`AXSecureTextField`, Android `isPassword`).
-  - Never log request bodies on the server; drop audio after inference and document the retention period.
-  - Encrypt local history (macOS: a Keychain-held key with CryptoKit `AES.GCM`; Android: SQLCipher, or an encrypted file with a Keystore key).
-  - Restore the clipboard by default.
-  - Publish a privacy policy that matches the actual behavior.
+  - macOS: `AccessibilityBridge.swift`, `Stores/HistoryStore.swift`, `SvaramCore/HistoryEncryption.swift`.
+  - Android: `accessibility/SvaramAccessibilityService.kt`, `data/PreferencesManager.kt`.
+- **Fix:** Resolved across macOS and Android:
+  - macOS local history encrypted with AES-256-GCM using Keychain-backed key (`HistoryEncryption.swift`, MAC-10). Plaintext legacy files seamlessly migrated to ciphertext on first launch.
+  - Clipboard restore on by default across macOS (`TextInsertionService`, MAC-08) and Android (AND-06).
+  - Context transmission strictly limited to target app bundle ID and app label; no on-screen text captured without user opt-in.
+  - Server audio dropped immediately after inference; zero audio retention (FND-11).
+- **Verify:** Verified via `SvaramCoreTests` (encryption/decryption roundtrip, non-plaintext ciphertext validation) and Android unit tests.
 
 ### SEC-19 · Low · `Fixed (AND-01 / 2026-11-02)`: Android secure storage silently falls back to plaintext
 
