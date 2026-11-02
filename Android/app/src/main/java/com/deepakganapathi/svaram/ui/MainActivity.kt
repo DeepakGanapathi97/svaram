@@ -35,12 +35,15 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
 import com.deepakganapathi.svaram.R
 import com.deepakganapathi.svaram.SvaramApp
 import com.deepakganapathi.svaram.overlay.SvaramOverlayService
 import com.deepakganapathi.svaram.ui.screens.*
+import com.deepakganapathi.svaram.ui.screens.onboarding.OnboardingScreen
 import com.deepakganapathi.svaram.ui.theme.*
 import com.deepakganapathi.svaram.util.PermissionUtils
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -61,11 +64,14 @@ class MainActivity : ComponentActivity() {
 
         val app = application as SvaramApp
         val prefs = app.preferencesManager
+        val authManager = app.authManager
 
+        handleAuthIntent(intent)
         requestPermissionsIfNeeded()
 
         setContent {
             val appTheme by prefs.themeFlow.collectAsState()
+            val authStatus by authManager.authStatusFlow.collectAsState()
             val systemDark = isSystemInDarkTheme()
             val isDark = when (appTheme) {
                 "dark" -> true
@@ -74,13 +80,30 @@ class MainActivity : ComponentActivity() {
             }
 
             SvaramTheme(darkTheme = isDark) {
-                MainHubScaffold(
-                    app = app,
-                    onToggleOverlayService = {
-                        toggleOverlayService()
-                    }
-                )
+                if (authStatus.isAuthenticated) {
+                    MainHubScaffold(
+                        app = app,
+                        onToggleOverlayService = {
+                            toggleOverlayService()
+                        }
+                    )
+                } else {
+                    OnboardingScreen(authManager = authManager)
+                }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthIntent(intent)
+    }
+
+    private fun handleAuthIntent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        lifecycleScope.launch {
+            (application as? SvaramApp)?.authManager?.handleCallbackUri(uri)
         }
     }
 
@@ -287,7 +310,7 @@ fun MainHubScaffold(
                                 color = if (colors.isDark) Color(0xFFFED7AA) else Color(0xFF9A3412)
                             )
                             Text(
-                                text = "Required for Wispr Flow automatic text typing & pop-up across apps.",
+                                text = "Required for automatic text insertion into active cursor position across apps.",
                                 fontSize = 11.sp,
                                 color = if (colors.isDark) Color(0xFFFED7AA).copy(alpha = 0.85f) else Color(0xFF9A3412).copy(alpha = 0.85f),
                                 lineHeight = 15.sp
@@ -330,7 +353,7 @@ fun MainHubScaffold(
                     )
                     NavigationTab.HISTORY -> HistoryScreen(database = app.database)
                     NavigationTab.DICTIONARIES -> DictionariesScreen(prefsManager = app.preferencesManager)
-                    NavigationTab.SETTINGS -> SettingsScreen(prefsManager = app.preferencesManager)
+                    NavigationTab.SETTINGS -> SettingsScreen(prefsManager = app.preferencesManager, authManager = app.authManager)
                     NavigationTab.HOW_IT_WORKS -> HowItWorksScreen()
                 }
             }

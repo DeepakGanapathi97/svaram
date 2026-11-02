@@ -37,6 +37,14 @@ class SvaramApp : Application() {
         get() = appContainer?.httpClientProvider
             ?: error("HttpClientProvider is only accessible in :main process")
 
+    val authManager: com.deepakganapathi.svaram.auth.AuthManager
+        get() = appContainer?.authManager
+            ?: error("AuthManager is only accessible in :main process")
+
+    val apiClient: com.deepakganapathi.svaram.api.SvaramApiClient
+        get() = appContainer?.apiClient
+            ?: error("SvaramApiClient is only accessible in :main process")
+
     override fun onCreate() {
         super.onCreate()
         // Process-aware startup: initialize container strictly in :main (AND-01, BUG-16)

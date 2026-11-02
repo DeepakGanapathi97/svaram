@@ -256,7 +256,7 @@ fun SvaramPillOverlay(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = pillState.message.ifEmpty { "Set Gemini API Key" },
+                        text = pillState.message.ifEmpty { "Sign In Required" },
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,

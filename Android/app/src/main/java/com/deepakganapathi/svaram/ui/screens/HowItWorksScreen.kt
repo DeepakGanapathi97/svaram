@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,7 +45,7 @@ fun HowItWorksScreen() {
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "You speak 3× faster than you type. Svaram captures your voice from anywhere on your phone, transforms it into clean polished writing using Google Gemini, and types it directly into whatever app you have open.",
+                    text = "You speak 3× faster than you type. Svaram captures your voice from anywhere on your phone, transforms it into clean polished writing, and types it directly into whatever app you have open.",
                     color = colors.textSecondary,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
@@ -54,7 +53,7 @@ fun HowItWorksScreen() {
             }
         }
 
-        // 3 Ways to Trigger Dictation on Android
+        // Ways to Trigger Dictation on Android
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = colors.cardBg),
@@ -63,7 +62,7 @@ fun HowItWorksScreen() {
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
-                    text = "3 WAYS TO DICTATE ON ANDROID",
+                    text = "WAYS TO DICTATE ON ANDROID",
                     color = colors.accentPrimary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -73,7 +72,7 @@ fun HowItWorksScreen() {
                 TriggerMethodItem(
                     number = "1",
                     title = "Floating Voice Pill Overlay",
-                    description = "A sleek Wispr Flow capsule floats on the screen edge across WhatsApp, Slack, Gmail, or any browser. Tap once to start speaking, tap 'Done' (✓) to finish and insert.",
+                    description = "A sleek capsule floats on the screen edge across WhatsApp, Slack, Gmail, or any browser. Tap once to start speaking, tap 'Done' (✓) to finish and insert.",
                     colors = colors
                 )
 
@@ -81,13 +80,6 @@ fun HowItWorksScreen() {
                     number = "2",
                     title = "Quick Settings (QS) Tile",
                     description = "Swipe down your Android notification panel and tap the 'Svaram Dictation' tile to immediately start recording or summon the pill.",
-                    colors = colors
-                )
-
-                TriggerMethodItem(
-                    number = "3",
-                    title = "Accessibility Shortcut",
-                    description = "Use the Android accessibility floating button or Volume Up + Down button shortcut to trigger instant voice transcription.",
                     colors = colors
                 )
             }
@@ -128,7 +120,7 @@ fun HowItWorksScreen() {
             }
         }
 
-        // Zero Subscription & Privacy
+        // Wallet & Privacy
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = colors.cardBg),
@@ -137,13 +129,13 @@ fun HowItWorksScreen() {
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Privacy & Zero Subscriptions",
+                    text = "Prepaid Wallet & Privacy",
                     color = SuccessGreen,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "• 100% Free & Open-Source (Bring Your Own Gemini API Key)\n• Audio is sent straight to Google's official Gemini endpoint and never passes through any Svaram server.\n• Zero account creation required.",
+                    text = "• Prepaid minutes wallet with zero recurring subscriptions.\n• Audio is securely processed for instant formatting and never used for model training.\n• Transparent second-by-second billing.",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                     lineHeight = 18.sp

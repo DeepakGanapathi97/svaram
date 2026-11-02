@@ -1,6 +1,9 @@
 package com.deepakganapathi.svaram.di
 
 import android.content.Context
+import com.deepakganapathi.svaram.api.SvaramApiClient
+import com.deepakganapathi.svaram.auth.AuthManager
+import com.deepakganapathi.svaram.auth.TokenStore
 import com.deepakganapathi.svaram.data.AppDatabase
 import com.deepakganapathi.svaram.data.PreferencesManager
 import com.deepakganapathi.svaram.net.HttpClientProvider
@@ -20,5 +23,17 @@ class AppContainer(context: Context) {
 
     val httpClientProvider: HttpClientProvider by lazy {
         HttpClientProvider(context.applicationContext)
+    }
+
+    val tokenStore: TokenStore by lazy {
+        TokenStore(context.applicationContext)
+    }
+
+    val authManager: AuthManager by lazy {
+        AuthManager(context.applicationContext, tokenStore, httpClientProvider)
+    }
+
+    val apiClient: SvaramApiClient by lazy {
+        SvaramApiClient(authManager, httpClientProvider)
     }
 }

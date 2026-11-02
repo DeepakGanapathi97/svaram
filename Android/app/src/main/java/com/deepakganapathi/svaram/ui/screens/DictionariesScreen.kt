@@ -51,7 +51,7 @@ fun DictionariesScreen(prefsManager: PreferencesManager) {
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Add specialized acronyms, proper nouns, client names, or technical jargon. Svaram primes Gemini with these exact terms to prevent phonetic misspellings.",
+                    text = "Add specialized acronyms, proper nouns, client names, or technical jargon. Svaram primes speech recognition with these exact terms to prevent phonetic misspellings.",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                     lineHeight = 17.sp

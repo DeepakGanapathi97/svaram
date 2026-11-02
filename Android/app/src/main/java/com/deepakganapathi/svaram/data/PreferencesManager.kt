@@ -46,9 +46,6 @@ class PreferencesManager(context: Context) {
     private val _activeModeFlow = MutableStateFlow(getActiveMode())
     val activeModeFlow: StateFlow<OutputMode> = _activeModeFlow.asStateFlow()
 
-    private val _activeModelFlow = MutableStateFlow(getActiveModel())
-    val activeModelFlow: StateFlow<String> = _activeModelFlow.asStateFlow()
-
     private val _dictionaryFlow = MutableStateFlow(getDictionaryTerms())
     val dictionaryFlow: StateFlow<List<String>> = _dictionaryFlow.asStateFlow()
 
@@ -81,33 +78,6 @@ class PreferencesManager(context: Context) {
             android.util.Log.e("PreferencesManager", "SEC-19: Refusing plaintext fallback for secret", e)
             throw SecurityException("Unable to securely persist secret: ${e.message}", e)
         }
-    }
-
-    // Active Model
-    fun getActiveModel(): String = standardPrefs.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
-
-    fun setActiveModel(model: String) {
-        standardPrefs.edit().putString(KEY_MODEL, model).apply()
-        _activeModelFlow.value = model
-    }
-
-    // Available Models (Deduplicated list)
-    fun getAvailableModels(): List<String> {
-        val raw = standardPrefs.getString(KEY_AVAILABLE_MODELS, null)
-        if (raw == null) {
-            return listOf("gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro")
-        }
-        val list = mutableListOf<String>()
-        val arr = JSONArray(raw)
-        for (i in 0 until arr.length()) {
-            list.add(arr.getString(i))
-        }
-        return list.ifEmpty { listOf("gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro") }
-    }
-
-    fun setAvailableModels(models: List<String>) {
-        val arr = JSONArray(models.distinct())
-        standardPrefs.edit().putString(KEY_AVAILABLE_MODELS, arr.toString()).apply()
     }
 
     // Active Mode
@@ -171,10 +141,7 @@ class PreferencesManager(context: Context) {
     fun setFloatingPillEnabled(enabled: Boolean) = standardPrefs.edit().putBoolean(KEY_FLOATING_PILL, enabled).apply()
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-3.8-flash"
-        private const val KEY_API_KEY = "gemini_api_key"
-        private const val KEY_MODEL = "gemini_active_model"
-        private const val KEY_AVAILABLE_MODELS = "gemini_available_models"
+        private const val KEY_API_KEY = "svaram_api_key"
         private const val KEY_MODE = "svaram_active_mode"
         private const val KEY_CUSTOM_PROMPT = "svaram_custom_prompt"
         private const val KEY_DICTIONARY_TERMS = "svaram_dictionary_terms"

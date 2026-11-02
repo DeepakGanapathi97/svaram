@@ -23,7 +23,8 @@ import com.deepakganapathi.svaram.R
 import com.deepakganapathi.svaram.SvaramApp
 import com.deepakganapathi.svaram.accessibility.AccessibilityBridgeService
 import com.deepakganapathi.svaram.accessibility.SvaramAccessibilityService
-import com.deepakganapathi.svaram.api.GeminiService
+import com.deepakganapathi.svaram.api.SvaramApiClient
+import com.deepakganapathi.svaram.api.SvaramApiException
 import com.deepakganapathi.svaram.audio.AudioCaptureService
 import com.deepakganapathi.svaram.data.AppDatabase
 import com.deepakganapathi.svaram.data.PreferencesManager
@@ -53,8 +54,8 @@ class SvaramOverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var prefsManager: PreferencesManager
     private lateinit var database: AppDatabase
+    private lateinit var apiClient: SvaramApiClient
     private val audioCapture = AudioCaptureService()
-    private val geminiService = GeminiService()
 
     private var overlayContainer: BubbleOverlayContainer? = null
     private var overlayParams: WindowManager.LayoutParams? = null
@@ -99,6 +100,7 @@ class SvaramOverlayService : Service() {
         val app = application as SvaramApp
         prefsManager = app.preferencesManager
         database = app.database
+        apiClient = app.apiClient
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
@@ -271,27 +273,20 @@ class SvaramOverlayService : Service() {
                 return@launch
             }
 
-            val apiKey = prefsManager.getApiKey()
-            val modelId = prefsManager.getActiveModel()
-            val customPrompt = prefsManager.getCustomPrompt()
             val dictTerms = prefsManager.getDictionaryTerms()
             val targetPackage = accessibilityBinder?.currentPackageName ?: ""
-            val appContext = ActiveAppContext(packageName = targetPackage)
 
             try {
-                val result = geminiService.processAudio(
+                val result = apiClient.postDictation(
                     audioBytes = captureResult.audioData,
                     mimeType = captureResult.mimeType,
-                    apiKey = apiKey,
-                    modelId = modelId,
-                    mode = mode,
-                    customInstruction = customPrompt,
-                    appContext = appContext,
-                    dictionaryTerms = dictTerms
+                    modeId = mode.id,
+                    packageName = targetPackage,
+                    dictionary = dictTerms
                 )
 
                 val durationMs = (captureResult.durationSeconds * 1000).toLong()
-                val billedSec = Math.ceil(captureResult.durationSeconds).toInt().coerceAtLeast(1)
+                val billedSec = result.billedSeconds.coerceAtLeast(1)
                 val latencyMs = System.currentTimeMillis() - stopTime
                 val timings = com.deepakganapathi.svaram.net.StageTimings(
                     audioDurationMs = durationMs,
@@ -301,8 +296,8 @@ class SvaramOverlayService : Service() {
                 withContext(Dispatchers.IO) {
                     database.dictationDao().insertDictation(
                         DictationRecord(
-                            originalTranscript = result.originalTranscript,
-                            structuredOutput = result.structuredOutput,
+                            originalTranscript = result.transcript ?: result.text,
+                            structuredOutput = result.text,
                             modeTitle = mode.title,
                             targetAppPackage = targetPackage,
                             durationMs = durationMs,
@@ -316,20 +311,27 @@ class SvaramOverlayService : Service() {
                 // Insert text via Accessibility Service
                 triggerHaptic(HapticType.SUCCESS)
                 val inserted = if (prefsManager.isAutoPasteEnabled()) {
-                    accessibilityBinder?.insertText(result.structuredOutput) ?: false
+                    accessibilityBinder?.insertText(result.text) ?: false
                 } else false
                 pillStateFlow.value = PillState.Completed(
-                    if (inserted) mode.completedStatusText else "Copied to Clipboard"
+                    if (inserted) (result.displayStatus ?: mode.completedStatusText) else "Copied to Clipboard"
                 )
 
-                // Auto-dismiss pill after 1.2s matching macOS Svaram
+                // Send metrics beacon asynchronously (AND-04)
+                (application as? SvaramApp)?.appContainer?.httpClientProvider?.sendMetricsBeacon(
+                    dictationId = result.id,
+                    outcome = if (inserted) "inserted" else "copied",
+                    timings = timings.toMap(),
+                    connectionReused = false
+                )
+
                 delay(1200)
                 pillStateFlow.value = PillState.Resting
 
             } catch (e: Exception) {
                 triggerHaptic(HapticType.ERROR)
-                val msg = e.message ?: "Gemini API Error"
-                pillStateFlow.value = PillState.Error(msg.take(35))
+                val errTitle = (e as? SvaramApiException)?.code?.title ?: "Something went wrong"
+                pillStateFlow.value = PillState.Error(errTitle)
                 delay(2500)
                 pillStateFlow.value = PillState.Resting
             }

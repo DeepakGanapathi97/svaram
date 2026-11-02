@@ -23,7 +23,7 @@ enum class OutputMode(
     ),
     STRUCTURED_PROMPT(
         title = "Structured Prompt",
-        description = "Turns thoughts into clean, structured prompts for LLMs (Claude, GPT, Gemini).",
+        description = "Turns thoughts into clean, structured prompts for AI assistants.",
         processingStatusText = "Structuring prompt...",
         completedStatusText = "Prompt Created & Pasted",
         defaultSystemInstruction = """
@@ -82,6 +82,12 @@ enum class OutputMode(
             Output ONLY the expanded text.
         """.trimIndent()
     );
+
+    val id: String
+        get() = when (this) {
+            POLISH -> "smart"
+            else -> "smart"
+        }
 
     companion object {
         fun fromTitle(title: String): OutputMode {

@@ -81,6 +81,9 @@ dependencies {
     // OkHttp (HTTP/2, Connection Pooling, Stage Timing EventListener)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
+    // AndroidX Browser (Custom Tabs for PKCE Sign-In)
+    implementation("androidx.browser:browser:1.8.0")
+
     // Room Database
     val roomVersion = "2.6.1"
     implementation("androidx.room:room-runtime:$roomVersion")
