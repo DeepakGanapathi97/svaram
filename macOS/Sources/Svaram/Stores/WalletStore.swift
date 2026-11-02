@@ -1,0 +1,174 @@
+import Foundation
+import Combine
+
+/// WalletStore manages wallet balances (trial and paid minutes), trial expiry,
+/// and local session usage event persistence.
+/// Dead keys (selectedCurrency, usdToInrRate) are not persisted per MAC-02.
+@MainActor
+public final class WalletStore: ObservableObject {
+    @Published public var trialMinutesRemaining: Int = 15
+    @Published public var paidMinutesRemaining: Int = 0
+    @Published public var trialExpiresAt: Date? = nil
+    @Published public var usageHistory: [UsageEvent] = []
+
+    public var totalMinutesRemaining: Int {
+        trialMinutesRemaining + paidMinutesRemaining
+    }
+
+    public var isLowBalance: Bool {
+        totalMinutesRemaining < 30
+    }
+
+    // Live Usage & Cost Summaries
+    public var todayUsage: UsageSummary {
+        let startOfToday = Calendar.current.startOfDay(for: Date())
+        let todayEvents = usageHistory.filter { $0.timestamp >= startOfToday }
+        return summarize(events: todayEvents)
+    }
+
+    public var rolling24HourUsage: UsageSummary {
+        let cutoff = Date().addingTimeInterval(-86400)
+        let recent = usageHistory.filter { $0.timestamp >= cutoff }
+        return summarize(events: recent)
+    }
+
+    public var totalUsage: UsageSummary {
+        return summarize(events: usageHistory)
+    }
+
+    public func todayCostFormatted(currency: UsageCurrency = .inr, rate: Double = 95.0) -> String {
+        todayUsage.formattedCost(currency: currency, usdToInrRate: rate)
+    }
+
+    public func rolling24HourCostFormatted(currency: UsageCurrency = .inr, rate: Double = 95.0) -> String {
+        rolling24HourUsage.formattedCost(currency: currency, usdToInrRate: rate)
+    }
+
+    public func totalCostFormatted(currency: UsageCurrency = .inr, rate: Double = 95.0) -> String {
+        totalUsage.formattedCost(currency: currency, usdToInrRate: rate)
+    }
+
+    private func summarize(events: [UsageEvent]) -> UsageSummary {
+        var totalSecs: Double = 0
+        var totalTokens: Int = 0
+        var totalWords: Int = 0
+        var totalCost: Double = 0
+        var polished = 0
+        var direct = 0
+
+        for e in events {
+            totalSecs += e.audioDurationSeconds
+            let audioTokens = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: e.audioDurationSeconds)
+            totalTokens += (audioTokens + e.inputTokens + e.outputTokens)
+            totalWords += e.wordCount
+            totalCost += e.estimatedCostUSD
+            if e.isPolished {
+                polished += 1
+            } else {
+                direct += 1
+            }
+        }
+
+        return UsageSummary(
+            audioDurationSeconds: totalSecs,
+            totalTokens: totalTokens,
+            totalWords: totalWords,
+            estimatedCostUSD: totalCost,
+            sessionCount: events.count,
+            polishedCount: polished,
+            directCount: direct
+        )
+    }
+
+    public func updateBalance(trialMinutes: Int, paidMinutes: Int, trialExpiresAt: Date?) {
+        self.trialMinutesRemaining = trialMinutes
+        self.paidMinutesRemaining = paidMinutes
+        self.trialExpiresAt = trialExpiresAt
+    }
+
+    public func recordUsageEvent(
+        audioDurationSeconds: Double,
+        inputTokens: Int,
+        outputTokens: Int,
+        wordCount: Int = 0,
+        isPolished: Bool,
+        modelSTT: String = "gemini-3.5-transcribe",
+        modelRewriter: String? = nil,
+        estimatedCostUSD: Double
+    ) {
+        let event = UsageEvent(
+            audioDurationSeconds: audioDurationSeconds,
+            inputTokens: inputTokens,
+            outputTokens: outputTokens,
+            wordCount: wordCount,
+            isPolished: isPolished,
+            modelSTT: modelSTT,
+            modelRewriter: modelRewriter,
+            estimatedCostUSD: estimatedCostUSD
+        )
+        usageHistory.append(event)
+        if usageHistory.count > 1000 {
+            usageHistory = Array(usageHistory.suffix(1000))
+        }
+        saveUsageHistory()
+    }
+
+    public func resetUsage() {
+        usageHistory.removeAll()
+        saveUsageHistory()
+    }
+
+    private var usageFileURL: URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = appSupport.appendingPathComponent("Svaram", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("usage.json")
+    }
+
+    public init() {
+        loadUsageHistory()
+    }
+
+    public func loadUsageHistory() {
+        if let data = try? Data(contentsOf: usageFileURL),
+           let decoded = try? JSONDecoder().decode([UsageEvent].self, from: data) {
+            self.usageHistory = decoded
+            return
+        }
+
+        let sampleEvent1 = UsageEvent(
+            timestamp: Date().addingTimeInterval(-120),
+            audioDurationSeconds: 82,
+            inputTokens: 160,
+            outputTokens: 110,
+            wordCount: 205,
+            isPolished: true,
+            modelSTT: "gemini-3.5-transcribe",
+            modelRewriter: "gemini-3.5-flash-lite",
+            estimatedCostUSD: GeminiPricingEstimator.calculateCost(audioDurationSeconds: 82, inputTokens: 160, outputTokens: 110, isPolished: true)
+        )
+        let sampleEvent2 = UsageEvent(
+            timestamp: Date().addingTimeInterval(-600),
+            audioDurationSeconds: 126,
+            inputTokens: 140,
+            outputTokens: 90,
+            wordCount: 315,
+            isPolished: true,
+            modelSTT: "gemini-3.5-transcribe",
+            modelRewriter: "gemini-3.5-flash-lite",
+            estimatedCostUSD: GeminiPricingEstimator.calculateCost(audioDurationSeconds: 126, inputTokens: 140, outputTokens: 90, isPolished: true)
+        )
+        self.usageHistory = [sampleEvent1, sampleEvent2]
+        saveUsageHistory()
+    }
+
+    public func saveUsageHistory() {
+        let snapshot = usageHistory
+        let url = usageFileURL
+        Task.detached(priority: .utility) {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: url, options: .atomic)
+            }
+        }
+    }
+}

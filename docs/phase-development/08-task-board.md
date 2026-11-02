@@ -46,7 +46,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | ID | Title | Doc | Depends on | Complexity | Owner | Status |
 |---|---|---|---|---|---|---|
 | MAC-01 | Core library target and real tests | [02](02-macos-hosted-and-rebrand.md) | none (can start early) | Normal | Agent | Done |
-| MAC-02 | Split `AppState` into stores | [02](02-macos-hosted-and-rebrand.md) | MAC-01 | High | Agent | Todo |
+| MAC-02 | Split `AppState` into stores | [02](02-macos-hosted-and-rebrand.md) | MAC-01 | High | Agent | Done |
 | MAC-03 | Svaram identity and hub split | [02](02-macos-hosted-and-rebrand.md) | MAC-02, DSN-01 | High | Agent | Todo |
 | MAC-04 | Sign-in and BYOK removal | [02](02-macos-hosted-and-rebrand.md) | MAC-02, FND-14 | Normal | Agent | Todo |
 | MAC-05 | Hosted pipeline and latency fixes | [02](02-macos-hosted-and-rebrand.md) | MAC-02, MAC-04, FND-11, FND-04 | High | Both | Todo |
