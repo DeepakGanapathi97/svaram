@@ -118,6 +118,35 @@ export interface AdminTopUser {
   dictation_count: number;
 }
 
+export interface AdminTopReferrer {
+  referrer_id: string;
+  email: string;
+  full_name: string;
+  referral_code: string;
+  total_referrals: number;
+  rewarded_referrals: number;
+}
+
+export interface AdminReferralsSummary {
+  total_referrals: number;
+  rewarded_referrals: number;
+  pending_referrals: number;
+  top_referrers: AdminTopReferrer[];
+}
+
+export interface AdminFoundingCohortUser {
+  user_id: string;
+  email: string;
+  full_name: string;
+  created_at: string;
+  status: string;
+  founding_credit_granted: boolean;
+  dictation_count: number;
+  total_minutes: number;
+  paid_seconds: number;
+  trial_seconds: number;
+}
+
 export async function fetchAdminUserList(params: {
   search?: string;
   status?: string;
@@ -247,4 +276,28 @@ export async function fetchAdminTopUsers(limit?: number): Promise<AdminTopUser[]
   }
 
   return (data as AdminTopUser[]) || [];
+}
+
+export async function fetchAdminReferralsSummary(): Promise<AdminReferralsSummary> {
+  const db = getDbClient();
+  const { data, error } = await db.rpc('admin_referrals_summary');
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to fetch admin referrals summary: ${error.message}`);
+  }
+
+  return data as AdminReferralsSummary;
+}
+
+export async function fetchAdminFoundingCohort(limit?: number): Promise<AdminFoundingCohortUser[]> {
+  const db = getDbClient();
+  const { data, error } = await db.rpc('admin_founding_cohort', {
+    p_limit: limit || 25,
+  });
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to fetch admin founding cohort: ${error.message}`);
+  }
+
+  return (data as AdminFoundingCohortUser[]) || [];
 }

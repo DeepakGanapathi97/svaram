@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --conditions=react-server node_modules/jiti/bin/jiti.js tests/server-core.test.mjs && node --conditions=react-server node_modules/jiti/bin/jiti.js tests/api-v1-fnd13.test.mjs && node --conditions=react-server node_modules/jiti/bin/jiti.js tests/auth-fnd14.test.mjs && node --conditions=react-server node_modules/jiti/bin/jiti.js tests/seo-web05.test.mjs && node --conditions=react-server node_modules/jiti/bin/jiti.js tests/admin-economics.test.mjs"
+    "test": "node --conditions=react-server node_modules/jiti/bin/jiti.js tests/server-core.test.mjs && node --conditions=react-server node_modules/jiti/bin/jiti.js tests/api-v1-fnd13.test.mjs && node --conditions=react-server node_modules/jiti/bin/jiti.js tests/auth-fnd14.test.mjs && node --conditions=react-server node_modules/jiti/bin/jiti.js tests/seo-web05.test.mjs && node --conditions=react-server node_modules/jiti/bin/jiti.js tests/admin-economics.test.mjs && node --conditions=react-server node_modules/jiti/bin/jiti.js tests/admin-growth.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.1",
