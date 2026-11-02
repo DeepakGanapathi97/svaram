@@ -273,6 +273,42 @@ export async function fetchAdminErrorsBreakdown(days?: number): Promise<AdminErr
   return (data as AdminErrorBreakdownItem[]) || [];
 }
 
+export interface AdminRoutingOverview {
+  routes: Array<{
+    id: string;
+    mode: string;
+    kind: string;
+    provider_models: Record<string, string>;
+    generation_settings: Record<string, unknown>;
+    prompt_version: string;
+    fallback_route_id: string | null;
+    is_enabled: boolean;
+    updated_at: string;
+  }>;
+  prices: Array<{
+    id: string;
+    model_id: string;
+    price_text_input_per_million: number;
+    price_audio_input_per_million: number;
+    price_output_per_million: number;
+    usd_to_inr_rate: number;
+    effective_from: string;
+    created_at: string;
+  }>;
+  flags: Record<string, any>;
+}
+
+export async function fetchAdminRoutingOverview(): Promise<AdminRoutingOverview> {
+  const db = getDbClient();
+  const { data, error } = await db.rpc('admin_routing_overview');
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to fetch admin routing overview: ${error.message}`);
+  }
+
+  return data as AdminRoutingOverview;
+}
+
 export async function fetchAdminGrowth(from?: string, to?: string): Promise<AdminGrowthWeek[]> {
   const db = getDbClient();
   const { data, error } = await db.rpc('admin_growth', {

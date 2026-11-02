@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { assertAdminAction } from './guard';
 import { getDbClient } from '../db';
 import { AppError } from '../errors';
+import { invalidateRouteCache } from '../models/router';
 
 export async function approveUserAction(userId: string) {
   const session = await assertAdminAction();
@@ -219,5 +220,119 @@ export async function adjustUserMinutesAction(
   revalidatePath('/admin');
   revalidatePath('/admin/users');
   revalidatePath(`/admin/users/${userId}`);
+  return { success: true, result: data };
+}
+
+export async function setRouteAction(
+  routeId: string,
+  mode: string,
+  kind: string,
+  providerModels: Record<string, string>,
+  generationSettings: Record<string, unknown>,
+  promptVersion: string = 'p_v1',
+  fallbackRouteId?: string,
+  isEnabled: boolean = true
+) {
+  const session = await assertAdminAction();
+  const db = getDbClient();
+
+  const { data, error } = await db.rpc('admin_set_route', {
+    p_actor_id: session.adminId,
+    p_route_id: routeId,
+    p_mode: mode,
+    p_kind: kind,
+    p_provider_models: providerModels,
+    p_generation_settings: generationSettings,
+    p_prompt_version: promptVersion,
+    p_fallback_route_id: fallbackRouteId || null,
+    p_is_enabled: isEnabled,
+  });
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to set model route: ${error.message}`);
+  }
+
+  // Clear 60-second module cache immediately
+  invalidateRouteCache();
+  revalidatePath('/admin/routing');
+  return { success: true, result: data };
+}
+
+export async function toggleKillSwitchAction(enabled: boolean, message?: string) {
+  const session = await assertAdminAction();
+  const db = getDbClient();
+
+  const defaultMsg = 'Svaram service is temporarily paused for maintenance.';
+  const payload = {
+    enabled,
+    message: message?.trim() || defaultMsg,
+    updated_by: session.adminId,
+    updated_at: new Date().toISOString(),
+  };
+
+  const { data, error } = await db.rpc('admin_set_flag', {
+    p_actor_id: session.adminId,
+    p_key: 'kill_switch',
+    p_value: payload,
+    p_description: 'Global kill switch for hosted dictations',
+  });
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to toggle kill switch: ${error.message}`);
+  }
+
+  invalidateRouteCache();
+  revalidatePath('/admin');
+  revalidatePath('/admin/routing');
+  return { success: true, result: data };
+}
+
+export async function setMinClientVersionsAction(versions: Record<string, string>) {
+  const session = await assertAdminAction();
+  const db = getDbClient();
+
+  const { data, error } = await db.rpc('admin_set_flag', {
+    p_actor_id: session.adminId,
+    p_key: 'min_client_versions',
+    p_value: versions,
+    p_description: 'Minimum supported client application versions',
+  });
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to set min client versions: ${error.message}`);
+  }
+
+  invalidateRouteCache();
+  revalidatePath('/admin/routing');
+  return { success: true, result: data };
+}
+
+export async function addProviderPriceAction(
+  modelId: string,
+  priceTextInput: number,
+  priceAudioInput: number,
+  priceOutput: number,
+  usdToInr: number = 88.0,
+  effectiveFrom?: string
+) {
+  const session = await assertAdminAction();
+  const db = getDbClient();
+
+  const { data, error } = await db.rpc('admin_add_provider_price', {
+    p_actor_id: session.adminId,
+    p_model_id: modelId,
+    p_text_input: priceTextInput,
+    p_audio_input: priceAudioInput,
+    p_output: priceOutput,
+    p_usd_to_inr: usdToInr,
+    p_effective_from: effectiveFrom || new Date().toISOString(),
+  });
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to add provider price: ${error.message}`);
+  }
+
+  invalidateRouteCache();
+  revalidatePath('/admin/routing');
   return { success: true, result: data };
 }
