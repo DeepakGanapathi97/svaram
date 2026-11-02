@@ -1,0 +1,126 @@
+<!-- Windows/src/Svaram.App/Onboarding/OnboardingWindow.xaml -->
+<Window x:Class="Svaram.App.Onboarding.OnboardingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:input="clr-namespace:Svaram.Platform.Input;assembly=Svaram.Platform"
+        xmlns:controls="clr-namespace:Svaram.App.Controls"
+        Title="Welcome to Svaram"
+        Width="600" Height="500"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource WindowCanvasBrush}"
+        ResizeMode="NoResize">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Theme/Theme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Grid Margin="36,28,36,28">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Brand Title -->
+        <TextBlock Grid.Row="0"
+                   Text="स्वरम्"
+                   FontFamily="{DynamicResource BrandDisplayFont}"
+                   FontSize="36"
+                   Foreground="{DynamicResource AccentBrush}"
+                   Margin="0,0,0,16" />
+
+        <!-- Step 1: Welcome -->
+        <StackPanel Grid.Row="1" Visibility="{Binding IsWelcomeStep, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="Speak. Svaram writes it, right where you're typing."
+                       Style="{DynamicResource BrandHeadingStyle}"
+                       Margin="0,0,0,12" />
+            <TextBlock Text="Fast, private voice typing for Windows with prepaid wallet minutes. No recurring subscriptions."
+                       Style="{DynamicResource BodyTextStyle}"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- Step 2: Microphone -->
+        <StackPanel Grid.Row="1" Visibility="{Binding IsMicPermissionStep, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="Microphone Access"
+                       Style="{DynamicResource BrandHeadingStyle}"
+                       Margin="0,0,0,12" />
+            <TextBlock Text="Svaram captures audio only when you toggle recording with your shortcut. Raw audio is never permanently stored."
+                       Style="{DynamicResource BodyTextStyle}"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,16" />
+            <Button Command="{Binding OpenMicrophoneSettingsCommand}"
+                    Style="{DynamicResource SecondaryGhostButtonStyle}"
+                    Content="Open Windows Microphone Settings"
+                    HorizontalAlignment="Left" />
+        </StackPanel>
+
+        <!-- Step 3: Hotkey Choice -->
+        <StackPanel Grid.Row="1" Visibility="{Binding IsHotkeyStep, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="Choose your Voice Shortcut"
+                       Style="{DynamicResource BrandHeadingStyle}"
+                       Margin="0,0,0,12" />
+            <TextBlock Text="Press once to start dictating; press again to finish and insert."
+                       Style="{DynamicResource BodyTextStyle}"
+                       Margin="0,0,0,16" />
+
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <Button Command="{Binding SelectHotkeyCommand}"
+                        CommandParameter="{x:Static input:HotkeyOption.RightAlt}"
+                        Background="Transparent" BorderThickness="0" Margin="0,0,8,0">
+                    <controls:SvaramChip Title="Right Alt (Default)" />
+                </Button>
+                <Button Command="{Binding SelectHotkeyCommand}"
+                        CommandParameter="{x:Static input:HotkeyOption.RightCtrl}"
+                        Background="Transparent" BorderThickness="0" Margin="0,0,8,0">
+                    <controls:SvaramChip Title="Right Ctrl (AltGr)" />
+                </Button>
+            </StackPanel>
+
+            <TextBlock Text="On keyboards with AltGr (such as Hindi InScript or French), Right Ctrl avoids key conflicts."
+                       Style="{DynamicResource CaptionTextStyle}"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- Step 4: Practice -->
+        <StackPanel Grid.Row="1" Visibility="{Binding IsPracticeStep, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="Try a 20-Second Practice"
+                       Style="{DynamicResource BrandHeadingStyle}"
+                       Margin="0,0,0,12" />
+            <TextBlock Text="Press your shortcut and try saying: 'Remind me to review the quarterly roadmap tomorrow at 10 AM'."
+                       Style="{DynamicResource BodyTextStyle}"
+                       Margin="0,0,0,16" />
+
+            <Border Background="{DynamicResource SurfaceRaisedBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12"
+                    MinHeight="70">
+                <TextBlock Text="Press Right Alt to speak..."
+                           Style="{DynamicResource CaptionTextStyle}" />
+            </Border>
+        </StackPanel>
+
+        <!-- Step 5: Completed -->
+        <StackPanel Grid.Row="1" Visibility="{Binding IsCompletedStep, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="You're all set!"
+                       Style="{DynamicResource BrandHeadingStyle}"
+                       Margin="0,0,0,12" />
+            <TextBlock Text="Svaram is ready in your system tray. Press your shortcut anywhere to dictate."
+                       Style="{DynamicResource BodyTextStyle}" />
+        </StackPanel>
+
+        <!-- Bottom Navigation -->
+        <DockPanel Grid.Row="2" LastChildFill="False" Margin="0,20,0,0">
+            <Button DockPanel.Dock="Right"
+                    Command="{Binding NextStepCommand}"
+                    Style="{DynamicResource PrimaryAccentButtonStyle}"
+                    Content="Continue" />
+        </DockPanel>
+    </Grid>
+</Window>

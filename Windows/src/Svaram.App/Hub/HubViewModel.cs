@@ -26,6 +26,8 @@ public sealed partial class HubViewModel : ObservableObject
     public RecordViewModel RecordVm { get; }
     public HistoryViewModel HistoryVm { get; }
     public DictionaryViewModel DictionaryVm { get; }
+    public WalletViewModel WalletVm { get; }
+    public SettingsViewModel SettingsVm { get; }
 
     public bool IsRecordTabSelected => SelectedTab == HubNavigationTab.Record;
     public bool IsHistoryTabSelected => SelectedTab == HubNavigationTab.History;
@@ -39,6 +41,8 @@ public sealed partial class HubViewModel : ObservableObject
         RecordVm = new RecordViewModel(stateMachine);
         HistoryVm = new HistoryViewModel();
         DictionaryVm = new DictionaryViewModel();
+        WalletVm = new WalletViewModel();
+        SettingsVm = new SettingsViewModel();
     }
 
     [RelayCommand]

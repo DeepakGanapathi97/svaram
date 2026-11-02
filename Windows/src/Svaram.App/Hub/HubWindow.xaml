@@ -46,6 +46,18 @@
                 <!-- Dictionaries Tab -->
                 <tabs:DictionaryTab DataContext="{Binding DictionaryVm}"
                                     Visibility="{Binding IsDictionariesTabSelected, Converter={StaticResource BoolToVis}}" />
+
+                <!-- Wallet Tab -->
+                <tabs:WalletTab DataContext="{Binding WalletVm}"
+                                Visibility="{Binding IsWalletTabSelected, Converter={StaticResource BoolToVis}}" />
+
+                <!-- Settings Tab -->
+                <tabs:SettingsTab DataContext="{Binding SettingsVm}"
+                                  Visibility="{Binding IsSettingsTabSelected, Converter={StaticResource BoolToVis}}" />
+
+                <!-- Help Tab -->
+                <tabs:HelpTab DataContext="{Binding}"
+                              Visibility="{Binding IsHelpTabSelected, Converter={StaticResource BoolToVis}}" />
             </Grid>
         </Border>
     </Grid>

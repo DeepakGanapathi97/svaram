@@ -1,0 +1,103 @@
+<!-- Windows/src/Svaram.App/Hub/Tabs/SettingsTab.xaml -->
+<UserControl x:Class="Svaram.App.Hub.Tabs.SettingsTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Svaram.App.Controls"
+             xmlns:input="clr-namespace:Svaram.Platform.Input;assembly=Svaram.Platform">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="32,24,32,24">
+            <!-- Header -->
+            <TextBlock Text="Settings &amp; Preferences"
+                       Style="{DynamicResource BrandHeadingStyle}"
+                       Margin="0,0,0,16" />
+
+            <!-- 1. Global Dictation Shortcut -->
+            <controls:SvaramCard Margin="0,0,0,20">
+                <StackPanel>
+                    <TextBlock Text="Global Dictation Shortcut"
+                               Style="{DynamicResource SectionHeadingStyle}"
+                               Margin="0,0,0,4" />
+                    <TextBlock Text="Press once anywhere on your PC to talk hands-free; press again to finish"
+                               Style="{DynamicResource CaptionTextStyle}"
+                               Margin="0,0,0,14" />
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button Command="{Binding SelectHotkeyCommand}"
+                                CommandParameter="{x:Static input:HotkeyOption.RightAlt}"
+                                Background="Transparent" BorderThickness="0" Margin="0,0,8,0">
+                            <controls:SvaramChip Title="Right Alt (Default)" />
+                        </Button>
+                        <Button Command="{Binding SelectHotkeyCommand}"
+                                CommandParameter="{x:Static input:HotkeyOption.RightCtrl}"
+                                Background="Transparent" BorderThickness="0" Margin="0,0,8,0">
+                            <controls:SvaramChip Title="Right Ctrl (AltGr Layouts)" />
+                        </Button>
+                        <Button Command="{Binding SelectHotkeyCommand}"
+                                CommandParameter="{x:Static input:HotkeyOption.LeftAltWin}"
+                                Background="Transparent" BorderThickness="0">
+                            <controls:SvaramChip Title="Left Alt + Win" />
+                        </Button>
+                    </StackPanel>
+
+                    <TextBlock Text="Note: On keyboards with an AltGr key (such as Devanagari InScript, French, or German), Right Ctrl is recommended."
+                               Style="{DynamicResource CaptionTextStyle}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </controls:SvaramCard>
+
+            <!-- 2. Smart Contextual Polishing -->
+            <controls:SvaramCard Margin="0,0,0,20">
+                <StackPanel>
+                    <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Smart Contextual Polishing"
+                                       Style="{DynamicResource SectionHeadingStyle}" />
+                            <TextBlock Text="Automatically detects active app and applies optimal structure and tone"
+                                       Style="{DynamicResource CaptionTextStyle}" />
+                        </StackPanel>
+                        <CheckBox DockPanel.Dock="Right"
+                                  IsChecked="{Binding IsSmartPolishingEnabled}"
+                                  VerticalAlignment="Center" />
+                    </DockPanel>
+                </StackPanel>
+            </controls:SvaramCard>
+
+            <!-- 3. Local History Retention -->
+            <controls:SvaramCard Margin="0,0,0,20">
+                <StackPanel>
+                    <TextBlock Text="Local History Retention"
+                               Style="{DynamicResource SectionHeadingStyle}"
+                               Margin="0,0,0,4" />
+                    <TextBlock Text="Dictation history is encrypted on disk and purged automatically"
+                               Style="{DynamicResource CaptionTextStyle}"
+                               Margin="0,0,0,12" />
+
+                    <ComboBox ItemsSource="{Binding RetentionPolicies}"
+                              SelectedItem="{Binding HistoryRetentionPolicy}"
+                              Width="220"
+                              HorizontalAlignment="Left"
+                              Background="{DynamicResource SurfaceRaisedBrush}"
+                              Foreground="{DynamicResource TextPrimaryBrush}" />
+                </StackPanel>
+            </controls:SvaramCard>
+
+            <!-- 4. Windows Microphone Permissions -->
+            <controls:SvaramCard>
+                <DockPanel LastChildFill="False">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Windows Microphone Access"
+                                   Style="{DynamicResource SectionHeadingStyle}" />
+                        <TextBlock Text="Allow Svaram to capture your microphone when dictating"
+                                   Style="{DynamicResource CaptionTextStyle}" />
+                    </StackPanel>
+                    <Button DockPanel.Dock="Right"
+                            Command="{Binding OpenMicrophonePrivacySettingsCommand}"
+                            Style="{DynamicResource SecondaryGhostButtonStyle}"
+                            Content="Privacy Settings"
+                            VerticalAlignment="Center" />
+                </DockPanel>
+            </controls:SvaramCard>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
