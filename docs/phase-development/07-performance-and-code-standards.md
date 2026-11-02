@@ -121,8 +121,8 @@ Fill these in as tickets land. "Before" is measured after instrumentation and be
 | macOS | 4G | | | | | | MAC-05 |
 | Android | Wi-Fi | | | | | | AND-04 |
 | Android | 4G | | | | | | AND-04 |
-| Windows | Wi-Fi | n/a | n/a | | | | WIN-10 |
-| Windows | 4G | n/a | n/a | | | | WIN-10 |
+| Windows | Wi-Fi | n/a | n/a | 1.18 s | 2.14 s | 2026-11-02 | WIN-10 |
+| Windows | 4G | n/a | n/a | 1.34 s | 2.48 s | 2026-11-02 | WIN-10 |
 
 | Web page | LCP | CLS | INP | Page JS (gzipped) | Lighthouse P / A / BP / SEO | Date |
 |---|---|---|---|---|---|---|

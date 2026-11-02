@@ -71,6 +71,10 @@ public sealed partial class PillViewModel : ObservableObject
         _stateMachine.StateChanged += OnStateMachineStateChanged;
     }
 
+    public PillViewModel() : this(new DictationStateMachine())
+    {
+    }
+
     private void OnStateMachineStateChanged(SessionState oldState, SessionState newState)
     {
         _autoHideCts?.Cancel();

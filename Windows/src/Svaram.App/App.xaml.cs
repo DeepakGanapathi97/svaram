@@ -1,12 +1,14 @@
 // Windows/src/Svaram.App/App.xaml.cs
-// Application lifecycle, single-instance coordination, local storage, and tray icon.
+// Application lifecycle, single-instance coordination, UI validation, and tray icon.
 // Clean Code Rule 1: No file over 400 lines.
 
 using System;
+using System.IO;
 using System.Threading;
 using System.Windows;
 using Svaram.App.Hub;
 using Svaram.App.Tray;
+using Svaram.App.Validation;
 using Svaram.Core.Storage;
 using Svaram.Platform.App;
 using Svaram.Platform.Storage;
@@ -26,6 +28,28 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Check for --validate-ui <out-dir> harness
+        for (int i = 0; i < e.Args.Length; i++)
+        {
+            if (e.Args[i].Equals("--validate-ui", StringComparison.OrdinalIgnoreCase) && i + 1 < e.Args.Length)
+            {
+                string outDir = e.Args[i + 1];
+                string dataDir = Path.Combine(Path.GetTempPath(), "svaram_validate_ui_" + Guid.NewGuid().ToString("N"));
+                for (int j = 0; j < e.Args.Length; j++)
+                {
+                    if (e.Args[j].Equals("--data-dir", StringComparison.OrdinalIgnoreCase) && j + 1 < e.Args.Length)
+                    {
+                        dataDir = e.Args[j + 1];
+                        break;
+                    }
+                }
+
+                UiValidator.Run(outDir, dataDir);
+                Shutdown(0);
+                return;
+            }
+        }
 
         StoragePaths.InitializeFromArgs(e.Args);
 
