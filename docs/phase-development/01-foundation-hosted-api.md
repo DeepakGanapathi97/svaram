@@ -169,6 +169,13 @@ The apps never see a password or the AI key. They use Supabase Auth's Google pro
 
 Each client implements this as a small auth module against the documented Supabase Auth REST endpoints, not a full Supabase SDK, to keep binaries small. **Founder action:** add the exact callback URLs to Supabase Auth's redirect allowlist and remove any wildcard entries.
 
+### Recorded Supabase Auth Redirect Allowlist (FND-14)
+The following exact callback URLs are configured in Supabase Auth:
+- `svaram://auth/callback` (macOS and Windows native app OAuth PKCE callback)
+- `https://svaram.app/auth/android` (Android App Link verified by `/.well-known/assetlinks.json`)
+- `https://svaram.app/auth/callback` (Web application session callback, hardened against open redirects per SEC-10)
+- `http://localhost:3000/auth/callback` (Local development callback)
+
 ## Top-ups (FND-15)
 
 1. Apps open the browser to `/account/topup` with an optional suggested amount. The page lists ₹10, ₹50, ₹100, ₹200, ₹500 and a custom amount (₹10 to ₹10,000), each with the minutes it buys.

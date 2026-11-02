@@ -172,11 +172,11 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 - **Problem:** URLs end up in proxy, CDN, and APM logs and in error traces.
 - **Fix:** Send the `x-goog-api-key` header, as `macOS/Sources/Svaram/Services/GeminiService.swift` already does. Move to Vertex AI with service-account auth for production (see the architecture doc §7).
 
-### SEC-10 · Medium · `Open`: Open redirect in the OAuth callback
+### SEC-10 · Medium · `Fixed`: Open redirect in the OAuth callback
 
-- **Where:** `web/admin-console/app/auth/callback/route.ts:7` and `:13`, where `new URL(next, requestUrl.origin)` uses the `next` query parameter.
-- **Problem:** `next=//evil.example` or `next=https://evil.example` resolves to an external origin, so a phishing link can bounce users through your real login.
-- **Fix:** Accept `next` only if it matches `^/(?!/)` and contains no `\`. Otherwise fall back to `/`.
+- **Where:** `web/svaram/app/auth/callback/route.ts`, where `new URL(next, requestUrl.origin)` previously trusted caller-supplied `next`.
+- **Problem:** `next=//evil.example` or `next=https://evil.example` resolves to an external origin, so a phishing link can bounce users through real login.
+- **Fix:** Fixed in FND-14 via `getSafeRedirectPath`. Only accepts paths matching `^/(?!/)` without backslashes (`\`) or protocol specifiers (`:`), falling back strictly to `/`. Proved in automated test suite.
 
 ### SEC-11 · Medium · `Open`: Hardcoded admin emails in source
 
