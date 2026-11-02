@@ -37,7 +37,7 @@ Svaram operates on a prepaid usage wallet model:
 
 ## 4. User Accounts and Security
 
-- You are responsible for safeguarding your login credentials (such as your Google Account authorization).
+- You are responsible for safeguarding your login credentials (such as your single sign-on authorization).
 - You agree to notify us immediately at **support@svaram.in** if you suspect any unauthorized access to or compromise of your account.
 - We reserve the right to suspend or terminate accounts that violate our acceptable use standards or engage in payment fraud.
 

@@ -10,7 +10,7 @@ At Svaram ("we", "us", or "our"), privacy is not an afterthought—it is the fou
 
 We limit our data collection to the absolute technical minimum required to operate our service and manage your prepaid minute wallet:
 
-- **Account Credentials:** When you sign in with Google or create an account, we receive your email address, full name, and avatar URL to authenticate your sessions and maintain your account profile.
+- **Account Credentials:** When you sign in with single sign-on or create an account, we receive your email address, full name, and avatar URL to authenticate your sessions and maintain your account profile.
 - **Usage Metrics:** We record aggregate usage seconds (the exact duration of your dictated audio), timestamp, and billing debits to maintain your minute ledger and balance.
 - **Application Context:** To format your speech appropriately (for example, applying markdown code blocks in an IDE or informal styling in a messaging app), the client sends the active application category (e.g., *IDE*, *Chat*, *Email*, *Document*).
 - **Custom Dictionary Terms:** If you define custom vocabulary, technical terms, or personal names in your Svaram dictionary, these terms are transmitted alongside your audio request solely to ensure accurate phonetic transcription.
