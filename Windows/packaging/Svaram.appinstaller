@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2018"
+              Version="1.0.0.0"
+              Uri="https://svaram.in/download/windows/Svaram.appinstaller">
+  <MainPackage Name="SvaramVoiceTyping"
+               Publisher="CN=Svaram"
+               Version="1.0.0.0"
+               Uri="https://svaram.in/download/windows/Svaram.msix"
+               ProcessorArchitecture="x64" />
+  <UpdateSettings>
+    <OnLaunch HoursBetweenUpdateChecks="24" />
+  </UpdateSettings>
+</AppInstaller>

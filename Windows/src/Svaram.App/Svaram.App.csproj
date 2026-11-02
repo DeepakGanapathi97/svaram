@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>Svaram.App</RootNamespace>
+    <AssemblyName>Svaram</AssemblyName>
+
+    <!-- Optimization for publish: ReadyToRun & Tiered PGO; Trimming and Native AOT are unsupported on WPF -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <TieredPGO>true</TieredPGO>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishAot>false</PublishAot>
+
+    <!-- Suppress experimental diagnostic for WPF Fluent ThemeMode if flagged -->
+    <!-- WFO5001 / WPF0001: Experimental ThemeMode API in .NET Windows Desktop SDK -->
+    <NoWarn>$(NoWarn);WFO5001;WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Svaram.Core\Svaram.Core.csproj" />
+    <ProjectReference Include="..\Svaram.Platform\Svaram.Platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+</Project>

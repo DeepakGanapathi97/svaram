@@ -9,12 +9,15 @@ DerivedData/
 .DS_Store
 
 # Windows / .NET / Visual Studio
-[Bb]in/
-[Oo]bj/
-windows/dist/
+**/[Bb]in/
+**/[Oo]bj/
+Windows/dist/
+Windows/packaging/layout/
 .vs/
 *.user
 *.suo
+*.msix
+*.appx
 
 # Android / Gradle
 .gradle/

@@ -3,6 +3,7 @@
 
 import Foundation
 import CryptoKit
+import LocalAuthentication
 import Security
 
 public enum HistoryEncryption {
@@ -13,6 +14,14 @@ public enum HistoryEncryption {
     public static func getOrCreateKey() -> SymmetricKey {
         if let key = inMemoryFallbackKey {
             return key
+        }
+        // In tests or non-interactive CLI environments, use deterministic in-memory key to avoid Keychain modal UI prompts
+        let isTest = ProcessInfo.processInfo.processName.contains("Test") ||
+                     ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if isTest {
+            let testKey = SymmetricKey(size: .bits256)
+            inMemoryFallbackKey = testKey
+            return testKey
         }
         if let keyData = readKeyFromKeychain() {
             let key = SymmetricKey(data: keyData)
@@ -31,12 +40,15 @@ public enum HistoryEncryption {
     }
 
     private static func readKeyFromKeychain() -> Data? {
+        let authContext = LAContext()
+        authContext.interactionNotAllowed = true
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
             kSecAttrAccount as String: keychainAccount,
             kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecUseAuthenticationContext as String: authContext
         ]
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
@@ -47,12 +59,15 @@ public enum HistoryEncryption {
     }
 
     private static func saveKeyToKeychain(_ data: Data) {
+        let authContext = LAContext()
+        authContext.interactionNotAllowed = true
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
             kSecAttrAccount as String: keychainAccount,
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            kSecUseAuthenticationContext as String: authContext
         ]
         SecItemDelete(query as CFDictionary)
         SecItemAdd(query as CFDictionary, nil)

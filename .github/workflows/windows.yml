@@ -1,0 +1,49 @@
+name: Windows Build & Test
+
+on:
+  push:
+    paths:
+      - 'Windows/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'Windows/**'
+      - '.github/workflows/windows.yml'
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: Windows/global.json
+
+      - name: Restore Dependencies
+        run: dotnet restore Windows/Svaram.slnx
+
+      - name: Build Solution
+        run: dotnet build Windows/Svaram.slnx -c Release --no-restore
+
+      - name: Run Core Tests
+        run: dotnet test Windows/tests/Svaram.Core.Tests/Svaram.Core.Tests.csproj -c Release --no-build
+
+      - name: Run Platform Tests
+        run: dotnet test Windows/tests/Svaram.Platform.Tests/Svaram.Platform.Tests.csproj -c Release --no-build
+
+      - name: Publish x64 Binary
+        run: |
+          dotnet publish Windows/src/Svaram.App/Svaram.App.csproj -c Release -r win-x64 --self-contained false -o dist/win-x64
+
+      - name: Publish Arm64 Binary
+        run: |
+          dotnet publish Windows/src/Svaram.App/Svaram.App.csproj -c Release -r win-arm64 --self-contained false -o dist/win-arm64
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: svaram-windows-binaries
+          path: dist/
