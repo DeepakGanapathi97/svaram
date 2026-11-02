@@ -2,6 +2,7 @@
 .build/
 .swiftpm/
 *.app/
+!Windows/**/*.App/
 DerivedData/
 *.xcodeproj/
 *.xcworkspace/

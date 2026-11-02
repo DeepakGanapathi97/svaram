@@ -332,6 +332,7 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 | BUG-25 | Low | Open | Android | `ui/screens/HowItWorksScreen.kt:87-91` | Advertises a Volume-key / accessibility-button trigger that no code handles. | Remove the copy, or implement the shortcut (AND-03, AND-09). |
 | BUG-26 | Low | Open | Android | `api/GeminiService.kt:42` | The model filter `contains("gemini")` admits embedding, TTS, and image models. | Remove the picker in hosted mode (AND-03). Until then, allowlist audio-capable Flash and Flash-Lite ids only. |
 | BUG-27 | Low | Open | macOS | `Views/StatusPillWindow.swift:72-75` | Fade-in is written as 150 ms but skips `animator()`, so the pill pops in. | Animate opacity through the animator (MAC-07). |
+| BUG-28 | Low | Fixed (DSN-01 / 2026-11-02) | Build | `.gitignore:4` | The pattern `*.app/` intended for macOS application bundles erroneously matched Windows WinUI project directories named `Windows/src/Svaram.App/`. | Add negative pattern `!Windows/**/*.App/` to `.gitignore`. | Verified by checking `git status` shows `Windows/src/Svaram.App/Theme/SvaramTokens.xaml` tracked. |
 
 ---
 
@@ -438,7 +439,7 @@ Read these before your first change. Each one has cost real time.
 11. **Uncommitted work.** The maintainer often has large uncommitted changes in `macOS/Sources/**` and `macOS/ui/*.png`. Never run `git checkout -- .`, `git stash`, or `git clean` without asking.
 12. **Don't run blocking loops in the terminal** (polling `log stream`, `while true`). Use bounded commands or background them with a timeout.
 13. **CLIs are not installed globally.** Use `npx -y supabase@latest` and `npx -y vercel@latest`. Auth tokens already exist on this machine (Keychain "Supabase CLI" and `~/.local/share/com.vercel.cli/auth.json`). Never print, log, or commit their contents. First runs can take several minutes while npm fetches the package.
-14. **Phase 2 tickets live in [`docs/phase-development/`](phase-development/README.md).** Read the [agent operating guide](phase-development/00-agent-operating-guide.md) before implementing any of them. Next free IDs after this audit: `SEC-29`, `BUG-28`, `ARCH-15`, `DOC-10`.
+14. **Phase 2 tickets live in [`docs/phase-development/`](phase-development/README.md).** Read the [agent operating guide](phase-development/00-agent-operating-guide.md) before implementing any of them. Next free IDs after this audit: `SEC-29`, `BUG-29`, `ARCH-15`, `DOC-10`.
 
 ---
 
@@ -460,7 +461,7 @@ New server code must satisfy all of these. Reviewers should reject PRs that don'
 
 ## How to maintain this file
 
-- **Adding an issue:** Take the next free ID in its section (`SEC-29`, `BUG-28`, `ARCH-15`, `DOC-10`). Never reuse or renumber IDs; other docs and commits reference them. Include **Where** (path:line), **Problem**, **Fix**, and **Verify**.
+- **Adding an issue:** Take the next free ID in its section (`SEC-29`, `BUG-29`, `ARCH-15`, `DOC-10`). Never reuse or renumber IDs; other docs and commits reference them. Include **Where** (path:line), **Problem**, **Fix**, and **Verify**.
 - **Fixing an issue:** Set the status to `Fixed (vX.Y / PR link / date)` and describe how it was verified. Delete fixed rows only after they have been fixed for one full release.
 - **Referencing issues:** Mention IDs in commit messages (`fix(billing): server-side duration (SEC-04)`) so `git log --grep SEC-04` finds the history.
 - **Re-auditing:** When you finish a full audit, update the "Last full audit" line at the top.
