@@ -33,7 +33,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | FND-14 | Native sign-in | [01](01-foundation-hosted-api.md) | FND-03 | Normal | Both | Done |
 | FND-15 | Razorpay top-ups | [01](01-foundation-hosted-api.md) | FND-06, Q-05 | High | Both | Todo |
 | FND-16 | Account page | [01](01-foundation-hosted-api.md) | FND-13, FND-15 | Normal | Agent | Todo |
-| FND-18 | Web CI | [01](01-foundation-hosted-api.md) | FND-03 | Normal | Agent | Todo |
+| FND-18 | Web CI | [01](01-foundation-hosted-api.md) | FND-03 | Normal | Agent | Done |
 | FND-19 | Billing and webhook test suite | [01](01-foundation-hosted-api.md) | FND-11, FND-15 | High | Agent | Todo |
 | WEB-02 | Port the landing page, remove violations | [06](06-landing-page-and-videos.md) | FND-03, DSN-01 | Normal | Agent | Done |
 | WEB-03 | Pricing, calculator, comparison, FAQ | [06](06-landing-page-and-videos.md) | WEB-02, FND-13 | Normal | Agent | Done |
