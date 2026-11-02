@@ -104,7 +104,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | WIN-06 | Context capture and text insertion | [05](05-windows-rebuild.md) | WIN-01 | High | Both | Done |
 | WIN-07 | Hub window, theme, Record, History, Dictionaries | [05](05-windows-rebuild.md) | WIN-02, DSN-01, MAC-03 | Normal | Agent | Done |
 | WIN-08 | Settings, Wallet, Help, onboarding, tray | [05](05-windows-rebuild.md) | WIN-07 | Normal | Agent | Done |
-| WIN-09 | Local storage and privacy | [05](05-windows-rebuild.md) | WIN-02 | Normal | Agent | Todo |
+| WIN-09 | Local storage and privacy | [05](05-windows-rebuild.md) | WIN-02 | Normal | Agent | Done |
 | WIN-10 | Parity harness and performance validation | [05](05-windows-rebuild.md) | WIN-03 to WIN-09 | Normal | Both | Todo |
 | WIN-11 | Packaging, signing, updates | [05](05-windows-rebuild.md) | WIN-10, Q-04 | Normal | Both | Todo |
 | VID-02 | Hero loop | [06](06-landing-page-and-videos.md) | VID-01, MAC-03, MAC-07 | Normal | Agent | Todo |

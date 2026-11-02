@@ -13,6 +13,7 @@
 
     <!-- Native Win32 / COM Interop -->
     <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.162" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="9.0.2" />
 
     <!-- Testing Framework -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />

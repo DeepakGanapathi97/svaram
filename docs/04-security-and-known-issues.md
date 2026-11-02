@@ -212,17 +212,20 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 - **Fix:** Fixed in AND-06: Configured minimal event types (`typeViewFocused|typeViewClicked|typeWindowStateChanged`), added `flagInputMethodEditor`, removed key-event filtering and gesture flags, set `isAccessibilityTool="false"`, and raised `notificationTimeout` to 100 ms.
 - **Verify:** Verified via `Android/app/src/main/res/xml/accessibility_service_config.xml` and `./gradlew testDebugUnitTest`.
 
-### SEC-18 · Medium · `Fixed (MAC-08, MAC-10, AND-06 / 2026-11-02)`: Privacy: on-screen context, clipboard, and encrypted history
+### SEC-18 · Medium · `Fixed (MAC-08, MAC-10, AND-06, WIN-09 / 2026-11-02)`: Privacy: on-screen context, clipboard, and encrypted history
 
 - **Where:**
   - macOS: `AccessibilityBridge.swift`, `Stores/HistoryStore.swift`, `SvaramCore/HistoryEncryption.swift`.
   - Android: `accessibility/SvaramAccessibilityService.kt`, `data/PreferencesManager.kt`.
-- **Fix:** Resolved across macOS and Android:
+  - Windows: `Svaram.Platform/Storage/ProtectedFile.cs`, `Svaram.Core/Storage/HistoryStore.cs`.
+- **Fix:** Resolved across macOS, Android, and Windows:
   - macOS local history encrypted with AES-256-GCM using Keychain-backed key (`HistoryEncryption.swift`, MAC-10). Plaintext legacy files seamlessly migrated to ciphertext on first launch.
-  - Clipboard restore on by default across macOS (`TextInsertionService`, MAC-08) and Android (AND-06).
+  - Windows local history encrypted on disk via Windows DPAPI (`DataProtectionScope.CurrentUser`) in `ProtectedFile.cs` (WIN-09). Raw bytes on disk are unreadable ciphertext.
+  - Automated retention purge runs on launch and hourly across all platforms (24 hours, 7 days, 30 days, or never).
+  - Clipboard restore on by default across macOS (`TextInsertionService`, MAC-08), Android (AND-06), and Windows (`ClipboardTransaction.cs`, WIN-06) with Win+V history exclusion formats.
   - Context transmission strictly limited to target app bundle ID and app label; no on-screen text captured without user opt-in.
   - Server audio dropped immediately after inference; zero audio retention (FND-11).
-- **Verify:** Verified via `SvaramCoreTests` (encryption/decryption roundtrip, non-plaintext ciphertext validation) and Android unit tests.
+- **Verify:** Verified via `SvaramCoreTests`, `Svaram.Platform.Tests`, `Svaram.Core.Tests` (DPAPI/AES roundtrip, non-plaintext ciphertext validation, retention purge tests) and Android unit tests.
 
 ### SEC-19 · Low · `Fixed (AND-01 / 2026-11-02)`: Android secure storage silently falls back to plaintext
 
