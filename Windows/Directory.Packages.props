@@ -8,7 +8,7 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="9.0.2" />
 
     <!-- Audio Encoding (Pure Managed Opus & Ogg) -->
-    <PackageVersion Include="Concentus" Version="2.2.2" />
+    <PackageVersion Include="Concentus" Version="1.1.7" />
     <PackageVersion Include="Concentus.OggFile" Version="1.0.4" />
 
     <!-- Native Win32 / COM Interop -->

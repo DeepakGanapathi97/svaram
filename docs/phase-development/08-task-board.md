@@ -99,7 +99,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | WIN-01 | Scaffold, conventions, CI | [05](05-windows-rebuild.md) | none (can start any time) | Normal | Agent | Done |
 | WIN-02 | Core: API client, auth, state machine | [05](05-windows-rebuild.md) | WIN-01, FND-11, FND-13, FND-14 | High | Agent | Done |
 | WIN-03 | Global hotkey | [05](05-windows-rebuild.md) | WIN-01 | High | Both | Done |
-| WIN-04 | Audio capture and encoding | [05](05-windows-rebuild.md) | WIN-01, FND-04 | Normal | Both | Todo |
+| WIN-04 | Audio capture and encoding | [05](05-windows-rebuild.md) | WIN-01, FND-04 | Normal | Both | Done |
 | WIN-05 | Pill window | [05](05-windows-rebuild.md) | WIN-01, MAC-07, DSN-01 | Normal | Both | Todo |
 | WIN-06 | Context capture and text insertion | [05](05-windows-rebuild.md) | WIN-01 | High | Both | Todo |
 | WIN-07 | Hub window, theme, Record, History, Dictionaries | [05](05-windows-rebuild.md) | WIN-02, DSN-01, MAC-03 | Normal | Agent | Todo |
