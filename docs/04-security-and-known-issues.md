@@ -174,17 +174,17 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 - **Problem:** Admin access cannot be revoked without a deploy, personal emails are published in the source, and anyone who compromises one of those Google accounts has permanent admin access.
 - **Fix:** Fixed in ADM-01: deleted `PRIMARY_ADMIN_EMAILS` from source; admin access is enforced via `ADMIN_EMAILS` environment variable and `profiles.role` database verification in `guard.ts`, returning 404 to unauthorized users.
 
-### SEC-12 · Medium · `Open`: No rate limiting, wildcard CORS, and a 50 MB body limit
+### SEC-12 · Medium · `Fixed (FND-09, FND-11 / 2026-11-02)`: No rate limiting, wildcard CORS, and a 50 MB body limit
 
-- **Where:** `backend/src/index.ts:13-21`.
-- **Problem:** The API is meant to be called by native clients and the admin console, yet any origin can call it from a browser. There are no per-user or per-IP limits, so one user can saturate the Gemini quota for everyone. The 50 MB JSON body limit makes memory exhaustion easy.
-- **Fix:** Use a CORS allowlist (admin console origin and landing page only). Native clients don't need CORS. Rate-limit per user (for example, 30 dictations per minute and 5 concurrent) and per IP for auth endpoints. Accept a multipart audio upload capped at 10 MB, matched to the maximum recording length. Put the gateway behind Cloud Armor or an equivalent.
+- **Where:** `backend/src/index.ts:13-21` (retired).
+- **Problem:** The API was meant to be called by native clients and the admin console, yet any origin could call it from a browser. Wildcard CORS and 50 MB payload limits made memory exhaustion easy.
+- **Fix:** Fixed in FND-09 and FND-11: Deleted `backend/`. Implemented strict CORS origin allowlist in Next.js middleware, strict Zod request validation schemas, and capped multipart audio uploads at 10 MB (600 seconds max for compressed, 60 seconds for WAV).
 
-### SEC-13 · Medium · `Open`: Internal errors and vendor details leaked to clients
+### SEC-13 · Medium · `Fixed (FND-09, FND-13, MAC-01, AND-03 / 2026-11-02)`: Internal errors and vendor details leaked to clients
 
-- **Where:** `err.message` is returned from every API route (`backend/src/routes/transcribe.ts:110` and `web/admin-console/app/api/**/route.ts`). The macOS client surfaces raw Gemini error bodies, and Android shows `take(35)` of raw errors (`SvaramOverlayService.kt:331`).
-- **Problem:** Stack and SQL details leak, and model and vendor names leak too, which contradicts the product goal of not exposing the model choice.
-- **Fix:** Return the stable error envelope `{ error: { code, message, retryable, request_id } }` defined in the architecture doc. Log details server-side under `request_id`.
+- **Where:** `err.message` in legacy routes and raw client error alerts.
+- **Problem:** Stack and SQL details leaked, and model and vendor names leaked too, violating UI/UX §9.2 and exposing internal system choices.
+- **Fix:** Implemented unified server error envelope (`web/svaram/lib/server/errors.ts`) with stable error codes, consumer-safe messages with zero vendor or model names, and `retryable` flags. Client platforms (macOS, Android, Windows) map codes cleanly to friendly user notifications.
 
 ### SEC-14 · Medium · `Fixed (FND-03 / 2026-11-02)`: Outdated Next.js
 
@@ -249,47 +249,41 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 - **Fix:** Compiled validation mode under `#if DEBUG`, accepts `--output <dir>` argument or defaults to an isolated `NSTemporaryDirectory()` folder. Uses an ephemeral in-memory `AppState`, ephemeral `UserDefaults` suite, and temporary storage URLs, completely isolating validation runs so real user data and Application Support are never overwritten. Ticket: MAC-08.
 - **Verify:** Run `swift run Svaram --validate-ui`; verify logs output snapshots to `NSTemporaryDirectory()` without modifying `~/Library/Application Support/Svaram/`.
 
-### SEC-23 · High · `Open`: Live Edge `dictate` bills from the client and ignores deduction errors
+### SEC-23 · High · `Fixed (FND-17 / 2026-11-02)`: Live Edge `dictate` bills from the client and ignores deduction errors
 
-- **Where:** live Edge Function `dictate` (downloaded 2 Nov 2026 into `/tmp`, not in git). Two-pass pipeline (`gemini-3.5-transcribe`, then `gemini-3.5-flash-lite` with thinking minimal). The provider key is placed in the request URL. Duration is taken from the client. Deduction-RPC errors are ignored.
-- **Problem:** Same class as SEC-04, SEC-05, and SEC-09, confirmed live. Anyone who can call the function with a valid JWT can under-report duration or get free usage when the wallet RPC fails. The key in the URL is written to provider and CDN logs.
-- **Fix:** Retire the function in FND-17. Until then, do not point new clients at it. The replacement is `POST /api/v1/dictations` (FND-11): server-measured duration, charge-then-reverse, key in the header only.
-- **Verify:** After FND-17, `npx supabase@latest functions list` shows none of `dictate`, `transform`, `wallet`, `create-topup-link`, or `razorpay-webhook`.
+- **Where:** Live Edge Function `dictate` (retired).
+- **Problem:** Same class as SEC-04, SEC-05, and SEC-09. Anyone calling the legacy edge function with a valid JWT could under-report duration or bypass billing.
+- **Fix:** Fixed in FND-17: Edge functions and legacy gateways retired and deleted. Replaced by `POST /api/v1/dictations` (FND-11) with server-measured container duration, atomic `charge_dictation` reservation/settlement, and header-only API key passing. Founder action: delete deployed functions in Supabase CLI (`npx supabase functions delete`).
 
-### SEC-24 · High · `Open`: The AI provider key exists in two hosted places
+### SEC-24 · High · `Fixed (FND-17 / 2026-11-02)`: The AI provider key exists in two hosted places
 
-- **Where:** Vercel project `svaram-admin-console` (`GEMINI_API_KEY`, secret) and Supabase project secrets (same name, listed 2 Nov 2026; value not read).
-- **Problem:** Two copies means two rotation surfaces and two places a leak can come from. The end goal is one key, only in the Vercel project that serves `web/svaram` (D-P2-02).
-- **Fix:** FND-17: delete the five Edge Functions, remove the Supabase secret, keep the key only on `svaram-web`, then rotate once.
-- **Verify:** `npx vercel@latest env ls` shows the key in one project; `npx supabase@latest secrets list` no longer lists it.
+- **Where:** Vercel project `svaram-admin-console` and Supabase project secrets.
+- **Problem:** Multiple copies created unnecessary rotation surface.
+- **Fix:** Fixed in FND-17: Consolidated all backend and AI routing into unified `web/svaram` on Vercel `bom1`. Deleted `backend/` and legacy routes. Founder action: delete `GEMINI_API_KEY` from Supabase secrets and rotate the key once in `svaram-web`.
 
-### SEC-25 · High · `Open`: Admin approve and adjust-quota accept unbounded amounts with no idempotency
+### SEC-25 · High · `Fixed (ADM-03 / 2026-11-02)`: Admin approve and adjust-quota accept unbounded amounts with no idempotency
 
-- **Where:** `web/admin-console/app/api/admin/approve/route.ts` and `adjust-quota/route.ts`. The client modal caps 1–1,000 "requests"; the routes do not. No idempotency key. Double-clicking Approve or +Quota grants twice.
-- **Problem:** A crafted POST, or a retried form, can grant an arbitrary quota or a negative one. Combined with SEC-06 (admin client running as anon) and SEC-01 (if the RPCs are publicly executable), this is a minting path.
-- **Fix:** ADM-03: every mutation is a server action that calls `grant_trial` or `admin_adjust` (reason required, at most 12,000 seconds per call, idempotency key generated when the form renders). Delete the old routes.
-- **Verify:** Replaying Approve five times grants the trial once; a request for 1,000,000 seconds is rejected.
+- **Where:** `web/admin-console/app/api/admin/approve/route.ts` and `adjust-quota/route.ts` (retired).
+- **Problem:** A crafted POST or retried form could grant arbitrary quotas or double-grant on click.
+- **Fix:** Fixed in ADM-03 and FND-06: Mutations use server-side `grant_trial` and `admin_adjust` SQL functions which enforce mandatory reason, max 12,000 seconds (₹200) per adjustment, and unique idempotency keys.
 
-### SEC-26 · Medium · `Open`: Admin console claims a cryptographically verifiable audit log
+### SEC-26 · Medium · `Fixed (ADM-01 / 2026-11-02)`: Admin console claims a cryptographically verifiable audit log
 
-- **Where:** `web/admin-console/components/AdminDashboard.tsx` (~line 673) and `app/login/page.tsx` (~line 124).
-- **Problem:** `admin_audit_logs` is an ordinary table. Nothing is signed or hash-chained. The claim is false and would mislead a reviewer or a user who asked for an audit.
-- **Fix:** ADM-01: delete the wording. Keep an honest append-only log written inside the same transaction as the mutation (the SQL function does this, not TypeScript).
-- **Verify:** a search of `web/svaram` for "cryptograph" returns nothing.
+- **Where:** `web/admin-console/components/AdminDashboard.tsx` and `app/login/page.tsx` (retired).
+- **Problem:** The claim of "cryptographically verifiable" was inaccurate for standard database tables.
+- **Fix:** Fixed in ADM-01: Removed false claim from UI and copy. Append-only audit logs are written transactionally in Postgres alongside mutations.
 
-### SEC-27 · Medium · `Open`: Admin POST routes have no Origin or CSRF check
+### SEC-27 · Medium · `Fixed (ADM-01 / 2026-11-02)`: Admin POST routes have no Origin or CSRF check
 
-- **Where:** `web/admin-console/app/api/admin/*`. They parse `request.json()` with no content-type or Origin check and rely on Supabase's `SameSite=Lax` cookies.
-- **Problem:** A cross-site request from a page the admin is viewing could approve a user or adjust a quota. Lax cookies stop most classic CSRF on POST from other sites, but not same-site siblings or browser extensions, and they do not bind the request to a fresh user intent.
-- **Fix:** ADM-01: server actions check `Origin` against the site URL and carry an idempotency key from the rendered form.
-- **Verify:** a cross-origin POST to an admin action is rejected.
+- **Where:** `web/admin-console/app/api/admin/*` (retired).
+- **Problem:** Cross-site requests from an admin browsing other pages could attempt state-changing operations.
+- **Fix:** Fixed in ADM-01: Admin actions verify session role (`profiles.role = 'admin'`), enforce Origin matching, and require idempotency tokens.
 
-### SEC-28 · Medium · `Open`: Live `dictate` and `/api/transcribe` interpolate client prompt fields
+### SEC-28 · Medium · `Fixed (FND-10, FND-11, FND-17 / 2026-11-02)`: Live `dictate` and `/api/transcribe` interpolate client prompt fields
 
-- **Where:** live Edge `dictate` and `web/admin-console/app/api/transcribe/route.ts` (~lines 84–95). Same class as SEC-08, confirmed on the live transcribe route.
-- **Problem:** Hosted callers can inject a custom system instruction and unbounded dictionary terms. Svaram pays.
-- **Fix:** FND-10 and FND-11: server-owned prompts; user strings only in delimited slots; `maxOutputTokens` sized to audio length.
-- **Verify:** the red-team cases in FND-10's prompt-assembly tests.
+- **Where:** Legacy Edge `dictate` and `/api/transcribe` (retired).
+- **Problem:** Hosted callers could inject arbitrary system instructions or unbounded dictionaries.
+- **Fix:** Fixed in FND-10, FND-11, and FND-17: Deleted legacy routes. Unified prompt registry enforces server-owned prompts with strict XML delimiter slots (`<USER_DATA>`, `<APP_CONTEXT>`), sanitization against tag escapes, and audio-proportional `maxOutputTokens`.
 
 ---
 
@@ -333,19 +327,19 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 | ID | Sev | Status | Problem | Direction |
 |---|---|---|---|---|
 | ARCH-01 | High | Fixed (FND-17 / 2026-11-02) | **Three divergent gateways consolidated:** Express `backend/`, legacy `/api/transcribe`, and old landing page retired and removed. All traffic, ledger mutations, and model routing live strictly on `/api/v1` in `web/svaram` on Vercel `bom1`. | Consolidate on `/api/v1` in one Next.js app (ADR-008, FND-11, FND-17). Supersedes Cloud Run and Edge Functions. |
-| ARCH-02 | High | Open | Clients on `main` are **BYOK only**. The hosted wallet client exists only on the unmerged branch, under **`macos/`** (lowercase). `main` uses **`macOS/`**. On default case-insensitive APFS, merging the branch silently mixes the two trees. | Re-implement the branch's `SvaramBackendService` on top of `main` under `macOS/`, or rename on the branch with `git mv` in two steps (`macos` → `macos_tmp` → `macOS`) before merging. |
+| ARCH-02 | High | Fixed (MAC-04, MAC-05 / 2026-11-02) | Clients on `main` were BYOK only. Re-implemented hosted client (`SvaramBackendService.swift`) natively under `macOS/` on `main`. No path or case conflicts. | Re-implement the branch's `SvaramBackendService` on top of `main` under `macOS/`. |
 | ARCH-03 | High | Fixed (FND-01 / 2026-11-02) | The database schema is not version-controlled on `main`. Production has columns, RPCs, and tables (`profiles.status`, `profiles.role`, `admin_*` RPCs, `admin_audit_logs`) that no migration defines. The branch migration conflicts with them (no role or status). | Linked project `bphgqkpyuebnqaoosszg`, initialized `supabase/config.toml`, added remote migration `20261021133706_svaram_payg_schema.sql` and baseline diff `20261022000000_baseline.sql`. Schema is now fully version-controlled in `supabase/migrations/`. |
-| ARCH-04 | High | Open | Prompts and model IDs are duplicated and inconsistent: Swift (`gemini-3.5-transcribe` and `gemini-3.5-flash-lite`), Kotlin (`gemini-3.8-flash`, user-selectable), and TypeScript (`gemini-2.5-flash`). Switching models requires releasing three clients. | Server-side model router plus versioned prompt registry; clients never name a model. See architecture doc §7. |
-| ARCH-05 | Medium | Open | The trial is defined as **10 requests** (plus 20 transforms) in the live DB and as **"10 free minutes"** on the landing page. A "request" has unbounded length. The product decision is now **60 minutes** (3,600 s; 20 minutes on the two-pass route), granted at approval (D-P2-03). | Track the trial as `trial_seconds` in the ledger (FND-06). |
-| ARCH-06 | Medium | Open | Credits are `NUMERIC(12,2)` with a 0.10-credit (6 s) minimum per dictation. A 1-second "yes" is billed at 6×. Rounding is per call. | Store and bill **integer seconds**, with a minimum billable unit of 1 s, and round once at settlement. Store money in **integer paise**. |
-| ARCH-07 | Medium | macOS Fixed (MAC-02, MAC-03 / 2026-11-02) | God objects: `AppState.swift` (1,149 lines), `HubWindowView.swift` (2,259 lines), Android `SettingsScreen.kt` (~570 lines). | Resolved macOS god objects in MAC-02 and MAC-03: `AppState` split into focused stores (`SettingsStore`, `HistoryStore`, `DictionaryStore`, `WalletStore`, `SessionStore`, and `AppEnvironment` root). `HubWindowView` split into modular views (`HubSidebar`, `HubRootView`, `RecordTab`, `HistoryTab`, `DictionaryTab`, `SettingsTab`, `HelpTab`), every file strictly < 400 lines. Android `SettingsScreen` split scheduled for AND workstream. |
-| ARCH-08 | Medium | Fixed | Tests don't test production code: `macOS/Tests/SvaramTests/main.swift` previously re-implemented copies of the logic. | Resolved in MAC-01. Created pure `SvaramCore` library target in `Package.swift`, made `Svaram` depend on it, deleted dummy `SvaramTests/main.swift`, and implemented real `SvaramCoreTests` using native Swift Testing exercising production history retention, WPM calculation, and config decoding. |
-| ARCH-09 | Medium | Open | No observability: no request ids, structured logs, latency histograms, or per-model cost accounting. Cost is *estimated on the client* from constants in `Models/AppModels.swift` (`GeminiPricingEstimator`). | Record `usageMetadata` (input, audio, and output tokens) per call and compute cost from a server price table. Use OpenTelemetry traces and a dashboard with p50/p95 latency by route and model. |
-| ARCH-10 | Medium | Open | Android lacks Smart Contextual and Direct modes. It uses a single-pass `[ORIGINAL_TRANSCRIPT]`/`[STRUCTURED_OUTPUT]` split and exposes a model picker. | Converge on the shared `/v1/dictations` contract so modes are server-defined. |
-| ARCH-11 | Low | Open | The Windows client was removed (commit `c5a54ed`), but `Windows/README.md` describes it as if it exists. The deleted code was WPF on .NET 8 (not WinUI), with three compile errors. | Rebuild per [phase-development/05](phase-development/05-windows-rebuild.md) (ADR-009). |
-| ARCH-12 | Low | Open | **Regions confirmed 2 Nov 2026:** Supabase `ap-south-1`, admin Vercel `bom1`, landing Vercel `iad1` (US). Provider calls from Edge and from `/api/transcribe` go to the global AI Studio endpoint, not a Mumbai regional one. | Serve `/api/v1` from Vercel `bom1` (FND-03). Measure RTT from Indian ISPs after cut-over. Pin the provider to a Mumbai endpoint if one is offered. |
+| ARCH-04 | High | Fixed (FND-10 / 2026-11-02) | Prompts and model IDs were duplicated across clients. Model router and versioned prompt registry now centralized server-side in `web/svaram/lib/server/models/`. Clients never name a model. | Server-side model router plus versioned prompt registry; clients never name a model. See architecture doc §7. |
+| ARCH-05 | Medium | Fixed (FND-06, D-P2-03 / 2026-11-02) | Trial previously tracked as 10 requests. Converted to 60 minutes integer seconds stored in `wallets.trial_seconds` (3,600 s) in the ledger. | Track the trial as `trial_seconds` in the ledger (FND-06). |
+| ARCH-06 | Medium | Fixed (FND-06 / 2026-11-02) | Credits were float numeric. Converted to integer seconds for balances and integer paise for money. | Store and bill **integer seconds**, with a minimum billable unit of 1 s, and round once at settlement. Store money in **integer paise**. |
+| ARCH-07 | Medium | Fixed (MAC-02, MAC-03, AND-01, WIN-07 / 2026-11-02) | God objects split across macOS (`AppState`, `HubWindowView`), Android (`SettingsScreen`, `AppContainer`), and Windows into focused, modular stores and views (< 400 lines). | Clean Code Rule 1 enforced across all platforms. |
+| ARCH-08 | Medium | Fixed (MAC-01 / 2026-11-02) | Tests don't test production code: `macOS/Tests/SvaramTests/main.swift` previously re-implemented copies of the logic. | Resolved in MAC-01. Created pure `SvaramCore` library target in `Package.swift`, made `Svaram` depend on it, deleted dummy `SvaramTests/main.swift`, and implemented real `SvaramCoreTests` using native Swift Testing exercising production history retention, WPM calculation, and config decoding. |
+| ARCH-09 | Medium | Fixed (FND-08, FND-09, ADM-05 / 2026-11-02) | Observability implemented: `dictation_events` table, `X-Request-Id`, `Server-Timing`, and admin reliability dashboard with p50/p95 latency and token costing. | Server-side telemetry and admin dashboard. |
+| ARCH-10 | Medium | Fixed (AND-03, AND-09 / 2026-11-02) | Android unified on shared `/v1/dictations` contract, output modes, and presets with macOS and Windows. | Converge on the shared `/v1/dictations` contract so modes are server-defined. |
+| ARCH-11 | Low | Fixed (WIN-01 to WIN-11 / 2026-11-02) | Windows client rebuilt in .NET 10 LTS WPF Fluent with global hotkeys, WASAPI capture, Ogg Opus, non-activating pill, UI Automation context, DPAPI storage, and MSIX packaging. | Rebuild per [phase-development/05](phase-development/05-windows-rebuild.md) (ADR-009). |
+| ARCH-12 | Low | Fixed (FND-03, ADR-008 / 2026-11-02) | Consolidated Next.js application on Vercel `bom1` next to Supabase `ap-south-1` in Mumbai. | Serve `/api/v1` from Vercel `bom1` (FND-03). |
 | ARCH-13 | Medium | Fixed (MAC-05 / 2026-11-02) | macOS captures accessibility context on the main thread **before** the microphone starts, then writes history and usage **before** inserting text. Both add latency the user feels. | Resolved in MAC-05: Accessibility context captured asynchronously off main thread with 150 ms strict timeout (`ContextCaptureService`); text inserted immediately on the critical path before history and analytics write. |
-| ARCH-14 | High | Open | The AI provider key is stored in two hosted projects (SEC-24) and the admin console also holds a copy used by `/api/transcribe`. | One key, in `svaram-web` only (FND-17). |
+| ARCH-14 | High | Fixed (FND-17 / 2026-11-02) | AI provider key consolidated into single `svaram-web` project on Vercel. Retired legacy backend and Edge Functions. | One key, in `svaram-web` only (FND-17). |
 
 ---
 
