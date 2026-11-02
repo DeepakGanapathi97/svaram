@@ -55,10 +55,13 @@ export type DictationMeta = z.infer<typeof DictationMetaSchema>;
 
 export const TransformRequestSchema = z
   .object({
-    text: z.string().min(1).max(10000),
-    target_mode: z.enum(['smart', 'polish', 'direct']),
+    text: z.string().min(1, 'Text to transform cannot be empty').max(10000, 'Text exceeds maximum limit of 10,000 characters'),
+    target_mode: z.string().max(64).default('smart'),
     style_preset_id: z.string().max(64).optional(),
     custom_style: z.string().max(1000).optional(),
+    app_context: DictationAppContextSchema.optional(),
+    surrounding_text: z.string().max(1500).optional(),
+    dictionary: z.array(z.string().max(48)).max(200).default([]),
   })
   .strict();
 
