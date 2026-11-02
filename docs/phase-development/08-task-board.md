@@ -60,7 +60,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | ID | Title | Doc | Depends on | Complexity | Owner | Status |
 |---|---|---|---|---|---|---|
 | AND-01 | App-scoped dependencies, process-aware startup | [03](03-android-latency-and-hosted.md) | none (can start early) | Normal | Agent | Done |
-| AND-04 | Connection pre-warm and stage timing (land first for a real baseline) | [03](03-android-latency-and-hosted.md) | AND-01 | Normal | Agent | Todo |
+| AND-04 | Connection pre-warm and stage timing (land first for a real baseline) | [03](03-android-latency-and-hosted.md) | AND-01 | Normal | Agent | Done |
 | AND-02 | Compressed audio while recording | [03](03-android-latency-and-hosted.md) | AND-01, FND-04 | High | Agent | Done |
 | AND-03 | Hosted API client and sign-in; remove BYOK | [03](03-android-latency-and-hosted.md) | AND-01, FND-11, FND-13, FND-14 | Normal | Agent | Todo |
 | AND-05 | Critical path off the main thread | [03](03-android-latency-and-hosted.md) | AND-03 | Normal | Agent | Todo |

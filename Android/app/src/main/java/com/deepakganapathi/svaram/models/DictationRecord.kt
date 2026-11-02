@@ -12,5 +12,9 @@ data class DictationRecord(
     val structuredOutput: String,
     val modeTitle: String,
     val targetAppPackage: String = "",
-    val targetAppName: String = ""
+    val targetAppName: String = "",
+    val durationMs: Long = 0,
+    val billedSeconds: Int = 0,
+    val latencyMs: Long = 0,
+    val stageTimingsJson: String = ""
 )

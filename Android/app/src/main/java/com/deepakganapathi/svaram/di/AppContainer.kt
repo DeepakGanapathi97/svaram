@@ -3,6 +3,7 @@ package com.deepakganapathi.svaram.di
 import android.content.Context
 import com.deepakganapathi.svaram.data.AppDatabase
 import com.deepakganapathi.svaram.data.PreferencesManager
+import com.deepakganapathi.svaram.net.HttpClientProvider
 
 /**
  * AppContainer manages app-scoped dependencies for the primary :main process.
@@ -15,5 +16,9 @@ class AppContainer(context: Context) {
 
     val database: AppDatabase by lazy {
         AppDatabase.getDatabase(context.applicationContext)
+    }
+
+    val httpClientProvider: HttpClientProvider by lazy {
+        HttpClientProvider(context.applicationContext)
     }
 }

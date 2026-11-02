@@ -33,6 +33,10 @@ class SvaramApp : Application() {
         get() = appContainer?.database
             ?: error("AppDatabase is only accessible in :main process")
 
+    val httpClientProvider: com.deepakganapathi.svaram.net.HttpClientProvider
+        get() = appContainer?.httpClientProvider
+            ?: error("HttpClientProvider is only accessible in :main process")
+
     override fun onCreate() {
         super.onCreate()
         // Process-aware startup: initialize container strictly in :main (AND-01, BUG-16)

@@ -43,10 +43,8 @@ class SvaramOverlayService : Service() {
         const val ACTION_STOP_RECORDING = "com.deepakganapathi.svaram.ACTION_STOP_RECORDING"
         const val ACTION_TOGGLE_RECORDING = "com.deepakganapathi.svaram.ACTION_TOGGLE_RECORDING"
         const val ACTION_HIDE_PILL = "com.deepakganapathi.svaram.ACTION_HIDE_PILL"
-
         private const val NOTIFICATION_CHANNEL_ID = "svaram_overlay_channel"
         private const val NOTIFICATION_ID = 1001
-
         var isServiceRunning = false
             private set
     }
@@ -71,13 +69,10 @@ class SvaramOverlayService : Service() {
     private val accessibilityCallback = object : ISvaramCallback.Stub() {
         override fun onFocusStateChanged(isFocused: Boolean, packageName: String) {
             if (isFocused && prefsManager.isFloatingPillEnabled()) {
-                serviceScope.launch {
-                    overlayContainer?.visibility = View.VISIBLE
-                }
+                serviceScope.launch { overlayContainer?.visibility = View.VISIBLE }
             }
         }
         override fun onTypingDetected() {
-            // Dismiss or minimize if user starts typing manually
             if (pillStateFlow.value is PillState.Resting) return
         }
     }
@@ -141,9 +136,8 @@ class SvaramOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun bindToAccessibilityService() {
-        val intent = Intent(this, AccessibilityBridgeService::class.java)
         try {
-            bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+            bindService(Intent(this, AccessibilityBridgeService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
         } catch (_: Exception) {}
     }
 
@@ -159,10 +153,7 @@ class SvaramOverlayService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupOverlayView() {
-        val displayMetrics = resources.displayMetrics
-        val screenWidth = displayMetrics.widthPixels
-        val screenHeight = displayMetrics.heightPixels
-
+        val dm = resources.displayMetrics
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -173,8 +164,8 @@ class SvaramOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (screenWidth / 2) - 180
-            y = screenHeight - 260
+            x = (dm.widthPixels / 2) - 180
+            y = dm.heightPixels - 260
         }
         overlayParams = params
 
@@ -251,6 +242,7 @@ class SvaramOverlayService : Service() {
         if (started) {
             triggerHaptic(HapticType.START)
             pillStateFlow.value = PillState.Listening
+            (application as? SvaramApp)?.appContainer?.httpClientProvider?.prewarm()
         } else {
             pillStateFlow.value = PillState.Error("Mic Permission Needed")
         }
@@ -259,6 +251,7 @@ class SvaramOverlayService : Service() {
     private fun stopVoiceCaptureAndProcess() {
         if (!audioCapture.isRecording) return
         triggerHaptic(HapticType.TICK)
+        val stopTime = System.currentTimeMillis()
 
         val mode = prefsManager.getActiveMode()
         pillStateFlow.value = PillState.Processing(mode.processingStatusText)
@@ -282,7 +275,6 @@ class SvaramOverlayService : Service() {
             val modelId = prefsManager.getActiveModel()
             val customPrompt = prefsManager.getCustomPrompt()
             val dictTerms = prefsManager.getDictionaryTerms()
-
             val targetPackage = accessibilityBinder?.currentPackageName ?: ""
             val appContext = ActiveAppContext(packageName = targetPackage)
 
@@ -298,14 +290,25 @@ class SvaramOverlayService : Service() {
                     dictionaryTerms = dictTerms
                 )
 
-                // Save to history in Room
+                val durationMs = (captureResult.durationSeconds * 1000).toLong()
+                val billedSec = Math.ceil(captureResult.durationSeconds).toInt().coerceAtLeast(1)
+                val latencyMs = System.currentTimeMillis() - stopTime
+                val timings = com.deepakganapathi.svaram.net.StageTimings(
+                    audioDurationMs = durationMs,
+                    totalLatencyMs = latencyMs
+                )
+
                 withContext(Dispatchers.IO) {
                     database.dictationDao().insertDictation(
                         DictationRecord(
                             originalTranscript = result.originalTranscript,
                             structuredOutput = result.structuredOutput,
                             modeTitle = mode.title,
-                            targetAppPackage = targetPackage
+                            targetAppPackage = targetPackage,
+                            durationMs = durationMs,
+                            billedSeconds = billedSec,
+                            latencyMs = latencyMs,
+                            stageTimingsJson = timings.toJson()
                         )
                     )
                 }
@@ -339,9 +342,7 @@ class SvaramOverlayService : Service() {
         pillStateFlow.value = PillState.Resting
     }
 
-    private fun dismissPill() {
-        cancelVoiceCapture()
-    }
+    private fun dismissPill() = cancelVoiceCapture()
 
     private enum class HapticType { START, TICK, SUCCESS, ERROR }
 
