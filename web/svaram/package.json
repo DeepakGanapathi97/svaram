@@ -7,11 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --conditions=react-server node_modules/jiti/bin/jiti.js tests/server-core.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.1",
     "@supabase/supabase-js": "^2.45.6",
+    "jose": "^6.2.15",
     "lucide-react": "^0.453.0",
     "next": "14.2.35",
     "react": "^18.3.1",
