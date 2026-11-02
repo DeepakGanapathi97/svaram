@@ -24,7 +24,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 |---|---|---|---|---|---|---|
 | FND-06 | Minutes ledger | [01](01-foundation-hosted-api.md) | FND-02, Q-02 | High | Agent | Review |
 | FND-07 | Free-minute budget and referrals | [01](01-foundation-hosted-api.md) | FND-06 | High | Agent | Todo |
-| FND-08 | Telemetry, routes, prices, flags | [01](01-foundation-hosted-api.md) | FND-02 | Normal | Agent | Todo |
+| FND-08 | Telemetry, routes, prices, flags | [01](01-foundation-hosted-api.md) | FND-02 | Normal | Agent | Done |
 | FND-09 | Server core modules | [01](01-foundation-hosted-api.md) | FND-03 | Normal | Agent | Todo |
 | FND-10 | Router, provider client, prompt registry | [01](01-foundation-hosted-api.md) | FND-08, FND-09, FND-05 | High | Agent | Todo |
 | FND-11 | Dictations endpoint | [01](01-foundation-hosted-api.md) | FND-04, FND-06, FND-10 | High | Agent | Todo |
