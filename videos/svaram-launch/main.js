@@ -437,7 +437,7 @@ tl.to({}, {
   ease: "power2.out",
   onUpdate: function() {
     const val = Math.round(this.progress() * 640);
-    latencyEl.textContent = `⚡ ${String(val).padStart(3, '0')} ms · gemini`;
+    latencyEl.textContent = `⚡ ${String(val).padStart(3, '0')} ms · instant`;
   }
 }, 10.4);
 
@@ -641,7 +641,7 @@ tl.to({}, {
   }
 }, 19.8);
 
-// 21.0s (f1260): Key glyph verifies Gemini API key
+// 21.0s (f1260): Shield glyph verifies privacy and security
 tl.fromTo("#key-verify-badge", {
   scale: 0.9
 }, {
