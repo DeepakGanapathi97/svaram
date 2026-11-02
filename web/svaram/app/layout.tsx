@@ -30,12 +30,14 @@ export const metadata: Metadata = {
     title: 'Svaram · Voice-to-Text for India',
     description:
       'Proprietary voice-to-text with prepaid wallet for India. Instant cursor insertion in every app, Indian English and Hinglish tuning, and ₹1/minute pricing.',
+    images: ['/og-image.png'],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Svaram · Voice-to-Text for India',
     description:
       'Proprietary voice-to-text with prepaid wallet for India. Instant cursor insertion in every app, Indian English and Hinglish tuning, and ₹1/minute pricing.',
+    images: ['/og-image.png'],
   },
   robots: {
     index: true,

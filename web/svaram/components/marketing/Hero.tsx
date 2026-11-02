@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { LoopVideo } from './LoopVideo';
 
 export function Hero() {
   const [activeTab, setActiveTab] = useState<'listening' | 'writing' | 'completed'>('completed');
@@ -136,6 +137,16 @@ export function Hero() {
               </>
             )}
           </div>
+        </div>
+
+        {/* Real Product Hero Loop (VID-02, WEB-06) */}
+        <div className="mt-14 mx-auto max-w-4xl">
+          <LoopVideo
+            name="hero"
+            isHero={true}
+            ariaLabel="Svaram in action: dictating into apps with the floating pill"
+            className="aspect-video w-full"
+          />
         </div>
       </div>
     </section>

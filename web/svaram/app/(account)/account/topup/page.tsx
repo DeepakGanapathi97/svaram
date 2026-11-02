@@ -18,7 +18,7 @@ declare global {
   }
 }
 
-export default function TopupPage() {
+function TopupContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialRupees = Number(searchParams?.get('amount')) || 100;
@@ -227,5 +227,13 @@ export default function TopupPage() {
         </p>
       </div>
     </div>
+  );
+}
+
+export default function TopupPage() {
+  return (
+    <React.Suspense fallback={<div className="p-8 text-center text-sm text-zinc-400">Loading wallet…</div>}>
+      <TopupContent />
+    </React.Suspense>
   );
 }

@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { LoopVideo } from './LoopVideo';
 
 export function PricingTeaser() {
   return (
@@ -70,6 +71,15 @@ export function PricingTeaser() {
               Explore Pricing & Calculator →
             </Link>
           </div>
+        </div>
+
+        {/* Pricing & Wallet Demo Loop (VID-03, WEB-06) */}
+        <div className="mt-12 max-w-2xl mx-auto">
+          <LoopVideo
+            name="pricing"
+            ariaLabel="Transparent prepaid wallet demo"
+            className="aspect-video w-full"
+          />
         </div>
       </div>
     </section>

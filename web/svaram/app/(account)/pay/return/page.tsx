@@ -14,7 +14,7 @@ interface TopupStatus {
   paid_at?: string;
 }
 
-export default function PayReturnPage() {
+function PayReturnContent() {
   const searchParams = useSearchParams();
   const topupId = searchParams?.get('topup_id') || searchParams?.get('order_id');
 
@@ -176,5 +176,13 @@ export default function PayReturnPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function PayReturnPage() {
+  return (
+    <React.Suspense fallback={<div className="p-8 text-center text-sm text-zinc-400">Verifying payment…</div>}>
+      <PayReturnContent />
+    </React.Suspense>
   );
 }

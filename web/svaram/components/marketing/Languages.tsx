@@ -1,4 +1,5 @@
 import React from 'react';
+import { LoopVideo } from './LoopVideo';
 
 const HIGHLIGHTS = [
   {
@@ -45,6 +46,15 @@ export function Languages() {
               <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{item.description}</p>
             </div>
           ))}
+        </div>
+
+        {/* Languages Demo Loop (VID-03, WEB-06) */}
+        <div className="mt-12 max-w-3xl mx-auto">
+          <LoopVideo
+            name="languages"
+            ariaLabel="Hinglish and Indian accent recognition demonstration"
+            className="aspect-video w-full"
+          />
         </div>
       </div>
     </section>

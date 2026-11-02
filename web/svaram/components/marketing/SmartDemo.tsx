@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LoopVideo } from './LoopVideo';
 
 interface Scenario {
   id: string;
@@ -106,6 +107,15 @@ export function SmartDemo() {
               </p>
             </div>
           </div>
+        </div>
+
+        {/* Feature Demo Loop (VID-03, WEB-06) */}
+        <div className="mt-12 max-w-3xl mx-auto">
+          <LoopVideo
+            name="smart-context"
+            ariaLabel="Smart contextual polishing demonstration"
+            className="aspect-video w-full"
+          />
         </div>
       </div>
     </section>
