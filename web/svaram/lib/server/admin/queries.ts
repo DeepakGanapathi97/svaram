@@ -85,6 +85,39 @@ export interface AdminGrowthWeek {
   referrals_awarded: number;
 }
 
+export interface AdminBudgetStatus {
+  month_key: string;
+  trial_referral_cap_paise: number;
+  trial_referral_committed_paise: number;
+  trial_referral_spent_paise: number;
+  fallback_cap_paise: number;
+  fallback_committed_paise: number;
+  fallback_spent_paise: number;
+  trial_referral_pct: number;
+  fallback_pct: number;
+}
+
+export interface AdminRouteCost {
+  route_id: string;
+  event_count: number;
+  billed_seconds: number;
+  cost_micro_usd: number;
+  avg_latency_ms: number;
+  cost_inr: number;
+}
+
+export interface AdminTopUser {
+  user_id: string;
+  email: string;
+  full_name: string;
+  total_seconds: number;
+  total_minutes: number;
+  paid_seconds: number;
+  trial_seconds: number;
+  cost_micro_usd: number;
+  dictation_count: number;
+}
+
 export async function fetchAdminUserList(params: {
   search?: string;
   status?: string;
@@ -174,4 +207,44 @@ export async function fetchAdminGrowth(from?: string, to?: string): Promise<Admi
   }
 
   return (data as AdminGrowthWeek[]) || [];
+}
+
+export async function fetchAdminBudgetStatus(monthKey?: string): Promise<AdminBudgetStatus> {
+  const db = getDbClient();
+  const { data, error } = await db.rpc('admin_budget_status', {
+    p_month_key: monthKey || null,
+  });
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to fetch admin budget status: ${error.message}`);
+  }
+
+  return data as AdminBudgetStatus;
+}
+
+export async function fetchAdminRouteCosts(from?: string, to?: string): Promise<AdminRouteCost[]> {
+  const db = getDbClient();
+  const { data, error } = await db.rpc('admin_route_costs', {
+    p_from: from || null,
+    p_to: to || null,
+  });
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to fetch admin route costs: ${error.message}`);
+  }
+
+  return (data as AdminRouteCost[]) || [];
+}
+
+export async function fetchAdminTopUsers(limit?: number): Promise<AdminTopUser[]> {
+  const db = getDbClient();
+  const { data, error } = await db.rpc('admin_top_users_usage', {
+    p_limit: limit || 20,
+  });
+
+  if (error) {
+    throw new AppError('INTERNAL', `Failed to fetch admin top users: ${error.message}`);
+  }
+
+  return (data as AdminTopUser[]) || [];
 }
