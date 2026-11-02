@@ -229,6 +229,12 @@ public final class AppState: ObservableObject {
     }
 
     // MARK: - Wallet Store Delegation
+    public var walletStore: WalletStore { env.wallet }
+    public var todayMinutesRecorded: Int {
+        Int(env.wallet.todayUsage.audioDurationSeconds / 60.0)
+    }
+    public func openTopUp() { env.wallet.openTopUp() }
+    public func openAccount() { env.wallet.openAccount() }
     public var usageHistory: [UsageEvent] {
         get { env.wallet.usageHistory }
         set { env.wallet.usageHistory = newValue }

@@ -164,30 +164,53 @@ public struct StatusPillView: View {
         }
     }
 
-    // MARK: - Error State with Retry Affordance
+    // MARK: - Error State with Retry / Top-up Affordance (MAC-06)
 
     private func errorPillView(message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
+        let isOutOfMinutes = message.contains("Out of minutes") || message.contains("Top up")
+
+        return HStack(spacing: 8) {
+            Image(systemName: isOutOfMinutes ? "creditcard.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(SvaramTheme.statusWarning)
                 .font(.system(size: 14))
 
-            Text(message.isEmpty ? "Couldn't finish" : message)
-                .font(SvaramTheme.fontSans(size: 12.5, weight: .medium))
-                .foregroundStyle(SvaramTheme.textPrimary)
-                .lineLimit(1)
+            Button {
+                if isOutOfMinutes {
+                    appState.openTopUp()
+                    appState.cancelVoiceSession()
+                }
+            } label: {
+                Text(message.isEmpty ? "Couldn't finish" : message)
+                    .font(SvaramTheme.fontSans(size: 12.5, weight: .medium))
+                    .foregroundStyle(SvaramTheme.textPrimary)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
 
             Spacer(minLength: 4)
 
-            Button("Retry") {
-                appState.retryLastFailedVoiceSession()
+            if isOutOfMinutes {
+                Button("Top up") {
+                    appState.openTopUp()
+                    appState.cancelVoiceSession()
+                }
+                .font(SvaramTheme.fontSans(size: 11, weight: .semibold))
+                .foregroundStyle(SvaramTheme.accentOnFill)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(SvaramTheme.accentFill, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
+                .buttonStyle(.plain)
+            } else {
+                Button("Retry") {
+                    appState.retryLastFailedVoiceSession()
+                }
+                .font(SvaramTheme.fontSans(size: 11, weight: .semibold))
+                .foregroundStyle(SvaramTheme.accentOnFill)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(SvaramTheme.accentFill, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
+                .buttonStyle(.plain)
             }
-            .font(SvaramTheme.fontSans(size: 11, weight: .semibold))
-            .foregroundStyle(SvaramTheme.accentOnFill)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3.5)
-            .background(SvaramTheme.accentFill, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
-            .buttonStyle(.plain)
 
             closeButton
         }

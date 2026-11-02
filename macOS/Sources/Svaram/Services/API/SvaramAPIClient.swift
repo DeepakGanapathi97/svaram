@@ -156,13 +156,9 @@ public final class SvaramAPIClient: @unchecked Sendable {
         guard (200...299).contains(http.statusCode) else {
             if let errEnv = try? JSONDecoder().decode(SvaramErrorEnvelope.self, from: data) {
                 let userMsg = errEnv.error.code.title
-                throw NSError(domain: "SvaramAPIClient", code: http.statusCode, userInfo: [
-                    NSLocalizedDescriptionKey: userMsg,
-                    "errorCode": errEnv.error.code.rawValue,
-                    "retryable": errEnv.error.retryable
-                ])
+                throw SvaramAPIError(code: errEnv.error.code, message: userMsg, retryable: errEnv.error.retryable)
             }
-            throw NSError(domain: "SvaramAPIClient", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Dictation failed (\(http.statusCode))"])
+            throw SvaramAPIError(code: .internalError, message: "Dictation failed (\(http.statusCode))")
         }
 
         let decoded = try JSONDecoder().decode(DictationResponsePayload.self, from: data)
@@ -214,5 +210,41 @@ public final class SvaramAPIClient: @unchecked Sendable {
             request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
             _ = try? await session.data(for: request)
         }
+    }
+
+    // MARK: - Fetch Wallet (/api/v1/wallet)
+
+    public func fetchWalletBalance() async throws -> WalletResponsePayload {
+        if CommandLine.arguments.contains("--validate-ui") {
+            return WalletResponsePayload(
+                trial_seconds: 3600,
+                paid_seconds: 6000,
+                total_seconds: 9600,
+                status: "active",
+                trial_expires_at: nil,
+                is_low_balance: false,
+                display: .init(trial_minutes: 60, paid_minutes: 100, total_minutes: 160, paid_rupees: 100.0)
+            )
+        }
+
+        let token = try await AuthService.shared.refreshSessionIfNeeded()
+        let url = SvaramConfig.apiBaseURL.appendingPathComponent("wallet")
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw SvaramAPIError(code: .internalError, message: "Invalid network response")
+        }
+
+        guard http.statusCode == 200 else {
+            if let errEnv = try? JSONDecoder().decode(SvaramErrorEnvelope.self, from: data) {
+                throw SvaramAPIError(code: errEnv.error.code, message: errEnv.error.message)
+            }
+            throw SvaramAPIError(code: .internalError, message: "Wallet request failed with HTTP \(http.statusCode)")
+        }
+
+        return try JSONDecoder().decode(WalletResponsePayload.self, from: data)
     }
 }

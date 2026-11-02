@@ -1,15 +1,23 @@
 import Foundation
 import Combine
+import AppKit
+import SvaramCore
 
 /// WalletStore manages wallet balances (trial and paid minutes), trial expiry,
-/// and local session usage event persistence.
-/// Dead keys (selectedCurrency, usdToInrRate) are not persisted per MAC-02.
+/// live server balance sync, and local session usage event persistence.
+/// Balances are shown as minutes with rupees beneath; never "credits" per UI/UX §6.3.
 @MainActor
 public final class WalletStore: ObservableObject {
     @Published public var trialMinutesRemaining: Int = 15
     @Published public var paidMinutesRemaining: Int = 0
+    @Published public var totalSecondsRemaining: Int = 900
     @Published public var trialExpiresAt: Date? = nil
+    @Published public var isLoading: Bool = false
+    @Published public var lastSyncDate: Date? = nil
+    @Published public var lastSyncError: String? = nil
     @Published public var usageHistory: [UsageEvent] = []
+
+    private var cancellables = Set<AnyCancellable>()
 
     public var totalMinutesRemaining: Int {
         trialMinutesRemaining + paidMinutesRemaining
@@ -80,10 +88,58 @@ public final class WalletStore: ObservableObject {
         )
     }
 
+    // MARK: - Live Server Balance Sync (MAC-06)
+
+    public func fetchBalance() async {
+        guard !isLoading else { return }
+        isLoading = true
+        lastSyncError = nil
+        do {
+            let payload = try await SvaramAPIClient.shared.fetchWalletBalance()
+            let trialMins = payload.display?.trial_minutes ?? (payload.trial_seconds / 60)
+            let paidMins = payload.display?.paid_minutes ?? (payload.paid_seconds / 60)
+            var expiryDate: Date? = nil
+            if let expStr = payload.trial_expires_at {
+                let iso = ISO8601DateFormatter()
+                expiryDate = iso.date(from: expStr)
+            }
+            self.trialMinutesRemaining = trialMins
+            self.paidMinutesRemaining = paidMins
+            self.totalSecondsRemaining = payload.total_seconds
+            self.trialExpiresAt = expiryDate
+            self.lastSyncDate = Date()
+            self.isLoading = false
+        } catch {
+            self.lastSyncError = error.localizedDescription
+            self.isLoading = false
+        }
+    }
+
     public func updateBalance(trialMinutes: Int, paidMinutes: Int, trialExpiresAt: Date?) {
         self.trialMinutesRemaining = trialMinutes
         self.paidMinutesRemaining = paidMinutes
+        self.totalSecondsRemaining = (trialMinutes + paidMinutes) * 60
         self.trialExpiresAt = trialExpiresAt
+    }
+
+    public func openTopUp() {
+        NSWorkspace.shared.open(SvaramConfig.topUpURL)
+    }
+
+    public func openAccount() {
+        NSWorkspace.shared.open(SvaramConfig.accountURL)
+    }
+
+    public func shouldShowLowBalanceNudge() -> Bool {
+        guard isLowBalance else { return false }
+        let key = "svaram_last_low_balance_nudge_date"
+        let todayStr = ISO8601DateFormatter().string(from: Calendar.current.startOfDay(for: Date()))
+        let lastStr = UserDefaults.standard.string(forKey: key)
+        if lastStr != todayStr {
+            UserDefaults.standard.set(todayStr, forKey: key)
+            return true
+        }
+        return false
     }
 
     public func recordUsageEvent(
@@ -133,6 +189,21 @@ public final class WalletStore: ObservableObject {
     public init(fileURL: URL? = nil) {
         self.customFileURL = fileURL
         loadUsageHistory()
+
+        // Sync balance on window focus / app activation (MAC-06)
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                Task { [weak self] in
+                    await self?.fetchBalance()
+                }
+            }
+            .store(in: &cancellables)
+
+        // Initial launch sync
+        Task { [weak self] in
+            await self?.fetchBalance()
+        }
     }
 
     public func loadUsageHistory() {

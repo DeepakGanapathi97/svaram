@@ -115,49 +115,52 @@ public struct HubSidebar: View {
         .clipShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
     }
 
-    // Live Today Speech Usage Card
+    // Live Prepaid Wallet & Today Speech Usage Card (MAC-06)
     private var sidebarUsageCard: some View {
-        let usage = appState.todayUsage
-        let curr = appState.selectedCurrency
-        let rate = appState.usdToInrRate
+        let minutesLeft = appState.walletStore.totalMinutesRemaining
+        let todayMinutes = appState.todayMinutesRecorded
 
         return Button {
-            appState.selectedTab = .settings
+            appState.selectedTab = .wallet
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(SvaramTheme.statusLive)
+                        .fill(appState.walletStore.isLowBalance ? SvaramTheme.statusWarning : SvaramTheme.statusLive)
                         .frame(width: 7, height: 7)
 
-                    Text("Today's Usage")
+                    Text(appState.walletStore.isLowBalance ? "Low Balance" : "Wallet Balance")
                         .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(SvaramTheme.textPrimary)
+                        .foregroundStyle(appState.walletStore.isLowBalance ? SvaramTheme.statusWarning : SvaramTheme.textPrimary)
 
                     Spacer()
+
+                    Text("Top up →")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(SvaramTheme.accentText)
                 }
 
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(usage.formattedDuration)
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                    Text("\(minutesLeft)")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
                         .foregroundStyle(SvaramTheme.textPrimary)
 
-                    Text("recorded")
-                        .font(.system(size: 10.5, weight: .medium))
+                    Text("min left")
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(SvaramTheme.textMuted)
 
                     Spacer()
 
-                    Text(usage.formattedCost(currency: curr, usdToInrRate: rate))
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(SvaramTheme.accentText)
+                    Text("₹\(minutesLeft)")
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(SvaramTheme.textSecondary)
                 }
 
                 HStack(spacing: 0) {
                     HStack(spacing: 3) {
-                        Image(systemName: "character.bubble")
+                        Image(systemName: "mic.fill")
                             .font(.system(size: 9))
-                        Text("\(usage.totalWords) words")
+                        Text("\(todayMinutes) min today")
                             .font(.system(size: 10, weight: .medium))
                     }
                     .foregroundStyle(SvaramTheme.textSecondary)
@@ -165,9 +168,9 @@ public struct HubSidebar: View {
                     Spacer()
 
                     HStack(spacing: 3) {
-                        Image(systemName: "sparkles")
+                        Image(systemName: "character.bubble")
                             .font(.system(size: 9))
-                        Text("\(usage.polishedCount) polished")
+                        Text("\(appState.todayUsage.totalWords) words")
                             .font(.system(size: 10, weight: .medium))
                     }
                     .foregroundStyle(SvaramTheme.textMuted)
@@ -181,7 +184,7 @@ public struct HubSidebar: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: SvaramTheme.cardRadius)
-                    .strokeBorder(SvaramTheme.borderSubtle, lineWidth: 1)
+                    .strokeBorder(appState.walletStore.isLowBalance ? SvaramTheme.statusWarning.opacity(0.3) : SvaramTheme.borderSubtle, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)
@@ -189,19 +192,19 @@ public struct HubSidebar: View {
 
     private var sidebarMinimalFooter: some View {
         Button {
-            appState.selectedTab = .settings
+            appState.selectedTab = .wallet
         } label: {
             HStack(spacing: 9) {
                 Circle()
-                    .fill(SvaramTheme.statusLive)
+                    .fill(appState.walletStore.isLowBalance ? SvaramTheme.statusWarning : SvaramTheme.statusLive)
                     .frame(width: 7, height: 7)
 
                 VStack(alignment: .leading, spacing: 1.5) {
-                    Text("Svaram Ready")
+                    Text("\(appState.walletStore.totalMinutesRemaining) min left")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(SvaramTheme.textPrimary)
 
-                    Text(appState.selectedHotkey.displayName)
+                    Text("\(appState.todayMinutesRecorded) min today")
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .foregroundStyle(SvaramTheme.textMuted)
                 }

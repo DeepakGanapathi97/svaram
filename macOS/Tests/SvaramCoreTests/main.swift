@@ -123,4 +123,34 @@ do {
     print("  ✔ Consumer error mapping strips vendor names and defines retryability")
 }
 
+// 5. Wallet Response Payload Decoding (MAC-06)
+do {
+    let walletJson = """
+    {
+        "trial_seconds": 3600,
+        "trial_expires_at": "2026-12-02T00:00:00.000Z",
+        "paid_seconds": 6000,
+        "total_seconds": 9600,
+        "is_low_balance": false,
+        "display": {
+            "trial_minutes": 60,
+            "paid_minutes": 100,
+            "total_minutes": 160,
+            "paid_rupees": 100.0
+        },
+        "status": "active"
+    }
+    """.data(using: .utf8)!
+
+    let payload = try JSONDecoder().decode(WalletResponsePayload.self, from: walletJson)
+    assert(payload.trial_seconds == 3600)
+    assert(payload.paid_seconds == 6000)
+    assert(payload.total_seconds == 9600)
+    assert(payload.is_low_balance == false)
+    assert(payload.display?.total_minutes == 160)
+    assert(payload.display?.paid_rupees == 100.0)
+
+    print("  ✔ WalletResponsePayload decodes API v1 wallet response accurately")
+}
+
 print("\nAll SvaramCore tests passed successfully!")

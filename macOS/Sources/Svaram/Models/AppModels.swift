@@ -724,6 +724,7 @@ public enum HubTab: String, CaseIterable, Identifiable {
     case record = "Record"
     case history = "History"
     case dictionaries = "Dictionaries"
+    case wallet = "Wallet"
     case settings = "Settings"
     case howItWorks = "How It Works"
 
@@ -734,6 +735,7 @@ public enum HubTab: String, CaseIterable, Identifiable {
         case .record: return "mic"
         case .history: return "clock.arrow.circlepath"
         case .dictionaries: return "book"
+        case .wallet: return "creditcard"
         case .settings: return "gearshape"
         case .howItWorks: return "questionmark.circle"
         }

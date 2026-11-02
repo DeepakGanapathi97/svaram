@@ -52,6 +52,8 @@ public struct HubRootView: View {
             HistoryTab(appState: appState)
         case .dictionaries:
             DictionaryTab(appState: appState)
+        case .wallet:
+            WalletTab(appState: appState)
         case .settings:
             SettingsTab(appState: appState)
         case .howItWorks:

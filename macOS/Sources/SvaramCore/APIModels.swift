@@ -3,7 +3,7 @@
 
 import Foundation
 
-public enum SvaramErrorCode: String, Codable {
+public enum SvaramErrorCode: String, Codable, Sendable {
     case unauthenticated = "UNAUTHENTICATED"
     case accountPending = "ACCOUNT_PENDING"
     case accountSuspended = "ACCOUNT_SUSPENDED"
@@ -69,6 +69,22 @@ public struct SvaramErrorEnvelope: Codable {
     }
 }
 
+public struct SvaramAPIError: LocalizedError, Sendable {
+    public let code: SvaramErrorCode
+    public let message: String
+    public let retryable: Bool
+
+    public init(code: SvaramErrorCode, message: String, retryable: Bool = false) {
+        self.code = code
+        self.message = message
+        self.retryable = retryable
+    }
+
+    public var errorDescription: String? {
+        message
+    }
+}
+
 public struct DictationResponsePayload: Codable, Equatable {
     public let dictation_id: String
     public let text: String
@@ -94,16 +110,45 @@ public struct WalletResponsePayload: Codable, Equatable {
     public let trial_seconds: Int
     public let paid_seconds: Int
     public let total_seconds: Int
-    public let total_minutes: Double
-    public let status: String
+    public let status: String?
     public let trial_expires_at: String?
-    public let low_balance: Bool
-    public let display: DisplayStrings
+    public let is_low_balance: Bool?
+    public let display: DisplayDetails?
 
-    public struct DisplayStrings: Codable, Equatable {
-        public let trial_minutes_formatted: String
-        public let paid_minutes_formatted: String
-        public let total_minutes_formatted: String
-        public let paid_rupees_formatted: String
+    public struct DisplayDetails: Codable, Equatable {
+        public let trial_minutes: Int?
+        public let paid_minutes: Int?
+        public let total_minutes: Int?
+        public let paid_rupees: Double?
+
+        public init(
+            trial_minutes: Int? = nil,
+            paid_minutes: Int? = nil,
+            total_minutes: Int? = nil,
+            paid_rupees: Double? = nil
+        ) {
+            self.trial_minutes = trial_minutes
+            self.paid_minutes = paid_minutes
+            self.total_minutes = total_minutes
+            self.paid_rupees = paid_rupees
+        }
+    }
+
+    public init(
+        trial_seconds: Int,
+        paid_seconds: Int,
+        total_seconds: Int,
+        status: String? = nil,
+        trial_expires_at: String? = nil,
+        is_low_balance: Bool? = nil,
+        display: DisplayDetails? = nil
+    ) {
+        self.trial_seconds = trial_seconds
+        self.paid_seconds = paid_seconds
+        self.total_seconds = total_seconds
+        self.status = status
+        self.trial_expires_at = trial_expires_at
+        self.is_low_balance = is_low_balance
+        self.display = display
     }
 }

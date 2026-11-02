@@ -8,6 +8,8 @@ public struct SvaramConfig {
     public static let supabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJwaGdxa3B5dWVibnFhb29zc3pnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI1ODQ4NzEsImV4cCI6MjEwODE2MDg3MX0.m1PD9FNq12XXOyFbHOrnyGWaAcWkszRoDHQG3Y3luDQ"
     public static let webConnectURL = URL(string: "https://svaram.app/connect")!
     public static let apiBaseURL = URL(string: "https://svaram.app/api/v1")!
+    public static let topUpURL = URL(string: "https://svaram.in/account/topup")!
+    public static let accountURL = URL(string: "https://svaram.in/account")!
     public static let callbackScheme = "svaram"
     public static let callbackHost = "auth"
     public static let callbackPath = "/callback"

@@ -9,6 +9,8 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
     public var pillController: StatusPillWindowController?
     public var statusItem: NSStatusItem?
     public var hubWindow: NSWindow?
+    private var balanceMenuItem: NSMenuItem?
+    private var topUpMenuItem: NSMenuItem?
     private var modeParentItem: NSMenuItem?
     private var modeMenuItems: [NSMenuItem] = []
     private var togglePillItem: NSMenuItem?
@@ -149,6 +151,26 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
 
         let menu = NSMenu()
 
+        let balanceItem = NSMenuItem(
+            title: "Svaram · \(AppState.shared.walletStore.totalMinutesRemaining) min left",
+            action: nil,
+            keyEquivalent: ""
+        )
+        balanceItem.isEnabled = false
+        menu.addItem(balanceItem)
+        self.balanceMenuItem = balanceItem
+
+        let topUpItem = NSMenuItem(
+            title: "Top up…",
+            action: #selector(topUpAction),
+            keyEquivalent: ""
+        )
+        topUpItem.target = self
+        menu.addItem(topUpItem)
+        self.topUpMenuItem = topUpItem
+
+        menu.addItem(.separator())
+
         let recordItem = NSMenuItem(
             title: "Start / Stop Voice Recording",
             action: #selector(toggleRecordingAction),
@@ -246,6 +268,14 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         }
 
         togglePillItem?.state = AppState.shared.showFloatingPill ? .on : .off
+
+        // Refresh balance in menu bar (MAC-06)
+        let mins = AppState.shared.walletStore.totalMinutesRemaining
+        balanceMenuItem?.title = "Svaram · \(mins) min left"
+    }
+
+    @objc private func topUpAction() {
+        AppState.shared.openTopUp()
     }
 
     @objc private func toggleRecordingAction() {

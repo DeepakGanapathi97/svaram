@@ -174,7 +174,11 @@ extension SessionStore {
                     )
                 }
             } catch {
-                self.pillState = .error(error.localizedDescription)
+                if let apiErr = error as? SvaramAPIError, apiErr.code == .insufficientBalance {
+                    self.pillState = .error("Out of minutes · Top up")
+                } else {
+                    self.pillState = .error(error.localizedDescription)
+                }
                 self.schedulePillReset(after: 4.0)
             }
         }

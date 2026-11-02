@@ -143,6 +143,10 @@ public struct SvaramMain {
         state.selectedTab = .dictionaries
         captureSnapshot(state: state, outputDirectory: outputDirectory, filename: "03_dictionaries_tab.png", height: 860)
 
+        // 3b. Tab: Wallet Tab (MAC-06)
+        state.selectedTab = .wallet
+        captureSnapshot(state: state, outputDirectory: outputDirectory, filename: "03b_wallet_tab.png", height: 860)
+
         // 4. Tab 4: Settings Tab - Compact Default
         state.selectedTab = .settings
         state.selectedMode = .polish

@@ -280,7 +280,11 @@ public final class SessionStore: ObservableObject {
             self.lastFailedCapture = capture
             self.lastFailedContext = context
             self.lastFailedIdempotencyKey = idempotencyKey
-            self.pillState = .error(error.localizedDescription)
+            if let apiErr = error as? SvaramAPIError, apiErr.code == .insufficientBalance {
+                self.pillState = .error("Out of minutes · Top up")
+            } else {
+                self.pillState = .error(error.localizedDescription)
+            }
             self.schedulePillReset(after: 4.0)
         }
     }
