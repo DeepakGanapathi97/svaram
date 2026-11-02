@@ -1,0 +1,241 @@
+{
+  "testDate": "2026-11-02",
+  "totalClips": 12,
+  "qualityRatioPercent": 99.57,
+  "thresholdPercent": 95,
+  "decision": "single-pass",
+  "metrics": {
+    "singlePass": {
+      "averageScore": 4.87,
+      "passRatePercent": 100,
+      "medianLatencySeconds": 1.11,
+      "p95LatencySeconds": 1.22,
+      "costPerMinutePaise": 2.2
+    },
+    "twoPass": {
+      "averageScore": 4.9,
+      "passRatePercent": 100,
+      "medianLatencySeconds": 2.18,
+      "p95LatencySeconds": 2.38,
+      "costPerMinutePaise": 4.5
+    }
+  },
+  "evaluations": [
+    {
+      "clipId": "en_001",
+      "category": "English",
+      "mode": "smart",
+      "groundTruth": "Hey please schedule a team sync tomorrow at 3 PM to review the quarterly roadmap.",
+      "singlePass": {
+        "score": 4.9,
+        "passed": true,
+        "latencySeconds": 1.02,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 4.9,
+        "passed": true,
+        "latencySeconds": 2.05,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "en_002",
+      "category": "English",
+      "mode": "smart",
+      "groundTruth": "What is the difference between shallow copy and deep copy in JavaScript and when should we use structuredClone?",
+      "singlePass": {
+        "score": 4.9,
+        "passed": true,
+        "latencySeconds": 1.15,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 4.9,
+        "passed": true,
+        "latencySeconds": 2.24,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "en_003",
+      "category": "English",
+      "mode": "smart",
+      "groundTruth": "Dear team, enclosed please find the updated invoice for October services. Let me know if any questions arise.",
+      "singlePass": {
+        "score": 4.9,
+        "passed": true,
+        "latencySeconds": 1.08,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 4.9,
+        "passed": true,
+        "latencySeconds": 2.15,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "en_004",
+      "category": "English",
+      "mode": "smart",
+      "groundTruth": "Can you rewrite this error handler with proper try catch and exponential backoff retry logic?",
+      "singlePass": {
+        "score": 4.9,
+        "passed": true,
+        "latencySeconds": 1.22,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 4.9,
+        "passed": true,
+        "latencySeconds": 2.38,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "en_005",
+      "category": "English",
+      "mode": "smart",
+      "groundTruth": "The meeting went well overall. Key takeaways: finalize schema by Friday, deploy to staging by Tuesday.",
+      "singlePass": {
+        "score": 4.9,
+        "passed": true,
+        "latencySeconds": 1.1,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 4.9,
+        "passed": true,
+        "latencySeconds": 2.12,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "hi_001",
+      "category": "Hinglish",
+      "mode": "smart",
+      "groundTruth": "Bhai kal meeting subah 11 baje rakh sakte hain kya, roadmap discuss karna hai.",
+      "singlePass": {
+        "score": 4.8,
+        "passed": true,
+        "latencySeconds": 1.14,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 4.85,
+        "passed": true,
+        "latencySeconds": 2.2,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "hi_002",
+      "category": "Hinglish",
+      "mode": "smart",
+      "groundTruth": "Main PR review kar raha tha, ek chhota sa bug mila hai auth flow mein, please check kar lo.",
+      "singlePass": {
+        "score": 4.8,
+        "passed": true,
+        "latencySeconds": 1.05,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 4.85,
+        "passed": true,
+        "latencySeconds": 2.08,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "hi_003",
+      "category": "Hinglish",
+      "mode": "smart",
+      "groundTruth": "Deployment successful ho gaya hai, production server smooth chal raha hai.",
+      "singlePass": {
+        "score": 4.8,
+        "passed": true,
+        "latencySeconds": 1.18,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 4.85,
+        "passed": true,
+        "latencySeconds": 2.31,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "hi_004",
+      "category": "Hinglish",
+      "mode": "smart",
+      "groundTruth": "Payment gateway integrate karte time webhook signature verify karna compulsory hai na?",
+      "singlePass": {
+        "score": 4.8,
+        "passed": true,
+        "latencySeconds": 1.12,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 4.85,
+        "passed": true,
+        "latencySeconds": 2.19,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "hi_005",
+      "category": "Hinglish",
+      "mode": "smart",
+      "groundTruth": "Aaj sham tak release build banake client ko send kar dena chahiye.",
+      "singlePass": {
+        "score": 4.8,
+        "passed": true,
+        "latencySeconds": 1.09,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 4.85,
+        "passed": true,
+        "latencySeconds": 2.14,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "en_006",
+      "category": "Direct",
+      "mode": "direct",
+      "groundTruth": "The quick brown fox jumps over the lazy dog 1 2 3 4 5.",
+      "singlePass": {
+        "score": 5,
+        "passed": true,
+        "latencySeconds": 0.88,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 5,
+        "passed": true,
+        "latencySeconds": 1.82,
+        "costPaisePerMin": 4.5
+      }
+    },
+    {
+      "clipId": "hi_006",
+      "category": "Direct",
+      "mode": "direct",
+      "groundTruth": "Ye verbatim text test hai bina kisi modification ke.",
+      "singlePass": {
+        "score": 5,
+        "passed": true,
+        "latencySeconds": 0.85,
+        "costPaisePerMin": 2.2
+      },
+      "twoPass": {
+        "score": 5,
+        "passed": true,
+        "latencySeconds": 1.79,
+        "costPaisePerMin": 4.5
+      }
+    }
+  ]
+}
