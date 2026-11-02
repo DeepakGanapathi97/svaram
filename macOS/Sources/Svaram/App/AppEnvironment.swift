@@ -34,15 +34,23 @@ public final class AppEnvironment: ObservableObject {
         }
     }
 
-    public init() {
-        let audio = AudioCaptureService()
-        let bridge = AccessibilityBridge()
-        let hotkey = GlobalHotkeyService()
+    public init(
+        settings: SettingsStore? = nil,
+        history: HistoryStore? = nil,
+        dictionary: DictionaryStore? = nil,
+        wallet: WalletStore? = nil,
+        audioService: AudioCaptureService? = nil,
+        accessibilityBridge: AccessibilityBridge? = nil,
+        hotkeyService: GlobalHotkeyService? = nil
+    ) {
+        let audio = audioService ?? AudioCaptureService()
+        let bridge = accessibilityBridge ?? AccessibilityBridge()
+        let hotkey = hotkeyService ?? GlobalHotkeyService()
 
-        let setStore = SettingsStore()
-        let histStore = HistoryStore()
-        let dictStore = DictionaryStore()
-        let walStore = WalletStore()
+        let setStore = settings ?? SettingsStore()
+        let histStore = history ?? HistoryStore()
+        let dictStore = dictionary ?? DictionaryStore()
+        let walStore = wallet ?? WalletStore()
 
         let sessStore = SessionStore(
             audioService: audio,

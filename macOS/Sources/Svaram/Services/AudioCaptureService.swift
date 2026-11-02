@@ -100,6 +100,8 @@ public final class AudioCaptureService: NSObject, ObservableObject {
     }
 
     public func cancelRecording() {
+        // BUG-01: Only abort and play sound if actively recording; never beep or cancel when idle
+        guard isRecording || audioRecorder != nil else { return }
         if let recorder = audioRecorder {
             recorder.stop()
         }
@@ -107,7 +109,7 @@ public final class AudioCaptureService: NSObject, ObservableObject {
             try? FileManager.default.removeItem(at: fileURL)
         }
         stopRecordingCleanup()
-        // Distinct abort/cancel sound (only plays when cancelling in between)
+        // Distinct abort/cancel sound (only plays when cancelling an active recording)
         NSSound(named: "Pop")?.play()
     }
 

@@ -21,7 +21,12 @@ public final class HistoryStore: ObservableObject {
         }
     }
 
+    private let customFileURL: URL?
+
     private var historyFileURL: URL {
+        if let custom = customFileURL {
+            return custom
+        }
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let dir = appSupport.appendingPathComponent("Svaram", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -36,7 +41,8 @@ public final class HistoryStore: ObservableObject {
         return newURL
     }
 
-    public init() {
+    public init(fileURL: URL? = nil) {
+        self.customFileURL = fileURL
         loadHistory()
     }
 
@@ -48,7 +54,8 @@ public final class HistoryStore: ObservableObject {
             return
         }
 
-        // Seed initial starter examples
+        #if DEBUG
+        // Seed initial starter examples only in DEBUG preview/test builds
         var sample1 = DictationRecord(
             timestamp: Date().addingTimeInterval(-120),
             durationSeconds: 82,
@@ -93,6 +100,10 @@ public final class HistoryStore: ObservableObject {
 
         self.history = [sample1, sample2]
         saveHistory()
+        #else
+        // BUG-06: Release builds start with completely clean unseeded history
+        self.history = []
+        #endif
     }
 
     public func prependHistory(_ record: DictationRecord, retention: HistoryRetentionOption = .sevenDays) {

@@ -5,10 +5,13 @@ import SwiftUI
 import AppKit
 
 @MainActor
-public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     public var pillController: StatusPillWindowController?
     public var statusItem: NSStatusItem?
     public var hubWindow: NSWindow?
+    private var modeParentItem: NSMenuItem?
+    private var modeMenuItems: [NSMenuItem] = []
+    private var togglePillItem: NSMenuItem?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let state = AppState.shared
@@ -173,6 +176,7 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         menu.addItem(.separator())
 
         let modeMenu = NSMenu()
+        modeMenuItems.removeAll()
         for mode in OutputMode.allCases {
             let mItem = NSMenuItem(
                 title: mode.title,
@@ -182,10 +186,12 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
             mItem.representedObject = mode.rawValue
             mItem.target = self
             modeMenu.addItem(mItem)
+            modeMenuItems.append(mItem)
         }
         let modeParent = NSMenuItem(title: "Default Output Style", action: nil, keyEquivalent: "")
         modeParent.submenu = modeMenu
         menu.addItem(modeParent)
+        self.modeParentItem = modeParent
 
         menu.addItem(.separator())
 
@@ -196,6 +202,7 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         )
         togglePillItem.target = self
         menu.addItem(togglePillItem)
+        self.togglePillItem = togglePillItem
 
         menu.addItem(.separator())
 
@@ -207,8 +214,38 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         quitItem.target = self
         menu.addItem(quitItem)
 
+        menu.delegate = self
         item.menu = menu
         self.statusItem = item
+    }
+
+    // MARK: - NSMenuDelegate (BUG-13)
+    public func menuNeedsUpdate(_ menu: NSMenu) {
+        let isSmart = AppState.shared.isSmartContextualPolishingEnabled
+        if isSmart {
+            // BUG-13: Disable style submenu with note "Auto (Smart)" while Smart Contextual is on
+            modeParentItem?.title = "Default Output Style: Auto (Smart)"
+            modeParentItem?.isEnabled = false
+            for item in modeMenuItems {
+                item.isEnabled = false
+                item.state = .off
+            }
+        } else {
+            modeParentItem?.title = "Default Output Style"
+            modeParentItem?.isEnabled = true
+            let currentMode = AppState.shared.selectedMode
+            for item in modeMenuItems {
+                item.isEnabled = true
+                if let raw = item.representedObject as? String,
+                   let mode = OutputMode(rawValue: raw) {
+                    item.state = (mode == currentMode) ? .on : .off
+                } else {
+                    item.state = .off
+                }
+            }
+        }
+
+        togglePillItem?.state = AppState.shared.showFloatingPill ? .on : .off
     }
 
     @objc private func toggleRecordingAction() {

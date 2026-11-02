@@ -7,16 +7,18 @@ import Combine
 /// are excluded from persistence per MAC-02.
 @MainActor
 public final class SettingsStore: ObservableObject {
+    private let defaults: UserDefaults
+
     @Published public var selectedMode: OutputMode {
         didSet {
-            UserDefaults.standard.set(selectedMode.rawValue, forKey: "svara.selectedMode")
+            defaults.set(selectedMode.rawValue, forKey: "svara.selectedMode")
             onModeChanged?(selectedMode)
         }
     }
 
     @Published public var promptStructurePreset: PromptStructurePreset {
         didSet {
-            UserDefaults.standard.set(promptStructurePreset.rawValue, forKey: "svara.promptStructurePreset")
+            defaults.set(promptStructurePreset.rawValue, forKey: "svara.promptStructurePreset")
             if promptStructurePreset != .customTemplate {
                 draftInstructionText = instruction(for: editingMode)
             }
@@ -25,26 +27,26 @@ public final class SettingsStore: ObservableObject {
 
     @Published public var selectedHotkey: HotkeyOption {
         didSet {
-            UserDefaults.standard.set(selectedHotkey.rawValue, forKey: "svara.selectedHotkey")
+            defaults.set(selectedHotkey.rawValue, forKey: "svara.selectedHotkey")
             onHotkeyChanged?(selectedHotkey)
         }
     }
 
     @Published public var autoPasteIntoActiveApp: Bool {
         didSet {
-            UserDefaults.standard.set(autoPasteIntoActiveApp, forKey: "svara.autoPaste")
+            defaults.set(autoPasteIntoActiveApp, forKey: "svara.autoPaste")
         }
     }
 
     @Published public var isOnboardingDismissed: Bool {
         didSet {
-            UserDefaults.standard.set(isOnboardingDismissed, forKey: "svara.onboardingDismissed")
+            defaults.set(isOnboardingDismissed, forKey: "svara.onboardingDismissed")
         }
     }
 
     @Published public var isSmartContextualPolishingEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(isSmartContextualPolishingEnabled, forKey: "svara.isSmartContextualPolishingEnabled")
+            defaults.set(isSmartContextualPolishingEnabled, forKey: "svara.isSmartContextualPolishingEnabled")
         }
     }
 
@@ -54,26 +56,26 @@ public final class SettingsStore: ObservableObject {
 
     @Published public var restoreClipboardAfterPaste: Bool {
         didSet {
-            UserDefaults.standard.set(restoreClipboardAfterPaste, forKey: "svara.restoreClipboard")
+            defaults.set(restoreClipboardAfterPaste, forKey: "svara.restoreClipboard")
         }
     }
 
     @Published public var showFloatingPill: Bool {
         didSet {
-            UserDefaults.standard.set(showFloatingPill, forKey: "svara.showFloatingPill")
+            defaults.set(showFloatingPill, forKey: "svara.showFloatingPill")
             onFloatingPillVisibilityChanged?(showFloatingPill)
         }
     }
 
     @Published public var showDailyStatistics: Bool {
         didSet {
-            UserDefaults.standard.set(showDailyStatistics, forKey: "svara.showDailyStatistics")
+            defaults.set(showDailyStatistics, forKey: "svara.showDailyStatistics")
         }
     }
 
     @Published public var historyRetention: HistoryRetentionOption {
         didSet {
-            UserDefaults.standard.set(historyRetention.rawValue, forKey: "svara.historyRetention")
+            defaults.set(historyRetention.rawValue, forKey: "svara.historyRetention")
             onRetentionChanged?(historyRetention)
         }
     }
@@ -81,7 +83,7 @@ public final class SettingsStore: ObservableObject {
     @Published public var customPrompts: [String: String] = [:] {
         didSet {
             if let data = try? JSONEncoder().encode(customPrompts) {
-                UserDefaults.standard.set(data, forKey: "svara.customPrompts")
+                defaults.set(data, forKey: "svara.customPrompts")
             }
         }
     }
@@ -89,7 +91,7 @@ public final class SettingsStore: ObservableObject {
     @Published public var selectedModePresets: [String: String] = [:] {
         didSet {
             if let data = try? JSONEncoder().encode(selectedModePresets) {
-                UserDefaults.standard.set(data, forKey: "svara.selectedModePresets")
+                defaults.set(data, forKey: "svara.selectedModePresets")
             }
         }
     }
@@ -109,8 +111,8 @@ public final class SettingsStore: ObservableObject {
     public var onRetentionChanged: ((HistoryRetentionOption) -> Void)?
     public var onFloatingPillVisibilityChanged: ((Bool) -> Void)?
 
-    public init() {
-        let defaults = UserDefaults.standard
+    public init(userDefaults: UserDefaults = .standard) {
+        self.defaults = userDefaults
 
         if let modeRaw = defaults.string(forKey: "svara.selectedMode"),
            let mode = OutputMode(rawValue: modeRaw) {
@@ -145,7 +147,12 @@ public final class SettingsStore: ObservableObject {
             self.isSmartContextualPolishingEnabled = defaults.bool(forKey: "svara.isSmartContextualPolishingEnabled")
         }
 
-        self.restoreClipboardAfterPaste = defaults.bool(forKey: "svara.restoreClipboard")
+        if defaults.object(forKey: "svara.restoreClipboard") == nil {
+            // BUG-11: Restore clipboard defaults to true
+            self.restoreClipboardAfterPaste = true
+        } else {
+            self.restoreClipboardAfterPaste = defaults.bool(forKey: "svara.restoreClipboard")
+        }
         self.isOnboardingDismissed = defaults.bool(forKey: "svara.onboardingDismissed")
 
         if defaults.object(forKey: "svara.showFloatingPill") == nil {

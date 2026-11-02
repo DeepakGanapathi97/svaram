@@ -5,19 +5,27 @@ import Combine
 /// Invariants: max 200 terms, max 48 characters per term, no duplicates.
 @MainActor
 public final class DictionaryStore: ObservableObject {
+    private let defaults: UserDefaults
+
     @Published public var dictionaryTerms: [String] = [] {
         didSet {
-            UserDefaults.standard.set(dictionaryTerms, forKey: "svara.dictionaryTerms")
+            defaults.set(dictionaryTerms, forKey: "svara.dictionaryTerms")
         }
     }
 
     @Published public var newDictionaryWord: String = ""
 
-    public init() {
-        if let terms = UserDefaults.standard.stringArray(forKey: "svara.dictionaryTerms") {
+    public init(userDefaults: UserDefaults = .standard) {
+        self.defaults = userDefaults
+        if let terms = defaults.stringArray(forKey: "svara.dictionaryTerms") {
             self.dictionaryTerms = terms
         } else {
+            #if DEBUG
             self.dictionaryTerms = ["Svaram", "Antigravity", "macOS", "SwiftUI", "Playwright"]
+            #else
+            // BUG-06: Release builds start with an empty dictionary
+            self.dictionaryTerms = []
+            #endif
         }
     }
 

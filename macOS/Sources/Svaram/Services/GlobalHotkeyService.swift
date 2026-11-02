@@ -71,7 +71,9 @@ public final class GlobalHotkeyService: ObservableObject {
                 if isHotkeyPhysicallyDown {
                     isHotkeyPhysicallyDown = false
                     sessionStartTime = nil
-                    onCancelRecording?()
+                    if isCurrentlyRecording?() == true {
+                        onCancelRecording?()
+                    }
                 }
                 return
             }
@@ -86,7 +88,9 @@ public final class GlobalHotkeyService: ObservableObject {
                 if isHotkeyPhysicallyDown {
                     isHotkeyPhysicallyDown = false
                     sessionStartTime = nil
-                    onCancelRecording?()
+                    if isCurrentlyRecording?() == true {
+                        onCancelRecording?()
+                    }
                 }
                 return
             }
@@ -94,15 +98,18 @@ public final class GlobalHotkeyService: ObservableObject {
             processTriggerTransition(isDown: isDown)
 
         case .fnGlobe:
-            guard event.keyCode == 63 || event.modifierFlags.contains(.function) != isHotkeyPhysicallyDown else { return }
-            let isDown = event.modifierFlags.contains(.function)
+            // BUG-12: Strictly Fn/Globe key (keyCode 63 only); never trigger on arrows or F-keys with .function
+            guard event.keyCode == 63 else { return }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let isDown = flags.contains(.function)
             processTriggerTransition(isDown: isDown)
         }
     }
 
     private func handleKeyEvent(_ event: NSEvent) {
-        // Escape (keyCode 53) always cancels and closes the pill immediately
+        // BUG-01: Escape (keyCode 53) cancels ONLY while actively recording; no beep or cancel when resting
         if event.type == .keyDown && event.keyCode == 53 {
+            guard isCurrentlyRecording?() == true else { return }
             isHotkeyPhysicallyDown = false
             sessionStartTime = nil
             onCancelRecording?()
@@ -115,7 +122,9 @@ public final class GlobalHotkeyService: ObservableObject {
             if heldSoFar < 0.8 {
                 isHotkeyPhysicallyDown = false
                 sessionStartTime = nil
-                onCancelRecording?()
+                if isCurrentlyRecording?() == true {
+                    onCancelRecording?()
+                }
                 return
             }
         }

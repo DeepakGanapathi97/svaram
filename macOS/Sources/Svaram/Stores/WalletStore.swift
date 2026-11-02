@@ -118,14 +118,20 @@ public final class WalletStore: ObservableObject {
         saveUsageHistory()
     }
 
+    private let customFileURL: URL?
+
     private var usageFileURL: URL {
+        if let custom = customFileURL {
+            return custom
+        }
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let dir = appSupport.appendingPathComponent("Svaram", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("usage.json")
     }
 
-    public init() {
+    public init(fileURL: URL? = nil) {
+        self.customFileURL = fileURL
         loadUsageHistory()
     }
 
@@ -136,6 +142,8 @@ public final class WalletStore: ObservableObject {
             return
         }
 
+        #if DEBUG
+        // Seed usage history only in DEBUG preview/test builds
         let sampleEvent1 = UsageEvent(
             timestamp: Date().addingTimeInterval(-120),
             audioDurationSeconds: 82,
@@ -160,6 +168,10 @@ public final class WalletStore: ObservableObject {
         )
         self.usageHistory = [sampleEvent1, sampleEvent2]
         saveUsageHistory()
+        #else
+        // BUG-06: Release builds start with clean unseeded usage events
+        self.usageHistory = []
+        #endif
     }
 
     public func saveUsageHistory() {
