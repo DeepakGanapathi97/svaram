@@ -109,7 +109,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | WIN-11 | Packaging, signing, updates | [05](05-windows-rebuild.md) | WIN-10, Q-04 | Normal | Both | Review |
 | VID-02 | Hero loop | [06](06-landing-page-and-videos.md) | VID-01, MAC-03, MAC-07 | Normal | Agent | Done |
 | VID-03 | Feature loops | [06](06-landing-page-and-videos.md) | VID-02 | Normal | Agent | Done |
-| VID-04 | Vertical cuts | [06](06-landing-page-and-videos.md) | VID-03 | Normal | Agent | Todo |
+| VID-04 | Vertical cuts | [06](06-landing-page-and-videos.md) | VID-03 | Normal | Agent | Done |
 | VID-05 | Final encode and hand-off | [06](06-landing-page-and-videos.md) | VID-04 | Normal | Agent | Todo |
 | WEB-06 | Embed the videos | [06](06-landing-page-and-videos.md) | VID-05, WEB-02 | Normal | Agent | Todo |
 | MAC-10 | Encrypt local history | [02](02-macos-hosted-and-rebrand.md) | MAC-02 | Normal | Agent | Done |
