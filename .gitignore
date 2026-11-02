@@ -39,7 +39,10 @@ keystore.properties
 # Build artifacts & media
 dist/
 renders/
-videos/
+videos/**/renders/
+videos/**/frames/
+videos/**/audio/
+videos/**/.hyperframes/
 test-results/
 .vercel
 .env*
