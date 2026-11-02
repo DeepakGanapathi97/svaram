@@ -12,28 +12,36 @@ import org.json.JSONArray
 
 class PreferencesManager(context: Context) {
 
-    private val masterKey = MasterKey.Builder(context)
-        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-        .build()
+    // Lazy MasterKey and EncryptedSharedPreferences (AND-01, BUG-16)
+    // Avoids expensive Keystore initialization on the main startup thread.
+    private val masterKey by lazy {
+        MasterKey.Builder(context.applicationContext)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+    }
 
-    private val encryptedPrefs: SharedPreferences = try {
-        EncryptedSharedPreferences.create(
-            context,
-            "svaram_encrypted_prefs",
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    } catch (_: Exception) {
-        context.getSharedPreferences("svaram_fallback_prefs", Context.MODE_PRIVATE)
+    // SEC-19: Stop silent plaintext fallback. Surface error instead.
+    private val encryptedPrefs: SharedPreferences by lazy {
+        try {
+            EncryptedSharedPreferences.create(
+                context.applicationContext,
+                "svaram_encrypted_prefs",
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("PreferencesManager", "SEC-19: Encrypted storage initialization failed", e)
+            throw SecurityException("Secure storage unavailable: ${e.message}", e)
+        }
     }
 
     private val standardPrefs: SharedPreferences =
         context.getSharedPreferences("svaram_general_prefs", Context.MODE_PRIVATE)
 
     // Reactive StateFlows for UI observation
-    private val _apiKeyFlow = MutableStateFlow(getApiKey())
-    val apiKeyFlow: StateFlow<String> = _apiKeyFlow.asStateFlow()
+    private val _apiKeyFlow by lazy { MutableStateFlow(getApiKey()) }
+    val apiKeyFlow: StateFlow<String> get() = _apiKeyFlow.asStateFlow()
 
     private val _activeModeFlow = MutableStateFlow(getActiveMode())
     val activeModeFlow: StateFlow<OutputMode> = _activeModeFlow.asStateFlow()
@@ -55,12 +63,24 @@ class PreferencesManager(context: Context) {
         _themeFlow.value = theme
     }
 
-    // API Key
-    fun getApiKey(): String = encryptedPrefs.getString(KEY_API_KEY, "") ?: ""
+    // API Key (SEC-19: Safe read and strict error surfacing)
+    fun getApiKey(): String {
+        return try {
+            encryptedPrefs.getString(KEY_API_KEY, "") ?: ""
+        } catch (e: Exception) {
+            android.util.Log.e("PreferencesManager", "SEC-19: Failed to read API key from secure storage", e)
+            ""
+        }
+    }
 
     fun setApiKey(key: String) {
-        encryptedPrefs.edit().putString(KEY_API_KEY, key.trim()).apply()
-        _apiKeyFlow.value = key.trim()
+        try {
+            encryptedPrefs.edit().putString(KEY_API_KEY, key.trim()).apply()
+            _apiKeyFlow.value = key.trim()
+        } catch (e: Exception) {
+            android.util.Log.e("PreferencesManager", "SEC-19: Refusing plaintext fallback for secret", e)
+            throw SecurityException("Unable to securely persist secret: ${e.message}", e)
+        }
     }
 
     // Active Model
