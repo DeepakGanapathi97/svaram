@@ -21,6 +21,9 @@ let package = Package(
                 "SvaramCore"
             ],
             path: "macOS/Sources/Svaram",
+            resources: [
+                .process("Resources")
+            ],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),

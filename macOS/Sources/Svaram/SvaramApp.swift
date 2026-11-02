@@ -27,6 +27,7 @@ public struct SvaramMain {
     @MainActor
     private static func captureSnapshot(state: AppState, filename: String, height: CGFloat = 860) {
         let targets = [
+            "/Users/deepakganapathi/Projects/svaram/macOS/ui/\(filename)",
             "/Users/deepakganapathi/Projects/svaram/macos/ui/\(filename)",
             "/Users/deepakganapathi/.gemini/antigravity/brain/3760a9c0-53f9-440d-856d-842a1fa5ee4b/\(filename)"
         ]
@@ -58,6 +59,7 @@ public struct SvaramMain {
     @MainActor
     private static func capturePillSnapshot(state: AppState, filename: String) {
         let targets = [
+            "/Users/deepakganapathi/Projects/svaram/macOS/ui/\(filename)",
             "/Users/deepakganapathi/Projects/svaram/macos/ui/\(filename)",
             "/Users/deepakganapathi/.gemini/antigravity/brain/3760a9c0-53f9-440d-856d-842a1fa5ee4b/\(filename)"
         ]
@@ -93,6 +95,21 @@ public struct SvaramMain {
     private static func runUIValidation() {
         print("==> Running Automated macOS UI Screen Capture & Reference Generation...")
         let state = AppState.shared
+        state.showDailyStatistics = true
+        state.showDailyPricing = true
+
+        if state.todayUsage.audioDurationSeconds < 1.0 {
+            state.recordUsageEvent(
+                audioDurationSeconds: 1701.0,
+                inputTokens: 4200,
+                outputTokens: 2100,
+                wordCount: 3586,
+                isPolished: true,
+                modelSTT: GeminiService.transcriptionModelId,
+                modelRewriter: GeminiService.rewritingModelId,
+                estimatedCostUSD: 0.1453
+            )
+        }
 
         // 1. Tab 1: Record Tab
         state.selectedTab = .record
@@ -279,8 +296,8 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         window.title = ""
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = .white
-        window.appearance = NSAppearance(named: .aqua)
+        window.backgroundColor = NSColor(SvaramTheme.canvasBg)
+        // System dark/light mode appearance is respected (UX-08)
         window.contentViewController = hostingController
         window.center()
         window.isReleasedWhenClosed = false
