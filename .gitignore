@@ -20,6 +20,9 @@ windows/dist/
 .gradle/
 **/build/
 local.properties
+keystore.properties
+*.keystore
+*.jks
 *.apk
 *.aab
 

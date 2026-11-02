@@ -23,36 +23,36 @@ data class SvaramPalette(
 )
 
 val LightSvaramPalette = SvaramPalette(
-    windowBg = EloquentWhite,
-    canvasBg = EloquentCanvasBg,
-    cardBg = EloquentCardBg,
-    cardBorder = EloquentCardBorder,
-    textPrimary = EloquentTextPrimary,
-    textSecondary = EloquentTextSecondary,
-    activePill = EloquentSidebarActivePill,
-    activePillText = EloquentSidebarActiveText,
-    inactiveNavText = EloquentSidebarInactiveText,
-    badgeBg = EloquentBadgeCardBg,
-    badgeStroke = EloquentBadgeCardStroke,
-    accentPrimary = EloquentGoogleBlue,
-    blueRing = EloquentBlueRing,
+    windowBg = SvaramTokens.Colors.BgSurfaceLight,
+    canvasBg = SvaramTokens.Colors.BgCanvasLight,
+    cardBg = SvaramTokens.Colors.BgSurfaceLight,
+    cardBorder = SvaramTokens.Colors.BorderSubtleLight,
+    textPrimary = SvaramTokens.Colors.TextPrimaryLight,
+    textSecondary = SvaramTokens.Colors.TextSecondaryLight,
+    activePill = SvaramTokens.Colors.BgSurfaceRaisedLight,
+    activePillText = SvaramTokens.Colors.AccentTextLight,
+    inactiveNavText = SvaramTokens.Colors.TextMutedLight,
+    badgeBg = SvaramTokens.Colors.BgSurfaceRaisedLight,
+    badgeStroke = SvaramTokens.Colors.BorderSubtleLight,
+    accentPrimary = SvaramTokens.Colors.AccentFillLight,
+    blueRing = SvaramTokens.Colors.BorderStrongLight,
     isDark = false
 )
 
 val DarkSvaramPalette = SvaramPalette(
-    windowBg = DarkWindowBackground,
-    canvasBg = DarkCanvasBg,
-    cardBg = DarkCardBackground,
-    cardBorder = DarkBorderColor,
-    textPrimary = DarkTextPrimary,
-    textSecondary = DarkTextSecondary,
-    activePill = DarkSidebarActivePill,
-    activePillText = DarkSidebarActiveText,
-    inactiveNavText = DarkTextSecondary,
-    badgeBg = DarkBadgeCardBg,
-    badgeStroke = DarkBadgeCardStroke,
-    accentPrimary = Color(0xFF3B82F6),
-    blueRing = Color(0xFF1E293B),
+    windowBg = SvaramTokens.Colors.BgSurfaceDark,
+    canvasBg = SvaramTokens.Colors.BgCanvasDark,
+    cardBg = SvaramTokens.Colors.BgSurfaceDark,
+    cardBorder = SvaramTokens.Colors.BorderSubtleDark,
+    textPrimary = SvaramTokens.Colors.TextPrimaryDark,
+    textSecondary = SvaramTokens.Colors.TextSecondaryDark,
+    activePill = SvaramTokens.Colors.BgSurfaceRaisedDark,
+    activePillText = SvaramTokens.Colors.AccentTextDark,
+    inactiveNavText = SvaramTokens.Colors.TextMutedDark,
+    badgeBg = SvaramTokens.Colors.BgSurfaceRaisedDark,
+    badgeStroke = SvaramTokens.Colors.BorderSubtleDark,
+    accentPrimary = SvaramTokens.Colors.AccentFillDark,
+    blueRing = SvaramTokens.Colors.BorderStrongDark,
     isDark = true
 )
 
@@ -67,7 +67,7 @@ object SvaramTheme {
 
 @Composable
 fun SvaramTheme(
-    darkTheme: Boolean = false, // Defaults to macOS pure white theme as requested!
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val palette = if (darkTheme) DarkSvaramPalette else LightSvaramPalette
