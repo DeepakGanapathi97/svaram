@@ -515,3 +515,14 @@ export function getConsumerModesList(): ConsumerOutputMode[] {
     })),
   }));
 }
+
+export function getModeDefinition(modeId?: string): OutputModeDefinition {
+  const normalized = (modeId || 'smart_contextual').toLowerCase().replace('-', '_');
+  const key = (normalized === 'smart' ? 'smart_contextual' : normalized) as OutputModeId;
+  return OUTPUT_MODES[key] || OUTPUT_MODES.smart_contextual;
+}
+
+export function getStylePreset(modeId: string, presetId: string): ModeStylePreset | undefined {
+  const mode = getModeDefinition(modeId);
+  return mode.presets.find((p) => p.id === presetId);
+}
