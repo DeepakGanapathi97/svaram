@@ -23,6 +23,7 @@ const BANNED_WORDS = [
 
 async function runTests() {
   console.log('Running Suite: Account Page & Wallet Invariants (FND-16)');
+  const projectRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
   // 1. Balance Calculation Invariants matching /api/v1/wallet
   {
@@ -70,7 +71,7 @@ async function runTests() {
     ];
 
     for (const relativePath of filesToCheck) {
-      const fullPath = path.resolve(process.cwd(), relativePath);
+      const fullPath = path.resolve(projectRoot, relativePath);
       const content = fs.readFileSync(fullPath, 'utf8').toLowerCase();
 
       for (const banned of BANNED_WORDS) {
@@ -89,7 +90,7 @@ async function runTests() {
   // 3. Privacy Invariants: Usage History never exposes text or transcripts
   {
     const usageComponentPath = path.resolve(
-      process.cwd(),
+      projectRoot,
       'components/account/UsageHistory.tsx'
     );
     const content = fs.readFileSync(usageComponentPath, 'utf8');

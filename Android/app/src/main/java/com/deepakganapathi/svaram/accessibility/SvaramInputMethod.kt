@@ -6,7 +6,7 @@ import android.os.Build
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
 
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class SvaramInputMethod(
     private val service: AccessibilityService,
     private val onInputStarted: () -> Unit = {},

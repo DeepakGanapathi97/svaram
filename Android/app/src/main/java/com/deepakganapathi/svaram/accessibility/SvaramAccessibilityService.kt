@@ -8,12 +8,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 class SvaramAccessibilityService : AccessibilityService() {
 
     private var activeInputMethod: SvaramInputMethod? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile
     private var lastFocusedPackage: String = ""
@@ -52,9 +55,6 @@ class SvaramAccessibilityService : AccessibilityService() {
                     AccessibilityBridgeService.dispatchFocusEvent(true, pkg)
                 }
             }
-            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
-                AccessibilityBridgeService.dispatchTypingEvent()
-            }
         }
     }
 
@@ -66,9 +66,9 @@ class SvaramAccessibilityService : AccessibilityService() {
         }
     }
 
-    // Android 14+ (API 34+) Hook for Direct InputConnection
+    // Android 13+ (API 33+) Hook for Direct InputConnection
     override fun onCreateInputMethod(): InputMethod {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val im = SvaramInputMethod(
                 service = this,
                 onInputStarted = {
@@ -88,11 +88,14 @@ class SvaramAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * 3-Tier Cascading Text Insertion (Replicates Wispr Flow KeepAliveFirstTextInserter)
+     * 3-Tier Cascading Text Insertion with cursor preservation.
+     * Tier 1: InputMethod.commitText (API 33+)
+     * Tier 2: AccessibilityNodeInfo ACTION_SET_TEXT + ACTION_SET_SELECTION with spliced text
+     * Tier 3: Clipboard paste fallback with clipboard restoration
      */
     fun performCascadingTextInsert(text: String): Boolean {
-        // Tier 1: Try Android 14+ InputMethod direct commit
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        // Tier 1: Try Android 13+ (API 33+) InputMethod direct commit
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val im = activeInputMethod
             if (im != null && im.isInputActive) {
                 val committed = im.commitTextToFocusedEditor(text)
@@ -100,38 +103,69 @@ class SvaramAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Tier 2: Try AccessibilityNodeInfo ACTION_SET_TEXT
+        // Tier 2 & Tier 3: Interacting with AccessibilityNodeInfo
         val root = rootInActiveWindow
         val focusedNode = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?: root?.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
+            ?: findFirstEditableNode(root)
 
         if (focusedNode != null && focusedNode.isEditable) {
-            val args = Bundle().apply {
+            val currentText = focusedNode.text
+            val selStart = focusedNode.textSelectionStart
+            val selEnd = focusedNode.textSelectionEnd
+
+            val splice = TextSpliceUtil.spliceAtCursor(currentText, text, selStart, selEnd)
+
+            val setTextArgs = Bundle().apply {
                 putCharSequence(
                     AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                    text
+                    splice.newText
                 )
             }
-            val setOk = focusedNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-            if (setOk) return true
+            val setOk = focusedNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, setTextArgs)
+            if (setOk) {
+                val selArgs = Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, splice.cursorPosition)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, splice.cursorPosition)
+                }
+                focusedNode.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs)
+                return true
+            }
         }
 
-        // Tier 3: Clipboard Paste Fallback
+        // Tier 3: Clipboard Paste Fallback with restoration
         return copyToClipboardAndPaste(text, focusedNode)
+    }
+
+    private fun findFirstEditableNode(root: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (root == null) return null
+        if (root.isEditable) return root
+        for (i in 0 until root.childCount) {
+            val child = root.getChild(i) ?: continue
+            val found = findFirstEditableNode(child)
+            if (found != null) return found
+        }
+        return null
     }
 
     private fun copyToClipboardAndPaste(text: String, targetNode: AccessibilityNodeInfo?): Boolean {
         return try {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+            val priorClip = if (cm.hasPrimaryClip()) cm.primaryClip else null
+
             val clip = ClipData.newPlainText("Svaram Dictation", text)
             cm.setPrimaryClip(clip)
 
-            if (targetNode != null && targetNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
-                true
-            } else {
-                // Clipboard updated; user can manually paste if accessibility action was rejected
-                false
+            val pasteOk = targetNode?.performAction(AccessibilityNodeInfo.ACTION_PASTE) ?: false
+
+            if (priorClip != null) {
+                mainHandler.postDelayed({
+                    try {
+                        cm.setPrimaryClip(priorClip)
+                    } catch (_: Exception) {}
+                }, 300)
             }
+            pasteOk
         } catch (e: Exception) {
             e.printStackTrace()
             false

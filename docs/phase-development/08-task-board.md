@@ -64,7 +64,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | AND-02 | Compressed audio while recording | [03](03-android-latency-and-hosted.md) | AND-01, FND-04 | High | Agent | Done |
 | AND-03 | Hosted API client and sign-in; remove BYOK | [03](03-android-latency-and-hosted.md) | AND-01, FND-11, FND-13, FND-14 | Normal | Agent | Done |
 | AND-05 | Critical path off the main thread | [03](03-android-latency-and-hosted.md) | AND-03 | Normal | Agent | Done |
-| AND-06 | Insertion at the cursor | [03](03-android-latency-and-hosted.md) | AND-05 | High | Both | Todo |
+| AND-06 | Insertion at the cursor | [03](03-android-latency-and-hosted.md) | AND-05 | High | Both | Done |
 | AND-07 | Session state machine, cancellation, errors | [03](03-android-latency-and-hosted.md) | AND-03 | Normal | Agent | Todo |
 | AND-08 | Service lifecycle and manifest hygiene | [03](03-android-latency-and-hosted.md) | AND-07 | Normal | Agent | Todo |
 | AND-09 | Parity with macOS | [03](03-android-latency-and-hosted.md) | AND-03, FND-13 | Normal | Agent | Todo |

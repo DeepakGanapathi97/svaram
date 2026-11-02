@@ -46,8 +46,7 @@ class SvaramOverlayService : Service() {
         const val ACTION_HIDE_PILL = "com.deepakganapathi.svaram.ACTION_HIDE_PILL"
         private const val NOTIFICATION_CHANNEL_ID = "svaram_overlay_channel"
         private const val NOTIFICATION_ID = 1001
-        var isServiceRunning = false
-            private set
+        var isServiceRunning = false; private set
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -56,14 +55,10 @@ class SvaramOverlayService : Service() {
     private lateinit var database: AppDatabase
     private lateinit var apiClient: SvaramApiClient
     private val audioCapture = AudioCaptureService()
-
     private var overlayContainer: BubbleOverlayContainer? = null
     private var overlayParams: WindowManager.LayoutParams? = null
-
     private val pillStateFlow = MutableStateFlow<PillState>(PillState.Resting)
     private var vibrator: Vibrator? = null
-
-    // IPC to SvaramAccessibilityService
     private var accessibilityBinder: ISvaramAccessibilityService? = null
     private var isBoundToAccessibility = false
 
@@ -90,6 +85,13 @@ class SvaramOverlayService : Service() {
         override fun onServiceDisconnected(name: ComponentName?) {
             accessibilityBinder = null
             isBoundToAccessibility = false
+            scheduleAccessibilityRebind()
+        }
+
+        override fun onBindingDied(name: ComponentName?) {
+            accessibilityBinder = null
+            isBoundToAccessibility = false
+            scheduleAccessibilityRebind()
         }
     }
 
@@ -98,9 +100,7 @@ class SvaramOverlayService : Service() {
         isServiceRunning = true
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val app = application as SvaramApp
-        prefsManager = app.preferencesManager
-        database = app.database
-        apiClient = app.apiClient
+        prefsManager = app.preferencesManager; database = app.database; apiClient = app.apiClient
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
@@ -108,7 +108,6 @@ class SvaramOverlayService : Service() {
         }
         audioCapture.onDurationWarning = { triggerHaptic(HapticType.TICK) }
         audioCapture.onMaxDurationReached = { stopVoiceCaptureAndProcess() }
-
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildForegroundNotification())
         bindToAccessibilityService()
@@ -140,6 +139,14 @@ class SvaramOverlayService : Service() {
         try {
             bindService(Intent(this, AccessibilityBridgeService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
         } catch (_: Exception) {}
+    }
+
+    private fun scheduleAccessibilityRebind() {
+        if (!isServiceRunning) return
+        serviceScope.launch {
+            delay(1000)
+            if (isServiceRunning && !isBoundToAccessibility) bindToAccessibilityService()
+        }
     }
 
     private fun unbindFromAccessibilityService() {
@@ -341,9 +348,7 @@ class SvaramOverlayService : Service() {
     }
 
     private fun cancelVoiceCapture() {
-        audioCapture.cancelRecording()
-        triggerHaptic(HapticType.TICK)
-        pillStateFlow.value = PillState.Resting
+        audioCapture.cancelRecording(); triggerHaptic(HapticType.TICK); pillStateFlow.value = PillState.Resting
     }
 
     private fun dismissPill() = cancelVoiceCapture()
@@ -362,8 +367,7 @@ class SvaramOverlayService : Service() {
             }
             v.vibrate(effect)
         } else {
-            @Suppress("DEPRECATION")
-            v.vibrate(50)
+            @Suppress("DEPRECATION") v.vibrate(50)
         }
     }
 
@@ -380,8 +384,7 @@ class SvaramOverlayService : Service() {
     private fun buildForegroundNotification(): Notification {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val pendingOpenApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), flags)
-        val toggleIntent = Intent(this, SvaramOverlayService::class.java).apply { action = ACTION_TOGGLE_RECORDING }
-        val pendingToggle = PendingIntent.getService(this, 1, toggleIntent, flags)
+        val pendingToggle = PendingIntent.getService(this, 1, Intent(this, SvaramOverlayService::class.java).apply { action = ACTION_TOGGLE_RECORDING }, flags)
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setContentTitle("Svaram Dictation Active")
             .setContentText("Tap to speak or open settings")

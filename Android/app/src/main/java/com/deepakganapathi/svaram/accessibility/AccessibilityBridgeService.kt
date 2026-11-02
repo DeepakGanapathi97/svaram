@@ -8,21 +8,24 @@ import com.deepakganapathi.svaram.ipc.ISvaramCallback
 
 /**
  * Companion AIDL IPC Bridge Service running inside the `:accessibility` process.
- * Matches Wispr Flow's AccessibilityBridgeService pattern: since AccessibilityService.onBind()
- * is final and reserved by the Android OS framework, a secondary service in the same process
- * hosts the AIDL interface and connects directly to the AccessibilityService instance.
+ * Hosts the AIDL interface and connects directly to the AccessibilityService instance.
  */
 class AccessibilityBridgeService : Service() {
 
+    private class CallbackEntry(
+        val callback: ISvaramCallback,
+        val deathRecipient: IBinder.DeathRecipient
+    )
+
     companion object {
-        private val callbacks = mutableListOf<ISvaramCallback>()
+        private val callbackMap = mutableMapOf<IBinder, CallbackEntry>()
         private val callbackLock = Any()
 
         fun dispatchFocusEvent(isFocused: Boolean, pkg: String) {
             synchronized(callbackLock) {
-                callbacks.forEach {
+                callbackMap.values.forEach {
                     try {
-                        it.onFocusStateChanged(isFocused, pkg)
+                        it.callback.onFocusStateChanged(isFocused, pkg)
                     } catch (_: Exception) {}
                 }
             }
@@ -30,9 +33,9 @@ class AccessibilityBridgeService : Service() {
 
         fun dispatchTypingEvent() {
             synchronized(callbackLock) {
-                callbacks.forEach {
+                callbackMap.values.forEach {
                     try {
-                        it.onTypingDetected()
+                        it.callback.onTypingDetected()
                     } catch (_: Exception) {}
                 }
             }
@@ -51,23 +54,32 @@ class AccessibilityBridgeService : Service() {
         }
 
         override fun registerCallback(callback: ISvaramCallback) {
+            val binder = callback.asBinder()
             synchronized(callbackLock) {
-                if (!callbacks.contains(callback)) {
-                    callbacks.add(callback)
+                if (!callbackMap.containsKey(binder)) {
+                    val recipient = IBinder.DeathRecipient {
+                        synchronized(callbackLock) {
+                            val removed = callbackMap.remove(binder)
+                            try {
+                                removed?.callback?.asBinder()?.unlinkToDeath(removed.deathRecipient, 0)
+                            } catch (_: Exception) {}
+                        }
+                    }
                     try {
-                        callback.asBinder().linkToDeath({
-                            synchronized(callbackLock) {
-                                callbacks.remove(callback)
-                            }
-                        }, 0)
+                        binder.linkToDeath(recipient, 0)
+                        callbackMap[binder] = CallbackEntry(callback, recipient)
                     } catch (_: Exception) {}
                 }
             }
         }
 
         override fun unregisterCallback(callback: ISvaramCallback) {
+            val binder = callback.asBinder()
             synchronized(callbackLock) {
-                callbacks.remove(callback)
+                val removed = callbackMap.remove(binder)
+                try {
+                    removed?.callback?.asBinder()?.unlinkToDeath(removed.deathRecipient, 0)
+                } catch (_: Exception) {}
             }
         }
 
@@ -75,4 +87,16 @@ class AccessibilityBridgeService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
+
+    override fun onDestroy() {
+        super.onDestroy()
+        synchronized(callbackLock) {
+            for ((binder, entry) in callbackMap) {
+                try {
+                    binder.unlinkToDeath(entry.deathRecipient, 0)
+                } catch (_: Exception) {}
+            }
+            callbackMap.clear()
+        }
+    }
 }

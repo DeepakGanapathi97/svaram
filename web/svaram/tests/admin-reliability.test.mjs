@@ -7,8 +7,9 @@ async function runTests() {
 
   // 1. Migration Security Verification
   {
+    const projectRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
     const migrationPath = path.resolve(
-      process.cwd(),
+      projectRoot,
       '../../supabase/migrations/20261102000009_admin_reliability.sql'
     );
     const sql = fs.readFileSync(migrationPath, 'utf8');
