@@ -12,12 +12,22 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+data class AudioCaptureResult(
+    val audioData: ByteArray,
+    val durationSeconds: Double,
+    val mimeType: String,
+    val filename: String
+)
+
 class AudioCaptureService {
 
     companion object {
         const val SAMPLE_RATE = 16000
         const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
+        const val MIN_DURATION_SECONDS = 0.6
+        const val WARNING_DURATION_SECONDS = 570.0 // 9m 30s
+        const val MAX_DURATION_SECONDS = 600.0 // 10m
         private const val NOISE_FLOOR_DB = -50.0f
         private const val TARGET_SNR = 30.0f
     }
@@ -28,6 +38,10 @@ class AudioCaptureService {
         private set
 
     private var recordJob: Job? = null
+    private var aacEncoder: AacEncoder? = null
+    private val pcmOutputStream = ByteArrayOutputStream()
+    private var captureStartTime: Long = 0L
+    private var warningTriggered = false
     private var backgroundAudioLevelDB = NOISE_FLOOR_DB
 
     private val _amplitude = MutableStateFlow(0f)
@@ -37,7 +51,11 @@ class AudioCaptureService {
     private val _waveformBars = MutableStateFlow(listOf(0.15f, 0.25f, 0.4f, 0.25f, 0.15f))
     val waveformBars: StateFlow<List<Float>> = _waveformBars.asStateFlow()
 
-    private val pcmOutputStream = ByteArrayOutputStream()
+    private val _recordingDuration = MutableStateFlow(0.0)
+    val recordingDuration: StateFlow<Double> = _recordingDuration.asStateFlow()
+
+    var onDurationWarning: (() -> Unit)? = null
+    var onMaxDurationReached: (() -> Unit)? = null
 
     @SuppressLint("MissingPermission")
     fun startRecording(scope: CoroutineScope): Boolean {
@@ -60,8 +78,20 @@ class AudioCaptureService {
                 return false
             }
 
+            // AND-02: Configure AAC encoder; fall back to PCM if encoder is unavailable
+            aacEncoder = try {
+                AacEncoder(SAMPLE_RATE, 24000, 1).apply { start() }
+            } catch (e: Exception) {
+                android.util.Log.w("AudioCaptureService", "MediaCodec AAC unavailable, falling back to WAV", e)
+                null
+            }
+
             audioRecord = recorder
             pcmOutputStream.reset()
+            captureStartTime = System.currentTimeMillis()
+            warningTriggered = false
+            _recordingDuration.value = 0.0
+
             recorder.startRecording()
             isRecording = true
 
@@ -71,13 +101,32 @@ class AudioCaptureService {
                 while (isActive && isRecording) {
                     val bytesRead = audioRecord?.read(buffer, 0, buffer.size) ?: 0
                     if (bytesRead > 0) {
-                        pcmOutputStream.write(buffer, 0, bytesRead)
+                        if (aacEncoder != null) {
+                            aacEncoder?.encodePcm(buffer, bytesRead, false)
+                        } else {
+                            pcmOutputStream.write(buffer, 0, bytesRead)
+                        }
+
+                        val elapsedSec = (System.currentTimeMillis() - captureStartTime) / 1000.0
+                        _recordingDuration.value = elapsedSec
+
+                        // 30-second warning before 10-minute cap (BUG-10)
+                        if (elapsedSec >= WARNING_DURATION_SECONDS && !warningTriggered) {
+                            warningTriggered = true
+                            onDurationWarning?.invoke()
+                        }
+
+                        // 10-minute maximum cap
+                        if (elapsedSec >= MAX_DURATION_SECONDS) {
+                            onMaxDurationReached?.invoke()
+                            break
+                        }
+
                         val level = calculateNormalizedLevel(buffer, bytesRead)
                         _amplitude.value = level
 
                         tick++
                         if (tick % 2 == 0) {
-                            // Update dynamic 5-bar waveform levels matching macOS animation
                             val b1 = (level * 0.7f + 0.1f).coerceIn(0.1f, 1.0f)
                             val b2 = (level * 0.95f + 0.15f).coerceIn(0.15f, 1.0f)
                             val b3 = (level * 1.2f + 0.2f).coerceIn(0.2f, 1.0f)
@@ -96,9 +145,12 @@ class AudioCaptureService {
         }
     }
 
-    fun stopRecording(): ByteArray {
+    suspend fun stopRecording(): AudioCaptureResult {
         isRecording = false
-        recordJob?.cancel()
+        // BUG-24: cancelAndJoin ensures the last buffer of audio is read before stopping
+        recordJob?.cancelAndJoin()
+        recordJob = null
+
         try {
             audioRecord?.stop()
             audioRecord?.release()
@@ -107,26 +159,45 @@ class AudioCaptureService {
         _amplitude.value = 0f
         _waveformBars.value = listOf(0.15f, 0.25f, 0.4f, 0.25f, 0.15f)
 
-        val pcmData = pcmOutputStream.toByteArray()
-        return WavEncoder.encodePcmToWav(pcmData, SAMPLE_RATE, 1, 16)
+        val duration = Math.max(0.0, (System.currentTimeMillis() - captureStartTime) / 1000.0)
+
+        return if (aacEncoder != null) {
+            val aacData = aacEncoder!!.stopAndGetAac()
+            val finalDuration = Math.max(duration, aacEncoder!!.durationSeconds)
+            aacEncoder = null
+            AudioCaptureResult(
+                audioData = aacData,
+                durationSeconds = finalDuration,
+                mimeType = "audio/aac",
+                filename = "recording.aac"
+            )
+        } else {
+            val pcmData = pcmOutputStream.toByteArray()
+            val wavData = WavEncoder.encodePcmToWav(pcmData, SAMPLE_RATE, 1, 16)
+            AudioCaptureResult(
+                audioData = wavData,
+                durationSeconds = duration,
+                mimeType = "audio/wav",
+                filename = "recording.wav"
+            )
+        }
     }
 
     fun cancelRecording() {
         isRecording = false
         recordJob?.cancel()
+        recordJob = null
         try {
             audioRecord?.stop()
             audioRecord?.release()
         } catch (_: Exception) {}
         audioRecord = null
+        aacEncoder = null
         pcmOutputStream.reset()
         _amplitude.value = 0f
         _waveformBars.value = listOf(0.15f, 0.25f, 0.4f, 0.25f, 0.15f)
     }
 
-    /**
-     * Replicates Wispr Flow's VoiceRecorder meterValue RMS decibel formula
-     */
     private fun calculateNormalizedLevel(buffer: ByteArray, bytesRead: Int): Float {
         if (bytesRead <= 0) return 0.0f
         val sampleCount = bytesRead / 2

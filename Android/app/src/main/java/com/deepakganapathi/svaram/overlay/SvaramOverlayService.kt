@@ -105,12 +105,13 @@ class SvaramOverlayService : Service() {
         prefsManager = app.preferencesManager
         database = app.database
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            vm?.defaultVibrator
+            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         } else {
             @Suppress("DEPRECATION")
             getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
+        audioCapture.onDurationWarning = { triggerHaptic(HapticType.TICK) }
+        audioCapture.onMaxDurationReached = { stopVoiceCaptureAndProcess() }
 
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildForegroundNotification())
@@ -206,21 +207,16 @@ class SvaramOverlayService : Service() {
                 if (event == null) return false
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
-                        initialX = params.x
-                        initialY = params.y
-                        initialTouchX = event.rawX
-                        initialTouchY = event.rawY
+                        initialX = params.x; initialY = params.y
+                        initialTouchX = event.rawX; initialTouchY = event.rawY
                         return false
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dx = (event.rawX - initialTouchX).toInt()
                         val dy = (event.rawY - initialTouchY).toInt()
                         if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
-                            params.x = initialX + dx
-                            params.y = initialY + dy
-                            try {
-                                windowManager.updateViewLayout(container, params)
-                            } catch (_: Exception) {}
+                            params.x = initialX + dx; params.y = initialY + dy
+                            try { windowManager.updateViewLayout(container, params) } catch (_: Exception) {}
                             return true
                         }
                     }
@@ -268,8 +264,18 @@ class SvaramOverlayService : Service() {
         pillStateFlow.value = PillState.Processing(mode.processingStatusText)
 
         serviceScope.launch {
-            val wavBytes = withContext(Dispatchers.IO) {
+            val captureResult = withContext(Dispatchers.IO) {
                 audioCapture.stopRecording()
+            }
+
+            if (captureResult.durationSeconds < 0.6) {
+                pillStateFlow.value = PillState.Error("Hold on, keep talking")
+                triggerHaptic(HapticType.TICK)
+                delay(1500)
+                if (pillStateFlow.value is PillState.Error) {
+                    pillStateFlow.value = PillState.Resting
+                }
+                return@launch
             }
 
             val apiKey = prefsManager.getApiKey()
@@ -282,7 +288,8 @@ class SvaramOverlayService : Service() {
 
             try {
                 val result = geminiService.processAudio(
-                    wavBytes = wavBytes,
+                    audioBytes = captureResult.audioData,
+                    mimeType = captureResult.mimeType,
                     apiKey = apiKey,
                     modelId = modelId,
                     mode = mode,
@@ -304,16 +311,13 @@ class SvaramOverlayService : Service() {
                 }
 
                 // Insert text via Accessibility Service
-                if (prefsManager.isAutoPasteEnabled()) {
-                    val inserted = accessibilityBinder?.insertText(result.structuredOutput) ?: false
-                    triggerHaptic(HapticType.SUCCESS)
-                    pillStateFlow.value = PillState.Completed(
-                        if (inserted) mode.completedStatusText else "Copied to Clipboard"
-                    )
-                } else {
-                    triggerHaptic(HapticType.SUCCESS)
-                    pillStateFlow.value = PillState.Completed("Copied to Clipboard")
-                }
+                triggerHaptic(HapticType.SUCCESS)
+                val inserted = if (prefsManager.isAutoPasteEnabled()) {
+                    accessibilityBinder?.insertText(result.structuredOutput) ?: false
+                } else false
+                pillStateFlow.value = PillState.Completed(
+                    if (inserted) mode.completedStatusText else "Copied to Clipboard"
+                )
 
                 // Auto-dismiss pill after 1.2s matching macOS Svaram
                 delay(1200)
@@ -373,18 +377,10 @@ class SvaramOverlayService : Service() {
     }
 
     private fun buildForegroundNotification(): Notification {
-        val openAppIntent = Intent(this, MainActivity::class.java)
-        val pendingOpenApp = PendingIntent.getActivity(
-            this, 0, openAppIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val toggleIntent = Intent(this, SvaramOverlayService::class.java).apply {
-            action = ACTION_TOGGLE_RECORDING
-        }
-        val pendingToggle = PendingIntent.getService(
-            this, 1, toggleIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val pendingOpenApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), flags)
+        val toggleIntent = Intent(this, SvaramOverlayService::class.java).apply { action = ACTION_TOGGLE_RECORDING }
+        val pendingToggle = PendingIntent.getService(this, 1, toggleIntent, flags)
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setContentTitle("Svaram Dictation Active")
             .setContentText("Tap to speak or open settings")

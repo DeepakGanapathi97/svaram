@@ -52,7 +52,8 @@ class GeminiService {
 
     // Process Voice Audio -> (Verbatim Transcript + Structured Output)
     suspend fun processAudio(
-        wavBytes: ByteArray,
+        audioBytes: ByteArray,
+        mimeType: String = "audio/aac",
         apiKey: String,
         modelId: String,
         mode: OutputMode,
@@ -62,9 +63,9 @@ class GeminiService {
     ): ProcessResult = withContext(Dispatchers.IO) {
         val trimmed = apiKey.trim()
         if (trimmed.isEmpty()) throw Exception("Please set your Gemini API Key in Settings")
-        if (wavBytes.size < 1024) throw Exception("No audio captured. Speak clearly into the microphone.")
+        if (audioBytes.size < 128) throw Exception("No audio captured. Speak clearly into the microphone.")
 
-        val base64Audio = Base64.encodeToString(wavBytes, Base64.NO_WRAP)
+        val base64Audio = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
         val systemPrompt = buildSystemInstruction(mode, customInstruction, appContext, dictionaryTerms)
 
         val directive = """
@@ -89,7 +90,7 @@ class GeminiService {
                     put("parts", JSONArray().apply {
                         put(JSONObject().apply {
                             put("inline_data", JSONObject().apply {
-                                put("mime_type", "audio/wav")
+                                put("mime_type", mimeType)
                                 put("data", base64Audio)
                             })
                         })
