@@ -58,7 +58,7 @@ public final class WalletStore: ObservableObject {
 
         for e in events {
             totalSecs += e.audioDurationSeconds
-            let audioTokens = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: e.audioDurationSeconds)
+            let audioTokens = max(0, Int(e.audioDurationSeconds * 25.0))
             totalTokens += (audioTokens + e.inputTokens + e.outputTokens)
             totalWords += e.wordCount
             totalCost += e.estimatedCostUSD
@@ -92,9 +92,9 @@ public final class WalletStore: ObservableObject {
         outputTokens: Int,
         wordCount: Int = 0,
         isPolished: Bool,
-        modelSTT: String = "gemini-3.5-transcribe",
+        modelSTT: String = "",
         modelRewriter: String? = nil,
-        estimatedCostUSD: Double
+        estimatedCostUSD: Double = 0
     ) {
         let event = UsageEvent(
             audioDurationSeconds: audioDurationSeconds,
@@ -143,9 +143,9 @@ public final class WalletStore: ObservableObject {
             outputTokens: 110,
             wordCount: 205,
             isPolished: true,
-            modelSTT: "gemini-3.5-transcribe",
-            modelRewriter: "gemini-3.5-flash-lite",
-            estimatedCostUSD: GeminiPricingEstimator.calculateCost(audioDurationSeconds: 82, inputTokens: 160, outputTokens: 110, isPolished: true)
+            modelSTT: "",
+            modelRewriter: nil,
+            estimatedCostUSD: 0.007
         )
         let sampleEvent2 = UsageEvent(
             timestamp: Date().addingTimeInterval(-600),
@@ -154,9 +154,9 @@ public final class WalletStore: ObservableObject {
             outputTokens: 90,
             wordCount: 315,
             isPolished: true,
-            modelSTT: "gemini-3.5-transcribe",
-            modelRewriter: "gemini-3.5-flash-lite",
-            estimatedCostUSD: GeminiPricingEstimator.calculateCost(audioDurationSeconds: 126, inputTokens: 140, outputTokens: 90, isPolished: true)
+            modelSTT: "",
+            modelRewriter: nil,
+            estimatedCostUSD: 0.011
         )
         self.usageHistory = [sampleEvent1, sampleEvent2]
         saveUsageHistory()

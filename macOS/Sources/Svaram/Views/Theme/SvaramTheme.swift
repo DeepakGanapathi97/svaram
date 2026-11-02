@@ -23,6 +23,20 @@ public enum SvaramTheme {
     public static var statusWarning: Color { SvaramTokens.Colors.statusWarning }
     public static var pillBg: Color { SvaramTokens.Colors.pillBg }
     public static var focusRing: Color { SvaramTokens.Colors.focusRing }
+    public static var accentSubtle: Color { SvaramTokens.Colors.accentFill.opacity(0.12) }
+    public static var accentBorder: Color { SvaramTokens.Colors.accentFill.opacity(0.24) }
+    public static var textSubtle: Color { SvaramTokens.Colors.textMuted.opacity(0.8) }
+
+    // MARK: - Semantic Typography Helpers
+    public static func fontSerif(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        SvaramFont.display(size: size)
+    }
+    public static func fontSans(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        SvaramFont.body(size: size, weight: weight)
+    }
+    public static func fontMono(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        SvaramFont.mono(size: size, weight: weight)
+    }
 
     // MARK: - Radii
     public static let controlRadius: CGFloat = SvaramTokens.Radius.control

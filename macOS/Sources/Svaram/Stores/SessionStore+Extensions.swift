@@ -1,3 +1,6 @@
+// macOS/Sources/Svaram/Stores/SessionStore+Extensions.swift
+// Quick text transformations and studio text entry helpers (< 100 lines).
+
 import Foundation
 import SwiftUI
 import AppKit
@@ -6,8 +9,8 @@ extension SessionStore {
     public func createCardFromQuickText() {
         let raw = quickComposeText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return }
-        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedKey.isEmpty else {
+
+        guard AuthService.shared.isAuthenticated || CommandLine.arguments.contains("--validate-ui") else {
             settings?.selectedTab = .settings
             return
         }
@@ -25,21 +28,11 @@ extension SessionStore {
                 let out: String
                 if mode == .direct {
                     out = raw
-                } else if mode == .smartContextual {
-                    let smartResult = try await GeminiService.shared.smartTransformText(
-                        sourceText: raw,
-                        apiKey: trimmedKey,
-                        modelId: GeminiService.rewritingModelId,
-                        appContext: currentContext,
-                        dictionaryTerms: terms
-                    )
-                    out = smartResult.transformedText
                 } else {
-                    out = try await GeminiService.shared.transformText(
+                    out = try await SvaramAPIClient.shared.transformText(
                         sourceText: raw,
-                        apiKey: trimmedKey,
-                        modelId: GeminiService.rewritingModelId,
                         targetMode: mode,
+                        appContext: currentContext,
                         customSystemInstruction: customInst,
                         dictionaryTerms: terms
                     )
@@ -48,7 +41,7 @@ extension SessionStore {
                 let rec = DictationRecord(
                     durationSeconds: Double(max(3, raw.split(separator: " ").count / 3)),
                     activeMode: mode,
-                    modelId: GeminiService.transcriptionModelId,
+                    modelId: "",
                     targetAppName: "Svaram Studio",
                     originalTranscript: raw,
                     structuredOutput: out,
@@ -59,23 +52,15 @@ extension SessionStore {
                 self.history?.copyText(out, recordId: rec.id)
 
                 if mode != .direct {
-                    let inToks = GeminiPricingEstimator.estimateTextTokens(text: raw) + 120
-                    let outToks = GeminiPricingEstimator.estimateTextTokens(text: out) + 64
-                    let estCost = GeminiPricingEstimator.calculateCost(
-                        audioDurationSeconds: 0,
-                        inputTokens: inToks,
-                        outputTokens: outToks,
-                        isPolished: true
-                    )
                     self.wallet?.recordUsageEvent(
                         audioDurationSeconds: 0,
-                        inputTokens: inToks,
-                        outputTokens: outToks,
+                        inputTokens: 0,
+                        outputTokens: 0,
                         wordCount: 0,
                         isPolished: true,
-                        modelSTT: GeminiService.transcriptionModelId,
-                        modelRewriter: GeminiService.rewritingModelId,
-                        estimatedCostUSD: estCost
+                        modelSTT: "",
+                        modelRewriter: nil,
+                        estimatedCostUSD: 0
                     )
                 }
             } catch {
@@ -86,33 +71,7 @@ extension SessionStore {
         }
     }
 
-    public func verifyAndSaveApiKey() {
-        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        apiKey = trimmed
-        guard !trimmed.isEmpty else {
-            apiKeyVerificationState = .invalid("API key cannot be empty")
-            return
-        }
-
-        isApiKeySaved = true
-        apiKeyVerificationState = .verifying
-        Task {
-            do {
-                let models = try await GeminiService.shared.verifyApiKey(trimmed)
-                self.fetchedRemoteModels = models.sorted()
-                self.apiKeyVerificationState = .valid(models.count)
-                self.isApiKeySaved = true
-            } catch {
-                self.isApiKeySaved = false
-                self.apiKeyVerificationState = .invalid(error.localizedDescription)
-            }
-        }
-    }
-
-    public func replaceApiKey() {
-        apiKey = ""
-        KeychainHelper.deleteApiKey()
-        isApiKeySaved = false
-        apiKeyVerificationState = .idle
-    }
+    // Deprecated BYOK no-ops maintained for transitional compatibility
+    public func verifyAndSaveApiKey() {}
+    public func replaceApiKey() {}
 }

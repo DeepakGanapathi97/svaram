@@ -18,7 +18,12 @@ public final class AppState: ObservableObject {
     public let env: AppEnvironment
     private var cancellables = Set<AnyCancellable>()
 
-    public typealias VerificationState = SessionStore.VerificationState
+    public enum VerificationState: Equatable {
+        case idle
+        case verifying
+        case valid(Int)
+        case invalid(String)
+    }
 
     // MARK: - Initializer & Store Observation
     public init(env: AppEnvironment? = nil) {
@@ -93,6 +98,10 @@ public final class AppState: ObservableObject {
         get { env.settings.showFloatingPill }
         set { env.settings.showFloatingPill = newValue }
     }
+    public var isOnboardingDismissed: Bool {
+        get { env.settings.isOnboardingDismissed }
+        set { env.settings.isOnboardingDismissed = newValue }
+    }
     public var showDailyStatistics: Bool {
         get { env.settings.showDailyStatistics }
         set { env.settings.showDailyStatistics = newValue }
@@ -163,9 +172,9 @@ public final class AppState: ObservableObject {
     public var showDailyPricing: Bool = true
     public var customModelId: String = ""
     public var useCustomModelId: Bool = false
-    public var selectedModelId: String = "gemini-3.5-transcribe"
-    public var effectiveModelId: String { "gemini-3.5-transcribe" }
-    public func selectModel(_ modelId: String = "gemini-3.5-transcribe") {}
+    public var selectedModelId: String = ""
+    public var effectiveModelId: String { "" }
+    public func selectModel(_ modelId: String = "") {}
     public var selectedCurrency: UsageCurrency = .inr
     public var usdToInrRate: Double = 95.0
     public var isFetchingExchangeRate: Bool = false
@@ -236,9 +245,9 @@ public final class AppState: ObservableObject {
         outputTokens: Int,
         wordCount: Int = 0,
         isPolished: Bool,
-        modelSTT: String = "gemini-3.5-transcribe",
+        modelSTT: String = "",
         modelRewriter: String? = nil,
-        estimatedCostUSD: Double
+        estimatedCostUSD: Double = 0
     ) {
         env.wallet.recordUsageEvent(
             audioDurationSeconds: audioDurationSeconds,
@@ -281,22 +290,11 @@ public final class AppState: ObservableObject {
         get { env.session.isQuickTransforming }
         set { env.session.isQuickTransforming = newValue }
     }
-    public var apiKey: String {
-        get { env.session.apiKey }
-        set { env.session.apiKey = newValue }
-    }
-    public var apiKeyVerificationState: VerificationState {
-        get { env.session.apiKeyVerificationState }
-        set { env.session.apiKeyVerificationState = newValue }
-    }
-    public var fetchedRemoteModels: [String] {
-        get { env.session.fetchedRemoteModels }
-        set { env.session.fetchedRemoteModels = newValue }
-    }
-    public var isApiKeySaved: Bool {
-        get { env.session.isApiKeySaved }
-        set { env.session.isApiKeySaved = newValue }
-    }
+    public var authService: AuthService { env.auth }
+    public var apiKey: String = ""
+    public var apiKeyVerificationState: VerificationState = .idle
+    public var fetchedRemoteModels: [String] = []
+    public var isApiKeySaved: Bool = false
 
     public func previewFloatingPill(duration: Double = 5.0) {
         env.session.previewFloatingPill(duration: duration)
@@ -314,7 +312,7 @@ public final class AppState: ObservableObject {
         env.session.finishVoiceSession()
     }
     public func selectOrGenerateVariant(for recordId: UUID, mode: OutputMode) {
-        env.session.selectOrGenerateVariant(for: recordId, mode: mode)
+        env.session.transformRecord(recordId: recordId, mode: mode)
     }
     public func createCardFromQuickText() {
         env.session.createCardFromQuickText()

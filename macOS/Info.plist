@@ -28,7 +28,20 @@
 	<string>Svaram uses accessibility and system events to read active window context and paste structured prompts at your cursor.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.deepakganapathi.svaram</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>svaram</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Svaram needs microphone access to record your voice and convert it into structured prompts or polished text using your Gemini API key.</string>
+	<string>Svaram needs microphone access to record your voice and convert it into structured prompts or polished text.</string>
 </dict>
 </plist>

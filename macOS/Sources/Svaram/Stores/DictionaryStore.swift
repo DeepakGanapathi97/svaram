@@ -17,7 +17,7 @@ public final class DictionaryStore: ObservableObject {
         if let terms = UserDefaults.standard.stringArray(forKey: "svara.dictionaryTerms") {
             self.dictionaryTerms = terms
         } else {
-            self.dictionaryTerms = ["Svaram", "Gemini 3.8 Flash", "Wispr Flow", "Antigravity", "macOS", "SwiftUI"]
+            self.dictionaryTerms = ["Svaram", "Antigravity", "macOS", "SwiftUI", "Playwright"]
         }
     }
 

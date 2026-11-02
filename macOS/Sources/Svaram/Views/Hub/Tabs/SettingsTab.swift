@@ -28,8 +28,8 @@ public struct SettingsTab: View {
                 // 4. History Retention Section
                 retentionSection
 
-                // 5. API Key (Transition until MAC-04 removes BYOK)
-                apiKeySection
+                // 5. Account Section
+                accountSection
             }
             .padding(28)
         }
@@ -227,59 +227,14 @@ public struct SettingsTab: View {
         )
     }
 
-    private var apiKeySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private var accountSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
             SectionHeader(
-                title: "Gemini API Connection",
-                subtitle: "Transition BYOK credentials (to be replaced by Svaram hosted wallet in MAC-04)"
+                title: "Account & Authorization",
+                subtitle: "Managed hosted account credentials and authentication"
             )
 
-            HStack(spacing: 10) {
-                SecureField("Enter Gemini API Key...", text: $appState.apiKey)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .padding(10)
-                    .background(SvaramTheme.surfaceRaisedBg, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: SvaramTheme.controlRadius)
-                            .strokeBorder(SvaramTheme.borderSubtle, lineWidth: 1)
-                    )
-
-                Button("Verify & Save") {
-                    appState.verifyAndSaveApiKey()
-                }
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(SvaramTheme.accentOnFill)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(SvaramTheme.accentFill, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
-                .buttonStyle(.plain)
-            }
-
-            switch appState.apiKeyVerificationState {
-            case .idle:
-                EmptyView()
-            case .verifying:
-                Text("Verifying API key connection...")
-                    .font(.system(size: 12))
-                    .foregroundStyle(SvaramTheme.textMuted)
-            case .valid:
-                HStack(spacing: 5) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(SvaramTheme.statusSuccess)
-                    Text("API key verified and active.")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(SvaramTheme.statusSuccess)
-                }
-            case .invalid(let err):
-                HStack(spacing: 5) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(SvaramTheme.statusError)
-                    Text(err)
-                        .font(.system(size: 12))
-                        .foregroundStyle(SvaramTheme.statusError)
-                }
-            }
+            AccountStatusCard()
         }
         .padding(20)
         .background(SvaramTheme.surfaceBg, in: RoundedRectangle(cornerRadius: SvaramTheme.cardRadius))
@@ -287,5 +242,63 @@ public struct SettingsTab: View {
             RoundedRectangle(cornerRadius: SvaramTheme.cardRadius)
                 .strokeBorder(SvaramTheme.borderSubtle, lineWidth: 1)
         )
+    }
+}
+
+private struct AccountStatusCard: View {
+    @ObservedObject var authService: AuthService = .shared
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: authService.isAuthenticated ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.xmark")
+                .font(.system(size: 24))
+                .foregroundStyle(authService.isAuthenticated ? SvaramTheme.accentText : SvaramTheme.textMuted)
+
+            VStack(alignment: .leading, spacing: 3) {
+                if authService.isAuthenticated {
+                    Text(authService.currentUser?.email ?? "Signed In")
+                        .font(SvaramTheme.fontSans(size: 13.5, weight: .semibold))
+                        .foregroundStyle(SvaramTheme.textPrimary)
+
+                    Text("Connected to Svaram hosted wallet")
+                        .font(SvaramTheme.fontSans(size: 11.5, weight: .regular))
+                        .foregroundStyle(SvaramTheme.textMuted)
+                } else {
+                    Text("Not signed in")
+                        .font(SvaramTheme.fontSans(size: 13.5, weight: .semibold))
+                        .foregroundStyle(SvaramTheme.textPrimary)
+
+                    Text("Sign in with Google to enable dictation and access your minutes.")
+                        .font(SvaramTheme.fontSans(size: 11.5, weight: .regular))
+                        .foregroundStyle(SvaramTheme.textMuted)
+                }
+            }
+
+            Spacer()
+
+            if authService.isAuthenticated {
+                Button("Sign Out") {
+                    authService.signOut()
+                }
+                .font(SvaramTheme.fontSans(size: 12, weight: .medium))
+                .foregroundStyle(SvaramTheme.textMuted)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(SvaramTheme.surfaceRaisedBg, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
+                .buttonStyle(.plain)
+            } else {
+                Button("Sign In with Google") {
+                    authService.signIn()
+                }
+                .font(SvaramTheme.fontSans(size: 12.5, weight: .semibold))
+                .foregroundStyle(SvaramTheme.accentOnFill)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(SvaramTheme.accentFill, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .background(SvaramTheme.surfaceRaisedBg, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
     }
 }

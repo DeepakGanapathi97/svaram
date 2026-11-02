@@ -36,6 +36,12 @@ public final class SettingsStore: ObservableObject {
         }
     }
 
+    @Published public var isOnboardingDismissed: Bool {
+        didSet {
+            UserDefaults.standard.set(isOnboardingDismissed, forKey: "svara.onboardingDismissed")
+        }
+    }
+
     @Published public var isSmartContextualPolishingEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isSmartContextualPolishingEnabled, forKey: "svara.isSmartContextualPolishingEnabled")
@@ -140,6 +146,7 @@ public final class SettingsStore: ObservableObject {
         }
 
         self.restoreClipboardAfterPaste = defaults.bool(forKey: "svara.restoreClipboard")
+        self.isOnboardingDismissed = defaults.bool(forKey: "svara.onboardingDismissed")
 
         if defaults.object(forKey: "svara.showFloatingPill") == nil {
             self.showFloatingPill = true

@@ -17,6 +17,7 @@ public final class AppEnvironment: ObservableObject {
     public let session: SessionStore
 
     // Platform Services
+    public let auth: AuthService
     public let audioService: AudioCaptureService
     public let accessibilityBridge: AccessibilityBridge
     public let hotkeyService: GlobalHotkeyService
@@ -52,6 +53,7 @@ public final class AppEnvironment: ObservableObject {
             wallet: walStore
         )
 
+        self.auth = AuthService.shared
         self.audioService = audio
         self.accessibilityBridge = bridge
         self.hotkeyService = hotkey

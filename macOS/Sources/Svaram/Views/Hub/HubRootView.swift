@@ -1,15 +1,35 @@
+// macOS/Sources/Svaram/Views/Hub/HubRootView.swift
+// Root container for Svaram hub window: routes onboarding when unauthenticated, or main tabs (< 80 lines).
+
 import SwiftUI
 
-/// HubRootView is the modular root view for the Svaram hub window.
-/// Assembles HubSidebar and the dedicated tabs adhering to Svaram tokens (< 100 lines).
 public struct HubRootView: View {
     @ObservedObject var appState: AppState
+    @ObservedObject var authService: AuthService = .shared
 
     public init(appState: AppState) {
         self.appState = appState
     }
 
     public var body: some View {
+        Group {
+            if !authService.isAuthenticated && !CommandLine.arguments.contains("--validate-ui") && !appState.isOnboardingDismissed {
+                OnboardingHostView(appState: appState) {
+                    appState.isOnboardingDismissed = true
+                }
+            } else {
+                mainHubLayout
+            }
+        }
+        .frame(minWidth: 880, minHeight: 600)
+        .background(SvaramTheme.canvasBg)
+        .onAppear {
+            appState.audioService.refreshPermissionStatus()
+            appState.accessibilityBridge.refreshTrustStatus()
+        }
+    }
+
+    private var mainHubLayout: some View {
         HStack(spacing: 0) {
             HubSidebar(appState: appState)
 
@@ -20,12 +40,6 @@ public struct HubRootView: View {
             detailContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(SvaramTheme.canvasBg)
-        }
-        .frame(minWidth: 880, minHeight: 600)
-        .background(SvaramTheme.canvasBg)
-        .onAppear {
-            appState.audioService.refreshPermissionStatus()
-            appState.accessibilityBridge.refreshTrustStatus()
         }
     }
 

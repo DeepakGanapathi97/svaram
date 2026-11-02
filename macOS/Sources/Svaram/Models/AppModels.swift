@@ -1,63 +1,6 @@
 import Foundation
 @_exported import SvaramCore
 
-// MARK: - Gemini Model Catalog
-public struct GeminiModelInfo: Identifiable, Codable, Hashable {
-    public var id: String { modelId }
-    public let modelId: String
-    public let displayName: String
-    public let badge: String
-    public let subtitle: String
-    public let isRecommended: Bool
-
-    public static let builtInModels: [GeminiModelInfo] = [
-        GeminiModelInfo(
-            modelId: "gemini-3.5-transcribe",
-            displayName: "Gemini 3.5 Transcribe",
-            badge: "Recommended",
-            subtitle: "Dedicated speech-to-text model specifically optimized for Svaram's transcription workflows and smart filler-word removal",
-            isRecommended: true
-        ),
-        GeminiModelInfo(
-            modelId: "gemini-3.8-flash",
-            displayName: "Gemini 3.8 Flash",
-            badge: "Multimodal",
-            subtitle: "Balanced speed, audio understanding, and structured prompt engineering",
-            isRecommended: false
-        ),
-        GeminiModelInfo(
-            modelId: "gemini-3.5-flash-lite",
-            displayName: "Gemini 3.5 Flash-Lite",
-            badge: "Ultra-Fast",
-            subtitle: "Lowest latency & lowest cost 3.5 model for instant voice-to-prompt",
-            isRecommended: false
-        ),
-        GeminiModelInfo(
-            modelId: "gemini-3.1-flash-lite",
-            displayName: "Gemini 3.1 Flash-Lite",
-            badge: "Lightweight",
-            subtitle: "High-frequency, super lightweight model for rapid dictation",
-            isRecommended: false
-        ),
-        GeminiModelInfo(
-            modelId: "gemini-4-argon",
-            displayName: "Gemini 4 Argon",
-            badge: "Max Reasoning",
-            subtitle: "Most powerful reasoning model for turning complex monologues into deep specs",
-            isRecommended: false
-        )
-    ]
-
-    public static var sortedModels: [GeminiModelInfo] {
-        builtInModels.sorted { lhs, rhs in
-            if lhs.isRecommended != rhs.isRecommended {
-                return lhs.isRecommended && !rhs.isRecommended
-            }
-            return false
-        }
-    }
-}
-
 // MARK: - Output / Transform Modes (Google Eloquent Pills + Wispr Flow Prompt Engineer)
 public enum OutputMode: String, CaseIterable, Codable, Identifiable {
     case smartContextual = "smart_contextual"
@@ -117,7 +60,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
         case .polish:
             return "Cleans up spoken dictation by eliminating repeated words/stutters, removing filler words, fixing grammar, and improving flow."
         case .direct:
-            return "Raw speech-to-text directly from Gemini 3.5 Transcribe with zero LLM rewriting. Maximum speed and 0 rewrite tokens consumed."
+            return "Raw speech-to-text with zero rewriting. Maximum speed."
         case .structuredPrompt:
             return "Converts messy spoken thoughts into a structured AI prompt (Objective, Context, Requirements, Output Format)."
         case .keyPoints:
@@ -214,7 +157,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
             return """
             You are Svaram's Smart Polish dictation engine.
             Clean up the user's spoken audio or transcript into natural, grammatically correct, well-written prose ready to paste at their cursor:
-            1. Eliminate stuttered or accidentally repeated words (e.g. "and the and the" -> "and the", "Gemini Gemini" -> "Gemini").
+            1. Eliminate stuttered or accidentally repeated words (e.g. "and the and the" -> "and the", "today today" -> "today").
             2. Remove speech filler words (um, uh, like, you know) and resolve spoken self-corrections.
             3. Fix grammar, punctuation, sentence structure, and capitalization.
             4. Make concise while preserving every detail and the speaker's authentic voice.
@@ -391,7 +334,7 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     id: "smart_auto",
                     title: "Smart Contextual (Adaptive)",
                     badge: "Recommended",
-                    subtitle: "Intelligently adapts formatting based on the destination app and speech semantics. Powered by Gemini 3.5 Flash-Lite.",
+                    subtitle: "Intelligently adapts formatting based on the destination app and speech semantics.",
                     previewExample: "In Antigravity: Keeps questions clean, turns specs into tasks. In Slack: Casual, natural messaging.",
                     systemInstruction: OutputMode.smartContextual.defaultSystemInstruction
                 )
@@ -401,9 +344,9 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                 ModeStylePreset(
                     id: "verbatim",
                     title: "Direct Verbatim (Opt-out of Polishing)",
-                    badge: "0 Rewrite Tokens",
-                    subtitle: "Direct output straight from Gemini 3.5 Transcribe with zero LLM rewriting. Maximum speed, lowest latency, zero rewrite tokens.",
-                    previewExample: "I'm just testing how fast this transcription and the Gemini 3.5 Flash-Lite version is.",
+                    badge: "Direct",
+                    subtitle: "Direct output with zero rewriting. Maximum speed, lowest latency.",
+                    previewExample: "I'm just testing how fast this speech transcription is.",
                     systemInstruction: OutputMode.direct.defaultSystemInstruction
                 )
             ]
@@ -439,7 +382,7 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     Add proper capitalization, commas, and sentence punctuation to the user's speech.
                     Rules:
                     1. Do NOT rewrite or rephrase the user's sentences. Keep their authentic words and phrasing.
-                    2. Eliminate obvious stutter and repeated words (e.g., "and the and the" -> "and the", "Gemini Gemini" -> "Gemini").
+                    2. Eliminate obvious stutter and repeated words (e.g., "and the and the" -> "and the", "test test" -> "test").
                     3. Fix punctuation and capitalization.
                     4. Output ONLY the punctuated text.
                     """
@@ -691,7 +634,7 @@ public struct ActiveAppContext: Codable, Equatable {
         let lower = (bundleId + " " + appName).lowercased()
         if lower.contains("cursor") || lower.contains("vscode") || lower.contains("windsurf") || lower.contains("xcode") || lower.contains("terminal") || lower.contains("iterm") || lower.contains("warp") {
             return "Code / IDE"
-        } else if lower.contains("chatgpt") || lower.contains("claude") || lower.contains("antigravity") || lower.contains("gemini") {
+        } else if lower.contains("chatgpt") || lower.contains("claude") || lower.contains("antigravity") || lower.contains("ai assistant") {
             return "AI Assistant"
         } else if lower.contains("mail") || lower.contains("outlook") || lower.contains("superhuman") || lower.contains("mimestream") {
             return "Email"
@@ -898,7 +841,7 @@ public struct UsageEvent: Codable, Identifiable {
         outputTokens: Int = 0,
         wordCount: Int = 0,
         isPolished: Bool = false,
-        modelSTT: String = "gemini-3.5-transcribe",
+        modelSTT: String = "",
         modelRewriter: String? = nil,
         estimatedCostUSD: Double = 0
     ) {
@@ -931,48 +874,9 @@ public struct UsageEvent: Codable, Identifiable {
             self.wordCount = 0
         }
         isPolished = try container.decodeIfPresent(Bool.self, forKey: .isPolished) ?? false
-        modelSTT = try container.decodeIfPresent(String.self, forKey: .modelSTT) ?? "gemini-3.5-transcribe"
+        modelSTT = try container.decodeIfPresent(String.self, forKey: .modelSTT) ?? ""
         modelRewriter = try container.decodeIfPresent(String.self, forKey: .modelRewriter)
         estimatedCostUSD = try container.decodeIfPresent(Double.self, forKey: .estimatedCostUSD) ?? 0
-    }
-}
-
-public struct GeminiPricingEstimator {
-    // Official Gemini 3.5 Transcribe: ~$0.005 per minute audio = $0.000083333... per second
-    public static let sttCostPerSecond: Double = 0.005 / 60.0
-
-    // Official Gemini 3.5 Flash-Lite:
-    // Input: $0.10 / 1,000,000 tokens = $0.0000001 per token
-    public static let rewriterCostPerInputToken: Double = 0.10 / 1_000_000.0
-    // Output: $0.40 / 1,000,000 tokens = $0.0000004 per token
-    public static let rewriterCostPerOutputToken: Double = 0.40 / 1_000_000.0
-
-    // Audio tokens: roughly 25 tokens per second of speech
-    public static func estimateAudioTokens(durationSeconds: Double) -> Int {
-        return max(0, Int(durationSeconds * 25.0))
-    }
-
-    // Text tokens: standard rough estimate ~ 1 token per 3.8 characters
-    public static func estimateTextTokens(text: String) -> Int {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return 0 }
-        return max(1, Int(Double(trimmed.count) / 3.8))
-    }
-
-    public static func calculateCost(
-        audioDurationSeconds: Double,
-        inputTokens: Int,
-        outputTokens: Int,
-        isPolished: Bool
-    ) -> Double {
-        let audioCost = audioDurationSeconds * sttCostPerSecond
-        let rewriterCost: Double
-        if isPolished {
-            rewriterCost = (Double(inputTokens) * rewriterCostPerInputToken) + (Double(outputTokens) * rewriterCostPerOutputToken)
-        } else {
-            rewriterCost = 0.0
-        }
-        return audioCost + rewriterCost
     }
 }
 

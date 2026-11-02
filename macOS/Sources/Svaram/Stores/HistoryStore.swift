@@ -53,41 +53,41 @@ public final class HistoryStore: ObservableObject {
             timestamp: Date().addingTimeInterval(-120),
             durationSeconds: 82,
             activeMode: .polish,
-            modelId: "gemini-3.5-transcribe",
+            modelId: "",
             targetAppName: "Antigravity",
-            originalTranscript: "uh run this in a loop and create a structured document helping me understand how whisper flow actually works the app I showed in the downloads folder is the very famous whisper flow app I have already shared the idea behind it I want you to create a structured document helping me understand how that works and also let's build a similar app",
-            structuredOutput: "Run this in a loop and create a structured document helping me understand how Wispr Flow actually works. The app I showed in the Downloads folder is the famous Wispr Flow app. I have already shared the idea behind it—create a structured document explaining its architecture, and let's build a native Gemini-powered clone called Svaram.",
+            originalTranscript: "run this in a loop and create a structured document helping me understand how this voice app actually works I want you to create a structured document explaining its architecture and let us build the native client",
+            structuredOutput: "Run this in a loop and create a structured document explaining how this voice app actually works. Document its architecture and help build the native Svaram client.",
             latencyMs: 640
         )
         sample1.variants[OutputMode.structuredPrompt.rawValue] = """
-        **Objective:** Reverse-engineer Wispr Flow for macOS and build a native Gemini-powered clone called **Svaram**.
+        **Objective:** Build the native voice typing application called **Svaram**.
 
         **Context & Key Points:**
-        - Analyze the `Flow-v1.6.1167.dmg` bundle in `~/Downloads` to document how it captures voice, active window context, and formats text without local LLM battery drain.
-        - Build **Svaram** with the clean Google AI Edge Eloquent UI aesthetic.
-        - Pre-configured with Gemini 3.5 Transcribe for speech-to-text and Gemini 3.5 Flash-Lite with minimal thinking for rewriting.
+        - Document how it captures voice, active window context, and formats text without battery drain.
+        - Build **Svaram** with the clean amber waveform aesthetic and token system.
+        - Pre-configured with speech-to-text and smart contextual polishing.
         """
         sample1.variants[OutputMode.keyPoints.rawValue] = """
-        • Reverse-engineer Wispr Flow (`Flow-v1.6.1167.dmg`) and document its cloud vs. local macOS architecture.
-        • Build a native macOS clone named **Svaram** modeled on the Google AI Edge Eloquent interface.
-        • Built-in Gemini 3.5 Transcribe and Gemini 3.5 Flash-Lite with minimal thinking tokens.
+        • Document the native voice typing architecture.
+        • Build the native macOS client named **Svaram**.
+        • Dedicated speech-to-text with smart contextual polishing.
         """
 
         var sample2 = DictationRecord(
             timestamp: Date().addingTimeInterval(-600),
             durationSeconds: 126,
             activeMode: .polish,
-            modelId: "gemini-3.5-transcribe",
+            modelId: "",
             targetAppName: "Cursor",
-            originalTranscript: "in this downloads folder there is an app called flow v1.6 I want you to use reverse engineering skills to check how I can recreate the same app how it works and everything let's understand how this model actually works inside my macbook",
-            structuredOutput: "In the Downloads folder, there is an app called Flow v1.6. Use reverse-engineering skills to inspect how I can recreate the same app, how it works end-to-end, and how its model pipeline operates on my MacBook.",
+            originalTranscript: "let us understand how this works end to end check how the audio pipeline operates and build the unit tests for all state transitions",
+            structuredOutput: "Let's understand how this works end-to-end, inspect how the audio pipeline operates, and build unit tests for all state transitions.",
             latencyMs: 580
         )
         sample2.variants[OutputMode.structuredPrompt.rawValue] = """
-        **Objective:** Inspect `Flow-v1.6.1167.dmg` using static binary & bundle reverse engineering and provide a complete recreation blueprint.
+        **Objective:** Inspect the audio pipeline and verify all state transitions.
 
         **Output Requirements:**
-        - Explain whether any speech or LLM model runs locally on the MacBook.
+        - Verify audio duration and error handling across sessions.
         - Document the global hotkey, non-activating status pill, `AXUIElement` context reader, and `Cmd+V` paste synthesis.
         """
 
