@@ -29,7 +29,7 @@ Every ticket in the phase, in the order to pick them up. Pick the first ticket w
 | FND-10 | Router, provider client, prompt registry | [01](01-foundation-hosted-api.md) | FND-08, FND-09, FND-05 | High | Agent | Todo |
 | FND-11 | Dictations endpoint | [01](01-foundation-hosted-api.md) | FND-04, FND-06, FND-10 | High | Agent | Todo |
 | FND-12 | Transforms endpoint | [01](01-foundation-hosted-api.md) | FND-10, FND-06 | Normal | Agent | Todo |
-| FND-13 | Me, wallet, entries, config | [01](01-foundation-hosted-api.md) | FND-06, FND-09 | Normal | Agent | Todo |
+| FND-13 | Me, wallet, entries, config | [01](01-foundation-hosted-api.md) | FND-06, FND-09 | Normal | Agent | Done |
 | FND-14 | Native sign-in | [01](01-foundation-hosted-api.md) | FND-03 | Normal | Both | Todo |
 | FND-15 | Razorpay top-ups | [01](01-foundation-hosted-api.md) | FND-06, Q-05 | High | Both | Todo |
 | FND-16 | Account page | [01](01-foundation-hosted-api.md) | FND-13, FND-15 | Normal | Agent | Todo |
