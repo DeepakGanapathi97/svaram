@@ -136,7 +136,7 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 - **Fix:** In FND-03, created `web/svaram/lib/server/env.ts` with Zod validation and `import 'server-only'`. `web/svaram/lib/supabase/admin.ts` now uses `getServerEnv().SUPABASE_SECRET_KEY` and refuses to start if missing. All hardcoded keys and URL fallbacks were deleted.
 - **Verify:** Run `npm run build` in `web/svaram` with missing `SUPABASE_SECRET_KEY` to confirm it throws a clean error instead of falling back to anon.
 
-### SEC-07 · High · `Open`: Razorpay webhook can double-credit or credit the wrong user
+### SEC-07 · High · `Fixed (FND-15 / 2026-11-02)`: Razorpay webhook can double-credit or credit the wrong user
 
 - **Where:** live Edge Function `razorpay-webhook` (downloaded 2 Nov 2026; credits on both `payment.captured` and `payment_link.paid` and matches `razorpay.me` payments by email) and the branch `credit_wallet_topup`. The same defects exist in production today.
 - **Problems:**
@@ -145,8 +145,8 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
   3. The fallback reference id is `` `rzp_${Date.now()}` ``, which is never idempotent.
   4. `razorpay.me` payments are matched to users by the **payer-entered email** and by amount tiers. The payer can type anyone's email, and unmatched payments are silently lost.
   5. Refunds and disputes (`refund.processed`, `payment.dispute.*`) are not handled, so a refunded top-up keeps its credits.
-- **Fix:** Use Razorpay **Orders** created by the server and carrying `notes.user_id` and `notes.topup_id`, or payment links with `reference_id = topup_id`. Credit **only** on `payment.captured` (or `order.paid`), keyed by `payment.id`, behind a unique index `(kind, idempotency_key)`. Look the user up from your own `topups` row, never from the payer email. Handle refunds as negative ledger entries, and allow negative balances to be recovered. Remove the `razorpay.me` flow. Verify the signature over the **raw** request body before parsing JSON.
-- **Verify:** Replay the same webhook payload 5 times, and send `payment_link.paid` plus `payment.captured` for one payment. The ledger must contain exactly one credit.
+- **Fix:** In FND-15, implemented server-side Razorpay Orders API (`web/svaram/lib/server/razorpay.ts`) bound to `topups` rows with unique `order_id` in notes. Replaced webhook with `POST /api/v1/webhooks/razorpay`, which verifies HMAC SHA-256 over raw request text before parsing JSON. Handled only `payment.captured` (calls `credit_topup` with `SELECT ... FOR UPDATE` and unique constraint on idempotency key) and `refund.processed` (calls `refund_topup`). Orphan payments lacking `order_id` are logged and ignored, never matched by email.
+- **Verify:** Automated in `web/svaram/tests/topups-fnd15.test.mjs`: replaying webhook 5 times credits exactly once, refund creates proportional debit, and orphan payments lacking `order_id` are safely ignored.
 
 ### SEC-08 · High · `Fixed`: Prompt injection and cost abuse through client-controlled prompts
 
