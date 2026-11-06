@@ -44,12 +44,8 @@ public enum SmartPromptBuilder {
         if mode == .direct || skipPolishing {
             return """
             You are Svaram's high-speed speech-to-text recognition engine.
-            Format your response strictly as:
-            Line 1: [ORIGINAL: <exact verbatim spoken words>]
-            Line 2: [DECISION: Direct]
-            Line 3+: <exact verbatim spoken words>
-
-            Output ONLY the raw verbatim spoken words with standard punctuation and capitalization. Do not summarize, format, or alter the speaker's vocabulary.
+            Transcribe the spoken audio with exact fidelity, standard punctuation, and capitalization.
+            Do NOT include any metadata, tags, labels, or formatting headers. Output ONLY the raw transcript.
             \(dictHint)
             """
         }
@@ -58,10 +54,10 @@ public enum SmartPromptBuilder {
         if mode == .smartContextual {
             return """
             You are Svaram's single-pass speech recognition and intelligent context-aware text polisher for \(appName) (\(category)).
-            First listen to the user's speech, then format your response strictly as:
-            Line 1: [ORIGINAL: <exact verbatim spoken words as heard>]
-            Line 2: [DECISION: <Action Tag>]
-            Line 3+: <Final formatted text>
+            First listen to the user's speech, then format your response strictly as a JSON object with keys:
+            - "original_transcript": "<exact verbatim spoken words as heard>"
+            - "decision": "<Action Tag: Structured Prompt, Clean Question, Chat Message, Executive Email, or Polished Speech>"
+            - "formatted_text": "<Final formatted text ready to paste at cursor with NO tags, prefixes, or metadata>"
 
             Context Directives for \(appName):
             1. In AI Coding Tools & IDEs (Antigravity, Cursor, Xcode, VS Code, Warp, Terminal, Windsurf):
@@ -91,7 +87,7 @@ public enum SmartPromptBuilder {
                  b) CODING INTENT: If speech indicates a coding task or AI prompt -> Format as clean question or structured prompt (Tag: Clean Question or Structured Prompt)
                  c) DEFAULT: Restrained light polish. Remove fillers (um, uh, like, you know, basically) and stutters, fix grammar and punctuation, while strictly retaining the user's exact vocabulary without corporate fluff. (Tag: Polished Speech)
 
-            Output ONLY these sections with no preamble or commentary.
+            Return ONLY the JSON object.
             \(dictHint)
             """
         }
@@ -100,15 +96,15 @@ public enum SmartPromptBuilder {
         let baseInstruction = customInstruction.isEmpty ? mode.defaultSystemInstruction : customInstruction
         return """
         You are Svaram's single-pass speech recognition and styling engine for '\(mode.title)' mode.
-        Format your response strictly as:
-        Line 1: [ORIGINAL: <exact verbatim spoken words as heard>]
-        Line 2: [DECISION: \(mode.title)]
-        Line 3+: <Final transformed text following the style guidelines below>
+        Format your response strictly as a JSON object with keys:
+        - "original_transcript": "<exact verbatim spoken words as heard>"
+        - "decision": "\(mode.title)"
+        - "formatted_text": "<Final transformed text following the style guidelines below with NO tags or metadata>"
 
         Style Guidelines:
         \(baseInstruction)
 
-        Output ONLY these sections with no preamble or commentary.
+        Return ONLY the JSON object.
         \(dictHint)
         """
     }
@@ -129,6 +125,21 @@ public enum SmartPromptBuilder {
             )
         }
 
+        // Branch 1: Try JSON Parsing
+        if let jsonData = extractJSONData(from: trimmed),
+           let json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] {
+            let orig = (json["original_transcript"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let tag = (json["decision"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? fallbackMode.title
+            let formatted = (json["formatted_text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+            let cleanFormatted = sanitizeOutput(formatted)
+            let finalStructured = cleanFormatted.isEmpty ? (orig.isEmpty ? trimmed : orig) : cleanFormatted
+            let finalOriginal = orig.isEmpty ? finalStructured : orig
+
+            return buildResult(original: finalOriginal, structured: finalStructured, tag: tag, appName: appName)
+        }
+
+        // Branch 2: Freeform / Tagged Text Parser with aggressive sanitization
         var originalTranscript = ""
         var actionTag = fallbackMode.title
         var contentLines: [String] = []
@@ -136,25 +147,94 @@ public enum SmartPromptBuilder {
         let lines = trimmed.components(separatedBy: .newlines)
         for line in lines {
             let lineTrimmed = line.trimmingCharacters(in: .whitespaces)
-            if lineTrimmed.hasPrefix("[ORIGINAL:") && lineTrimmed.hasSuffix("]") {
-                let start = lineTrimmed.index(lineTrimmed.startIndex, offsetBy: "[ORIGINAL:".count)
-                let end = lineTrimmed.index(before: lineTrimmed.endIndex)
-                originalTranscript = String(lineTrimmed[start..<end]).trimmingCharacters(in: .whitespaces)
-            } else if lineTrimmed.hasPrefix("[DECISION:") && lineTrimmed.hasSuffix("]") {
-                let start = lineTrimmed.index(lineTrimmed.startIndex, offsetBy: "[DECISION:".count)
-                let end = lineTrimmed.index(before: lineTrimmed.endIndex)
-                actionTag = String(lineTrimmed[start..<end]).trimmingCharacters(in: .whitespaces)
-            } else {
-                contentLines.append(line)
+
+            // Detect and extract [ORIGINAL: ...] or Line 1: [ORIGINAL: ...]
+            if let origMatch = extractTagValue(lineTrimmed, prefix: "ORIGINAL:") {
+                originalTranscript = origMatch
+                continue
             }
+
+            // Detect and extract [DECISION: ...] or Line 2: [DECISION: ...]
+            if let decMatch = extractTagValue(lineTrimmed, prefix: "DECISION:") {
+                actionTag = decMatch
+                continue
+            }
+
+            // Skip template lines like "Line 1: ...", "Line 2: ...", "Line 3+: ..."
+            if isTemplatePlaceholder(lineTrimmed) {
+                continue
+            }
+
+            contentLines.append(line)
         }
 
-        let structuredOutput = contentLines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalStructured = structuredOutput.isEmpty ? (originalTranscript.isEmpty ? trimmed : originalTranscript) : structuredOutput
+        let rawStructured = contentLines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanStructured = sanitizeOutput(rawStructured)
+        let finalStructured = cleanStructured.isEmpty ? (originalTranscript.isEmpty ? trimmed : originalTranscript) : cleanStructured
         let finalOriginal = originalTranscript.isEmpty ? finalStructured : originalTranscript
 
+        return buildResult(original: finalOriginal, structured: finalStructured, tag: actionTag, appName: appName)
+    }
+
+    // MARK: - Sanitization & Helper Methods
+    private static func extractJSONData(from text: String) -> Data? {
+        if text.hasPrefix("{") && text.hasSuffix("}") {
+            return text.data(using: .utf8)
+        }
+        if let firstBrace = text.firstIndex(of: "{"),
+           let lastBrace = text.lastIndex(of: "}"),
+           firstBrace < lastBrace {
+            let sub = text[firstBrace...lastBrace]
+            return String(sub).data(using: .utf8)
+        }
+        return nil
+    }
+
+    private static func extractTagValue(_ line: String, prefix: String) -> String? {
+        guard let range = line.range(of: prefix) else { return nil }
+        var after = line[range.upperBound...].trimmingCharacters(in: .whitespaces)
+        if after.hasSuffix("]") {
+            after = String(after.dropLast()).trimmingCharacters(in: .whitespaces)
+        }
+        return after.isEmpty ? nil : after
+    }
+
+    private static func isTemplatePlaceholder(_ line: String) -> Bool {
+        let lower = line.lowercased()
+        if lower.hasPrefix("line 1:") || lower.hasPrefix("line 2:") || lower.hasPrefix("line 3:") || lower.hasPrefix("line 3+:") {
+            return true
+        }
+        return false
+    }
+
+    public static func sanitizeOutput(_ text: String) -> String {
+        var result = text
+        let patterns = [
+            #"(?m)^Line\s*\d+\s*:\s*\[(ORIGINAL|DECISION):.*?\]\s*$"#,
+            #"(?m)^\[(ORIGINAL|DECISION):.*?\]\s*$"#,
+            #"(?m)^Line\s*\d+\+?\s*:\s*"#
+        ]
+        for pat in patterns {
+            if let regex = try? NSRegularExpression(pattern: pat, options: []) {
+                result = regex.stringByReplacingMatches(
+                    in: result,
+                    options: [],
+                    range: NSRange(location: 0, length: result.utf16.count),
+                    withTemplate: ""
+                )
+            }
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func buildResult(
+        original: String,
+        structured: String,
+        tag: String,
+        appName: String
+    ) -> SinglePassResult {
         let icon: String
-        let tagLower = actionTag.lowercased()
+        let tagLower = tag.lowercased()
         if tagLower.contains("question") {
             icon = "⚡"
         } else if tagLower.contains("prompt") || tagLower.contains("task") || tagLower.contains("spec") {
@@ -173,13 +253,13 @@ public enum SmartPromptBuilder {
         if tagLower.contains("direct") {
             displayStatus = "⚡ Direct • Pasted!"
         } else {
-            displayStatus = "\(icon) \(appName) • \(actionTag)"
+            displayStatus = "\(icon) \(appName) • \(tag)"
         }
 
         return SinglePassResult(
-            originalTranscript: finalOriginal,
-            structuredOutput: finalStructured,
-            actionTag: actionTag,
+            originalTranscript: original,
+            structuredOutput: structured,
+            actionTag: tag,
             displayStatus: displayStatus
         )
     }

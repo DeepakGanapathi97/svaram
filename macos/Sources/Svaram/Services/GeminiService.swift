@@ -114,12 +114,14 @@ public actor GeminiService {
         let base64Audio = wavData.base64EncodedString()
         let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
 
+        let isSmartOrStyled = (mode != .direct && !skipPolishing)
         let rawResponse = try await executeGenerateContent(
             apiKey: trimmedKey,
             modelId: effectiveModel,
             systemInstruction: systemInstruction,
             base64Audio: base64Audio,
-            userText: "Transcribe and format this speech."
+            userText: isSmartOrStyled ? "Process this speech." : "Transcribe this audio.",
+            responseMimeType: isSmartOrStyled ? "application/json" : nil
         )
 
         guard !rawResponse.isEmpty else {
@@ -167,7 +169,8 @@ public actor GeminiService {
             modelId: effectiveModel,
             systemInstruction: systemInstruction,
             base64Audio: nil,
-            userText: sourceText
+            userText: sourceText,
+            responseMimeType: "application/json"
         )
 
         let parsed = SmartPromptBuilder.parseResponse(
@@ -230,7 +233,8 @@ public actor GeminiService {
         modelId: String,
         systemInstruction: String,
         base64Audio: String?,
-        userText: String
+        userText: String,
+        responseMimeType: String? = nil
     ) async throws -> String {
         let encodedModel = modelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? modelId
         let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):generateContent")!
@@ -250,6 +254,14 @@ public actor GeminiService {
         }
         userParts.append(["text": userText])
 
+        var genConfig: [String: Any] = [
+            "temperature": 0.15,
+            "maxOutputTokens": 2048
+        ]
+        if let mime = responseMimeType {
+            genConfig["responseMimeType"] = mime
+        }
+
         var body: [String: Any] = [
             "contents": [
                 [
@@ -257,10 +269,7 @@ public actor GeminiService {
                     "parts": userParts
                 ]
             ],
-            "generationConfig": [
-                "temperature": 0.15,
-                "maxOutputTokens": 2048
-            ]
+            "generationConfig": genConfig
         ]
 
         if !systemInstruction.isEmpty {

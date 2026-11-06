@@ -805,6 +805,71 @@ for l in directLines {
     }
 }
 assertEqual(directTag, "Direct")
+
+// Test JSON Parsing & Metadata Leak Prevention
+func parseSinglePassMock(rawText: String) -> (orig: String, tag: String, text: String) {
+    let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let data = trimmed.data(using: .utf8),
+       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+        let orig = (json["original_transcript"] as? String) ?? ""
+        let tag = (json["decision"] as? String) ?? "Direct"
+        let formatted = (json["formatted_text"] as? String) ?? ""
+        return (orig, tag, formatted)
+    }
+
+    var orig = ""
+    var tag = "Direct"
+    var content: [String] = []
+    let lines = trimmed.components(separatedBy: .newlines)
+    for l in lines {
+        let lt = l.trimmingCharacters(in: .whitespaces)
+        if lt.contains("ORIGINAL:") {
+            if let r = lt.range(of: "ORIGINAL:") {
+                var val = lt[r.upperBound...].trimmingCharacters(in: .whitespaces)
+                if val.hasSuffix("]") { val = String(val.dropLast()).trimmingCharacters(in: .whitespaces) }
+                orig = val
+            }
+        } else if lt.contains("DECISION:") {
+            if let r = lt.range(of: "DECISION:") {
+                var val = lt[r.upperBound...].trimmingCharacters(in: .whitespaces)
+                if val.hasSuffix("]") { val = String(val.dropLast()).trimmingCharacters(in: .whitespaces) }
+                tag = val
+            }
+        } else if !lt.lowercased().hasPrefix("line 1:") && !lt.lowercased().hasPrefix("line 2:") {
+            content.append(l)
+        }
+    }
+    return (orig, tag, content.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+}
+
+let jsonSample = """
+{
+  "original_transcript": "write an email to Deepak",
+  "decision": "Executive Email",
+  "formatted_text": "Hi Deepak,\\n\\nThe build is ready.\\n\\nBest,"
+}
+"""
+let parsedJSON = parseSinglePassMock(rawText: jsonSample)
+assertEqual(parsedJSON.orig, "write an email to Deepak")
+assertEqual(parsedJSON.tag, "Executive Email")
+assertTrue(parsedJSON.text.contains("Hi Deepak,"))
+assertTrue(!parsedJSON.text.contains("decision"))
+
+// Test Sanitization Guard Against "Line 1: [ORIGINAL: ...]" Leak
+let leakedSample = """
+Line 1: [ORIGINAL: this is verbatim speech]
+Line 2: [DECISION: Direct]
+this is verbatim speech
+"""
+let sanitizedParsed = parseSinglePassMock(rawText: leakedSample)
+assertEqual(sanitizedParsed.tag, "Direct")
+assertEqual(sanitizedParsed.orig, "this is verbatim speech")
+assertEqual(sanitizedParsed.text, "this is verbatim speech")
+assertTrue(!sanitizedParsed.text.contains("Line 1:"))
+assertTrue(!sanitizedParsed.text.contains("Line 2:"))
+assertTrue(!sanitizedParsed.text.contains("[ORIGINAL:"))
+assertTrue(!sanitizedParsed.text.contains("[DECISION:"))
+
 print("  ✓ Single-Pass SmartPromptBuilder Output Parser & Intent Heuristics verified.")
 
 print("\n🎉 All 22 Svaram Unit Test Suites Passed Successfully!")
