@@ -632,19 +632,6 @@ public final class AppState: ObservableObject {
                     self.lastOutputText = output
                 }
 
-                let record = DictationRecord(
-                    durationSeconds: capture.duration,
-                    activeMode: currentMode,
-                    modelId: currentModel,
-                    targetAppName: currentContext.appName,
-                    originalTranscript: result.originalTranscript,
-                    structuredOutput: output,
-                    latencyMs: latencyMs
-                )
-                await MainActor.run {
-                    self.prependHistory(record)
-                }
-
                 // Track live usage & estimated billing using single-model Gemini 3.5 Flash-Lite rates
                 let audioToks = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: capture.duration)
                 let spokenWords = max(
@@ -678,7 +665,20 @@ public final class AppState: ObservableObject {
                     isPolished: !shouldSkip
                 )
 
+                let record = DictationRecord(
+                    durationSeconds: capture.duration,
+                    activeMode: currentMode,
+                    modelId: currentModel,
+                    targetAppName: currentContext.appName,
+                    originalTranscript: result.originalTranscript,
+                    structuredOutput: output,
+                    latencyMs: latencyMs,
+                    promptTokens: promptTokens,
+                    candidateTokens: candidateTokens,
+                    estimatedCostUSD: estCost
+                )
                 await MainActor.run {
+                    self.prependHistory(record)
                     self.recordUsageEvent(
                         audioDurationSeconds: capture.duration,
                         inputTokens: additionalInputTokens,

@@ -458,6 +458,8 @@ public struct HubWindowView: View {
                             ForEach(section.items) { record in
                                 EloquentHistoryCard(
                                     record: record,
+                                    currency: appState.selectedCurrency,
+                                    usdToInrRate: appState.usdToInrRate,
                                     isTransforming: appState.transformingRecordId == record.id,
                                     isCopied: appState.copiedRecordId == record.id,
                                     onCopy: { appState.copyRecord(record) },
@@ -697,6 +699,8 @@ public struct HubWindowView: View {
 
                         EloquentHistoryCard(
                             record: latest,
+                            currency: appState.selectedCurrency,
+                            usdToInrRate: appState.usdToInrRate,
                             isTransforming: appState.transformingRecordId == latest.id,
                             isCopied: appState.copiedRecordId == latest.id,
                             onCopy: { appState.copyRecord(latest) },
@@ -1067,8 +1071,8 @@ public struct HubWindowView: View {
                     let curr = appState.selectedCurrency
                     let rate = appState.usdToInrRate
 
-                    // 3 Metric Cards Grid
-                    HStack(spacing: 12) {
+                    // 4 Metric Cards Grid: Cost, Pace & Token Modalities
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         // Card 1: Today Estimated Cost
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Today (\(curr.code))")
@@ -1116,7 +1120,43 @@ public struct HubWindowView: View {
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+
+                        // Card 4: Tokens Processed & Modality Split
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Tokens Processed")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+                            Text(tot.formattedTokens)
+                                .font(.system(size: 20, weight: .bold, design: .rounded))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                            Text("Audio ~32 tok/s • Output ~1.3 tok/w")
+                                .font(.system(size: 11))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
                     }
+
+                    // Dynamic Token-Based Pricing Explanation Callout
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 11))
+                                .foregroundStyle(EloquentTheme.googleBlue)
+                            Text("Dynamic Gemini 3.5 Flash-Lite Token Pricing")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                        }
+
+                        Text("Usage is calculated dynamically from live API token metadata, not a flat audio clock. Multimodal audio input is billed at $0.30/1M tokens (~32 tok/s), while generated text output is billed at $2.50/1M tokens (~1.3 tok/word). Fast speakers generating more words produce more output tokens, while pauses and gaps consume fewer, ensuring fair billing for the exact words transcribed.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .lineSpacing(2)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(EloquentTheme.googleBlue.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
 
                     HStack(spacing: 6) {
                         Image(systemName: "bolt.fill")
@@ -2024,6 +2064,8 @@ private struct SmartContextualGuidelinesCardView: View {
 // MARK: - Google AI Edge Eloquent Dictation Card Component (Matches Screenshot Pixel-for-Pixel)
 private struct EloquentHistoryCard: View {
     let record: DictationRecord
+    let currency: UsageCurrency
+    let usdToInrRate: Double
     let isTransforming: Bool
     let isCopied: Bool
     let onCopy: () -> Void
@@ -2058,6 +2100,12 @@ private struct EloquentHistoryCard: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(EloquentTheme.textSecondary)
                     }
+
+                    // Dynamic Session Billing & Token Consumption Badge
+                    Text("• \(record.formattedCost(currency: currency, usdToInrRate: usdToInrRate))")
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .help("Dynamic Billing: \(record.formattedCost(currency: currency, usdToInrRate: usdToInrRate)) • \(record.formattedTokens) total • Token-based calculation from exact speech volume and words generated.")
                 }
 
                 Spacer()

@@ -703,6 +703,65 @@ public struct DictationRecord: Identifiable, Codable, Equatable {
     public var variants: [String: String]
     public var isShowingOriginal: Bool
     public let latencyMs: Int
+    public var promptTokens: Int?
+    public var candidateTokens: Int?
+    public var estimatedCostUSD: Double?
+
+    public var effectiveCostUSD: Double {
+        if let cost = estimatedCostUSD, cost > 0 {
+            return cost
+        }
+        // Intelligent fallback for legacy records: audio in + estimated word count out
+        let outTok = max(1, Int(round(Double(wordCount) * 1.3)))
+        return GeminiPricingEstimator.calculateCost(
+            audioDurationSeconds: durationSeconds,
+            inputTokens: 120,
+            outputTokens: outTok,
+            isPolished: activeMode != .direct
+        )
+    }
+
+    public func formattedCost(currency: UsageCurrency = .inr, usdToInrRate: Double = 86.50) -> String {
+        let cost = effectiveCostUSD
+        let amount = (currency == .inr) ? (cost * usdToInrRate) : cost
+        let symbol = currency.symbol
+        if amount <= 0.00001 {
+            return "\(symbol)0.00"
+        }
+        if currency == .inr {
+            if amount < 0.01 {
+                return String(format: "%@%.3f", symbol, amount)
+            } else {
+                return String(format: "%@%.2f", symbol, amount)
+            }
+        } else {
+            if amount < 0.01 {
+                return String(format: "$%.3f", amount)
+            } else {
+                return String(format: "$%.2f", amount)
+            }
+        }
+    }
+
+    public var totalTokens: Int {
+        if let p = promptTokens, let c = candidateTokens {
+            return p + c
+        }
+        let inToks = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: durationSeconds) + 120
+        let outToks = max(1, Int(round(Double(wordCount) * 1.3)))
+        return inToks + outToks
+    }
+
+    public var formattedTokens: String {
+        let total = totalTokens
+        if total >= 1_000_000 {
+            return String(format: "%.1fM tok", Double(total) / 1_000_000)
+        } else if total >= 1_000 {
+            return String(format: "%.1fk tok", Double(total) / 1_000)
+        } else {
+            return "\(total) tok"
+        }
+    }
 
     public var displayedText: String {
         if isShowingOriginal {
@@ -748,7 +807,10 @@ public struct DictationRecord: Identifiable, Codable, Equatable {
         originalTranscript: String,
         structuredOutput: String,
         isShowingOriginal: Bool = false,
-        latencyMs: Int
+        latencyMs: Int,
+        promptTokens: Int? = nil,
+        candidateTokens: Int? = nil,
+        estimatedCostUSD: Double? = nil
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -760,6 +822,9 @@ public struct DictationRecord: Identifiable, Codable, Equatable {
         self.variants = [activeMode.rawValue: structuredOutput]
         self.isShowingOriginal = isShowingOriginal
         self.latencyMs = latencyMs
+        self.promptTokens = promptTokens
+        self.candidateTokens = candidateTokens
+        self.estimatedCostUSD = estimatedCostUSD
     }
 }
 
