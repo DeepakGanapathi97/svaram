@@ -111,10 +111,16 @@ public struct HubWindowView: View {
 
             Spacer()
 
-            // Live Today Usage & Billing Estimator Card (Bottom-Left)
-            sidebarUsageCard
-                .padding(.horizontal, 14)
-                .padding(.bottom, 16)
+            // Live Today Usage & Billing Estimator Card or Active Hotkey Guidance Footer (Bottom-Left)
+            if appState.showDailyStatistics {
+                sidebarUsageCard
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 16)
+            } else {
+                sidebarShortcutFooter
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 16)
+            }
         }
     }
 
@@ -244,6 +250,92 @@ public struct HubWindowView: View {
         }
         .buttonStyle(.plain)
         .help("Live speech stats for today (12:00 AM – 11:59 PM): \(usage.preciseWordsFormatted), \(usage.formattedWPM) pace, \(usage.formattedDuration) audio, estimated \(usage.formattedCost(currency: curr, usdToInrRate: rate)). Click to view all-time breakdown in Settings.")
+    }
+
+    // MARK: - Sidebar Active Hotkey Guidance Footer (Shown when showDailyStatistics is false)
+    private var sidebarShortcutFooter: some View {
+        Button {
+            appState.selectedTab = .settings
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(EloquentTheme.googleBlue)
+
+                    Text("Quick Dictation")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(EloquentTheme.textPrimary)
+
+                    Spacer()
+
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 10))
+                        .foregroundStyle(EloquentTheme.textSecondary.opacity(0.6))
+                }
+
+                HStack(spacing: 5) {
+                    Text("Press")
+                        .font(.system(size: 11))
+                        .foregroundStyle(EloquentTheme.textSecondary)
+
+                    Text(appState.selectedHotkey.displayName)
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 5))
+
+                    Text("to speak")
+                        .font(.system(size: 11))
+                        .foregroundStyle(EloquentTheme.textSecondary)
+                }
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(EloquentTheme.canvasBg.opacity(0.85))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(EloquentTheme.pillBorder.opacity(0.7), lineWidth: 0.9)
+            )
+        }
+        .buttonStyle(.plain)
+        .help("Press \(appState.selectedHotkey.displayName) anywhere on your Mac to start speaking with Svaram.")
+    }
+
+    // MARK: - Currency Selector Component
+    private var currencySelectorView: some View {
+        HStack(spacing: 3) {
+            ForEach(UsageCurrency.allCases) { curr in
+                currencyButton(curr)
+            }
+        }
+        .padding(3)
+        .background(EloquentTheme.canvasBg, in: Capsule())
+    }
+
+    private func currencyButton(_ curr: UsageCurrency) -> some View {
+        let isSel = (appState.selectedCurrency == curr)
+        let fontWeight: Font.Weight = isSel ? .bold : .medium
+        let fgColor = isSel ? Color.white : EloquentTheme.textPrimary
+        let bgColor = isSel ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.clear
+
+        return Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                appState.selectedCurrency = curr
+            }
+        } label: {
+            Text(curr.displayName)
+                .font(.system(size: 11.5, weight: fontWeight))
+                .foregroundStyle(fgColor)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4.5)
+                .background(Capsule().fill(bgColor))
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Detail Router
@@ -890,28 +982,7 @@ public struct HubWindowView: View {
                         Spacer()
 
                         // Currency Selector (INR / USD)
-                        HStack(spacing: 3) {
-                            ForEach(UsageCurrency.allCases) { curr in
-                                let isSel = (appState.selectedCurrency == curr)
-                                Button {
-                                    withAnimation(.easeInOut(duration: 0.15)) {
-                                        appState.selectedCurrency = curr
-                                    }
-                                } label: {
-                                    Text(curr.displayName)
-                                        .font(.system(size: 11.5, weight: isSel ? .bold : .medium))
-                                        .foregroundStyle(isSel ? Color.white : EloquentTheme.textPrimary)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 4.5)
-                                        .background(
-                                            Capsule().fill(isSel ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.clear)
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(3)
-                        .background(EloquentTheme.canvasBg, in: Capsule())
+                        currencySelectorView
 
                         // Reset Usage Button
                         Button {
@@ -1056,6 +1127,21 @@ public struct HubWindowView: View {
                             .foregroundStyle(EloquentTheme.textSecondary)
                     }
                     .padding(.top, 2)
+
+                    Divider()
+                        .foregroundStyle(EloquentTheme.pillBorder.opacity(0.5))
+
+                    Toggle(isOn: $appState.showDailyStatistics) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Show Today's Usage in Sidebar")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(EloquentTheme.textPrimary)
+                            Text("Display live speech duration and cost in the sidebar. When turned off, shows your active shortcut key indicator instead.")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(EloquentTheme.textSecondary)
+                        }
+                    }
+                    .toggleStyle(.switch)
                 }
                 .padding(20)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

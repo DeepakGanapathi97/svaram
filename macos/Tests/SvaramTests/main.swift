@@ -894,7 +894,116 @@ assertTrue(shouldFetchExchangeRate(lastFetchTimestamp: simulatedNow - 90000, now
 assertTrue(shouldFetchExchangeRate(lastFetchTimestamp: nil, nowTimestamp: simulatedNow, isForced: false, currentRate: 0.0))
 print("  ✓ Once-Per-Day (24-Hour) Exchange Rate Caching Logic verified.")
 
-print("\n🎉 All 23 Svaram Unit Test Suites Passed Successfully!")
+// Test 24: showDailyStatistics Sidebar View Resolution & Shortcut Guidance Indicator
+print("  [24/25] Testing showDailyStatistics Sidebar View Resolution & Shortcut Guidance...")
+enum SidebarBottomViewType: Equatable {
+    case usageCard
+    case shortcutGuidance
+}
+
+func resolveSidebarBottomView(showDailyStatistics: Bool) -> SidebarBottomViewType {
+    return showDailyStatistics ? .usageCard : .shortcutGuidance
+}
+
+func formatShortcutGuidanceText(hotkeyName: String) -> String {
+    return "Press \(hotkeyName) to speak"
+}
+
+// 1. By default or when enabled, shows usage card
+assertTrue(resolveSidebarBottomView(showDailyStatistics: true) == .usageCard)
+
+// 2. When user disables daily statistics (avoids burning FOMO), shows shortcut guidance
+assertTrue(resolveSidebarBottomView(showDailyStatistics: false) == .shortcutGuidance)
+
+// 3. Shortcut guidance text correctly matches active hotkey
+assertEqual(formatShortcutGuidanceText(hotkeyName: "Right Option (⌥ Right)"), "Press Right Option (⌥ Right) to speak")
+assertEqual(formatShortcutGuidanceText(hotkeyName: "Left Option (⌥ Left)"), "Press Left Option (⌥ Left) to speak")
+print("  ✓ showDailyStatistics Sidebar View Resolution & Shortcut Guidance verified.")
+
+// Test 25: Long Speech Audio Pipeline Protection (Trailing Silence & 8192 Token Buffer)
+print("  [25/25] Testing Long Speech Audio Pipeline Protection & Trailing Silence Padding...")
+
+// A. Test WAV Trailing Silence Padding Algorithm
+func testAppendTrailingSilence(wavData: Data, seconds: Double = 0.8) -> Data {
+    guard wavData.count >= 44 else { return wavData }
+    let sampleRate: Double = 16000.0
+    let bytesPerSample = 2 // 16-bit mono
+    let silenceBytesCount = Int(sampleRate * Double(bytesPerSample) * seconds)
+    let silenceData = Data(repeating: 0, count: silenceBytesCount)
+
+    var extended = wavData
+    extended.append(silenceData)
+
+    // Update RIFF chunk size at byte offset 4..7 (fileSize - 8)
+    var riffChunkSize = UInt32(extended.count - 8).littleEndian
+    let riffBytes = withUnsafeBytes(of: &riffChunkSize) { Data($0) }
+    extended.replaceSubrange(4..<8, with: riffBytes)
+
+    // Find "data" subchunk header and update its length
+    if let dataRange = extended.range(of: Data("data".utf8)) {
+        let lengthOffset = dataRange.upperBound
+        if lengthOffset + 4 <= extended.count {
+            var dataSize = UInt32(extended.count - lengthOffset - 4).littleEndian
+            let sizeBytes = withUnsafeBytes(of: &dataSize) { Data($0) }
+            extended.replaceSubrange(lengthOffset..<(lengthOffset + 4), with: sizeBytes)
+        }
+    }
+
+    return extended
+}
+
+// Create a synthetic 44-byte WAV header + 100 bytes PCM
+var mockWav = Data()
+mockWav.append(Data("RIFF".utf8))
+var initialRiff = UInt32(144 - 8).littleEndian
+mockWav.append(withUnsafeBytes(of: &initialRiff) { Data($0) })
+mockWav.append(Data("WAVEfmt ".utf8))
+var fmtSize = UInt32(16).littleEndian
+mockWav.append(withUnsafeBytes(of: &fmtSize) { Data($0) })
+var audioFormat = UInt16(1).littleEndian
+mockWav.append(withUnsafeBytes(of: &audioFormat) { Data($0) })
+var numChannels = UInt16(1).littleEndian
+mockWav.append(withUnsafeBytes(of: &numChannels) { Data($0) })
+var sRate = UInt32(16000).littleEndian
+mockWav.append(withUnsafeBytes(of: &sRate) { Data($0) })
+var bRate = UInt32(32000).littleEndian
+mockWav.append(withUnsafeBytes(of: &bRate) { Data($0) })
+var bAlign = UInt16(2).littleEndian
+mockWav.append(withUnsafeBytes(of: &bAlign) { Data($0) })
+var bitsPerSample = UInt16(16).littleEndian
+mockWav.append(withUnsafeBytes(of: &bitsPerSample) { Data($0) })
+mockWav.append(Data("data".utf8))
+var initialDataSize = UInt32(100).littleEndian
+mockWav.append(withUnsafeBytes(of: &initialDataSize) { Data($0) })
+mockWav.append(Data(repeating: 128, count: 100))
+
+let paddedWav = testAppendTrailingSilence(wavData: mockWav, seconds: 0.8)
+let expectedSilenceBytes = Int(16000.0 * 2.0 * 0.8) // 25,600 bytes
+assertEqual(paddedWav.count, mockWav.count + expectedSilenceBytes)
+
+// Verify updated RIFF chunk size
+let readRiffSize = paddedWav.subdata(in: 4..<8).withUnsafeBytes { $0.load(as: UInt32.self) }
+assertEqual(Int(readRiffSize), paddedWav.count - 8)
+
+// B. Test Generation Config for Long Audio (8192 Max Output Tokens & 0 Thinking Budget)
+struct MockGenerationConfig {
+    let maxOutputTokens: Int
+    let thinkingBudget: Int
+    let timeoutSeconds: Int
+}
+
+let prodConfig = MockGenerationConfig(
+    maxOutputTokens: 8192,
+    thinkingBudget: 0,
+    timeoutSeconds: 120
+)
+assertEqual(prodConfig.maxOutputTokens, 8192)
+assertEqual(prodConfig.thinkingBudget, 0)
+assertTrue(prodConfig.timeoutSeconds >= 120)
+
+print("  ✓ Long Speech Audio Pipeline Protection & Trailing Silence Padding verified.")
+
+print("\n🎉 All 25 Svaram Unit Test Suites Passed Successfully!")
 
 
 

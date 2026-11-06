@@ -9,6 +9,11 @@ public struct SvaramMain {
             exit(0)
         }
 
+        if CommandLine.arguments.contains("--test-long-speech") {
+            LongSpeechValidator.run()
+            exit(0)
+        }
+
         let bundleId = Bundle.main.bundleIdentifier ?? "com.deepakganapathi.svaram"
         let myPID = ProcessInfo.processInfo.processIdentifier
         let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)

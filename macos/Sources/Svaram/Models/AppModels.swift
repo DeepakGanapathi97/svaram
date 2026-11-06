@@ -649,6 +649,22 @@ public struct ActiveAppContext: Codable, Equatable {
     public var surroundingText: String
     public var processIdentifier: Int32
 
+    public init(
+        appName: String,
+        bundleId: String = "",
+        category: String = "General",
+        selectedText: String = "",
+        surroundingText: String = "",
+        processIdentifier: Int32 = 0
+    ) {
+        self.appName = appName
+        self.bundleId = bundleId
+        self.category = category
+        self.selectedText = selectedText
+        self.surroundingText = surroundingText
+        self.processIdentifier = processIdentifier
+    }
+
     public static let empty = ActiveAppContext(
         appName: "Mac",
         bundleId: "",

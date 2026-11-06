@@ -71,6 +71,11 @@ public final class AppState: ObservableObject {
             onFloatingPillVisibilityChanged?(showFloatingPill && pillState != .resting)
         }
     }
+    @Published public var showDailyStatistics: Bool {
+        didSet {
+            UserDefaults.standard.set(showDailyStatistics, forKey: "svara.showDailyStatistics")
+        }
+    }
     @Published public var historyRetention: HistoryRetentionOption {
         didSet {
             UserDefaults.standard.set(historyRetention.rawValue, forKey: "svara.historyRetention")
@@ -414,6 +419,12 @@ public final class AppState: ObservableObject {
             self.showFloatingPill = true
         } else {
             self.showFloatingPill = defaults.bool(forKey: "svara.showFloatingPill")
+        }
+
+        if defaults.object(forKey: "svara.showDailyStatistics") == nil {
+            self.showDailyStatistics = true
+        } else {
+            self.showDailyStatistics = defaults.bool(forKey: "svara.showDailyStatistics")
         }
 
         if let retRaw = defaults.string(forKey: "svara.historyRetention"),

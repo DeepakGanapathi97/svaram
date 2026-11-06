@@ -93,10 +93,40 @@ public final class AudioCaptureService: NSObject, ObservableObject {
             try? FileManager.default.removeItem(at: fileURL)
         }
 
-        guard let data = try? Data(contentsOf: fileURL), data.count > 1024 else {
+        guard let rawData = try? Data(contentsOf: fileURL), rawData.count > 1024 else {
             return nil
         }
-        return (wavData: data, duration: duration)
+        let paddedData = Self.appendTrailingSilence(to: rawData, seconds: 0.8)
+        return (wavData: paddedData, duration: duration)
+    }
+
+    /// Appends trailing silence frames to the PCM WAV buffer to prevent the speech decoder from clipping trailing phonemes.
+    nonisolated public static func appendTrailingSilence(to wavData: Data, seconds: Double = 0.8) -> Data {
+        guard wavData.count >= 44 else { return wavData }
+        let sampleRate: Double = 16000.0
+        let bytesPerSample = 2 // 16-bit mono
+        let silenceBytesCount = Int(sampleRate * Double(bytesPerSample) * seconds)
+        let silenceData = Data(repeating: 0, count: silenceBytesCount)
+
+        var extended = wavData
+        extended.append(silenceData)
+
+        // Update RIFF chunk size at byte offset 4..7 (fileSize - 8)
+        var riffChunkSize = UInt32(extended.count - 8).littleEndian
+        let riffBytes = withUnsafeBytes(of: &riffChunkSize) { Data($0) }
+        extended.replaceSubrange(4..<8, with: riffBytes)
+
+        // Find "data" subchunk header and update its length
+        if let dataRange = extended.range(of: Data("data".utf8)) {
+            let lengthOffset = dataRange.upperBound
+            if lengthOffset + 4 <= extended.count {
+                var dataSize = UInt32(extended.count - lengthOffset - 4).littleEndian
+                let sizeBytes = withUnsafeBytes(of: &dataSize) { Data($0) }
+                extended.replaceSubrange(lengthOffset..<(lengthOffset + 4), with: sizeBytes)
+            }
+        }
+
+        return extended
     }
 
     public func cancelRecording() {

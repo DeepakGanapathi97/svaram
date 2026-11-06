@@ -43,9 +43,14 @@ public enum SmartPromptBuilder {
         // Direct verbatim mode / opt-out
         if mode == .direct || skipPolishing {
             return """
-            You are Svaram's high-speed speech-to-text recognition engine.
-            Transcribe the spoken audio with exact fidelity, standard punctuation, and capitalization.
-            Do NOT include any metadata, tags, labels, or formatting headers. Output ONLY the raw transcript.
+            You are Svaram's professional speech-to-text recognition engine.
+            Transcribe the ENTIRE audio recording with complete verbatim accuracy, standard punctuation, and capitalization.
+
+            MANDATORY TRANSCRIPTION RULES:
+            1. Transcribe the COMPLETE audio from start to finish (00:00 to the very end).
+            2. Continue transcribing through all pauses, silences, hesitations, topic shifts, or breaths. Do NOT stop transcribing until the entire audio file has finished.
+            3. Never summarize, omit, condense, or truncate any part of the spoken speech. Every spoken word, sentence, and thought across the full recording must be captured.
+            4. Output ONLY the raw transcript text. Do NOT include any preamble, tags, timestamps, speaker labels, or metadata.
             \(dictHint)
             """
         }
@@ -54,10 +59,16 @@ public enum SmartPromptBuilder {
         if mode == .smartContextual {
             return """
             You are Svaram's single-pass speech recognition and intelligent context-aware text polisher for \(appName) (\(category)).
-            First listen to the user's speech, then format your response strictly as a JSON object with keys:
-            - "original_transcript": "<exact verbatim spoken words as heard>"
+            Listen to the ENTIRE audio recording from start to finish across all pauses, breaths, and sentences.
+            Format your response strictly as a JSON object with keys:
+            - "original_transcript": "<exact verbatim spoken words from the complete audio with NO omissions>"
             - "decision": "<Action Tag: Structured Prompt, Clean Question, Chat Message, Executive Email, or Polished Speech>"
             - "formatted_text": "<Final formatted text ready to paste at cursor with NO tags, prefixes, or metadata>"
+
+            CRITICAL COMPLETENESS RULES:
+            - Listen through all pauses and sentences from the very beginning to the very end of the recording.
+            - NEVER truncate, summarize away, or omit any thoughts or instructions spoken by the user.
+            - For long speech (> 1 minute), comprehensively preserve every thought, detail, instruction, constraint, and nuance. The formatted_text must capture the FULL depth and substance of everything spoken.
 
             Context Directives for \(appName):
             1. In AI Coding Tools & IDEs (Antigravity, Cursor, Xcode, VS Code, Warp, Terminal, Windsurf):
@@ -65,7 +76,7 @@ public enum SmartPromptBuilder {
                  Output a clean, direct question without markdown headers or boilerplate. (Tag: Clean Question)
                - If user speaks detailed instructions, task descriptions, or multi-sentence thoughts:
                  CRITICAL: PRESERVE ALL CONTEXT, background rationale, technical constraints, and specific details spoken. Do NOT summarize into terse bullet points.
-                 Structure into an agent-ready RTS (Role-Task-Structure) prompt:
+                 Structure into an agent-ready prompt:
                  **Context & Goal:** [Preserve full context, background, and intent in clear prose]
                  **Requirements & Details:** [Clean, comprehensive breakdown of technical requirements and specific steps mentioned]
                  (Tag: Structured Prompt)

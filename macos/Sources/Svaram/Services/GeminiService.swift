@@ -34,8 +34,8 @@ public actor GeminiService {
 
     public init() {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 45
+        config.timeoutIntervalForRequest = 120
+        config.timeoutIntervalForResource = 180
         self.session = URLSession(configuration: config)
     }
 
@@ -115,13 +115,18 @@ public actor GeminiService {
         let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
 
         let isSmartOrStyled = (mode != .direct && !skipPolishing)
+        let userInstruction = isSmartOrStyled
+            ? "Process and transcribe this entire speech recording completely from start to finish without dropping any spoken context."
+            : "Transcribe this entire audio recording completely from start to finish without omitting any spoken words or stopping at pauses."
+
         let rawResponse = try await executeGenerateContent(
             apiKey: trimmedKey,
             modelId: effectiveModel,
             systemInstruction: systemInstruction,
             base64Audio: base64Audio,
-            userText: isSmartOrStyled ? "Process this speech." : "Transcribe this audio.",
-            responseMimeType: isSmartOrStyled ? "application/json" : nil
+            userText: userInstruction,
+            responseMimeType: isSmartOrStyled ? "application/json" : nil,
+            disableThinking: true
         )
 
         guard !rawResponse.isEmpty else {
@@ -234,7 +239,8 @@ public actor GeminiService {
         systemInstruction: String,
         base64Audio: String?,
         userText: String,
-        responseMimeType: String? = nil
+        responseMimeType: String? = nil,
+        disableThinking: Bool = false
     ) async throws -> String {
         let encodedModel = modelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? modelId
         let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):generateContent")!
@@ -255,11 +261,16 @@ public actor GeminiService {
         userParts.append(["text": userText])
 
         var genConfig: [String: Any] = [
-            "temperature": 0.15,
-            "maxOutputTokens": 2048
+            "temperature": 0.1,
+            "maxOutputTokens": 8192
         ]
         if let mime = responseMimeType {
             genConfig["responseMimeType"] = mime
+        }
+        if disableThinking {
+            genConfig["thinkingConfig"] = [
+                "thinkingBudget": 0
+            ]
         }
 
         var body: [String: Any] = [
@@ -285,6 +296,19 @@ public actor GeminiService {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw GeminiServiceError.apiError(0, "No network response received.")
+        }
+
+        // Resilient fallback: If thinkingConfig isn't accepted by a specific model version, retry without it
+        if http.statusCode == 400 && disableThinking {
+            return try await executeGenerateContent(
+                apiKey: apiKey,
+                modelId: modelId,
+                systemInstruction: systemInstruction,
+                base64Audio: base64Audio,
+                userText: userText,
+                responseMimeType: responseMimeType,
+                disableThinking: false
+            )
         }
 
         guard (200...299).contains(http.statusCode) else {
