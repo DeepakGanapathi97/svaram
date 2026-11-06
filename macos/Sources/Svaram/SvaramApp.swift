@@ -121,50 +121,50 @@ public struct SvaramMain {
         captureSnapshot(state: state, filename: "04b_settings_direct_verbatim_mode.png", height: 1080)
         state.selectedMode = .polish
 
-        // 5. Settings Tab - Gemini AI Engine Dual-Model Pipeline
-        assert(state.selectedModelId == "gemini-3.5-transcribe", "Active model mismatch")
+        // 5. Settings Tab - Gemini AI Engine Single-Model Pipeline
+        assert(state.selectedModelId == "gemini-3.5-flash-lite", "Active model mismatch")
         captureSnapshot(state: state, filename: "05_settings_model_selector_expanded.png", height: 1080)
-
+ 
         // 6. Settings Tab - Style Presets Expanded
         state.isModelListExpanded = false
         state.isStylePresetsExpanded = true
         captureSnapshot(state: state, filename: "06_settings_style_presets_expanded.png", height: 1180)
-
+ 
         // 7. Settings Tab - Prompt Template Editor Expanded
         state.isStylePresetsExpanded = false
         state.isPromptEditorExpanded = true
         captureSnapshot(state: state, filename: "07_settings_prompt_editor_expanded.png", height: 1220)
-
+ 
         // 8. Settings Tab - Shortcuts & Diagnostics Expanded
         state.isPromptEditorExpanded = false
         state.isShortcutSettingsExpanded = true
         captureSnapshot(state: state, filename: "08_settings_shortcuts_and_diagnostics_expanded.png", height: 1180)
-
+ 
         // 9. Tab 5: How It Works Tab
         state.isShortcutSettingsExpanded = false
         state.selectedTab = .howItWorks
         captureSnapshot(state: state, filename: "09_how_it_works_tab.png", height: 860)
-
+ 
         // 10. Floating Pill: Listening (Hands-Free)
         state.pillState = .listeningLocked
         capturePillSnapshot(state: state, filename: "10_floating_pill_listening.png")
-
+ 
         // 11. Floating Pill: Processing
         state.pillState = .processing("Polishing text...")
         capturePillSnapshot(state: state, filename: "11_floating_pill_processing.png")
-
+ 
         // 12. Floating Pill: Completed
         state.pillState = .completed("Polished & Pasted")
         capturePillSnapshot(state: state, filename: "12_floating_pill_completed.png")
-
-        // Dual-Model Pipeline Verification
-        assert(state.selectedModelId == "gemini-3.5-transcribe", "STT model must be gemini-3.5-transcribe")
-        assert(GeminiService.transcriptionModelId == "gemini-3.5-transcribe", "STT model mismatch")
+ 
+        // Single-Model Pipeline Verification
+        assert(state.selectedModelId == "gemini-3.5-flash-lite", "STT model must be gemini-3.5-flash-lite")
+        assert(GeminiService.transcriptionModelId == "gemini-3.5-flash-lite", "STT model mismatch")
         assert(GeminiService.rewritingModelId == "gemini-3.5-flash-lite", "Rewriter model mismatch")
-        print("  ✓ Fixed Dual-Model AI Engine pipeline (Gemini 3.5 Transcribe + Gemini 3.5 Flash-Lite Minimal Thinking) verified.")
-
+        print("  ✓ Fixed Single-Model AI Engine pipeline (Gemini 3.5 Flash-Lite) verified.")
+ 
         // Restore clean defaults
-        state.selectModel("gemini-3.5-transcribe")
+        state.selectModel("gemini-3.5-flash-lite")
         state.selectedTab = .record
         state.pillState = .resting
         state.isModelListExpanded = false

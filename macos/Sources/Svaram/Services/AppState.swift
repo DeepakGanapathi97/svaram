@@ -206,8 +206,26 @@ public final class AppState: ObservableObject {
         totalUsage.formattedCost(currency: selectedCurrency, usdToInrRate: usdToInrRate)
     }
 
-    public func refreshExchangeRate() {
+    public func refreshExchangeRate(force: Bool = false) {
         guard !isFetchingExchangeRate else { return }
+
+        // Once-per-day cache guard: If rate was fetched in the last 24 hours (86,400s), reuse cached rate unless forced
+        if !force {
+            let lastFetch = UserDefaults.standard.double(forKey: "svara.lastExchangeRateFetchTime")
+            let now = Date().timeIntervalSince1970
+            if lastFetch > 0 && (now - lastFetch) < 86_400.0 && self.usdToInrRate > 0 {
+                let lastDate = Date(timeIntervalSince1970: lastFetch)
+                let fmt = DateFormatter()
+                fmt.dateFormat = "h:mm a"
+                if Calendar.current.isDateInToday(lastDate) {
+                    self.exchangeRateFetchStatus = "Updated today at \(fmt.string(from: lastDate))"
+                } else {
+                    self.exchangeRateFetchStatus = "Cached rate"
+                }
+                return
+            }
+        }
+
         isFetchingExchangeRate = true
         exchangeRateFetchStatus = "Fetching live FX rates..."
 
@@ -257,8 +275,10 @@ public final class AppState: ObservableObject {
                     let rounded = (rate * 100).rounded() / 100.0
                     self.usdToInrRate = rounded
                     self.lastExchangeRateUpdateTime = Date()
+                    UserDefaults.standard.set(rounded, forKey: "svara.usdToInrRate")
+                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "svara.lastExchangeRateFetchTime")
                     let fmt = DateFormatter()
-                    fmt.dateFormat = "h:mm:ss a"
+                    fmt.dateFormat = "h:mm a"
                     let timeStr = fmt.string(from: Date())
                     self.exchangeRateFetchStatus = "Updated at \(timeStr) (\(sourceName))"
                 } else {
@@ -314,7 +334,7 @@ public final class AppState: ObservableObject {
     public var onModelChanged: ((String) -> Void)?
     public var onModeChanged: ((OutputMode) -> Void)?
 
-    /// Model selection is locked to the fixed Gemini 3.5 Transcribe model
+    /// Model selection is locked to Gemini 3.5 Flash-Lite
     public func selectModel(_ modelId: String = GeminiService.transcriptionModelId) {
         selectedModelId = GeminiService.transcriptionModelId
         useCustomModelId = false
@@ -416,7 +436,7 @@ public final class AppState: ObservableObject {
         if let terms = defaults.stringArray(forKey: "svara.dictionaryTerms") {
             self.dictionaryTerms = terms
         } else {
-            self.dictionaryTerms = ["Svaram", "Gemini 3.8 Flash", "Wispr Flow", "Antigravity", "macOS", "SwiftUI"]
+            self.dictionaryTerms = ["Svaram", "Gemini 3.5 Flash-Lite", "macOS", "SwiftUI"]
         }
 
         if let curRaw = defaults.string(forKey: "svara.selectedCurrency"),
@@ -429,13 +449,23 @@ public final class AppState: ObservableObject {
         let cachedRate = defaults.double(forKey: "svara.usdToInrRate")
         self.usdToInrRate = (cachedRate > 0 && cachedRate != 95.0) ? cachedRate : 86.50
 
+        let lastFetch = defaults.double(forKey: "svara.lastExchangeRateFetchTime")
+        if lastFetch > 0 && self.usdToInrRate > 0 {
+            let lastDate = Date(timeIntervalSince1970: lastFetch)
+            let fmt = DateFormatter()
+            fmt.dateFormat = "h:mm a"
+            if Calendar.current.isDateInToday(lastDate) {
+                self.exchangeRateFetchStatus = "Updated today at \(fmt.string(from: lastDate))"
+            }
+        }
+
         self.draftInstructionText = self.instruction(for: .structuredPrompt)
         loadHistory()
         loadUsageHistory()
         purgeExpiredHistory()
         startRetentionSweepTimer()
         bindHotkeyCallbacks()
-        refreshExchangeRate()
+        refreshExchangeRate(force: false)
     }
 
     private func bindHotkeyCallbacks() {
@@ -1001,12 +1031,12 @@ public final class AppState: ObservableObject {
         **Context & Key Points:**
         - Analyze the `Flow-v1.6.1167.dmg` bundle in `~/Downloads` to document how it captures voice, active window context, and formats text without local LLM battery drain.
         - Build **Svaram** with the clean Google AI Edge Eloquent UI aesthetic.
-        - Pre-configured with Gemini 3.5 Transcribe for speech-to-text and Gemini 3.5 Flash-Lite with minimal thinking for rewriting.
+        - Unified single-model Gemini 3.5 Flash-Lite pipeline for audio transcription and smart contextual polishing.
         """
         sample1.variants[OutputMode.keyPoints.rawValue] = """
         • Reverse-engineer Wispr Flow (`Flow-v1.6.1167.dmg`) and document its cloud vs. local macOS architecture.
         • Build a native macOS clone named **Svaram** modeled on the Google AI Edge Eloquent interface.
-        • Built-in Gemini 3.5 Transcribe and Gemini 3.5 Flash-Lite with minimal thinking tokens.
+        • Single-model Gemini 3.5 Flash-Lite pipeline.
         """
 
         var sample2 = DictationRecord(

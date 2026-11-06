@@ -880,10 +880,10 @@ public struct HubWindowView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Usage & Billing Estimator")
+                            Text("Usage & Cost Estimator")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(EloquentTheme.textPrimary)
-                            Text("Real-time live estimation calculated from Google's official Gemini API pricing")
+                            Text("Estimated usage statistics based on Gemini 3.5 Flash-Lite")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(EloquentTheme.textSecondary)
                         }
@@ -954,7 +954,7 @@ public struct HubWindowView: View {
                                 .foregroundStyle(EloquentTheme.textPrimary)
 
                             Button {
-                                appState.refreshExchangeRate()
+                                appState.refreshExchangeRate(force: true)
                             } label: {
                                 HStack(spacing: 2) {
                                     if appState.isFetchingExchangeRate {
@@ -1047,40 +1047,15 @@ public struct HubWindowView: View {
                         .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
                     }
 
-                    // Explanatory Pricing Note & FX Market Provider
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "info.circle")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(EloquentTheme.textSecondary)
-                            if curr == .inr {
-                                let inrAudioMin = 0.005 * rate
-                                let inrToksIn = 0.10 * rate
-                                let inrToksOut = 0.40 * rate
-                                Text(String(format: "Gemini 3.5 Transcribe: ~₹%.2f/min audio • Gemini 3.5 Flash-Lite: ~₹%.2f/M in, ~₹%.2f/M out (1 USD ≈ ₹%.2f)", inrAudioMin, inrToksIn, inrToksOut, rate))
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(EloquentTheme.textSecondary)
-                            } else {
-                                Text("Gemini 3.5 Transcribe: ~$0.005/min audio • Gemini 3.5 Flash-Lite: $0.10/M in, $0.40/M out • Direct mode consumes 0 rewrite tokens")
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(EloquentTheme.textSecondary)
-                            }
-                        }
-
-                        HStack(spacing: 6) {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 10))
-                                .foregroundStyle(Color(red: 0.12, green: 0.70, blue: 0.35))
-                            Text("Natural speech averages ~130–160 WPM—about 3× faster than typing on a physical keyboard.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(EloquentTheme.textSecondary)
-                        }
-
-                        Text("Live FX rates powered by ExchangeRate-API (Primary) & European Central Bank / ECB (Fallback). Refreshed automatically.")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(EloquentTheme.textSecondary.opacity(0.8))
-                            .padding(.leading, 18)
+                    HStack(spacing: 6) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color(red: 0.12, green: 0.70, blue: 0.35))
+                        Text("Natural speech averages ~130–160 WPM—about 3× faster than typing on a physical keyboard.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(EloquentTheme.textSecondary)
                     }
+                    .padding(.top, 2)
                 }
                 .padding(20)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -1690,7 +1665,7 @@ public struct HubWindowView: View {
 
                 infoCard(
                     title: "Settings",
-                    body: "Manage everything in one place: save your Gemini API key (Svaram automatically uses Gemini 3.5 Transcribe for speech-to-text and Gemini 3.5 Flash-Lite with minimal thinking for rewriting), choose how your prompts are formatted, customize your keyboard shortcut, and set automatic history expiration (30 Days, 7 Days, 24 Hours, or 1 Hour) so old recordings are cleaned up automatically."
+                    body: "Manage everything in one place: save your Gemini API key (Svaram uses Gemini 3.5 Flash-Lite for fast single-pass transcription and context-aware formatting), choose how your speech is formatted, customize your keyboard shortcut, and set automatic history expiration (30 Days, 7 Days, 24 Hours, or 1 Hour) so old recordings are cleaned up automatically."
                 )
             }
             .padding(32)

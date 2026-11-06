@@ -13,30 +13,9 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
         GeminiModelInfo(
             modelId: "gemini-3.5-flash-lite",
             displayName: "Gemini 3.5 Flash-Lite",
-            badge: "Recommended",
-            subtitle: "Single-model audio processing and context-aware smart polishing with ultra-low latency",
+            badge: "Active",
+            subtitle: "Unified single-model pipeline for speech recognition and smart contextual polishing",
             isRecommended: true
-        ),
-        GeminiModelInfo(
-            modelId: "gemini-3.8-flash",
-            displayName: "Gemini 3.8 Flash",
-            badge: "Multimodal",
-            subtitle: "Balanced speed, audio understanding, and structured prompt engineering",
-            isRecommended: false
-        ),
-        GeminiModelInfo(
-            modelId: "gemini-3.1-flash-lite",
-            displayName: "Gemini 3.1 Flash-Lite",
-            badge: "Lightweight",
-            subtitle: "High-frequency, super lightweight model for rapid dictation",
-            isRecommended: false
-        ),
-        GeminiModelInfo(
-            modelId: "gemini-4-argon",
-            displayName: "Gemini 4 Argon",
-            badge: "Max Reasoning",
-            subtitle: "Most powerful reasoning model for turning complex monologues into deep specs",
-            isRecommended: false
         )
     ]
 
@@ -394,7 +373,7 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     id: "verbatim",
                     title: "Direct Verbatim (Opt-out of Polishing)",
                     badge: "0 Rewrite Tokens",
-                    subtitle: "Direct output straight from Gemini 3.5 Transcribe with zero LLM rewriting. Maximum speed, lowest latency, zero rewrite tokens.",
+                    subtitle: "Direct output straight from Gemini 3.5 Flash-Lite with zero LLM rewriting. Maximum speed, lowest latency, zero rewrite tokens.",
                     previewExample: "I'm just testing how fast this transcription and the Gemini 3.5 Flash-Lite version is.",
                     systemInstruction: OutputMode.direct.defaultSystemInstruction
                 )
@@ -890,7 +869,7 @@ public struct UsageEvent: Codable, Identifiable {
         outputTokens: Int = 0,
         wordCount: Int = 0,
         isPolished: Bool = false,
-        modelSTT: String = "gemini-3.5-transcribe",
+        modelSTT: String = "gemini-3.5-flash-lite",
         modelRewriter: String? = nil,
         estimatedCostUSD: Double = 0
     ) {
@@ -923,7 +902,7 @@ public struct UsageEvent: Codable, Identifiable {
             self.wordCount = 0
         }
         isPolished = try container.decodeIfPresent(Bool.self, forKey: .isPolished) ?? false
-        modelSTT = try container.decodeIfPresent(String.self, forKey: .modelSTT) ?? "gemini-3.5-transcribe"
+        modelSTT = try container.decodeIfPresent(String.self, forKey: .modelSTT) ?? "gemini-3.5-flash-lite"
         modelRewriter = try container.decodeIfPresent(String.self, forKey: .modelRewriter)
         estimatedCostUSD = try container.decodeIfPresent(Double.self, forKey: .estimatedCostUSD) ?? 0
     }

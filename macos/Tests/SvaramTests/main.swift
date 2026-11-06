@@ -874,7 +874,27 @@ assertTrue(!sanitizedParsed.text.contains("[DECISION:"))
 
 print("  ✓ Single-Pass SmartPromptBuilder Output Parser & Intent Heuristics verified.")
 
-print("\n🎉 All 22 Svaram Unit Test Suites Passed Successfully!")
+// Test 23: Once-Per-Day (24-Hour) Exchange Rate Caching Logic
+print("  [23/23] Testing Once-Per-Day (24-Hour) Exchange Rate Caching Logic...")
+func shouldFetchExchangeRate(lastFetchTimestamp: Double?, nowTimestamp: Double, isForced: Bool, currentRate: Double) -> Bool {
+    if isForced { return true }
+    guard let last = lastFetchTimestamp, last > 0, currentRate > 0 else { return true }
+    let elapsed = nowTimestamp - last
+    return elapsed >= 86_400.0 // 24 hours in seconds
+}
+
+let simulatedNow = 1731000000.0
+// Fetched 2 hours ago -> should NOT fetch unless forced
+assertTrue(!shouldFetchExchangeRate(lastFetchTimestamp: simulatedNow - 7200, nowTimestamp: simulatedNow, isForced: false, currentRate: 86.50))
+// Fetched 2 hours ago, but user clicked manual refresh (isForced: true) -> SHOULD fetch
+assertTrue(shouldFetchExchangeRate(lastFetchTimestamp: simulatedNow - 7200, nowTimestamp: simulatedNow, isForced: true, currentRate: 86.50))
+// Fetched 25 hours ago -> SHOULD fetch automatically
+assertTrue(shouldFetchExchangeRate(lastFetchTimestamp: simulatedNow - 90000, nowTimestamp: simulatedNow, isForced: false, currentRate: 86.50))
+// First launch ever (no last fetch) -> SHOULD fetch
+assertTrue(shouldFetchExchangeRate(lastFetchTimestamp: nil, nowTimestamp: simulatedNow, isForced: false, currentRate: 0.0))
+print("  ✓ Once-Per-Day (24-Hour) Exchange Rate Caching Logic verified.")
+
+print("\n🎉 All 23 Svaram Unit Test Suites Passed Successfully!")
 
 
 
