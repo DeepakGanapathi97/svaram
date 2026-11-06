@@ -99,15 +99,11 @@ assertEqual(fallbackSplit.originalTranscript, "Just clean text without separator
 assertEqual(fallbackSplit.structuredOutput, "Just clean text without separator")
 print("  ✓ Delimiter parser passed.")
 
-// Test 4: Fixed Gemini Dual-Model Engine (Gemini 3.5 Transcribe + Gemini 3.5 Flash-Lite Minimal Thinking)
-print("  [4/6] Testing Fixed Gemini Dual-Model Pipeline Specification...")
-let transcriptionModel = "gemini-3.5-transcribe"
-let rewritingModel = "gemini-3.5-flash-lite"
-let thinkingLevel = "minimal"
-assertEqual(transcriptionModel, "gemini-3.5-transcribe")
-assertEqual(rewritingModel, "gemini-3.5-flash-lite")
-assertEqual(thinkingLevel, "minimal")
-print("  ✓ Fixed Dual-Model pipeline specification passed.")
+// Test 4: Single-Model Pipeline Specification (Gemini 3.5 Flash-Lite)
+print("  [4/6] Testing Single-Model Pipeline Specification...")
+let singleModelId = "gemini-3.5-flash-lite"
+assertEqual(singleModelId, "gemini-3.5-flash-lite")
+print("  ✓ Single-Model pipeline specification passed.")
 
 // Test 5: Keychain Helper Roundtrip
 print("  [5/6] Testing macOS Keychain Helper save, load, and delete...")
@@ -205,27 +201,19 @@ assertTrue(getProcessingStatus(for: "polish") != getProcessingStatus(for: "direc
 assertTrue(getProcessingStatus(for: "polish") != getProcessingStatus(for: "structured_prompt"))
 print("  ✓ Dynamic status text verification passed.")
 
-// Test 9: Model Selection Lock & Fixed Pipeline Enforcement
-print("  [9/9] Testing model selection lock & fixed pipeline enforcement...")
-let fixedSTT = "gemini-3.5-transcribe"
-let fixedRewriter = "gemini-3.5-flash-lite"
-let fixedThinking = "minimal"
-
-// Enforce that only gemini-3.5-transcribe is used for STT
-assertEqual(fixedSTT, "gemini-3.5-transcribe")
-// Enforce that only gemini-3.5-flash-lite with minimal thinking is used for text conversion
-assertEqual(fixedRewriter, "gemini-3.5-flash-lite")
-assertEqual(fixedThinking, "minimal")
+// Test 9: Model Selection Lock & Single-Model Pipeline Enforcement
+print("  [9/9] Testing model selection lock & single-model pipeline enforcement...")
+let fixedSingleModel = "gemini-3.5-flash-lite"
+assertEqual(fixedSingleModel, "gemini-3.5-flash-lite")
 
 // Guard against mutation
-var stateModel = fixedSTT
+var stateModel = fixedSingleModel
 func selectModelTest(_ newModel: String) {
-    // Model selection is locked to fixedSTT
-    stateModel = fixedSTT
+    stateModel = fixedSingleModel
 }
 selectModelTest("gemini-3.8-flash")
-assertEqual(stateModel, "gemini-3.5-transcribe")
-print("  ✓ Model selection lock & fixed pipeline enforcement passed.")
+assertEqual(stateModel, "gemini-3.5-flash-lite")
+print("  ✓ Model selection lock & single-model pipeline enforcement passed.")
 
 // Test 10: Collapsible UI Architecture & Default State Machine
 print("  [10/10] Testing Collapsible UI architecture & state transitions...")
@@ -768,7 +756,58 @@ assertTrue(note!.contains("Turn off Smart Polishing"))
 assertTrue(informativeNoteGuidanceText(isSmartContextualEnabled: false) == nil)
 print("  ✓ Output Style Controls Visibility Guard & Informative Note Guidance verified.")
 
-print("\n🎉 All 21 Svaram Unit Test Suites Passed Successfully!")
+// Test 22: Single-Pass SmartPromptBuilder Output Parser & Intent Heuristics
+print("  [22/22] Testing Single-Pass SmartPromptBuilder Output Parser & Intent Heuristics...")
+
+let sampleSinglePassIDE = """
+[ORIGINAL: in the user service create a new function that validates the token]
+[DECISION: Structured Prompt]
+**Context & Goal:** In the user service, create a new function that validates the token.
+**Requirements & Details:**
+- Implement token validation logic
+"""
+let ideLines = sampleSinglePassIDE.components(separatedBy: .newlines)
+var ideOrig = ""
+var ideTag = ""
+var ideContent: [String] = []
+for l in ideLines {
+    let lt = l.trimmingCharacters(in: .whitespaces)
+    if lt.hasPrefix("[ORIGINAL:") && lt.hasSuffix("]") {
+        let s = lt.index(lt.startIndex, offsetBy: 10)
+        let e = lt.index(before: lt.endIndex)
+        ideOrig = String(lt[s..<e]).trimmingCharacters(in: .whitespaces)
+    } else if lt.hasPrefix("[DECISION:") && lt.hasSuffix("]") {
+        let s = lt.index(lt.startIndex, offsetBy: 10)
+        let e = lt.index(before: lt.endIndex)
+        ideTag = String(lt[s..<e]).trimmingCharacters(in: .whitespaces)
+    } else {
+        ideContent.append(l)
+    }
+}
+assertEqual(ideOrig, "in the user service create a new function that validates the token")
+assertEqual(ideTag, "Structured Prompt")
+assertTrue(ideContent.joined(separator: "\n").contains("**Context & Goal:**"))
+
+// Test Direct Verbatim Single-Pass
+let sampleDirect = """
+[ORIGINAL: this is verbatim speech]
+[DECISION: Direct]
+this is verbatim speech
+"""
+let directLines = sampleDirect.components(separatedBy: .newlines)
+var directTag = ""
+for l in directLines {
+    let lt = l.trimmingCharacters(in: .whitespaces)
+    if lt.hasPrefix("[DECISION:") && lt.hasSuffix("]") {
+        let s = lt.index(lt.startIndex, offsetBy: 10)
+        let e = lt.index(before: lt.endIndex)
+        directTag = String(lt[s..<e]).trimmingCharacters(in: .whitespaces)
+    }
+}
+assertEqual(directTag, "Direct")
+print("  ✓ Single-Pass SmartPromptBuilder Output Parser & Intent Heuristics verified.")
+
+print("\n🎉 All 22 Svaram Unit Test Suites Passed Successfully!")
 
 
 

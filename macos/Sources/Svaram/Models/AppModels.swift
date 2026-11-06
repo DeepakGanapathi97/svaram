@@ -11,10 +11,10 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
 
     public static let builtInModels: [GeminiModelInfo] = [
         GeminiModelInfo(
-            modelId: "gemini-3.5-transcribe",
-            displayName: "Gemini 3.5 Transcribe",
+            modelId: "gemini-3.5-flash-lite",
+            displayName: "Gemini 3.5 Flash-Lite",
             badge: "Recommended",
-            subtitle: "Dedicated speech-to-text model specifically optimized for Svaram's transcription workflows and smart filler-word removal",
+            subtitle: "Single-model audio processing and context-aware smart polishing with ultra-low latency",
             isRecommended: true
         ),
         GeminiModelInfo(
@@ -22,13 +22,6 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
             displayName: "Gemini 3.8 Flash",
             badge: "Multimodal",
             subtitle: "Balanced speed, audio understanding, and structured prompt engineering",
-            isRecommended: false
-        ),
-        GeminiModelInfo(
-            modelId: "gemini-3.5-flash-lite",
-            displayName: "Gemini 3.5 Flash-Lite",
-            badge: "Ultra-Fast",
-            subtitle: "Lowest latency & lowest cost 3.5 model for instant voice-to-prompt",
             isRecommended: false
         ),
         GeminiModelInfo(
@@ -116,7 +109,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
         case .polish:
             return "Cleans up spoken dictation by eliminating repeated words/stutters, removing filler words, fixing grammar, and improving flow."
         case .direct:
-            return "Raw speech-to-text directly from Gemini 3.5 Transcribe with zero LLM rewriting. Maximum speed and 0 rewrite tokens consumed."
+            return "Raw speech-to-text directly from Gemini 3.5 Flash-Lite with zero LLM rewriting. Maximum speed and lowest latency."
         case .structuredPrompt:
             return "Converts messy spoken thoughts into a structured AI prompt (Objective, Context, Requirements, Output Format)."
         case .keyPoints:

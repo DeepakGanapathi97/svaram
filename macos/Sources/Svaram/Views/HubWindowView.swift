@@ -864,48 +864,18 @@ public struct HubWindowView: View {
                 .padding(22)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                // 2. Gemini AI Engine Pipeline (Clean & Minimalist Dual-Model)
+                // 2. Gemini AI Engine Pipeline (Single-Model Pipeline)
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("AI Engine Pipeline")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(EloquentTheme.textPrimary)
-                        Text("Pre-configured dual-model pipeline delivering instant speech transcription and token-efficient formatting")
+                        Text("Unified single-model pipeline delivering instant speech transcription and context-aware polishing in one pass")
                             .font(.system(size: 12.5))
                             .foregroundStyle(EloquentTheme.textSecondary)
                     }
 
                     HStack(spacing: 12) {
-                        // Speech to Text Step
-                        HStack(spacing: 10) {
-                            Circle()
-                                .fill(EloquentTheme.googleBlue.opacity(0.12))
-                                .frame(width: 32, height: 32)
-                                .overlay(
-                                    Image(systemName: "mic.fill")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(EloquentTheme.googleBlue)
-                                )
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Speech-to-Text")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(EloquentTheme.textSecondary)
-                                Text("Gemini 3.5 Transcribe")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(EloquentTheme.textPrimary)
-                            }
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 11))
-
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.textSecondary.opacity(0.6))
-
-                        // Text Rewriting Step
                         HStack(spacing: 10) {
                             Circle()
                                 .fill(Color(red: 0.55, green: 0.20, blue: 0.85).opacity(0.12))
@@ -917,7 +887,7 @@ public struct HubWindowView: View {
                                 )
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Text Rewriting")
+                                Text("Speech & Smart Polishing (Single-Pass)")
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(EloquentTheme.textSecondary)
                                 Text("Gemini 3.5 Flash-Lite")
