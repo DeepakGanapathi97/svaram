@@ -925,11 +925,11 @@ public struct UsageEvent: Codable, Identifiable {
 }
 
 public struct GeminiPricingEstimator {
-    // Official Gemini 3.5 Flash-Lite Single-Pass Multimodal Pricing:
-    // Input tokens (Audio @ ~32 tok/sec + System Instruction): $0.10 / 1,000,000 tokens ($0.0000001 per token)
-    public static let costPerInputToken: Double = 0.10 / 1_000_000.0
-    // Output tokens (Refined text response): $0.40 / 1,000,000 tokens ($0.0000004 per token)
-    public static let costPerOutputToken: Double = 0.40 / 1_000_000.0
+    // Official Google Gemini 3.5 Flash-Lite Single-Pass Multimodal Pricing:
+    // Input tokens (Audio & Text): $0.30 / 1,000,000 tokens ($0.0000003 per token)
+    public static let costPerInputToken: Double = 0.30 / 1_000_000.0
+    // Output tokens (Transcribed / Refined text): $2.50 / 1,000,000 tokens ($0.0000025 per token)
+    public static let costPerOutputToken: Double = 2.50 / 1_000_000.0
 
     // Legacy aliases preserved for backward compatibility
     public static let sttCostPerSecond: Double = 0.0
@@ -938,27 +938,65 @@ public struct GeminiPricingEstimator {
 
     // Audio tokens: Gemini tokenizes 16kHz mono audio at ~32 tokens per second
     public static func estimateAudioTokens(durationSeconds: Double) -> Int {
-        return max(0, Int(durationSeconds * 32.0))
+        return max(0, Int(round(durationSeconds * 32.0)))
     }
 
-    // Text tokens: standard rough estimate ~ 1 token per 3.8 characters
+    // Text tokens: standard rough estimate ~ 1 token per 3.8 characters (~1.3 tokens per word)
     public static func estimateTextTokens(text: String) -> Int {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return 0 }
-        return max(1, Int(Double(trimmed.count) / 3.8))
+        return max(1, Int(ceil(Double(trimmed.count) / 3.8)))
     }
 
+    public static func countWords(in text: String) -> Int {
+        text.split { $0.isWhitespace || $0.isNewline }.count
+    }
+
+    /// Calculates exact cost using actual Gemini usageMetadata tokens when available,
+    /// or falls back to estimated audio and text tokens.
+    public static func calculateCost(
+        actualPromptTokens: Int? = nil,
+        actualCandidateTokens: Int? = nil,
+        audioDurationSeconds: Double = 0,
+        inputTokens: Int = 0,
+        outputTokens: Int = 0,
+        isPolished: Bool = false
+    ) -> Double {
+        let finalInputTokens: Int
+        if let actualPrompt = actualPromptTokens, actualPrompt > 0 {
+            finalInputTokens = actualPrompt
+        } else {
+            let audioTokens = estimateAudioTokens(durationSeconds: audioDurationSeconds)
+            finalInputTokens = audioTokens + inputTokens
+        }
+
+        let finalOutputTokens: Int
+        if let actualCandidate = actualCandidateTokens, actualCandidate > 0 {
+            finalOutputTokens = actualCandidate
+        } else {
+            finalOutputTokens = max(1, outputTokens)
+        }
+
+        let inputCost = Double(finalInputTokens) * costPerInputToken
+        let outputCost = Double(finalOutputTokens) * costPerOutputToken
+        return inputCost + outputCost
+    }
+
+    /// Backward-compatible overload
     public static func calculateCost(
         audioDurationSeconds: Double,
         inputTokens: Int,
         outputTokens: Int,
         isPolished: Bool
     ) -> Double {
-        let audioTokens = estimateAudioTokens(durationSeconds: audioDurationSeconds)
-        let totalInputTokens = audioTokens + inputTokens
-        let inputCost = Double(totalInputTokens) * costPerInputToken
-        let outputCost = Double(outputTokens) * costPerOutputToken
-        return inputCost + outputCost
+        return calculateCost(
+            actualPromptTokens: nil,
+            actualCandidateTokens: nil,
+            audioDurationSeconds: audioDurationSeconds,
+            inputTokens: inputTokens,
+            outputTokens: outputTokens,
+            isPolished: isPolished
+        )
     }
 }
 

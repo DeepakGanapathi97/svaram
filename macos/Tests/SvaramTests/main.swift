@@ -361,7 +361,7 @@ assertTrue(!testHotkeyFilter(selected: .fnGlobe, incomingKeyCode: 61))
 assertTrue(!testHotkeyFilter(selected: .fnGlobe, incomingKeyCode: 58))
 print("  ✓ Left Option vs Right Option key separation & collision guards verified.")
 
-// Test 13: Live 24-Hour Usage Counter & Cost Estimator
+// Test 13: Live 24-Hour Usage Counter & Cost Estimator (Official Gemini 3.5 Flash-Lite Rates)
 print("  [13/14] Testing Live 24-Hour Usage Counter, Rolling 24h Filter, & Pricing Formula...")
 struct TestUsageEvent {
     var timestamp: Date
@@ -372,21 +372,43 @@ struct TestUsageEvent {
     var estimatedCostUSD: Double
 }
 
-func calcTestCost(audioDurationSeconds: Double, inputTokens: Int, outputTokens: Int, isPolished: Bool) -> Double {
-    let audioCost = audioDurationSeconds * (0.005 / 60.0)
-    let rewriterCost = isPolished ? ((Double(inputTokens) * (0.10 / 1_000_000.0)) + (Double(outputTokens) * (0.40 / 1_000_000.0))) : 0.0
-    return audioCost + rewriterCost
+func calcTestCost(
+    actualPromptTokens: Int? = nil,
+    actualCandidateTokens: Int? = nil,
+    audioDurationSeconds: Double,
+    inputTokens: Int,
+    outputTokens: Int,
+    isPolished: Bool
+) -> Double {
+    let costPerInputToken: Double = 0.30 / 1_000_000.0
+    let costPerOutputToken: Double = 2.50 / 1_000_000.0
+
+    let finalIn = actualPromptTokens ?? (Int(round(audioDurationSeconds * 32.0)) + inputTokens)
+    let finalOut = actualCandidateTokens ?? max(1, outputTokens)
+    return (Double(finalIn) * costPerInputToken) + (Double(finalOut) * costPerOutputToken)
 }
 
-// Audio only (Direct transcription: 0 rewrite tokens consumed)
-let directCost = calcTestCost(audioDurationSeconds: 60.0, inputTokens: 0, outputTokens: 0, isPolished: false)
-// 1 minute of audio = exactly $0.005
-assertTrue(abs(directCost - 0.005) < 0.00001)
+// 60s Session with Estimated Tokens: 1920 audio in + 100 prompt in = 2020 in ($0.000606) + 150 out ($0.000375) = $0.000981
+let session60sCost = calcTestCost(audioDurationSeconds: 60.0, inputTokens: 100, outputTokens: 150, isPolished: false)
+assertTrue(abs(session60sCost - 0.000981) < 0.000001)
 
-// Polished session: 60s audio + 200 input tokens + 100 output tokens
-let polishedCost = calcTestCost(audioDurationSeconds: 60.0, inputTokens: 200, outputTokens: 100, isPolished: true)
-let expectedRewriteCost = (200.0 * 0.0000001) + (100.0 * 0.0000004) // 0.000020 + 0.000040 = 0.000060
-assertTrue(abs(polishedCost - (0.005 + expectedRewriteCost)) < 0.00001)
+// 90s Session (1m 30s) with 270 output tokens: 2880 audio in + 120 prompt in = 3000 in ($0.000900) + 270 out ($0.000675) = $0.001575 (~14 paisa)
+let session90sCost = calcTestCost(audioDurationSeconds: 90.0, inputTokens: 120, outputTokens: 270, isPolished: true)
+assertTrue(abs(session90sCost - 0.001575) < 0.000001)
+
+// 90s Session with Actual usageMetadata from Gemini API
+let actualPromptTokens = 3012
+let actualCandidateTokens = 265
+let sessionActualCost = calcTestCost(
+    actualPromptTokens: actualPromptTokens,
+    actualCandidateTokens: actualCandidateTokens,
+    audioDurationSeconds: 90.0,
+    inputTokens: 0,
+    outputTokens: 0,
+    isPolished: true
+)
+let expectedActualCost = (Double(3012) * 0.0000003) + (Double(265) * 0.0000025)
+assertTrue(abs(sessionActualCost - expectedActualCost) < 0.000001)
 
 // Calendar Day (12:00 AM - 11:59 PM) Filter vs Rolling 24-Hour Window Filter
 let now = Date()
@@ -518,7 +540,7 @@ let directPreset = MockDirectPreset(
     id: "verbatim",
     title: "Direct Verbatim (Opt-out of Polishing)",
     badge: "0 Rewrite Tokens",
-    subtitle: "Direct output straight from Gemini 3.5 Transcribe with zero LLM rewriting. Maximum speed, lowest latency, zero rewrite tokens."
+    subtitle: "Direct output straight from Gemini 3.5 Flash-Lite with zero LLM rewriting. Maximum speed, lowest latency, zero rewrite tokens."
 )
 assertEqual(directPreset.badge, "0 Rewrite Tokens")
 assertTrue(directPreset.badge != "Zero Tokens") // "Zero Tokens" is deprecated/misleading
@@ -1003,7 +1025,134 @@ assertTrue(prodConfig.timeoutSeconds >= 120)
 
 print("  ✓ Long Speech Audio Pipeline Protection & Trailing Silence Padding verified.")
 
-print("\n🎉 All 25 Svaram Unit Test Suites Passed Successfully!")
+// Test 26: Gemini 3.5 Flash-Lite Exact Pricing Formula & Legacy Recalibration Logic
+print("  [26/26] Testing Gemini 3.5 Flash-Lite Exact Pricing & Legacy Recalibration...")
+
+struct MockGeminiPricingEstimator {
+    static let costPerInputToken: Double = 0.30 / 1_000_000.0
+    static let costPerOutputToken: Double = 2.50 / 1_000_000.0
+
+    static func estimateAudioTokens(durationSeconds: Double) -> Int {
+        return max(0, Int(round(durationSeconds * 32.0)))
+    }
+
+    static func calculateCost(
+        actualPromptTokens: Int? = nil,
+        actualCandidateTokens: Int? = nil,
+        audioDurationSeconds: Double = 0,
+        inputTokens: Int = 0,
+        outputTokens: Int = 0,
+        isPolished: Bool = false
+    ) -> Double {
+        let finalInputTokens: Int
+        if let actualPrompt = actualPromptTokens, actualPrompt > 0 {
+            finalInputTokens = actualPrompt
+        } else {
+            let audioTokens = estimateAudioTokens(durationSeconds: audioDurationSeconds)
+            finalInputTokens = audioTokens + inputTokens
+        }
+
+        let finalOutputTokens: Int
+        if let actualCandidate = actualCandidateTokens, actualCandidate > 0 {
+            finalOutputTokens = actualCandidate
+        } else {
+            finalOutputTokens = max(1, outputTokens)
+        }
+
+        let inputCost = Double(finalInputTokens) * costPerInputToken
+        let outputCost = Double(finalOutputTokens) * costPerOutputToken
+        return inputCost + outputCost
+    }
+}
+
+let inputRate = MockGeminiPricingEstimator.costPerInputToken  // $0.30 / 1M = $0.0000003
+let outputRate = MockGeminiPricingEstimator.costPerOutputToken // $2.50 / 1M = $0.0000025
+assertTrue(abs(inputRate - 0.0000003) < 0.000000001)
+assertTrue(abs(outputRate - 0.0000025) < 0.000000001)
+
+// 1. Audio Token Estimation: 32 tokens/sec
+assertEqual(MockGeminiPricingEstimator.estimateAudioTokens(durationSeconds: 60), 1920)
+assertEqual(MockGeminiPricingEstimator.estimateAudioTokens(durationSeconds: 90), 2880)
+
+// 2. Exact 90-Second (1m 30s) Dictation Cost Calculation:
+// Spoken audio: 90s = 2880 tokens. System instruction & prompt context: 120 tokens. Total input = 3000 tokens.
+// Output transcript (~210 words * 1.3): 273 tokens.
+let exactCost90s = MockGeminiPricingEstimator.calculateCost(
+    audioDurationSeconds: 90.0,
+    inputTokens: 120,
+    outputTokens: 273,
+    isPolished: false
+)
+let expected90sUSD = (3000.0 * 0.0000003) + (273.0 * 0.0000025) // $0.000900 + $0.0006825 = $0.0015825
+assertTrue(abs(exactCost90s - expected90sUSD) < 0.000001)
+
+// In INR at ₹86.50 / USD:
+let inr90s = exactCost90s * 86.50 // ₹0.1368 (~14 paisa)
+assertTrue(inr90s > 0.12 && inr90s < 0.15)
+// Previous flawed calculation produced 3 paisa (₹0.0272). Ensure true cost is accurately ~14 paisa!
+assertTrue(inr90s > 0.10)
+
+// 3. Exact 60-Second (1 Minute) Dictation Cost:
+// Audio: 60s = 1920 tokens. Prompt: 100 tokens. Total in = 2020 tokens.
+// Output transcript (~140 words * 1.3): 182 tokens.
+let exactCost60s = MockGeminiPricingEstimator.calculateCost(
+    audioDurationSeconds: 60.0,
+    inputTokens: 100,
+    outputTokens: 182,
+    isPolished: false
+)
+let expected60sUSD = (2020.0 * 0.0000003) + (182.0 * 0.0000025) // $0.000606 + $0.000455 = $0.001061
+assertTrue(abs(exactCost60s - expected60sUSD) < 0.000001)
+let inr60s = exactCost60s * 86.50 // ₹0.0917 (~9.2 - 10 paisa)
+assertTrue(inr60s >= 0.08 && inr60s <= 0.11)
+
+// 4. Test Actual Gemini usageMetadata Ingestion:
+let costWithActualUsage = MockGeminiPricingEstimator.calculateCost(
+    actualPromptTokens: 3012,
+    actualCandidateTokens: 265,
+    audioDurationSeconds: 90.0,
+    inputTokens: 0,
+    outputTokens: 0,
+    isPolished: false
+)
+let expectedWithActual = (3012.0 * 0.0000003) + (265.0 * 0.0000025)
+assertTrue(abs(costWithActualUsage - expectedWithActual) < 0.0000001)
+
+// 5. Test Legacy Event Recalibration (migrating zero output-token records):
+struct MockLegacyEvent {
+    let audioDurationSeconds: Double
+    let inputTokens: Int
+    let outputTokens: Int
+    let wordCount: Int
+    let isPolished: Bool
+    let modelSTT: String
+    let estimatedCostUSD: Double
+}
+let legacyEvent = MockLegacyEvent(
+    audioDurationSeconds: 90.07,
+    inputTokens: 0,
+    outputTokens: 0,
+    wordCount: 210,
+    isPolished: false,
+    modelSTT: "gemini-3.5-flash-lite",
+    estimatedCostUSD: 0.0002882 // 3 paisa bug
+)
+let recalibratedWords = max(1, legacyEvent.wordCount > 0 ? legacyEvent.wordCount : Int(round(legacyEvent.audioDurationSeconds * 2.3)))
+let recalibratedOut = legacyEvent.outputTokens > 0 ? legacyEvent.outputTokens : max(1, Int(round(Double(recalibratedWords) * 1.3)))
+let recalibratedIn = legacyEvent.inputTokens > 0 ? legacyEvent.inputTokens : 120
+let recalibratedCost = MockGeminiPricingEstimator.calculateCost(
+    audioDurationSeconds: legacyEvent.audioDurationSeconds,
+    inputTokens: recalibratedIn,
+    outputTokens: recalibratedOut,
+    isPolished: legacyEvent.isPolished
+)
+assertTrue(recalibratedCost > 0.0014) // True cost is ~$0.00158 USD (~14 paisa), fixed from $0.000288 (3 paisa)
+let recalibratedINR = recalibratedCost * 86.50
+assertTrue(recalibratedINR > 0.12 && recalibratedINR < 0.16)
+
+print("  ✓ Gemini 3.5 Flash-Lite Exact Pricing & Legacy Recalibration verified.")
+
+print("\n🎉 All 26 Svaram Unit Test Suites Passed Successfully!")
 
 
 

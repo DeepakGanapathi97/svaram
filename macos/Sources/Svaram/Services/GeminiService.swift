@@ -23,6 +23,18 @@ public enum GeminiServiceError: LocalizedError {
     }
 }
 
+public struct GeminiUsageMetadata: Codable, Equatable {
+    public let promptTokenCount: Int
+    public let candidatesTokenCount: Int
+    public let totalTokenCount: Int
+
+    public init(promptTokenCount: Int, candidatesTokenCount: Int, totalTokenCount: Int) {
+        self.promptTokenCount = promptTokenCount
+        self.candidatesTokenCount = candidatesTokenCount
+        self.totalTokenCount = totalTokenCount
+    }
+}
+
 public actor GeminiService {
     public static let shared = GeminiService()
 
@@ -85,7 +97,7 @@ public actor GeminiService {
         appContext: ActiveAppContext,
         dictionaryTerms: [String],
         onStatusUpdate: ((String) -> Void)? = nil
-    ) async throws -> (originalTranscript: String, structuredOutput: String, actionTag: String, displayStatus: String) {
+    ) async throws -> (originalTranscript: String, structuredOutput: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else {
             throw GeminiServiceError.missingApiKey
@@ -119,7 +131,7 @@ public actor GeminiService {
             ? "Process and transcribe this entire speech recording completely from start to finish without dropping any spoken context."
             : "Transcribe this entire audio recording completely from start to finish without omitting any spoken words or stopping at pauses."
 
-        let rawResponse = try await executeGenerateContent(
+        let (rawResponse, usageMeta) = try await executeGenerateContent(
             apiKey: trimmedKey,
             modelId: effectiveModel,
             systemInstruction: systemInstruction,
@@ -143,7 +155,8 @@ public actor GeminiService {
             originalTranscript: parsed.originalTranscript,
             structuredOutput: parsed.structuredOutput,
             actionTag: parsed.actionTag,
-            displayStatus: parsed.displayStatus
+            displayStatus: parsed.displayStatus,
+            usage: usageMeta
         )
     }
 
@@ -154,7 +167,7 @@ public actor GeminiService {
         modelId: String = defaultModelId,
         appContext: ActiveAppContext,
         dictionaryTerms: [String]
-    ) async throws -> (transformedText: String, actionTag: String, displayStatus: String) {
+    ) async throws -> (transformedText: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedKey.isEmpty else {
             throw GeminiServiceError.missingApiKey
@@ -169,7 +182,7 @@ public actor GeminiService {
         )
 
         let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
-        let rawResponse = try await executeGenerateContent(
+        let (rawResponse, usageMeta) = try await executeGenerateContent(
             apiKey: trimmedKey,
             modelId: effectiveModel,
             systemInstruction: systemInstruction,
@@ -187,7 +200,8 @@ public actor GeminiService {
         return (
             transformedText: parsed.structuredOutput,
             actionTag: parsed.actionTag,
-            displayStatus: parsed.displayStatus
+            displayStatus: parsed.displayStatus,
+            usage: usageMeta
         )
     }
 
@@ -221,7 +235,7 @@ public actor GeminiService {
         """
 
         let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
-        let rawResponse = try await executeGenerateContent(
+        let (rawResponse, _) = try await executeGenerateContent(
             apiKey: trimmedKey,
             modelId: effectiveModel,
             systemInstruction: baseInstruction,
@@ -241,7 +255,7 @@ public actor GeminiService {
         userText: String,
         responseMimeType: String? = nil,
         disableThinking: Bool = false
-    ) async throws -> String {
+    ) async throws -> (text: String, usage: GeminiUsageMetadata?) {
         let encodedModel = modelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? modelId
         let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):generateContent")!
         var request = URLRequest(url: url)
@@ -316,16 +330,31 @@ public actor GeminiService {
             throw GeminiServiceError.apiError(http.statusCode, msg)
         }
 
-        return parseCandidates(from: data)
+        return parseCandidatesAndUsage(from: data)
     }
 
-    private func parseCandidates(from data: Data) -> String {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = json["candidates"] as? [[String: Any]],
+    private func parseCandidatesAndUsage(from data: Data) -> (text: String, usage: GeminiUsageMetadata?) {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return ("", nil)
+        }
+
+        var usageMeta: GeminiUsageMetadata? = nil
+        if let usage = json["usageMetadata"] as? [String: Any] {
+            let prompt = usage["promptTokenCount"] as? Int ?? 0
+            let cand = usage["candidatesTokenCount"] as? Int ?? 0
+            let total = usage["totalTokenCount"] as? Int ?? (prompt + cand)
+            usageMeta = GeminiUsageMetadata(
+                promptTokenCount: prompt,
+                candidatesTokenCount: cand,
+                totalTokenCount: total
+            )
+        }
+
+        guard let candidates = json["candidates"] as? [[String: Any]],
               let first = candidates.first,
               let content = first["content"] as? [String: Any],
               let parts = content["parts"] as? [[String: Any]] else {
-            return ""
+            return ("", usageMeta)
         }
 
         var texts: [String] = []
@@ -337,7 +366,7 @@ public actor GeminiService {
                 texts.append(t)
             }
         }
-        return texts.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        return (texts.joined().trimmingCharacters(in: .whitespacesAndNewlines), usageMeta)
     }
 
     private func extractErrorMessage(from data: Data) -> String? {

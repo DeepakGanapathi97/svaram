@@ -645,21 +645,44 @@ public final class AppState: ObservableObject {
                     self.prependHistory(record)
                 }
 
-                // Track live usage & estimated billing
-                let inputToks = shouldSkip ? 0 : (GeminiPricingEstimator.estimateTextTokens(text: result.originalTranscript) + 120)
-                let outputToks = shouldSkip ? 0 : (GeminiPricingEstimator.estimateTextTokens(text: output) + 64)
+                // Track live usage & estimated billing using single-model Gemini 3.5 Flash-Lite rates
+                let audioToks = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: capture.duration)
+                let spokenWords = max(
+                    GeminiPricingEstimator.countWords(in: result.originalTranscript),
+                    GeminiPricingEstimator.countWords(in: output)
+                )
+
+                let promptTokens: Int
+                let candidateTokens: Int
+
+                if let usage = result.usage, usage.promptTokenCount > 0 {
+                    promptTokens = usage.promptTokenCount
+                    candidateTokens = max(1, usage.candidatesTokenCount)
+                } else {
+                    let promptInstructionTokens = customInstruction.isEmpty ? 120 : (GeminiPricingEstimator.estimateTextTokens(text: customInstruction) + 120)
+                    promptTokens = audioToks + promptInstructionTokens
+                    candidateTokens = max(1, GeminiPricingEstimator.estimateTextTokens(text: output))
+                }
+
+                // In UsageEvent:
+                // audioDurationSeconds stores the audio duration (which accounts for audioToks).
+                // inputTokens stores additional prompt text tokens beyond audio, ensuring totalTokens = audioToks + inputTokens + outputTokens.
+                let additionalInputTokens = max(0, promptTokens - audioToks)
+
                 let estCost = GeminiPricingEstimator.calculateCost(
+                    actualPromptTokens: promptTokens,
+                    actualCandidateTokens: candidateTokens,
                     audioDurationSeconds: capture.duration,
-                    inputTokens: inputToks,
-                    outputTokens: outputToks,
+                    inputTokens: additionalInputTokens,
+                    outputTokens: candidateTokens,
                     isPolished: !shouldSkip
                 )
-                let spokenWords = result.originalTranscript.split { $0.isWhitespace || $0.isNewline }.count
+
                 await MainActor.run {
                     self.recordUsageEvent(
                         audioDurationSeconds: capture.duration,
-                        inputTokens: inputToks,
-                        outputTokens: outputToks,
+                        inputTokens: additionalInputTokens,
+                        outputTokens: candidateTokens,
                         wordCount: spokenWords,
                         isPolished: !shouldSkip,
                         modelSTT: GeminiService.transcriptionModelId,
@@ -1130,7 +1153,39 @@ public final class AppState: ObservableObject {
     private func loadUsageHistory() {
         if let data = try? Data(contentsOf: usageFileURL),
            let decoded = try? JSONDecoder().decode([UsageEvent].self, from: data) {
-            self.usageHistory = decoded
+            // Recalibrate any legacy events that had 0 output tokens or were calculated with old rates
+            var migrated = false
+            let recalibrated: [UsageEvent] = decoded.map { event in
+                let needsFix = (event.outputTokens == 0 && (event.wordCount > 0 || event.audioDurationSeconds > 0)) ||
+                               (event.audioDurationSeconds >= 30 && event.estimatedCostUSD < 0.0005)
+                guard needsFix else { return event }
+                migrated = true
+                let effectiveWords = max(1, event.wordCount > 0 ? event.wordCount : Int(round(event.audioDurationSeconds * 2.3)))
+                let fixedOutTokens = event.outputTokens > 0 ? event.outputTokens : max(1, Int(round(Double(effectiveWords) * 1.3)))
+                let fixedInTokens = event.inputTokens > 0 ? event.inputTokens : 120
+                let newCost = GeminiPricingEstimator.calculateCost(
+                    audioDurationSeconds: event.audioDurationSeconds,
+                    inputTokens: fixedInTokens,
+                    outputTokens: fixedOutTokens,
+                    isPolished: event.isPolished
+                )
+                return UsageEvent(
+                    id: event.id,
+                    timestamp: event.timestamp,
+                    audioDurationSeconds: event.audioDurationSeconds,
+                    inputTokens: fixedInTokens,
+                    outputTokens: fixedOutTokens,
+                    wordCount: effectiveWords,
+                    isPolished: event.isPolished,
+                    modelSTT: GeminiService.transcriptionModelId,
+                    modelRewriter: event.isPolished ? GeminiService.rewritingModelId : nil,
+                    estimatedCostUSD: newCost
+                )
+            }
+            self.usageHistory = recalibrated
+            if migrated {
+                saveUsageHistory()
+            }
             return
         }
 
