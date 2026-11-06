@@ -52,10 +52,10 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
 
 // MARK: - Output / Transform Modes (Google Eloquent Pills + Wispr Flow Prompt Engineer)
 public enum OutputMode: String, CaseIterable, Codable, Identifiable {
-    case smartContextual = "smart_contextual"
-    case polish = "polish"
     case direct = "direct"
+    case smartContextual = "smart_contextual"
     case structuredPrompt = "structured_prompt"
+    case polish = "polish"
     case keyPoints = "key_points"
     case formal = "formal"
     case short = "short"
@@ -65,10 +65,10 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var title: String {
         switch self {
-        case .smartContextual: return "Smart Contextual"
-        case .polish: return "Polish"
         case .direct: return "Direct Transcript"
+        case .smartContextual: return "Smart Contextual"
         case .structuredPrompt: return "Structured Prompt"
+        case .polish: return "Polish"
         case .keyPoints: return "Key points"
         case .formal: return "Formal"
         case .short: return "Short"
@@ -78,10 +78,10 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var shortLabel: String {
         switch self {
-        case .smartContextual: return "Smart"
-        case .polish: return "Polish"
         case .direct: return "Direct"
+        case .smartContextual: return "Smart"
         case .structuredPrompt: return "Prompt"
+        case .polish: return "Polish"
         case .keyPoints: return "Key points"
         case .formal: return "Formal"
         case .short: return "Short"
@@ -91,10 +91,10 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var iconName: String {
         switch self {
-        case .smartContextual: return "sparkles"
-        case .polish: return "wand.and.stars"
         case .direct: return "waveform"
+        case .smartContextual: return "sparkles"
         case .structuredPrompt: return "sparkles.rectangle.stack.fill"
+        case .polish: return "wand.and.stars"
         case .keyPoints: return "list.bullet.indent"
         case .formal: return "briefcase.fill"
         case .short: return "arrow.down.right.and.arrow.up.left"
@@ -104,14 +104,14 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var summary: String {
         switch self {
-        case .smartContextual:
-            return "Intelligently adapts your speech to the active app. Short queries stay clean questions; complex instructions become structured specs."
-        case .polish:
-            return "Cleans up spoken dictation by eliminating repeated words/stutters, removing filler words, fixing grammar, and improving flow."
         case .direct:
             return "Raw speech-to-text directly from Gemini 3.5 Flash-Lite with zero LLM rewriting. Maximum speed and lowest latency."
+        case .smartContextual:
+            return "Intelligently adapts your speech to the active app. Short queries stay clean questions; complex instructions become structured specs."
         case .structuredPrompt:
             return "Converts messy spoken thoughts into a structured AI prompt (Objective, Context, Requirements, Output Format)."
+        case .polish:
+            return "Cleans up spoken dictation by eliminating repeated words/stutters, removing filler words, fixing grammar, and improving flow."
         case .keyPoints:
             return "Distills spoken thoughts into crisp, high-signal bulleted key points."
         case .formal:
@@ -125,10 +125,10 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var processingStatusText: String {
         switch self {
-        case .smartContextual: return "Adapting to context..."
-        case .polish: return "Polishing text..."
         case .direct: return "Transcribing audio..."
+        case .smartContextual: return "Adapting to context..."
         case .structuredPrompt: return "Structuring prompt..."
+        case .polish: return "Polishing text..."
         case .keyPoints: return "Extracting key points..."
         case .formal: return "Formalizing tone..."
         case .short: return "Condensing text..."
@@ -138,10 +138,10 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var completedStatusText: String {
         switch self {
-        case .smartContextual: return "Smart adapted & pasted!"
-        case .polish: return "Polished & pasted!"
         case .direct: return "Transcript pasted!"
+        case .smartContextual: return "Smart adapted & pasted!"
         case .structuredPrompt: return "Prompt pasted!"
+        case .polish: return "Polished & pasted!"
         case .keyPoints: return "Key points pasted!"
         case .formal: return "Formal text pasted!"
         case .short: return "Summary pasted!"
@@ -151,10 +151,10 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var copiedStatusText: String {
         switch self {
-        case .smartContextual: return "Smart adapted & copied!"
-        case .polish: return "Polished & copied!"
         case .direct: return "Transcript copied!"
+        case .smartContextual: return "Smart adapted & copied!"
         case .structuredPrompt: return "Prompt copied!"
+        case .polish: return "Polished & copied!"
         case .keyPoints: return "Key points copied!"
         case .formal: return "Formal text copied!"
         case .short: return "Summary copied!"

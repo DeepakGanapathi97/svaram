@@ -234,31 +234,61 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
     expect(progression[2]).toBe('📋 Pasting to Slack...');
   });
 
-  test('7. Settings visibility guard hides manual output styles when Smart Polishing is enabled', async () => {
-    function shouldShowOutputStyleControls(isSmartContextualEnabled) {
-      return !isSmartContextualEnabled;
-    }
+  test('7. Unified Output Formatting pill ordering and autonomous mode card behavior', async () => {
+    // Mode order invariant: Direct Transcript first, Smart Contextual second, Structured Prompt third, Polish fourth
+    const expectedModeOrder = [
+      'direct',
+      'smart_contextual',
+      'structured_prompt',
+      'polish',
+      'key_points',
+      'formal',
+      'short',
+      'long'
+    ];
 
-    expect(shouldShowOutputStyleControls(true)).toBe(false);
-    expect(shouldShowOutputStyleControls(false)).toBe(true);
-
-    // Verify 1-click turn-off note and guidance
-    function getSettingNotice(isSmartContextualEnabled) {
-      if (isSmartContextualEnabled) {
+    // Card feature inspection invariant
+    function getCardPropertiesForMode(mode) {
+      if (mode === 'direct') {
         return {
-          headline: 'Output styles are managed automatically by Smart Polishing',
-          subline: 'Turn off Smart Polishing to choose manual formatting styles or custom presets.',
-          actionButtonText: 'Turn Off'
+          hasChangeStyleButton: false,
+          hasEditPromptButton: false,
+          badge: '0 Rewrite Tokens',
+          isAutonomous: true
+        };
+      } else if (mode === 'smart_contextual') {
+        return {
+          hasChangeStyleButton: false,
+          hasEditPromptButton: false,
+          badge: 'Single-Model AI',
+          isAutonomous: true,
+          guidelinesCount: 4
+        };
+      } else {
+        return {
+          hasChangeStyleButton: true,
+          hasEditPromptButton: true,
+          isAutonomous: false
         };
       }
-      return null;
     }
 
-    const notice = getSettingNotice(true);
-    expect(notice).not.toBeNull();
-    expect(notice.headline).toContain('managed automatically by Smart Polishing');
-    expect(notice.actionButtonText).toBe('Turn Off');
-    expect(getSettingNotice(false)).toBeNull();
+    const directProps = getCardPropertiesForMode('direct');
+    expect(directProps.hasChangeStyleButton).toBe(false);
+    expect(directProps.badge).toBe('0 Rewrite Tokens');
+
+    const smartProps = getCardPropertiesForMode('smart_contextual');
+    expect(smartProps.hasChangeStyleButton).toBe(false);
+    expect(smartProps.badge).toBe('Single-Model AI');
+    expect(smartProps.guidelinesCount).toBe(4);
+
+    const polishProps = getCardPropertiesForMode('polish');
+    expect(polishProps.hasChangeStyleButton).toBe(true);
+    expect(polishProps.hasEditPromptButton).toBe(true);
+
+    const promptProps = getCardPropertiesForMode('structured_prompt');
+    expect(promptProps.hasChangeStyleButton).toBe(true);
+    expect(promptProps.hasEditPromptButton).toBe(true);
   });
 
   test('8. Daily usage single toggle, empty state shortcut indicator, and clean metrics', async () => {

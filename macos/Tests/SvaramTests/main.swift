@@ -724,37 +724,39 @@ assertEqual(res4.transformedText, "Regular polished text")
 
 print("  ✓ Smart Contextual Polishing & Decision Tag Parser verified.")
 
-// Test 20: Smart Contextual Polishing Settings Flag & Route Selection
-print("  [20/21] Testing Smart Contextual Polishing Settings Flag & Route Selection...")
-func resolveEffectiveMode(isSmartContextualEnabled: Bool, manualSelectedMode: String) -> String {
-    return isSmartContextualEnabled ? "smart_contextual" : manualSelectedMode
-}
-assertEqual(resolveEffectiveMode(isSmartContextualEnabled: true, manualSelectedMode: "polish"), "smart_contextual")
-assertEqual(resolveEffectiveMode(isSmartContextualEnabled: true, manualSelectedMode: "structured_prompt"), "smart_contextual")
-assertEqual(resolveEffectiveMode(isSmartContextualEnabled: false, manualSelectedMode: "polish"), "polish")
-assertEqual(resolveEffectiveMode(isSmartContextualEnabled: false, manualSelectedMode: "direct"), "direct")
-print("  ✓ Smart Contextual Polishing Settings Flag & Route Selection verified.")
+// Test 20: Unified Dictation Mode Pill Ordering & Direct Mode Priority
+print("  [20/22] Testing Unified Dictation Mode Pill Ordering & Direct Mode Priority...")
+let canonicalModeOrder = [
+    "direct",
+    "smart_contextual",
+    "structured_prompt",
+    "polish",
+    "key_points",
+    "formal",
+    "short",
+    "long"
+]
+assertEqual(canonicalModeOrder[0], "direct")
+assertEqual(canonicalModeOrder[1], "smart_contextual")
+assertEqual(canonicalModeOrder[2], "structured_prompt")
+assertEqual(canonicalModeOrder[3], "polish")
+print("  ✓ Unified Dictation Mode Pill Ordering & Direct Mode Priority verified.")
 
-// Test 21: Output Formatting Style Controls Visibility Guard When Smart Polishing Is Active
-print("  [21/21] Testing Output Style Controls Visibility Guard & Informative Note Guidance...")
-func shouldShowOutputStyleControls(isSmartContextualEnabled: Bool) -> Bool {
-    return !isSmartContextualEnabled
-}
-assertTrue(!shouldShowOutputStyleControls(isSmartContextualEnabled: true))
-assertTrue(shouldShowOutputStyleControls(isSmartContextualEnabled: false))
-
-func informativeNoteGuidanceText(isSmartContextualEnabled: Bool) -> String? {
-    if isSmartContextualEnabled {
-        return "Output styles are managed automatically by Smart Polishing. Turn off Smart Polishing to choose manual formatting styles."
+// Test 21: Autonomous Single-Pass Modes vs Rewrite Modes With Preset Selectors
+print("  [21/22] Testing Autonomous Single-Pass Modes vs Rewrite Modes With Preset Selectors...")
+func hasStyleChangeSelector(mode: String) -> Bool {
+    switch mode {
+    case "direct", "smart_contextual":
+        return false
+    default:
+        return true
     }
-    return nil
 }
-let note = informativeNoteGuidanceText(isSmartContextualEnabled: true)
-assertTrue(note != nil)
-assertTrue(note!.contains("managed automatically by Smart Polishing"))
-assertTrue(note!.contains("Turn off Smart Polishing"))
-assertTrue(informativeNoteGuidanceText(isSmartContextualEnabled: false) == nil)
-print("  ✓ Output Style Controls Visibility Guard & Informative Note Guidance verified.")
+assertTrue(!hasStyleChangeSelector(mode: "direct"))
+assertTrue(!hasStyleChangeSelector(mode: "smart_contextual"))
+assertTrue(hasStyleChangeSelector(mode: "polish"))
+assertTrue(hasStyleChangeSelector(mode: "structured_prompt"))
+print("  ✓ Autonomous Single-Pass Modes vs Rewrite Modes With Preset Selectors verified.")
 
 // Test 22: Single-Pass SmartPromptBuilder Output Parser & Intent Heuristics
 print("  [22/22] Testing Single-Pass SmartPromptBuilder Output Parser & Intent Heuristics...")

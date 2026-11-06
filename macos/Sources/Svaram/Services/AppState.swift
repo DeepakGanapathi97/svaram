@@ -32,6 +32,7 @@ public final class AppState: ObservableObject {
     @Published public var selectedMode: OutputMode {
         didSet {
             UserDefaults.standard.set(selectedMode.rawValue, forKey: "svara.selectedMode")
+            isSmartContextualPolishingEnabled = (selectedMode == .smartContextual)
             onModeChanged?(selectedMode)
         }
     }
@@ -56,7 +57,7 @@ public final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(isSmartContextualPolishingEnabled, forKey: "svara.isSmartContextualPolishingEnabled") }
     }
     public var shouldShowOutputStyleControls: Bool {
-        return !isSmartContextualPolishingEnabled
+        return true
     }
     @Published public var skipPolishing: Bool {
         didSet { UserDefaults.standard.set(skipPolishing, forKey: "svara.skipPolishing") }
@@ -355,12 +356,14 @@ public final class AppState: ObservableObject {
         self.customModelId = ""
         self.useCustomModelId = false
 
+        let initialMode: OutputMode
         if let modeRaw = defaults.string(forKey: "svara.selectedMode"),
            let mode = OutputMode(rawValue: modeRaw) {
-            self.selectedMode = mode
+            initialMode = mode
         } else {
-            self.selectedMode = .smartContextual
+            initialMode = .smartContextual
         }
+        self.selectedMode = initialMode
 
         if let presetRaw = defaults.string(forKey: "svara.promptStructurePreset"),
            let preset = PromptStructurePreset(rawValue: presetRaw) {
@@ -382,11 +385,7 @@ public final class AppState: ObservableObject {
             self.autoPasteIntoActiveApp = defaults.bool(forKey: "svara.autoPaste")
         }
 
-        if defaults.object(forKey: "svara.isSmartContextualPolishingEnabled") == nil {
-            self.isSmartContextualPolishingEnabled = true
-        } else {
-            self.isSmartContextualPolishingEnabled = defaults.bool(forKey: "svara.isSmartContextualPolishingEnabled")
-        }
+        self.isSmartContextualPolishingEnabled = (initialMode == .smartContextual)
 
         self.restoreClipboardAfterPaste = defaults.bool(forKey: "svara.restoreClipboard")
         self.skipPolishing = defaults.bool(forKey: "svara.skipPolishing")
@@ -545,7 +544,7 @@ public final class AppState: ObservableObject {
             return
         }
 
-        let effectiveMode: OutputMode = isSmartContextualPolishingEnabled ? .smartContextual : selectedMode
+        let effectiveMode: OutputMode = selectedMode
         let currentMode = effectiveMode
         let currentModel = effectiveModelId
         let currentKey = apiKey
@@ -788,7 +787,7 @@ public final class AppState: ObservableObject {
         }
 
         isQuickTransforming = true
-        let effectiveMode: OutputMode = isSmartContextualPolishingEnabled ? .smartContextual : selectedMode
+        let effectiveMode: OutputMode = selectedMode
         let mode = effectiveMode
         let customInst = instruction(for: mode)
         let terms = dictionaryTerms
