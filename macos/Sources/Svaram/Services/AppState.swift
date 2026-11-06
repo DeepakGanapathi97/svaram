@@ -428,7 +428,7 @@ public final class AppState: ObservableObject {
         }
 
         let cachedRate = defaults.double(forKey: "svara.usdToInrRate")
-        self.usdToInrRate = cachedRate > 0 ? cachedRate : 95.0
+        self.usdToInrRate = (cachedRate > 0 && cachedRate != 95.0) ? cachedRate : 86.50
 
         self.draftInstructionText = self.instruction(for: .structuredPrompt)
         loadHistory()

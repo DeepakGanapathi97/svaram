@@ -930,18 +930,20 @@ public struct UsageEvent: Codable, Identifiable {
 }
 
 public struct GeminiPricingEstimator {
-    // Official Gemini 3.5 Transcribe: ~$0.005 per minute audio = $0.000083333... per second
-    public static let sttCostPerSecond: Double = 0.005 / 60.0
+    // Official Gemini 3.5 Flash-Lite Single-Pass Multimodal Pricing:
+    // Input tokens (Audio @ ~32 tok/sec + System Instruction): $0.10 / 1,000,000 tokens ($0.0000001 per token)
+    public static let costPerInputToken: Double = 0.10 / 1_000_000.0
+    // Output tokens (Refined text response): $0.40 / 1,000,000 tokens ($0.0000004 per token)
+    public static let costPerOutputToken: Double = 0.40 / 1_000_000.0
 
-    // Official Gemini 3.5 Flash-Lite:
-    // Input: $0.10 / 1,000,000 tokens = $0.0000001 per token
-    public static let rewriterCostPerInputToken: Double = 0.10 / 1_000_000.0
-    // Output: $0.40 / 1,000,000 tokens = $0.0000004 per token
-    public static let rewriterCostPerOutputToken: Double = 0.40 / 1_000_000.0
+    // Legacy aliases preserved for backward compatibility
+    public static let sttCostPerSecond: Double = 0.0
+    public static let rewriterCostPerInputToken: Double = costPerInputToken
+    public static let rewriterCostPerOutputToken: Double = costPerOutputToken
 
-    // Audio tokens: roughly 25 tokens per second of speech
+    // Audio tokens: Gemini tokenizes 16kHz mono audio at ~32 tokens per second
     public static func estimateAudioTokens(durationSeconds: Double) -> Int {
-        return max(0, Int(durationSeconds * 25.0))
+        return max(0, Int(durationSeconds * 32.0))
     }
 
     // Text tokens: standard rough estimate ~ 1 token per 3.8 characters
@@ -957,14 +959,11 @@ public struct GeminiPricingEstimator {
         outputTokens: Int,
         isPolished: Bool
     ) -> Double {
-        let audioCost = audioDurationSeconds * sttCostPerSecond
-        let rewriterCost: Double
-        if isPolished {
-            rewriterCost = (Double(inputTokens) * rewriterCostPerInputToken) + (Double(outputTokens) * rewriterCostPerOutputToken)
-        } else {
-            rewriterCost = 0.0
-        }
-        return audioCost + rewriterCost
+        let audioTokens = estimateAudioTokens(durationSeconds: audioDurationSeconds)
+        let totalInputTokens = audioTokens + inputTokens
+        let inputCost = Double(totalInputTokens) * costPerInputToken
+        let outputCost = Double(outputTokens) * costPerOutputToken
+        return inputCost + outputCost
     }
 }
 
@@ -1040,7 +1039,7 @@ public struct UsageSummary {
         }
     }
 
-    public func formattedCost(currency: UsageCurrency = .usd, usdToInrRate: Double = 95.0) -> String {
+    public func formattedCost(currency: UsageCurrency = .usd, usdToInrRate: Double = 86.50) -> String {
         let amount = (currency == .inr) ? (estimatedCostUSD * usdToInrRate) : estimatedCostUSD
         let symbol = currency.symbol
 
