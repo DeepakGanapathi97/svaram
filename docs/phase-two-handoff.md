@@ -1,5 +1,10 @@
 # Svaram Architecture & Phase Two Handoff Specification
 
+> **Partly stale (audited 2026-11-02).** Several statements no longer match the code. For example, capture uses
+> `AVAudioRecorder` (not AVAudioEngine), the pill doesn't hold a completion tag, and paths are `macOS/`. See DOC-01 in
+> [04-security-and-known-issues.md](04-security-and-known-issues.md#documentation-drift-doc). Current architecture:
+> [02-system-architecture.md](02-system-architecture.md).
+
 ## 1. Executive Summary
 
 Svaram is a high-performance native voice-to-structured-text dictation application built natively for **macOS (SwiftUI/AppKit)** and **Android (Jetpack Compose)**. 

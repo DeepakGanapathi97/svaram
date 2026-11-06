@@ -11,10 +11,13 @@ public final class AuthService: ObservableObject {
     public static let shared = AuthService()
 
     @Published public private(set) var authStatus: AuthStatus = .signedOut
-    @Published public private(set) var errorMessage: String?
-    @Published public private(set) var isBusy: Bool = false
+    @Published public internal(set) var errorMessage: String?
+    @Published public internal(set) var isBusy: Bool = false
+    @Published public var emailInput: String = ""
+    @Published public var passwordInput: String = ""
+    @Published public var isSignUpMode: Bool = false
 
-    private let tokenStore: TokenStore
+    internal let tokenStore: TokenStore
     private var pendingCodeVerifier: String?
     private var approvalPollTask: Task<Void, Never>?
 
@@ -70,10 +73,38 @@ public final class AuthService: ObservableObject {
     // MARK: - Sign-in & PKCE
 
     public func signIn() {
+        signInWithGoogle()
+    }
+
+    public func signInWithGoogle() {
         self.errorMessage = nil
-        let verifier = generateCodeVerifier()
+        let verifier = PKCEHelper.generateCodeVerifier()
         self.pendingCodeVerifier = verifier
-        let challenge = generateCodeChallenge(for: verifier)
+        let challenge = PKCEHelper.generateCodeChallenge(for: verifier)
+
+        var components = URLComponents(url: SvaramConfig.supabaseURL.appendingPathComponent("auth/v1/authorize"), resolvingAgainstBaseURL: false)
+        let redirectTarget = "\(SvaramConfig.callbackScheme)://\(SvaramConfig.callbackHost)\(SvaramConfig.callbackPath)"
+        components?.queryItems = [
+            URLQueryItem(name: "provider", value: "google"),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "redirect_to", value: redirectTarget)
+        ]
+
+        guard let url = components?.url else {
+            self.errorMessage = "Failed to construct sign-in URL"
+            return
+        }
+
+        self.authStatus = .signingIn
+        NSWorkspace.shared.open(url)
+    }
+
+    public func openWebConnect() {
+        self.errorMessage = nil
+        let verifier = PKCEHelper.generateCodeVerifier()
+        self.pendingCodeVerifier = verifier
+        let challenge = PKCEHelper.generateCodeChallenge(for: verifier)
 
         var components = URLComponents(url: SvaramConfig.webConnectURL, resolvingAgainstBaseURL: false)
         components?.queryItems = [
@@ -83,7 +114,7 @@ public final class AuthService: ObservableObject {
         ]
 
         guard let url = components?.url else {
-            self.errorMessage = "Failed to construct sign-in URL"
+            self.errorMessage = "Failed to construct web connect URL"
             return
         }
 
@@ -104,9 +135,33 @@ public final class AuthService: ObservableObject {
             }
         }
 
+        // Support fragment tokens (e.g. #access_token=...&refresh_token=...)
+        if let fragment = url.fragment, !fragment.isEmpty {
+            let pairs = fragment.split(separator: "&")
+            for pair in pairs {
+                let kv = pair.split(separator: "=", maxSplits: 1)
+                if kv.count == 2 {
+                    let key = String(kv[0])
+                    let val = String(kv[1]).removingPercentEncoding ?? String(kv[1])
+                    queryMap[key] = val
+                }
+            }
+        }
+
         if let error = queryMap["error_description"] ?? queryMap["error"] {
             self.errorMessage = error
             self.authStatus = .signedOut
+            return
+        }
+
+        // Direct tokens from OAuth fragment
+        if let accessToken = queryMap["access_token"], let refreshToken = queryMap["refresh_token"] {
+            let expiresIn = Double(queryMap["expires_in"] ?? "3600") ?? 3600
+            tokenStore.setAccessToken(accessToken, expiresIn: expiresIn)
+            tokenStore.saveRefreshToken(refreshToken)
+            self.isBusy = true
+            defer { self.isBusy = false }
+            await fetchUserProfile()
             return
         }
 
@@ -249,6 +304,40 @@ public final class AuthService: ObservableObject {
         } catch {
             // Silently retain current state on intermittent network failure
         }
+
+        // Direct Supabase auth fallback if backend profile is pending or unreachable
+        if let fallbackUser = await fetchSupabaseUser(accessToken: accessToken) {
+            stopApprovalPolling()
+            self.authStatus = .signedIn(user: fallbackUser)
+        }
+    }
+
+    private func fetchSupabaseUser(accessToken: String) async -> SvaramUser? {
+        let userURL = SvaramConfig.supabaseURL.appendingPathComponent("auth/v1/user")
+        var request = URLRequest(url: userURL)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue(SvaramConfig.supabaseAnonKey, forHTTPHeaderField: "apikey")
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = json["id"] as? String else {
+            return nil
+        }
+
+        let email = json["email"] as? String
+        let metadata = json["user_metadata"] as? [String: Any]
+        let fullName = metadata?["full_name"] as? String ?? metadata?["name"] as? String
+        let avatarUrl = metadata?["avatar_url"] as? String ?? metadata?["picture"] as? String
+
+        return SvaramUser(
+            id: id,
+            email: email,
+            fullName: fullName,
+            avatarUrl: avatarUrl,
+            status: "active"
+        )
     }
 
     private func startApprovalPolling() {
@@ -277,39 +366,4 @@ public final class AuthService: ObservableObject {
         self.authStatus = .signedOut
         self.errorMessage = nil
     }
-
-    // MARK: - PKCE Utilities
-
-    private func generateCodeVerifier() -> String {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        return Data(bytes).base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
-
-    private func generateCodeChallenge(for verifier: String) -> String {
-        let digest = SHA256.hash(data: Data(verifier.utf8))
-        return Data(digest).base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
-}
-
-// MARK: - Internal Transport Decoders
-
-private struct SupabaseTokenResponse: Codable {
-    let access_token: String
-    let refresh_token: String
-    let expires_in: TimeInterval
-}
-
-private struct MeAPIResponse: Codable {
-    let user_id: String
-    let email: String?
-    let full_name: String?
-    let avatar_url: String?
-    let status: String
 }

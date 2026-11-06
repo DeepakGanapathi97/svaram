@@ -71,7 +71,7 @@ const FALLBACK_ROUTES: ModelRoute[] = [
     id: 'route_two_pass_v1',
     mode: 'default',
     kind: 'two-pass',
-    provider_models: { transcribe: 'gemini-2.5-flash', rewrite: 'gemini-2.5-flash' },
+    provider_models: { transcribe: 'gemini-3.5-flash-lite', rewrite: 'gemini-3.5-flash-lite' },
     generation_settings: { temperature: 0.2, max_output_tokens: 2048, minimal_thinking: true },
     prompt_version: 'p_v1',
     is_enabled: true,
@@ -80,7 +80,7 @@ const FALLBACK_ROUTES: ModelRoute[] = [
     id: 'route_single_pass_v1',
     mode: 'smart',
     kind: 'single-pass',
-    provider_models: { primary: 'gemini-2.5-flash' },
+    provider_models: { primary: 'gemini-3.5-flash-lite' },
     generation_settings: { temperature: 0.2, max_output_tokens: 2048, minimal_thinking: true },
     prompt_version: 'p_v1',
     is_enabled: true,
@@ -89,7 +89,7 @@ const FALLBACK_ROUTES: ModelRoute[] = [
     id: 'route_direct_v1',
     mode: 'direct',
     kind: 'transcription-only',
-    provider_models: { transcribe: 'gemini-2.5-flash' },
+    provider_models: { transcribe: 'gemini-3.5-flash-lite' },
     generation_settings: { temperature: 0.0, max_output_tokens: 2048 },
     prompt_version: 'p_v1',
     is_enabled: true,
@@ -97,6 +97,13 @@ const FALLBACK_ROUTES: ModelRoute[] = [
 ];
 
 const FALLBACK_PRICES: ProviderPrice[] = [
+  {
+    model_id: 'gemini-3.5-flash-lite',
+    price_text_input_per_million: 0.3,
+    price_audio_input_per_million: 0.3,
+    price_output_per_million: 2.5,
+    usd_to_inr_rate: 88.0,
+  },
   {
     model_id: 'gemini-2.5-flash',
     price_text_input_per_million: 0.075,
@@ -249,9 +256,9 @@ export async function calculateTokenCostMicroUsd(
   const { prices } = await getRoutingState();
   const price = prices.get(modelId) || {
     model_id: modelId,
-    price_text_input_per_million: 0.075,
-    price_audio_input_per_million: 0.075,
-    price_output_per_million: 0.3,
+    price_text_input_per_million: 0.3,
+    price_audio_input_per_million: 0.3,
+    price_output_per_million: 2.5,
     usd_to_inr_rate: 88.0,
   };
 

@@ -923,6 +923,7 @@ Record decisions here (short form). Use the next number and never rewrite an acc
 | ADR-009 | Windows client on WPF with .NET 10 LTS and the Fluent theme | Accepted (2 Nov 2026) | Mature low-level window control for the non-activating pill and hook thread, smaller footprint than WinUI 3, LTS support to November 2028. Builds on macOS with `EnableWindowsTargeting`; runs and is verified on a real Windows PC. |
 | ADR-010 | Compressed audio on device: AAC (macOS, Android), Ogg Opus (Windows) | Accepted pending FND-04 | About 10 times smaller than WAV, the largest single latency win on mobile networks; the server measures duration from container headers without decoding. |
 | ADR-011 | Retire legacy backend, transcribe route, and static landing page | Accepted (2 Nov 2026) | Deletes `backend/`, `web/landing-page/`, and legacy `/api/transcribe` in `web/svaram/`. All traffic consolidated into Next.js App Router on Vercel `bom1` under `/api/v1/*` with single server Gemini API key (ARCH-01, FND-17). |
+| ADR-012 | Standardize on single-pass Gemini 3.5 Flash-Lite across all routes | Accepted (3 Nov 2026) | Unifies all routes (`smart`, `default`, `direct`) and transforms on `gemini-3.5-flash-lite`. Retires expensive specialized ASR models (`gemini-3.5-transcribe`), reducing provider inference costs to ~₹0.10/minute and locking in ~88% gross margins. |
 
 Template for new ADRs (append below the table):
 
@@ -932,6 +933,13 @@ Template for new ADRs (append below the table):
 - Decision: Completely delete `backend/`, `web/landing-page/`, and legacy `app/api/transcribe`. Consolidate all web, auth, API, and admin traffic into the unified Next.js App Router application (`web/svaram`) deployed on Vercel `bom1` with a single server-side `GEMINI_API_KEY`.
 - Consequences: Resolves ARCH-01, eliminating duplicate gateway drift and reducing attack surface. Clients talk strictly to `/api/v1/*`. Legacy endpoints return 404. All marketing traffic serves from `web/svaram/app/(marketing)`.
 - Date / Author: 2 Nov 2026 / Svaram Engineering (FND-17)
+
+### ADR-012: Standardize on single-pass Gemini 3.5 Flash-Lite across all routes
+- Status: Accepted (3 Nov 2026)
+- Context: Svaram explored multi-pass pipelines using `gemini-3.5-transcribe` for raw speech and `gemini-3.5-flash-lite` for rewriting. However, `gemini-3.5-transcribe` costs ~$0.005/min (~₹0.44/min), which is ~4x more expensive due to timestamp and diarization features Svaram's dictation pill does not use. `gemini-3.5-flash-lite` natively accepts audio input (~32 tokens/second) and applies contextual formatting in a single pass at ~$0.0012/min (~₹0.10/min).
+- Decision: Standardize all model routes (`smart`, `default`, `direct`) and text transforms on `gemini-3.5-flash-lite` in single-pass mode. Retires `gemini-3.5-transcribe` and older Flash versions from default routes.
+- Consequences: Provider costs drop by ~75% compared to `gemini-3.5-transcribe`, locking in an ~88% gross margin under the ₹1/min pricing promise. Single-pass inference removes an extra network hop and reduces pipeline complexity.
+- Date / Author: 3 Nov 2026 / Svaram Engineering
 
 ```
 ### ADR-NNN: Title

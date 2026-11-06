@@ -37,7 +37,7 @@ export function RouteEditor({ routes }: RouteEditorProps) {
       route.provider_models?.primary ||
       route.provider_models?.rewrite ||
       route.provider_models?.transcribe ||
-      'gemini-2.5-flash';
+      'gemini-3.5-flash-lite';
     setEditModel(primary);
     setEditKind(route.kind);
     setEditTemperature(

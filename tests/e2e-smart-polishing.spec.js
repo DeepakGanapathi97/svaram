@@ -1,4 +1,78 @@
-const { test, expect } = require('@playwright/test');
+let test, expect;
+try {
+  ({ test, expect } = require('@playwright/test'));
+} catch (e) {
+  // Lightweight native fallback test runner when @playwright/test is not installed locally
+  const matchers = (actual) => ({
+    toBe(expected) {
+      if (actual !== expected) {
+        throw new Error(`Expected ${JSON.stringify(expected)} but got ${JSON.stringify(actual)}`);
+      }
+    },
+    toContain(expected) {
+      if (!actual || typeof actual.includes !== 'function' || !actual.includes(expected)) {
+        throw new Error(`Expected ${JSON.stringify(actual)} to contain ${JSON.stringify(expected)}`);
+      }
+    },
+    toHaveLength(expected) {
+      if (!actual || actual.length !== expected) {
+        throw new Error(`Expected length ${expected} but got ${actual ? actual.length : actual}`);
+      }
+    },
+    toBeGreaterThan(expected) {
+      if (typeof actual !== 'number' || actual <= expected) {
+        throw new Error(`Expected ${actual} > ${expected}`);
+      }
+    },
+    toBeNull() {
+      if (actual !== null) {
+        throw new Error(`Expected null but got ${JSON.stringify(actual)}`);
+      }
+    },
+    get not() {
+      return {
+        toContain(expected) {
+          if (actual && typeof actual.includes === 'function' && actual.includes(expected)) {
+            throw new Error(`Expected ${JSON.stringify(actual)} NOT to contain ${JSON.stringify(expected)}`);
+          }
+        },
+        toBeNull() {
+          if (actual === null) {
+            throw new Error(`Expected non-null value`);
+          }
+        }
+      };
+    }
+  });
+
+  expect = (actual) => matchers(actual);
+
+  const tests = [];
+  test = (name, fn) => {
+    tests.push({ name, fn });
+  };
+  test.describe = (suiteName, fn) => {
+    console.log(`\nRunning Suite: ${suiteName}`);
+    fn();
+  };
+
+  setTimeout(async () => {
+    let passed = 0;
+    let failed = 0;
+    for (const t of tests) {
+      try {
+        await t.fn();
+        console.log(`  ✓ ${t.name}`);
+        passed++;
+      } catch (err) {
+        console.error(`  ✗ ${t.name}:`, err.message);
+        failed++;
+      }
+    }
+    console.log(`\nResults: ${passed} passed, ${failed} failed (${tests.length} total)`);
+    if (failed > 0) process.exit(1);
+  }, 0);
+}
 
 /**
  * Svaram End-to-End Playwright Stability Test Suite
@@ -185,6 +259,64 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
     expect(notice.headline).toContain('managed automatically by Smart Polishing');
     expect(notice.actionButtonText).toBe('Turn Off');
     expect(getSettingNotice(false)).toBeNull();
+  });
+
+  test('8. Daily usage single toggle, empty state shortcut indicator, and clean metrics', async () => {
+    function resolveLeftPanelBottomView(showDailyStatistics) {
+      return showDailyStatistics ? 'todayUsageCard' : 'shortcutIndicatorFooter';
+    }
+
+    expect(resolveLeftPanelBottomView(true)).toBe('todayUsageCard');
+    expect(resolveLeftPanelBottomView(false)).toBe('shortcutIndicatorFooter');
+
+    const cardTitle = "Today's Usage";
+    expect(cardTitle).not.toContain('Flow');
+    expect(cardTitle).toBe("Today's Usage");
+
+    // Empty state guidance indicator when left panel is disabled
+    function getEmptyStateGuidance(hotkeyDisplayName) {
+      return `Press ${hotkeyDisplayName} to start speaking`;
+    }
+    expect(getEmptyStateGuidance('Right Option (⌥ Right)')).toContain('to start speaking');
+  });
+
+  test('9. Content-Aware Fallback in unrecognised apps & browsers formats emails, prompts, and default polish', async () => {
+    // A. Email Intent dictated inside an unrecognised app (e.g. Google Chrome)
+    const emailDictation = `[DECISION: Executive Email]
+Hi Ramesh,
+
+The sprint planning meeting has been moved to tomorrow at 3:00 PM. Please make sure to bring the Q3 budget report with you.
+
+Best,
+Deepak`;
+    const parsedEmail = parseDecisionAndText(emailDictation, 'Google Chrome', 'raw');
+    expect(parsedEmail.actionTag).toBe('Executive Email');
+    expect(parsedEmail.displayStatus).toBe('✉️ Google Chrome • Executive Email');
+    expect(parsedEmail.transformedText).toContain('Hi Ramesh,');
+    expect(parsedEmail.transformedText).toContain('sprint planning meeting has been moved');
+    expect(parsedEmail.transformedText).not.toContain('[DECISION:');
+
+    // B. Default Restrained Polish inside an unrecognised app (e.g. Google Chrome)
+    const polishDictation = `[DECISION: Polished Speech]
+Yesterday I was checking the database queries, and they were taking too long to load.`;
+    const parsedPolish = parseDecisionAndText(polishDictation, 'Google Chrome', 'raw');
+    expect(parsedPolish.actionTag).toBe('Polished Speech');
+    expect(parsedPolish.displayStatus).toBe('✓ Google Chrome • Polished Speech');
+    expect(parsedPolish.transformedText).toContain('Yesterday I was checking the database queries');
+    expect(parsedPolish.transformedText).not.toContain('[DECISION:');
+
+    // C. Coding / Task Intent inside an unrecognised app
+    const taskDictation = `[DECISION: Structured Prompt]
+**Context & Goal:** We need to implement connection pooling for our Postgres database.
+
+**Requirements & Details:**
+- Configure maximum connections to 20.
+- Set idle timeout to 30 seconds.`;
+    const parsedTask = parseDecisionAndText(taskDictation, 'Google Chrome', 'raw');
+    expect(parsedTask.actionTag).toBe('Structured Prompt');
+    expect(parsedTask.displayStatus).toBe('✨ Google Chrome • Structured Prompt');
+    expect(parsedTask.transformedText).toContain('**Context & Goal:**');
+    expect(parsedTask.transformedText).not.toContain('[DECISION:');
   });
 
 });

@@ -126,8 +126,10 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
                - If user dictates a multi-clause task, structure into concise bulleted requirements. (Tag: Task Spec)
             2. In Chat/Messaging (Slack, Teams, WhatsApp):
                - Keep casual, concise, natural voice without markdown headers. (Tag: Chat Message)
-            3. Fallback / General Apps:
-               - Light conversational polish: fix stutters, grammar, and punctuation. (Tag: Light Polish)
+            3. Fallback / General Apps (Content-Aware Intelligence):
+               - Email Intent: If speech indicates an email (e.g. "Write an email to...", greetings, subject lines), format as an articulate email. (Tag: Executive Email)
+               - Prompt Intent: If speech indicates a coding task or AI prompt, structure as a prompt. (Tag: Structured Prompt)
+               - Default: If no specific intent is detected, apply restrained light polish: remove fillers, fix grammar/punctuation without rewriting vocabulary. (Tag: Polished Speech)
             Output ONLY the [DECISION: ...] tag line, then the final text.
             """
 
@@ -630,13 +632,13 @@ public struct ActiveAppContext: Codable, Equatable {
         processIdentifier: 0
     )
 
-    public static func categorize(bundleId: String, appName: String) -> String {
-        let lower = (bundleId + " " + appName).lowercased()
-        if lower.contains("cursor") || lower.contains("vscode") || lower.contains("windsurf") || lower.contains("xcode") || lower.contains("terminal") || lower.contains("iterm") || lower.contains("warp") {
+    public static func categorize(bundleId: String, appName: String, windowTitle: String = "") -> String {
+        let lower = (bundleId + " " + appName + " " + windowTitle).lowercased()
+        if lower.contains("cursor") || lower.contains("vscode") || lower.contains("windsurf") || lower.contains("xcode") || lower.contains("terminal") || lower.contains("iterm") || lower.contains("warp") || lower.contains("github") || lower.contains("gitlab") {
             return "Code / IDE"
-        } else if lower.contains("chatgpt") || lower.contains("claude") || lower.contains("antigravity") || lower.contains("ai assistant") {
+        } else if lower.contains("chatgpt") || lower.contains("claude") || lower.contains("antigravity") || lower.contains("ai assistant") || lower.contains("perplexity") {
             return "AI Assistant"
-        } else if lower.contains("mail") || lower.contains("outlook") || lower.contains("superhuman") || lower.contains("mimestream") {
+        } else if lower.contains("mail") || lower.contains("outlook") || lower.contains("superhuman") || lower.contains("mimestream") || lower.contains("gmail") {
             return "Email"
         } else if lower.contains("slack") || lower.contains("discord") || lower.contains("teams") || lower.contains("messages") || lower.contains("whatsapp") || lower.contains("telegram") {
             return "Messaging / Chat"

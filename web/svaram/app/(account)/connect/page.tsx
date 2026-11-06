@@ -1,8 +1,6 @@
 import React from 'react';
 import { Metadata } from 'next';
 import Link from 'next/link';
-import { cookies } from 'next/headers';
-import { getServerEnv } from '../../../lib/server/env';
 
 export const metadata: Metadata = {
   title: 'Connect Svaram',
@@ -24,24 +22,8 @@ export default function ConnectPage({ searchParams }: ConnectPageProps) {
   const platform = (searchParams.platform?.trim().toLowerCase() || 'macos') as 'macos' | 'android' | 'windows';
   const referralCode = searchParams.ref?.trim();
 
-  // If referral code is present, record it in a secure cookie
-  if (referralCode && referralCode.length <= 32) {
-    try {
-      cookies().set('svaram_ref', referralCode, {
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7, // 7 days
-        sameSite: 'lax',
-        httpOnly: true,
-      });
-    } catch {
-      // Cookies may be read-only in some streaming scenarios
-    }
-  }
-
-  const env = getServerEnv();
-  const origin = env.NEXT_PUBLIC_SUPABASE_URL.includes('localhost')
-    ? 'http://localhost:3000'
-    : 'https://svaram.app';
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://bphgqkpyuebnqaoosszg.supabase.co';
+  const origin = process.env.NEXT_PUBLIC_APP_URL || 'https://svaram-admin-console.vercel.app';
 
   // Determine platform callback redirect URL
   let callbackUrl = 'svaram://auth/callback';
@@ -50,7 +32,7 @@ export default function ConnectPage({ searchParams }: ConnectPageProps) {
   }
 
   // Construct authoritative Supabase Google OAuth PKCE authorization URL
-  const authorizeUrl = new URL(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/authorize`);
+  const authorizeUrl = new URL(`${supabaseUrl}/auth/v1/authorize`);
   authorizeUrl.searchParams.set('provider', 'google');
   if (codeChallenge) {
     authorizeUrl.searchParams.set('code_challenge', codeChallenge);

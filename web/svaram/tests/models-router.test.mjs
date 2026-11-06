@@ -66,6 +66,14 @@ async function runTests() {
     const chatDirectives = getSmartDirectives('Slack', 'Chat');
     assert.ok(chatDirectives.directive.includes('Chat Message'));
 
+    // Content-aware fallback directives for unrecognised apps / browser
+    const generalDirectives = getSmartDirectives('Google Chrome', 'General');
+    assert.ok(generalDirectives.directive.includes('EMAIL INTENT'), 'Must include email content intent');
+    assert.ok(generalDirectives.directive.includes('Executive Email'), 'Must tag email content as Executive Email');
+    assert.ok(generalDirectives.directive.includes('CODING / TECHNICAL PROMPT INTENT'), 'Must include technical prompt intent');
+    assert.ok(generalDirectives.directive.includes('DEFAULT (No specific format indicated)'), 'Must include restrained polish default');
+    assert.ok(generalDirectives.directive.includes('Polished Speech'), 'Default tag must be Polished Speech');
+
     // Decision line parsing: Clean extraction without leaking into output
     const rawOutputWithDecision = `[DECISION: Clean Question]\nHow do I configure the database migration?`;
     const parsed = parseDecisionAndText(rawOutputWithDecision, 'Antigravity');
@@ -73,6 +81,21 @@ async function runTests() {
     assert.equal(parsed.text, 'How do I configure the database migration?');
     assert.ok(!parsed.text.includes('[DECISION:'), 'Decision tag must NEVER leak into final text');
     assert.ok(parsed.displayStatus.includes('⚡ Antigravity • Clean Question'));
+
+    // Decision line parsing: Content-aware email in browser
+    const rawEmailOutput = `[DECISION: Executive Email]\nHi Team,\n\nThe sprint demo is confirmed for Friday at 3 PM.\n\nBest,\nDeepak`;
+    const emailParsed = parseDecisionAndText(rawEmailOutput, 'Google Chrome');
+    assert.equal(emailParsed.actionTag, 'Executive Email');
+    assert.ok(emailParsed.displayStatus.includes('✉️ Google Chrome • Executive Email'));
+    assert.ok(emailParsed.text.includes('Hi Team,'));
+    assert.ok(!emailParsed.text.includes('[DECISION:'));
+
+    // Decision line parsing: Restrained default polish in browser
+    const rawPolishOutput = `[DECISION: Polished Speech]\nYesterday I was checking the database queries, and they were taking too long to load.`;
+    const polishParsed = parseDecisionAndText(rawPolishOutput, 'Google Chrome');
+    assert.equal(polishParsed.actionTag, 'Polished Speech');
+    assert.ok(polishParsed.displayStatus.includes('✓ Google Chrome • Polished Speech'));
+    assert.ok(!polishParsed.text.includes('[DECISION:'));
 
     // Decision line parsing: Fallback handling
     const emptyOutput = '';
@@ -104,24 +127,35 @@ async function runTests() {
   {
     invalidateRouteCache();
 
-    // Resolves smart mode to single-pass route
+    // Resolves smart mode to single-pass route with gemini-3.5-flash-lite
     const smartRoute = await resolveRoute('smart');
     assert.ok(smartRoute.routeId, 'Must return routeId');
     assert.equal(smartRoute.kind, 'single-pass');
+    assert.equal(smartRoute.providerModels.primary, 'gemini-3.5-flash-lite');
     assert.ok(smartRoute.generationSettings.maxOutputTokens > 0);
 
     // Resolves direct mode to transcription-only
     const directRoute = await resolveRoute('direct');
     assert.equal(directRoute.kind, 'transcription-only');
+    assert.equal(directRoute.providerModels.transcribe, 'gemini-3.5-flash-lite');
 
     // Resolves unknown mode to default two-pass
     const unknownRoute = await resolveRoute('unknown-custom-mode');
     assert.equal(unknownRoute.kind, 'two-pass');
+    assert.equal(unknownRoute.providerModels.transcribe, 'gemini-3.5-flash-lite');
+    assert.equal(unknownRoute.providerModels.rewrite, 'gemini-3.5-flash-lite');
 
     // Token cost calculation (micro-USD)
-    // Model: gemini-2.5-flash: prompt=0.075/M, audio=0.075/M, output=0.30/M
+    // Model: gemini-3.5-flash-lite: prompt=0.30/M, audio=0.30/M, output=2.50/M
     // 1,000 prompt tokens + 500 output tokens:
-    // (1000/1M * 0.075) + (500/1M * 0.30) = $0.000075 + $0.00015 = $0.000225 = 225 micro-USD
+    // (1000/1M * 0.30) + (500/1M * 2.50) = $0.00030 + $0.00125 = $0.00155 = 1550 micro-USD
+    const costLite = await calculateTokenCostMicroUsd('gemini-3.5-flash-lite', {
+      promptTokens: 1000,
+      outputTokens: 500,
+    });
+    assert.equal(costLite, 1550, 'Token cost in micro-USD for 3.5 Flash-Lite must calculate accurately');
+
+    // Historical model: gemini-2.5-flash
     const cost = await calculateTokenCostMicroUsd('gemini-2.5-flash', {
       promptTokens: 1000,
       outputTokens: 500,

@@ -51,18 +51,35 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
 
     const rawMeta = formData.get('meta');
-    if (!rawMeta) {
-      throw new AppError('INVALID_REQUEST', 'Missing meta field in multipart body.');
-    }
-
     let parsedMetaJson: unknown;
-    try {
-      parsedMetaJson =
-        typeof rawMeta === 'string'
-          ? JSON.parse(rawMeta)
-          : JSON.parse(await (rawMeta as Blob).text());
-    } catch {
-      throw new AppError('INVALID_REQUEST', 'Invalid JSON syntax in meta part.');
+
+    if (rawMeta) {
+      try {
+        parsedMetaJson =
+          typeof rawMeta === 'string'
+            ? JSON.parse(rawMeta)
+            : JSON.parse(await (rawMeta as Blob).text());
+      } catch {
+        throw new AppError('INVALID_REQUEST', 'Invalid JSON syntax in meta part.');
+      }
+    } else {
+      // Support native clients submitting individual multipart form fields
+      const targetMode = formData.get('target_mode') as string | null;
+      const appName = formData.get('app_name') as string | null;
+      const appCategory = formData.get('app_category') as string | null;
+      const declaredDuration = formData.get('declared_duration_seconds') as string | null;
+      const skipPolishing = formData.get('skip_polishing') === 'true';
+
+      parsedMetaJson = {
+        mode: skipPolishing ? 'direct' : (targetMode || 'smart'),
+        app_context: {
+          name: appName || undefined,
+          category: appCategory ? appCategory.toLowerCase() : 'other',
+        },
+        estimated_seconds: declaredDuration ? Math.max(1, Math.round(parseFloat(declaredDuration))) : undefined,
+        platform: 'macOS',
+        client_version: '1.0.0',
+      };
     }
 
     const meta: DictationMeta = validateSchema(DictationMetaSchema, parsedMetaJson);
@@ -107,12 +124,12 @@ export async function POST(req: NextRequest) {
       totalTokens: 0,
       thinkingTokens: 0,
     };
-    let modelUsedForCost = 'gemini-2.5-flash';
+    let modelUsedForCost = 'gemini-3.5-flash-lite';
 
     try {
       if (route.kind === 'transcription-only' || meta.mode === 'direct') {
         // Direct / transcription-only route
-        modelUsedForCost = route.providerModels.transcribe || 'gemini-2.5-flash';
+        modelUsedForCost = route.providerModels.primary || route.providerModels.transcribe || 'gemini-3.5-flash-lite';
         const prompt = buildTranscriptionPrompt(meta.dictionary);
         const res = await callGeminiProvider({
           modelId: modelUsedForCost,
@@ -130,7 +147,7 @@ export async function POST(req: NextRequest) {
         combinedUsage = res.usage;
       } else if (route.kind === 'single-pass') {
         // Single-pass audio-to-text
-        modelUsedForCost = route.providerModels.primary || 'gemini-2.5-flash';
+        modelUsedForCost = route.providerModels.primary || 'gemini-3.5-flash-lite';
         const prompt = buildSinglePassPrompt({
           modeId: meta.mode,
           presetId: meta.style_preset_id,
@@ -155,19 +172,20 @@ export async function POST(req: NextRequest) {
 
         combinedUsage = res.usage;
 
-        if (meta.mode === 'smart') {
+        if (meta.mode === 'smart' || meta.mode === 'smart_contextual') {
           const parsed = parseDecisionAndText(res.text, meta.app_context?.name, '');
           finalText = parsed.text.trim();
           actionTag = parsed.actionTag;
           displayStatus = parsed.displayStatus;
         } else {
           finalText = res.text.trim();
-          actionTag = prompt.actionTag;
+          actionTag = prompt.actionTag || 'Done';
+          displayStatus = `✓ ${meta.app_context?.name || 'Active App'} • ${actionTag}`;
         }
       } else {
         // Two-pass route (transcribe, then rewrite)
-        const transModel = route.providerModels.transcribe || 'gemini-2.5-flash';
-        const rewriteModel = route.providerModels.rewrite || 'gemini-2.5-flash';
+        const transModel = route.providerModels.transcribe || route.providerModels.primary || 'gemini-3.5-flash-lite';
+        const rewriteModel = route.providerModels.rewrite || route.providerModels.primary || 'gemini-3.5-flash-lite';
         modelUsedForCost = rewriteModel;
 
         const transPrompt = buildTranscriptionPrompt(meta.dictionary);

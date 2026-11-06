@@ -1,5 +1,9 @@
 # How Wispr Flow Actually Works on macOS — Complete Reverse-Engineering Manual
 
+> **Research notes, not a spec.** Use these for background on macOS techniques (AX, event taps, non-activating panels) only.
+> Don't copy a competitor's code, assets, or branding. Svaram's own architecture is in
+> [02-system-architecture.md](02-system-architecture.md). See DOC-06.
+
 **Target Artifact:** [Flow-v1.6.1167.dmg](file:///Users/deepakganapathi/Downloads/Flow-v1.6.1167.dmg) (`com.electron.wispr-flow`, v1.6.1167)  
 **Root Manifest ID:** `agm_90a986d64597f2d4f347d4532950722efbc731ae22a55906a9db028529bf5292`  
 **SHA-256:** `ef6cb15bed5c421cff52ae78f627d2d46b5b6826d415d3f224cba11b5cbdb523`

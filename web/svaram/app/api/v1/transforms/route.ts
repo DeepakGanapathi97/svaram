@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
     const modelId =
       route.providerModels.rewrite ||
       route.providerModels.primary ||
-      'gemini-2.5-flash';
+      'gemini-3.5-flash-lite';
 
     const modelResult = await callGeminiProvider({
       modelId,

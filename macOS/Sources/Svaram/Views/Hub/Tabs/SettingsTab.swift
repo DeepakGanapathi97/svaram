@@ -67,9 +67,13 @@ public struct SettingsTab: View {
         VStack(alignment: .leading, spacing: 16) {
             Toggle(isOn: $appState.isSmartContextualPolishingEnabled) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Smart Contextual Polishing")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(SvaramTheme.textPrimary)
+                    HStack(spacing: 8) {
+                        Text("Smart Contextual Polishing")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(SvaramTheme.textPrimary)
+
+                        StatusBadge(text: "Recommended", dotColor: SvaramTheme.statusLive)
+                    }
 
                     Text("Automatically detects active app (IDE, chat, email, browser) and applies the optimal output format.")
                         .font(.system(size: 12))
@@ -79,6 +83,36 @@ public struct SettingsTab: View {
             .toggleStyle(.switch)
 
             if appState.isSmartContextualPolishingEnabled {
+                // Real-time app adaptation strip
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "curlybraces")
+                            .font(.system(size: 11))
+                            .foregroundStyle(SvaramTheme.accentText)
+                        Text("IDEs & Coding Tools: Formats into structured AI prompt (RTS) or clean question")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(SvaramTheme.textSecondary)
+                    }
+                    HStack(spacing: 8) {
+                        Image(systemName: "message.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(SvaramTheme.accentText)
+                        Text("Slack & Teams: Conversational chat message with fillers removed")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(SvaramTheme.textSecondary)
+                    }
+                    HStack(spacing: 8) {
+                        Image(systemName: "envelope.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(SvaramTheme.accentText)
+                        Text("Gmail & Outlook: Executive email with clear paragraphs and flow")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(SvaramTheme.textSecondary)
+                    }
+                }
+                .padding(12)
+                .background(SvaramTheme.surfaceRaisedBg, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
+
                 // Notice matching e2e test specification
                 HStack(spacing: 12) {
                     Image(systemName: "wand.and.stars")
@@ -107,10 +141,19 @@ public struct SettingsTab: View {
                 .padding(12)
                 .background(SvaramTheme.surfaceRaisedBg, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
             } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Manual Output Style:")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(SvaramTheme.textSecondary)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 13))
+                            .foregroundStyle(SvaramTheme.accentText)
+                        Text("Manual Output Style:")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(SvaramTheme.textSecondary)
+                    }
+
+                    Text("Svaram will consistently apply your chosen style everywhere, ignoring active app context:")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(SvaramTheme.textMuted)
 
                     FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                         ForEach(OutputMode.allCases) { mode in
@@ -124,6 +167,19 @@ public struct SettingsTab: View {
                             }
                         }
                     }
+
+                    // Mode description card
+                    HStack(spacing: 10) {
+                        Image(systemName: appState.selectedMode.iconName)
+                            .font(.system(size: 14))
+                            .foregroundStyle(SvaramTheme.accentText)
+
+                        Text(appState.selectedMode.summary)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(SvaramTheme.textSecondary)
+                    }
+                    .padding(10)
+                    .background(SvaramTheme.surfaceRaisedBg, in: RoundedRectangle(cornerRadius: SvaramTheme.controlRadius))
                 }
             }
         }

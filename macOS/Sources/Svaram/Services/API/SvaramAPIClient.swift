@@ -140,6 +140,25 @@ public final class SvaramAPIClient: @unchecked Sendable {
         if skipPolishing {
             multipart.append(name: "skip_polishing", value: "true")
         }
+
+        let resolvedMode = skipPolishing ? "direct" : (mode == .smartContextual ? "smart" : mode.rawValue)
+        let metaPayload: [String: Any] = [
+            "mode": resolvedMode,
+            "estimated_seconds": Int(max(1, round(durationSeconds))),
+            "app_context": [
+                "name": appContext.appName,
+                "category": appContext.category.lowercased(),
+                "bundle_id": appContext.bundleId
+            ],
+            "dictionary": dictionaryTerms,
+            "platform": "macOS",
+            "client_version": "1.0.0"
+        ]
+        if let metaData = try? JSONSerialization.data(withJSONObject: metaPayload),
+           let metaString = String(data: metaData, encoding: .utf8) {
+            multipart.append(name: "meta", value: metaString)
+        }
+
         multipart.append(name: "audio", filename: filename, mimeType: mimeType, data: audioData)
 
         request.setValue(multipart.contentType, forHTTPHeaderField: "Content-Type")

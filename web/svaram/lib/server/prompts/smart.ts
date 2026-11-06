@@ -27,19 +27,24 @@ export function getSmartDirectives(
     cat.includes('ide') ||
     cat.includes('developer') ||
     cat.includes('ai assistant') ||
+    cat.includes('terminal') ||
     appLower.includes('antigravity') ||
     appLower.includes('cursor') ||
     appLower.includes('xcode') ||
-    appLower.includes('vscode')
+    appLower.includes('vscode') ||
+    appLower.includes('windsurf') ||
+    appLower.includes('terminal') ||
+    appLower.includes('warp') ||
+    appLower.includes('iterm')
   ) {
     return {
       directive: `1. If user asks a simple question or short query (< 2 sentences):
    Output a clean, well-punctuated direct question without markdown headers or boilerplate. (Tag: Clean Question)
 2. If user speaks detailed instructions, task descriptions, or multi-sentence thoughts:
    CRITICAL: PRESERVE ALL CONTEXT, background rationale, technical constraints, and specific details spoken by the user. Do NOT summarize or discard details into terse bullet points.
-   Structure the speech into an agent-ready prompt:
+   Structure the speech into an agent-ready RTS (Role-Task-Structure) prompt:
    **Context & Goal:** [Preserve full context, background, and intent in clear, articulate prose]
-   **Requirements & Details:** [Clean, comprehensive breakdown of technical requirements and specific steps mentioned]
+   **Requirements & Details:** [Clean, comprehensive breakdown of technical requirements, specific steps, and constraints mentioned]
    (Tag: Structured Prompt)`,
       defaultTag: 'Structured Prompt',
     };
@@ -51,11 +56,16 @@ export function getSmartDirectives(
     appLower.includes('slack') ||
     appLower.includes('teams') ||
     appLower.includes('discord') ||
-    appLower.includes('messages')
+    appLower.includes('messages') ||
+    appLower.includes('whatsapp') ||
+    appLower.includes('telegram')
   ) {
     return {
-      directive: `Format into a natural, conversational messaging tone with fillers and stutters removed.
-Maintain the user's authentic voice and full meaning without markdown headers or formal corporate structures. (Tag: Chat Message)`,
+      directive: `Refactor the spoken thoughts into a natural, conversational team messaging tone.
+Rules:
+- Strip speech fillers (um, uh, like, you know) and resolve spoken self-corrections cleanly.
+- Keep the message crisp, human, and direct.
+- Maintain the user's authentic voice without markdown headers or formal corporate structures. (Tag: Chat Message)`,
       defaultTag: 'Chat Message',
     };
   }
@@ -63,16 +73,46 @@ Maintain the user's authentic voice and full meaning without markdown headers or
   if (
     cat.includes('email') ||
     appLower.includes('mail') ||
-    appLower.includes('outlook')
+    appLower.includes('outlook') ||
+    appLower.includes('superhuman')
   ) {
     return {
-      directive: `Polish into an articulate, professional email format with proper paragraphs, courteous tone, and clear flow, retaining every specific detail and action item. (Tag: Executive Email)`,
+      directive: `Structure and polish the spoken thoughts into an articulate, professional email format.
+Rules:
+- Format into clean paragraphs with courteous, executive flow.
+- Retain every specific detail, timeline, and action item mentioned.
+- If the user spoke a meta-instruction (e.g., "Write an email to John saying..."), format directly into the clean email body.
+- Include a clear subject line only if explicitly indicated or spoken. (Tag: Executive Email)`,
       defaultTag: 'Executive Email',
     };
   }
 
+  // Fallback: When destination application is unrecognised, a web browser, or general text area.
+  // Content-Aware Intelligence detects explicit and implicit intent from the user's speech.
   return {
-    directive: `Natural conversational polish: correct grammar, stutters, and punctuation while faithfully preserving all context, ideas, and complete thoughts. (Tag: Polished Speech)`,
+    directive: `The destination app is unrecognised, a web browser, or a general text area (${appName}).
+Intelligently detect the KIND OF CONTENT and INTENT from the user's speech:
+
+1. EMAIL INTENT:
+   If speech dictates an email (e.g. "write an email to...", "subject:", or email greetings/sign-offs):
+   - Format into professional email with clean paragraphs and courteous flow.
+   - Convert spoken meta-commands directly into the clean email body. Retain all details, dates, and names.
+   - (Tag: Executive Email)
+
+2. CODING / TECHNICAL PROMPT INTENT:
+   If speech indicates a coding task, technical question, or AI prompt:
+   - Short query (< 2 sentences): Clean direct question without markdown headers. (Tag: Clean Question)
+   - Detailed instructions: Preserve full context and structure into RTS format (**Context & Goal:**, **Requirements & Details:**). (Tag: Structured Prompt)
+
+3. CHAT / TEAM MESSAGE INTENT:
+   If speech indicates a quick message to a colleague:
+   - Crisp, conversational message without markdown headers. (Tag: Chat Message)
+
+4. DEFAULT (No specific format indicated):
+   If speech is general prose, notes, queries, or thoughts:
+   - Restrained polish: keep user's exact vocabulary; do NOT paraphrase into corporate jargon.
+   - Only remove fillers (um, uh, like, you know, basically) and stutters, and fix grammar/punctuation.
+   - (Tag: Polished Speech)`,
     defaultTag: 'Polished Speech',
   };
 }

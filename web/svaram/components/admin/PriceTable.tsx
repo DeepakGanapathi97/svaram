@@ -24,10 +24,10 @@ export function PriceTable({ prices }: PriceTableProps) {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // New Price Form state
-  const [modelId, setModelId] = useState('gemini-2.5-flash');
-  const [textPrice, setTextPrice] = useState(0.075);
-  const [audioPrice, setAudioPrice] = useState(0.075);
-  const [outputPrice, setOutputPrice] = useState(0.3);
+  const [modelId, setModelId] = useState('gemini-3.5-flash-lite');
+  const [textPrice, setTextPrice] = useState(0.3);
+  const [audioPrice, setAudioPrice] = useState(0.3);
+  const [outputPrice, setOutputPrice] = useState(2.5);
   const [usdToInr, setUsdToInr] = useState(88.0);
 
   const handleAddPrice = (e: React.FormEvent) => {
@@ -95,7 +95,7 @@ export function PriceTable({ prices }: PriceTableProps) {
             value={modelId}
             onChange={(e) => setModelId(e.target.value)}
             className="w-full bg-zinc-900 border border-zinc-800 text-zinc-200 px-2.5 py-1.5 rounded text-xs font-mono"
-            placeholder="e.g. gemini-2.5-flash"
+            placeholder="e.g. gemini-3.5-flash-lite"
           />
         </div>
 

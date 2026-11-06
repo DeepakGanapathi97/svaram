@@ -76,22 +76,15 @@ async function executeGeminiRequest(
         parts,
       },
     ],
-    generation_config: {
+    generationConfig: {
       temperature: options.temperature ?? 0.2,
-      max_output_tokens: maxTokens,
+      maxOutputTokens: maxTokens,
     },
   };
 
   if (options.systemInstruction) {
-    requestBody.system_instruction = {
+    requestBody.systemInstruction = {
       parts: [{ text: options.systemInstruction }],
-    };
-  }
-
-  // Minimal thinking configuration if requested
-  if (options.thinkingLevel === 'MINIMAL') {
-    (requestBody.generation_config as Record<string, unknown>).thinking_config = {
-      thinking_budget: 0,
     };
   }
 
@@ -99,9 +92,9 @@ async function executeGeminiRequest(
     options.modelId
   )}:generateContent`;
 
-  // 20-second timeout per call
+  // 10-second timeout per call (triggers fast retry on stalled connection)
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20_000);
+  const timeoutId = setTimeout(() => controller.abort(), 10_000);
 
   try {
     const res = await fetch(endpoint, {
@@ -180,8 +173,11 @@ export async function callGeminiProvider(
   options: GeminiRequestOptions,
   overrideKey?: string
 ): Promise<GeminiCallResult> {
-  const env = getServerEnv();
-  const apiKey = overrideKey || env.GEMINI_API_KEY;
+  let apiKey = overrideKey || process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    const env = getServerEnv();
+    apiKey = env.GEMINI_API_KEY;
+  }
 
   if (!apiKey) {
     throw new AppError('INTERNAL', 'Server configuration missing provider API key.');

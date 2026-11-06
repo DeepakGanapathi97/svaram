@@ -319,6 +319,7 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 | BUG-26 | Low | Fixed (AND-03 / 2026-11-02) | Android | `api/GeminiService.kt:42` | The model filter `contains("gemini")` admitted embedding, TTS, and image models. | Resolved in AND-03: Removed BYOK model picker; server owns model routing; deleted `GeminiService.kt`. |
 | BUG-27 | Low | Fixed (MAC-07 / 2026-11-02) | macOS | `Views/Pill/StatusPillWindow.swift` | Fade-in is written as 150 ms but skips `animator()`, so the pill pops in. | Resolved in MAC-07: Uses `NSAnimationContext.runAnimationGroup` animating `alphaValue` through `animator()`. |
 | BUG-28 | Low | Fixed (DSN-01 / 2026-11-02) | Build | `.gitignore:4` | The pattern `*.app/` intended for macOS application bundles erroneously matched Windows WinUI project directories named `Windows/src/Svaram.App/`. | Add negative pattern `!Windows/**/*.App/` to `.gitignore`. | Verified by checking `git status` shows `Windows/src/Svaram.App/Theme/SvaramTokens.xaml` tracked. |
+| BUG-29 | Medium | Fixed (MAC-09 / 2026-11-05) | macOS / Web | `ClientConfig.swift:9`, `connect/page.tsx` | Sign-in opened `svaram.app/connect` which failed with Firebase 404 because `svaram.app` DNS pointed to Firebase edge (`199.36.158.100`) instead of active deployment. Also `/connect` on Vercel threw 500 due to Server Component cookie mutation and secret key requirement. | Pointed `ClientConfig.swift` directly to Supabase Google OAuth (`bphgqkpyuebnqaoosszg.supabase.co/auth/v1/authorize`) and added native email/password sign-in in `SignInView.swift`. Fixed `/connect` page on Vercel (`svaram-admin-console.vercel.app`). |
 
 ---
 
@@ -356,6 +357,7 @@ These are ordered by blast radius. Items 1 to 4 can be checked in minutes on the
 | DOC-07 | `macOS/ui/README.md` | Fixed (MAC-03 / 2026-11-02) | Rewritten in MAC-03 to accurately document Svaram tokens, 8 modes, press-to-toggle hotkeys (Right/Left Option, Fn), and the 260×64 pill. | Previously described stale ⌥ Space hotkeys, legacy modes, and a 360×48 pill. |
 | DOC-08 | `docs/02-system-architecture.md` §2.4 | Described the macOS app as a `MenuBarExtra` shell. | **Corrected 2 Nov 2026:** `NSApplicationDelegate` with an `NSStatusItem` and an `NSWindow` (`SvaramApp.swift`). |
 | DOC-09 | `docs/01` §5.1 and `docs/02` §6 (before 2 Nov 2026) | 10-minute (600 s) trial; paid-balance expiry still open (D-05); no referrals or free-minute caps. | Updated 2 Nov 2026 to the council verdict (60-minute trial, no paid expiry, referrals, caps, price promise). Phase plan is the source of truth where they still disagree. |
+| DOC-10 | `docs/02-system-architecture.md` §7 | Multi-pass pipeline default (`gemini-3.5-transcribe` + polisher) | **Updated 3 Nov 2026 (ADR-012):** Standardized all model routes (`smart`, `default`, `direct`) and transforms on single-pass `gemini-3.5-flash-lite`. Retires `gemini-3.5-transcribe`, cutting unit inference costs to ~₹0.10/min and locking in ~88% gross margin. |
 
 ---
 

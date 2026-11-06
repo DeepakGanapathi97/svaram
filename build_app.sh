@@ -23,6 +23,10 @@ cp ".build/release/Svaram" "$APP_DIR/Contents/MacOS/Svaram"
 cp "macOS/Info.plist" "$APP_DIR/Contents/Info.plist"
 cp "assets/icons/macos/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 cp "assets/icons/svaram-icon-1024.png" "$APP_DIR/Contents/Resources/AppIcon.png"
+if compgen -G ".build/release/*.bundle" > /dev/null; then
+    echo "==> Copying Swift resource bundles..."
+    cp -R .build/release/*.bundle "$APP_DIR/Contents/Resources/"
+fi
 chmod +x "$APP_DIR/Contents/MacOS/Svaram"
 
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
@@ -31,6 +35,10 @@ if [ ! -w "$INSTALL_DIR" ]; then
     mkdir -p "$INSTALL_DIR"
 fi
 TARGET_APP="$INSTALL_DIR/Svaram.app"
+
+echo "==> Terminating any running Svaram instances before installation..."
+killall Svaram 2>/dev/null || true
+sleep 0.5
 
 echo "==> Installing bundle to $TARGET_APP..."
 rm -rf "$TARGET_APP"
@@ -50,3 +58,6 @@ touch "$TARGET_APP"
 
 echo "==> Done! Installed $TARGET_APP"
 ls -lh "$TARGET_APP/Contents/MacOS/Svaram" "$TARGET_APP/Contents/Resources/AppIcon.icns"
+
+echo "==> Launching updated Svaram.app..."
+open "$TARGET_APP"

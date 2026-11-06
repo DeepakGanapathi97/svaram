@@ -1,5 +1,9 @@
 # Svaram Smart Contextual Polishing & SaaS Architecture Specification
 
+> **Partly superseded (audited 2026-11-02).** Pricing, latency, and SaaS architecture claims here come from the BYOK era and
+> are not measured. Current sources: [PRD](01-product-requirements.md) (pricing, trial, wallet) and
+> [Architecture §7](02-system-architecture.md#7-multi-model-abstraction-layer) (server-side prompts and model routing). See DOC-02.
+
 ## 1. Product Vision & Market Disruption
 
 ### 1.1 The "Paisa-Vasool" Micro-Pricing SaaS Model
@@ -31,15 +35,19 @@ flowchart TD
         G -->|"Conversational Chat Message\n[DECISION: Chat Message]"| H["Hey, are we meeting at 3:00 PM?"]
         
         C --> I{"App Context: Unknown / Browser / General"}
-        I -->|"Fallback Default\n[DECISION: Light Polish]"| J["Clean natural text with grammar & punctuation"]
-        I -->|"Technical directive detected in speech\n[DECISION: Code Directive]"| K["Structured technical instruction"]
+        I -->|"Content-Aware: Spoken Email Intent\n[DECISION: Executive Email]"| J1["Articulate email body with paragraphs & sign-off"]
+        I -->|"Content-Aware: Spoken Prompt Intent\n[DECISION: Structured Prompt]"| J2["**Context & Goal:** ...\n**Requirements & Details:** ..."]
+        I -->|"Content-Aware: Spoken Simple Question\n[DECISION: Clean Question]"| J3["Clean, direct question without headers"]
+        I -->|"Default Fallback: General Speech\n[DECISION: Polished Speech]"| J4["Restrained polish: authentic words, fillers fixed, no corporate jargon"]
     end
 
     E --> L["Paste at Cursor & Update Pill: '⚡ Antigravity • Clean Question'"]
-    F --> M["Paste at Cursor & Update Pill: '✨ Antigravity • Task Spec'"]
+    F --> M["Paste at Cursor & Update Pill: '✨ Antigravity • Structured Prompt'"]
     H --> N["Paste at Cursor & Update Pill: '💬 Slack • Chat Message'"]
-    J --> O["Paste at Cursor & Update Pill: '⚡ Polished & Pasted'"]
-    K --> P["Paste at Cursor & Update Pill: '✨ Code Directive'"]
+    J1 --> O1["Paste at Cursor & Update Pill: '✉️ Chrome • Executive Email'"]
+    J2 --> O2["Paste at Cursor & Update Pill: '✨ Chrome • Structured Prompt'"]
+    J3 --> O3["Paste at Cursor & Update Pill: '⚡ Chrome • Clean Question'"]
+    J4 --> O4["Paste at Cursor & Update Pill: '✓ Chrome • Polished Speech'"]
 ```
 
 ---
@@ -101,15 +109,30 @@ Rules:
   ```
 - **Pill Display:** `💬 Slack • Chat Message`
 
-#### Case D: Unknown Browser Window / Generic
-- **Spoken Input:** *"can you send me the link when you get a chance"*
+#### Case D: Spoken Email in Unknown Browser Window
+- **Spoken Input:** *"write an email to ramesh saying the sprint planning is moved to tomorrow at 3 pm and make sure he brings the budget report thanks deepak"*
 - **Target App:** Chrome / General
 - **Model Output:**
   ```
-  [DECISION: Light Polish]
-  Can you send me the link when you get a chance?
+  [DECISION: Executive Email]
+  Hi Ramesh,
+
+  The sprint planning meeting has been moved to tomorrow at 3:00 PM. Please make sure to bring the budget report with you.
+
+  Thanks,
+  Deepak
   ```
-- **Pill Display:** `⚡ Polished & Pasted`
+- **Pill Display:** `✉️ Chrome • Executive Email`
+
+#### Case E: General Speech in Unknown Browser Window (Restrained Default)
+- **Spoken Input:** *"yesterday um i was checking the database queries and they were like taking too long to load maybe around 5 seconds each"*
+- **Target App:** Chrome / General
+- **Model Output:**
+  ```
+  [DECISION: Polished Speech]
+  Yesterday I was checking the database queries, and they were taking too long to load, maybe around 5 seconds each.
+  ```
+- **Pill Display:** `✓ Chrome • Polished Speech`
 
 ---
 
@@ -121,9 +144,9 @@ The Floating Pill provides instant, non-intrusive feedback on the exact decision
    `[ ⟳ Svaram • Thinking... ]`
 2. **On Completion (Shows Decision for 2.2 seconds):**
    - For Clean Question: `[ ⚡ Antigravity • Clean Question ]`
-   - For Task Spec: `[ ✨ Antigravity • Task Spec ]`
+   - For Structured Prompt: `[ ✨ Antigravity • Structured Prompt ]`
    - For Slack Chat: `[ 💬 Slack • Chat Message ]`
-   - For Mail: `[ ✉️ Mail • Formal Polish ]`
-   - For Fallback: `[ ✓ Polished & Pasted ]`
+   - For Email: `[ ✉️ Chrome • Executive Email ]`
+   - For Restrained Default: `[ ✓ Chrome • Polished Speech ]`
 3. **Transition to Resting:**
    Fades out smoothly into resting state.

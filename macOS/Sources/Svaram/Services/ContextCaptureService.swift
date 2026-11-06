@@ -54,8 +54,8 @@ public final class ContextCaptureService {
         let targetPID = targetContext.processIdentifier
 
         // Background execution with strict timeout budget (150 ms)
-        let captured: (selected: String, surrounding: String, element: AXUIElement?) = await withTaskGroup(
-            of: (String, String, AXUIElement?)?.self
+        let captured: (selected: String, surrounding: String, element: AXUIElement?, windowTitle: String) = await withTaskGroup(
+            of: (String, String, AXUIElement?, String)?.self
         ) { group in
             group.addTask {
                 return await Task.detached(priority: .userInitiated) {
@@ -70,19 +70,25 @@ public final class ContextCaptureService {
 
             if let first = await group.next() {
                 group.cancelAll()
-                return first ?? ("", "", nil)
+                return first ?? ("", "", nil, "")
             }
-            return ("", "", nil)
+            return ("", "", nil, "")
         }
 
         if let el = captured.element {
             self.savedFocusedElement = el
         }
 
+        let refinedCategory = ActiveAppContext.categorize(
+            bundleId: targetContext.bundleId,
+            appName: targetContext.appName,
+            windowTitle: captured.windowTitle
+        )
+
         let fullContext = ActiveAppContext(
             appName: targetContext.appName,
             bundleId: targetContext.bundleId,
-            category: targetContext.category,
+            category: refinedCategory,
             selectedText: captured.selected,
             surroundingText: captured.surrounding,
             processIdentifier: targetContext.processIdentifier
@@ -95,9 +101,21 @@ public final class ContextCaptureService {
         return fullContext
     }
 
-    nonisolated private static func performAXCapture(pid: pid_t) -> (String, String, AXUIElement?) {
+    nonisolated private static func performAXCapture(pid: pid_t) -> (String, String, AXUIElement?, String) {
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+
+        var windowTitle = ""
+        var windowRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &windowRef) == .success,
+           let winObj = windowRef {
+            let winElement = (winObj as! AXUIElement)
+            var titleRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(winElement, kAXTitleAttribute as CFString, &titleRef) == .success,
+               let titleStr = titleRef as? String {
+                windowTitle = titleStr
+            }
+        }
 
         var focusedElement: AXUIElement?
 
@@ -121,7 +139,7 @@ public final class ContextCaptureService {
         }
 
         guard let focusedEl = focusedElement else {
-            return ("", "", nil)
+            return ("", "", nil, windowTitle)
         }
 
         var selectedText = ""
@@ -142,7 +160,7 @@ public final class ContextCaptureService {
             }
         }
 
-        return (selectedText, surroundingText, focusedEl)
+        return (selectedText, surroundingText, focusedEl, windowTitle)
     }
 
     private func isIgnoredTarget(bundleId: String, appName: String, pid: pid_t) -> Bool {

@@ -15,8 +15,14 @@ export const AppCategoryEnum = z.enum([
 export const OutputModeEnum = z.enum([
   'default',
   'smart',
+  'smart_contextual',
   'polish',
   'direct',
+  'structured_prompt',
+  'key_points',
+  'formal',
+  'short',
+  'long',
 ]);
 
 export const PlatformEnum = z.enum([
