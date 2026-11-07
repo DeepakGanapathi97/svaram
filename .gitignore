@@ -2,37 +2,25 @@
 .build/
 .swiftpm/
 *.app/
-!Windows/**/*.App/
 DerivedData/
 *.xcodeproj/
 *.xcworkspace/
 .DS_Store
 
 # Windows / .NET / Visual Studio
-**/[Bb]in/
-**/[Oo]bj/
-Windows/dist/
-Windows/packaging/layout/
+[Bb]in/
+[Oo]bj/
+windows/dist/
 .vs/
 *.user
 *.suo
-*.msix
-*.appx
 
 # Android / Gradle
 .gradle/
 **/build/
 local.properties
-keystore.properties
-*.keystore
-*.jks
 *.apk
 *.aab
-
-# Node / Web / Next.js
-**/node_modules/
-**/.next/
-**/.turbo/
 
 # Local secrets & user environment
 .env
@@ -42,10 +30,4 @@ keystore.properties
 # Build artifacts & media
 dist/
 renders/
-videos/**/renders/
-videos/**/frames/
-videos/**/audio/
-videos/**/.hyperframes/
-test-results/
-.vercel
-.env*
+videos/

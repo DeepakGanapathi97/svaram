@@ -1,0 +1,384 @@
+// macos/Sources/Svaram/Services/GeminiService.swift
+// Single-model speech recognition and smart contextual polishing engine powered by Gemini 3.5 Flash-Lite.
+
+import Foundation
+
+public enum GeminiServiceError: LocalizedError {
+    case missingApiKey
+    case emptyAudio
+    case apiError(Int, String)
+    case emptyModelOutput
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingApiKey:
+            return "Please enter and save your Gemini API Key in Settings."
+        case .emptyAudio:
+            return "No audio was captured. Press your shortcut key to speak."
+        case .apiError(let status, let message):
+            return "Gemini API Error (\(status)): \(message)"
+        case .emptyModelOutput:
+            return "Gemini returned an empty response. Try speaking clearly or checking your microphone."
+        }
+    }
+}
+
+public struct GeminiUsageMetadata: Codable, Equatable {
+    public let promptTokenCount: Int
+    public let candidatesTokenCount: Int
+    public let totalTokenCount: Int
+
+    public init(promptTokenCount: Int, candidatesTokenCount: Int, totalTokenCount: Int) {
+        self.promptTokenCount = promptTokenCount
+        self.candidatesTokenCount = candidatesTokenCount
+        self.totalTokenCount = totalTokenCount
+    }
+}
+
+public actor GeminiService {
+    public static let shared = GeminiService()
+
+    public static let defaultModelId = "gemini-3.5-flash-lite"
+    public static let transcriptionModelId = "gemini-3.5-flash-lite"
+    public static let rewritingModelId = "gemini-3.5-flash-lite"
+
+    private let session: URLSession
+
+    public init() {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 120
+        config.timeoutIntervalForResource = 180
+        self.session = URLSession(configuration: config)
+    }
+
+    // MARK: - Verify API Key & Fetch Available Models
+    public func verifyApiKey(_ apiKey: String) async throws -> [String] {
+        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
+
+        var request = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")!)
+        request.httpMethod = "GET"
+        request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw GeminiServiceError.apiError(0, "Invalid network response")
+        }
+
+        if !(200...299).contains(http.statusCode) {
+            let errText = extractErrorMessage(from: data) ?? "Invalid API key or network error"
+            throw GeminiServiceError.apiError(http.statusCode, errText)
+        }
+
+        struct ModelsResponse: Decodable {
+            struct ModelEntry: Decodable {
+                let name: String
+            }
+            let models: [ModelEntry]?
+        }
+
+        let decoded = try? JSONDecoder().decode(ModelsResponse.self, from: data)
+        let names = (decoded?.models ?? []).map { entry in
+            entry.name.replacingOccurrences(of: "models/", with: "")
+        }
+        return names
+    }
+
+    // MARK: - Process Voice Audio (Single-Pass Pipeline)
+    public func processAudio(
+        wavData: Data,
+        apiKey: String,
+        modelId: String = defaultModelId,
+        mode: OutputMode,
+        skipPolishing: Bool = false,
+        customSystemInstruction: String = "",
+        appContext: ActiveAppContext,
+        dictionaryTerms: [String],
+        onStatusUpdate: ((String) -> Void)? = nil
+    ) async throws -> (originalTranscript: String, structuredOutput: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
+        guard wavData.count > 1024 else {
+            throw GeminiServiceError.emptyAudio
+        }
+
+        let appName = appContext.appName.isEmpty ? "Active App" : appContext.appName
+        if mode == .direct || skipPolishing {
+            onStatusUpdate?("Transcribing speech")
+        } else if mode == .smartContextual {
+            onStatusUpdate?("Formatting for \(appName)")
+        } else {
+            onStatusUpdate?(mode.processingStatusText)
+        }
+
+        let systemInstruction = SmartPromptBuilder.buildSystemInstruction(
+            mode: mode,
+            skipPolishing: skipPolishing,
+            appContext: appContext,
+            dictionaryTerms: dictionaryTerms,
+            customInstruction: customSystemInstruction
+        )
+
+        let base64Audio = wavData.base64EncodedString()
+        let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
+
+        let isSmartOrStyled = (mode != .direct && !skipPolishing)
+        let userInstruction = isSmartOrStyled
+            ? "Process and transcribe this entire speech recording completely from start to finish without dropping any spoken context."
+            : "Transcribe this entire audio recording completely from start to finish without omitting any spoken words or stopping at pauses."
+
+        let (rawResponse, usageMeta) = try await executeGenerateContent(
+            apiKey: trimmedKey,
+            modelId: effectiveModel,
+            systemInstruction: systemInstruction,
+            base64Audio: base64Audio,
+            userText: userInstruction,
+            responseMimeType: isSmartOrStyled ? "application/json" : nil,
+            disableThinking: true
+        )
+
+        guard !rawResponse.isEmpty else {
+            throw GeminiServiceError.emptyModelOutput
+        }
+
+        let parsed = SmartPromptBuilder.parseResponse(
+            rawText: rawResponse,
+            appName: appName,
+            fallbackMode: mode
+        )
+
+        return (
+            originalTranscript: parsed.originalTranscript,
+            structuredOutput: parsed.structuredOutput,
+            actionTag: parsed.actionTag,
+            displayStatus: parsed.displayStatus,
+            usage: usageMeta
+        )
+    }
+
+    // MARK: - Smart Contextual Polishing for Existing Text (History Re-styling)
+    public func smartTransformText(
+        sourceText: String,
+        apiKey: String,
+        modelId: String = defaultModelId,
+        appContext: ActiveAppContext,
+        dictionaryTerms: [String]
+    ) async throws -> (transformedText: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
+
+        let appName = appContext.appName.isEmpty ? "Active App" : appContext.appName
+        let systemInstruction = SmartPromptBuilder.buildSystemInstruction(
+            mode: .smartContextual,
+            skipPolishing: false,
+            appContext: appContext,
+            dictionaryTerms: dictionaryTerms
+        )
+
+        let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
+        let (rawResponse, usageMeta) = try await executeGenerateContent(
+            apiKey: trimmedKey,
+            modelId: effectiveModel,
+            systemInstruction: systemInstruction,
+            base64Audio: nil,
+            userText: sourceText,
+            responseMimeType: "application/json"
+        )
+
+        let parsed = SmartPromptBuilder.parseResponse(
+            rawText: rawResponse,
+            appName: appName,
+            fallbackMode: .smartContextual
+        )
+
+        return (
+            transformedText: parsed.structuredOutput,
+            actionTag: parsed.actionTag,
+            displayStatus: parsed.displayStatus,
+            usage: usageMeta
+        )
+    }
+
+    // MARK: - Transform Existing Text (Named Style Presets)
+    public func transformText(
+        sourceText: String,
+        apiKey: String,
+        modelId: String = defaultModelId,
+        targetMode: OutputMode,
+        customSystemInstruction: String = "",
+        appContext: ActiveAppContext = .empty,
+        dictionaryTerms: [String]
+    ) async throws -> String {
+        if targetMode == .direct {
+            return sourceText
+        }
+
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
+
+        let baseInstruction = customSystemInstruction.isEmpty ? targetMode.defaultSystemInstruction : customSystemInstruction
+        let prompt = """
+        Transform the following text using the '\(targetMode.title)' style rules.
+        Output ONLY the final transformed text with no preamble or commentary:
+
+        \"\"\"
+        \(sourceText)
+        \"\"\"
+        """
+
+        let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
+        let (rawResponse, _) = try await executeGenerateContent(
+            apiKey: trimmedKey,
+            modelId: effectiveModel,
+            systemInstruction: baseInstruction,
+            base64Audio: nil,
+            userText: prompt
+        )
+
+        return rawResponse.isEmpty ? sourceText : rawResponse
+    }
+
+    // MARK: - Core GenerateContent REST Transport
+    private func executeGenerateContent(
+        apiKey: String,
+        modelId: String,
+        systemInstruction: String,
+        base64Audio: String?,
+        userText: String,
+        responseMimeType: String? = nil,
+        disableThinking: Bool = false
+    ) async throws -> (text: String, usage: GeminiUsageMetadata?) {
+        let encodedModel = modelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? modelId
+        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):generateContent")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
+
+        var userParts: [[String: Any]] = []
+        if let audioB64 = base64Audio {
+            userParts.append([
+                "inline_data": [
+                    "mime_type": "audio/wav",
+                    "data": audioB64
+                ]
+            ])
+        }
+        userParts.append(["text": userText])
+
+        var genConfig: [String: Any] = [
+            "temperature": 0.1,
+            "maxOutputTokens": 8192
+        ]
+        if let mime = responseMimeType {
+            genConfig["responseMimeType"] = mime
+        }
+        if disableThinking {
+            genConfig["thinkingConfig"] = [
+                "thinkingBudget": 0
+            ]
+        }
+
+        var body: [String: Any] = [
+            "contents": [
+                [
+                    "role": "user",
+                    "parts": userParts
+                ]
+            ],
+            "generationConfig": genConfig
+        ]
+
+        if !systemInstruction.isEmpty {
+            body["systemInstruction"] = [
+                "parts": [
+                    ["text": systemInstruction]
+                ]
+            ]
+        }
+
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw GeminiServiceError.apiError(0, "No network response received.")
+        }
+
+        // Resilient fallback: If thinkingConfig isn't accepted by a specific model version, retry without it
+        if http.statusCode == 400 && disableThinking {
+            return try await executeGenerateContent(
+                apiKey: apiKey,
+                modelId: modelId,
+                systemInstruction: systemInstruction,
+                base64Audio: base64Audio,
+                userText: userText,
+                responseMimeType: responseMimeType,
+                disableThinking: false
+            )
+        }
+
+        guard (200...299).contains(http.statusCode) else {
+            let msg = extractErrorMessage(from: data) ?? "HTTP \(http.statusCode)"
+            throw GeminiServiceError.apiError(http.statusCode, msg)
+        }
+
+        return parseCandidatesAndUsage(from: data)
+    }
+
+    private func parseCandidatesAndUsage(from data: Data) -> (text: String, usage: GeminiUsageMetadata?) {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return ("", nil)
+        }
+
+        var usageMeta: GeminiUsageMetadata? = nil
+        if let usage = json["usageMetadata"] as? [String: Any] {
+            let prompt = usage["promptTokenCount"] as? Int ?? 0
+            let cand = usage["candidatesTokenCount"] as? Int ?? 0
+            let total = usage["totalTokenCount"] as? Int ?? (prompt + cand)
+            usageMeta = GeminiUsageMetadata(
+                promptTokenCount: prompt,
+                candidatesTokenCount: cand,
+                totalTokenCount: total
+            )
+        }
+
+        guard let candidates = json["candidates"] as? [[String: Any]],
+              let first = candidates.first,
+              let content = first["content"] as? [String: Any],
+              let parts = content["parts"] as? [[String: Any]] else {
+            return ("", usageMeta)
+        }
+
+        var texts: [String] = []
+        for part in parts {
+            if let isThought = part["thought"] as? Bool, isThought {
+                continue
+            }
+            if let t = part["text"] as? String {
+                texts.append(t)
+            }
+        }
+        return (texts.joined().trimmingCharacters(in: .whitespacesAndNewlines), usageMeta)
+    }
+
+    private func extractErrorMessage(from data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return String(data: data, encoding: .utf8)
+        }
+        if let err = json["error"] as? [String: Any], let msg = err["message"] as? String {
+            return msg
+        }
+        if let msg = json["message"] as? String {
+            return msg
+        }
+        return nil
+    }
+}
