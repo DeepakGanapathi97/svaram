@@ -27,6 +27,16 @@ class AudioCaptureService {
     var isRecording = false
         private set
 
+    @Volatile
+    var hasDetectedSpeech = false
+        private set
+
+    @Volatile
+    var recordingStartTime: Long = 0L
+        private set
+
+    var onSilenceTimeout: (() -> Unit)? = null
+
     private var recordJob: Job? = null
     private var backgroundAudioLevelDB = NOISE_FLOOR_DB
 
@@ -64,16 +74,34 @@ class AudioCaptureService {
             pcmOutputStream.reset()
             recorder.startRecording()
             isRecording = true
+            hasDetectedSpeech = false
+            recordingStartTime = System.currentTimeMillis()
 
             recordJob = scope.launch(Dispatchers.IO) {
                 val buffer = ByteArray(bufferSize)
                 var tick = 0
+                var consecutiveSpeechTicks = 0
                 while (isActive && isRecording) {
                     val bytesRead = audioRecord?.read(buffer, 0, buffer.size) ?: 0
                     if (bytesRead > 0) {
                         pcmOutputStream.write(buffer, 0, bytesRead)
                         val level = calculateNormalizedLevel(buffer, bytesRead)
                         _amplitude.value = level
+
+                        if (level > 0.18f) {
+                            consecutiveSpeechTicks++
+                            if (consecutiveSpeechTicks >= 3) {
+                                hasDetectedSpeech = true
+                            }
+                        } else {
+                            consecutiveSpeechTicks = 0
+                        }
+
+                        val elapsed = System.currentTimeMillis() - recordingStartTime
+                        if (elapsed >= 4000L && !hasDetectedSpeech) {
+                            onSilenceTimeout?.invoke()
+                            break
+                        }
 
                         tick++
                         if (tick % 2 == 0) {

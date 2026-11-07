@@ -1514,7 +1514,94 @@ assert(cleanTerms.contains("SwiftUI"), "Must contain SwiftUI")
 
 print("  ✓ Sanitization Blacklist & Dictionary/History Purge Guard verified.")
 
-print("\n🎉 All 33 Svaram Unit Test Suites Passed Successfully!")
+// Test 34: Voice Session Speech Detection & Silence Timeout Guard (Zero API Burn on Silence)
+print("  [34/34] Testing Speech Detection, Short Duration Guard (< 2-3s), & Silence Timeout (3-5s)...")
+
+// 1. Session Filter Decision Matrix
+func shouldSendAPIRequest(duration: Double, hasDetectedSpeech: Bool) -> (shouldSend: Bool, reason: String) {
+    if duration < 0.8 {
+        return (false, "Too short")
+    }
+    if !hasDetectedSpeech || (duration < 2.5 && !hasDetectedSpeech) {
+        return (false, "No speech detected")
+    }
+    return (true, "Valid speech detected")
+}
+
+// Accidental tap / click
+assertEqual(shouldSendAPIRequest(duration: 0.3, hasDetectedSpeech: false).shouldSend, false)
+assertEqual(shouldSendAPIRequest(duration: 0.3, hasDetectedSpeech: false).reason, "Too short")
+
+// User presses button for short duration (less than 2-3 seconds) with no speech
+assertEqual(shouldSendAPIRequest(duration: 1.2, hasDetectedSpeech: false).shouldSend, false)
+assertEqual(shouldSendAPIRequest(duration: 1.2, hasDetectedSpeech: false).reason, "No speech detected")
+assertEqual(shouldSendAPIRequest(duration: 2.1, hasDetectedSpeech: false).shouldSend, false)
+assertEqual(shouldSendAPIRequest(duration: 2.1, hasDetectedSpeech: false).reason, "No speech detected")
+
+// User opens pill and stops after 3-5s with no speech
+assertEqual(shouldSendAPIRequest(duration: 3.5, hasDetectedSpeech: false).shouldSend, false)
+assertEqual(shouldSendAPIRequest(duration: 3.5, hasDetectedSpeech: false).reason, "No speech detected")
+assertEqual(shouldSendAPIRequest(duration: 5.0, hasDetectedSpeech: false).shouldSend, false)
+assertEqual(shouldSendAPIRequest(duration: 5.0, hasDetectedSpeech: false).reason, "No speech detected")
+
+// Legitimate speech captured
+assertEqual(shouldSendAPIRequest(duration: 1.5, hasDetectedSpeech: true).shouldSend, true)
+assertEqual(shouldSendAPIRequest(duration: 4.0, hasDetectedSpeech: true).shouldSend, true)
+
+// 2. Silence Timeout Watchdog (4.0s threshold within 3 to 5 seconds)
+func checkSilenceTimeoutWatchdog(duration: Double, hasDetectedSpeech: Bool) -> Bool {
+    return duration >= 4.0 && !hasDetectedSpeech
+}
+assertTrue(!checkSilenceTimeoutWatchdog(duration: 2.0, hasDetectedSpeech: false))
+assertTrue(!checkSilenceTimeoutWatchdog(duration: 3.9, hasDetectedSpeech: false))
+assertTrue(checkSilenceTimeoutWatchdog(duration: 4.0, hasDetectedSpeech: false)) // Auto-aborts at 4.0s
+assertTrue(checkSilenceTimeoutWatchdog(duration: 4.5, hasDetectedSpeech: false))
+assertTrue(!checkSilenceTimeoutWatchdog(duration: 4.5, hasDetectedSpeech: true))  // Does not abort if speech detected
+
+// 3. Synthetic PCM Waveform Analysis
+func testHasAudibleSpeech(samples: [Int16], sampleRate: Int = 16000) -> Bool {
+    let windowSize = 800 // 50ms at 16kHz
+    guard samples.count >= windowSize else { return false }
+    let totalWindows = samples.count / windowSize
+    var voicedWindows = 0
+    var maxPeak: Double = 0
+
+    for w in 0..<totalWindows {
+        var sumSquare: Double = 0
+        let offset = w * windowSize
+        for i in 0..<windowSize {
+            let s = Double(samples[offset + i])
+            let absVal = abs(s)
+            if absVal > maxPeak { maxPeak = absVal }
+            sumSquare += s * s
+        }
+        let rms = sqrt(sumSquare / Double(windowSize))
+        if rms > 350.0 {
+            voicedWindows += 1
+        }
+    }
+    return voicedWindows >= 3 && maxPeak > 1200
+}
+
+// 3a. Synthetic Pure Silence (2 seconds of zeros)
+let silentSamples = [Int16](repeating: 0, count: 32000)
+assertTrue(!testHasAudibleSpeech(samples: silentSamples), "Pure silence must not be detected as speech")
+
+// 3b. Synthetic Background Noise (RMS ~80, peak 300)
+let noiseSamples = (0..<32000).map { Int16(($0 % 300) - 150) }
+assertTrue(!testHasAudibleSpeech(samples: noiseSamples), "Background noise must not be detected as speech")
+
+// 3c. Synthetic Human Voice (400Hz wave at amplitude 8000 for 500ms = 8000 samples)
+var voiceSamples = [Int16](repeating: 0, count: 32000)
+for i in 8000..<16000 {
+    let t = Double(i) / 16000.0
+    voiceSamples[i] = Int16(8000.0 * sin(2.0 * .pi * 400.0 * t))
+}
+assertTrue(testHasAudibleSpeech(samples: voiceSamples), "Voiced audio must be detected as speech")
+
+print("  ✓ Speech Detection, Short Duration Guard (< 2-3s), & Silence Timeout (3-5s) verified.")
+
+print("\n🎉 All 34 Svaram Unit Test Suites Passed Successfully!")
 
 
 

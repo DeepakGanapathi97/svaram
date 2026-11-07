@@ -114,6 +114,18 @@ class SvaramOverlayService : Service() {
         startForeground(NOTIFICATION_ID, buildForegroundNotification())
         bindToAccessibilityService()
         setupOverlayView()
+
+        audioCapture.onSilenceTimeout = {
+            serviceScope.launch(Dispatchers.Main) {
+                if (audioCapture.isRecording) {
+                    audioCapture.cancelRecording()
+                    triggerHaptic(HapticType.ERROR)
+                    pillStateFlow.value = PillState.Completed("No speech detected")
+                    delay(1500)
+                    pillStateFlow.value = PillState.Resting
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -268,6 +280,21 @@ class SvaramOverlayService : Service() {
 
     private fun stopVoiceCaptureAndProcess() {
         if (!audioCapture.isRecording) return
+
+        val durationSec = (System.currentTimeMillis() - audioCapture.recordingStartTime) / 1000.0
+        val hasSpeech = audioCapture.hasDetectedSpeech
+
+        if (durationSec < 0.8 || !hasSpeech || (durationSec < 2.5 && !hasSpeech)) {
+            audioCapture.cancelRecording()
+            triggerHaptic(HapticType.ERROR)
+            pillStateFlow.value = PillState.Completed("No speech detected")
+            serviceScope.launch {
+                delay(1500)
+                pillStateFlow.value = PillState.Resting
+            }
+            return
+        }
+
         triggerHaptic(HapticType.TICK)
 
         val mode = prefsManager.getActiveMode()

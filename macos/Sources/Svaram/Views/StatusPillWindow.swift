@@ -189,8 +189,9 @@ public struct StatusPillView: View {
 
         case .completed(let msg):
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(Color(red: 0.22, green: 0.82, blue: 0.44))
+                let isNoSpeech = msg.contains("No speech") || msg.contains("Too short")
+                Image(systemName: isNoSpeech ? "waveform.badge.exclamationmark" : "checkmark.circle.fill")
+                    .foregroundStyle(isNoSpeech ? Color(red: 0.92, green: 0.68, blue: 0.32) : Color(red: 0.22, green: 0.82, blue: 0.44))
                     .font(.system(size: 15))
 
                 Text(cleanPreciseData(msg.isEmpty ? appState.selectedMode.completedStatusText : msg))

@@ -500,6 +500,7 @@ public final class AppState: ObservableObject {
         purgeExpiredHistory()
         startRetentionSweepTimer()
         bindHotkeyCallbacks()
+        bindAudioCallbacks()
         refreshExchangeRate(force: false)
     }
 
@@ -530,6 +531,15 @@ public final class AppState: ObservableObject {
 
         hotkeyService.onCancelRecording = { [weak self] in
             self?.cancelVoiceSession()
+        }
+    }
+
+    private func bindAudioCallbacks() {
+        audioService.onSilenceTimeout = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self = self, self.audioService.isRecording else { return }
+                self.handleNoSpeechAbort(reason: "No speech detected")
+            }
         }
     }
 
@@ -598,6 +608,15 @@ public final class AppState: ObservableObject {
         pillState = .resting
     }
 
+    public func handleNoSpeechAbort(reason: String = "No speech detected") {
+        statusResetTask?.cancel()
+        activeProcessingTask?.cancel()
+        audioService.cancelRecording()
+        activeContext = .empty
+        pillState = .completed(reason)
+        schedulePillReset(after: 1.5)
+    }
+
     public func finishVoiceSession() {
         guard let capture = audioService.stopRecording() else {
             activeContext = .empty
@@ -605,12 +624,32 @@ public final class AppState: ObservableObject {
             return
         }
 
-        if capture.duration < 1.2 {
-            audioService.cancelRecording()
+        // Accidental micro-tap guard (< 0.8s) -> abort with sound without API call
+        if capture.duration < 0.8 {
+            audioService.playAbortSound()
             activeContext = .empty
-            pillState = .resting
+            pillState = .completed("Too short")
+            schedulePillReset(after: 1.5)
             return
         }
+
+        // Dual-layer speech verification: real-time meter levels + raw PCM waveform energy
+        let liveDetectedSpeech = capture.hasDetectedSpeech
+        let pcmDetectedSpeech = AudioCaptureService.hasAudibleSpeech(in: capture.wavData)
+        let speechPresent = liveDetectedSpeech || pcmDetectedSpeech
+
+        // If recording was short (< 2.5s) without speech, or no speech was detected in session:
+        // Abort immediately with audible feedback and prevent burning Gemini API calls.
+        if !speechPresent || (capture.duration < 2.5 && !speechPresent) {
+            audioService.playAbortSound()
+            activeContext = .empty
+            pillState = .completed("No speech detected")
+            schedulePillReset(after: 1.5)
+            return
+        }
+
+        // Valid speech confirmed: play completion feedback sound
+        audioService.playCompletionSound()
 
         let effectiveMode: OutputMode = selectedMode
         let currentMode = effectiveMode
