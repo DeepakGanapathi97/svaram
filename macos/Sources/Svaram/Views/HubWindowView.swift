@@ -1180,7 +1180,7 @@ public struct HubWindowView: View {
                     if appState.selectedMode == .direct {
                         DirectTranscriptCardView()
                     } else if appState.selectedMode == .smartContextual {
-                        SmartContextualGuidelinesCardView(appState: appState)
+                        SmartContextualGuidelinesCardView()
                     } else {
                         // Active Style Summary Card for Rewrite Modes
                         let activePresets = ModeStylePreset.presets(for: appState.selectedMode)
@@ -1815,8 +1815,6 @@ private struct DirectTranscriptCardView: View {
 }
 
 private struct SmartContextualGuidelinesCardView: View {
-    @ObservedObject var appState: AppState
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -1830,12 +1828,10 @@ private struct SmartContextualGuidelinesCardView: View {
 
                 Spacer()
 
-                let appName = appState.activeContext.appName.isEmpty ? "Mac System" : appState.activeContext.appName
-                let category = appState.activeContext.category
                 HStack(spacing: 4) {
-                    Image(systemName: "macbook")
+                    Image(systemName: "globe")
                         .font(.system(size: 10))
-                    Text("\(appName) (\(category))")
+                    Text("All Applications")
                         .font(.system(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(EloquentTheme.googleBlue)
@@ -1844,7 +1840,7 @@ private struct SmartContextualGuidelinesCardView: View {
                 .background(EloquentTheme.googleBlue.opacity(0.08), in: Capsule())
             }
 
-            Text("Automatically shapes your speech to fit the active application—crafting structured prompts in coding tools, natural conversational text in chat, and polished drafts in email.")
+            Text("Automatically detects whichever application is active when you speak—crafting structured prompts in IDEs, natural conversational text in chat apps, and polished drafts in email.")
                 .font(.system(size: 12))
                 .foregroundStyle(EloquentTheme.textSecondary)
                 .lineSpacing(2)

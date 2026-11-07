@@ -570,17 +570,20 @@ public final class AppState: ObservableObject {
         statusResetTask?.cancel()
         activeProcessingTask?.cancel()
         audioService.cancelRecording()
+        activeContext = .empty
         pillState = .resting
     }
 
     public func finishVoiceSession() {
         guard let capture = audioService.stopRecording() else {
+            activeContext = .empty
             pillState = .resting
             return
         }
 
         if capture.duration < 1.2 {
             audioService.cancelRecording()
+            activeContext = .empty
             pillState = .resting
             return
         }
@@ -733,6 +736,7 @@ public final class AppState: ObservableObject {
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             if !Task.isCancelled && !self.audioService.isRecording {
                 self.pillState = .resting
+                self.activeContext = .empty
             }
         }
     }
