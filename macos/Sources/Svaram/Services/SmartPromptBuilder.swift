@@ -69,6 +69,7 @@ public enum SmartPromptBuilder {
             - Listen through all pauses and sentences from the very beginning to the very end of the recording.
             - NEVER truncate, summarize away, or omit any thoughts or instructions spoken by the user.
             - For long speech (> 1 minute), comprehensively preserve every thought, detail, instruction, constraint, and nuance. The formatted_text must capture the FULL depth and substance of everything spoken.
+            - If the audio contains only silence, background noise, or no intelligible speech, return empty strings for "original_transcript" and "formatted_text".
 
             Context Directives for \(appName):
             1. In AI Coding Tools & IDEs (Antigravity, Cursor, Xcode, VS Code, Warp, Terminal, Windsurf):
@@ -144,7 +145,9 @@ public enum SmartPromptBuilder {
             let formatted = (json["formatted_text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
             let cleanFormatted = sanitizeOutput(formatted)
-            let finalStructured = cleanFormatted.isEmpty ? (orig.isEmpty ? trimmed : orig) : cleanFormatted
+            // If both formatted and orig are empty, audio contained no intelligible speech.
+            // Never fallback to `trimmed` (the raw JSON envelope).
+            let finalStructured = cleanFormatted.isEmpty ? orig : cleanFormatted
             let finalOriginal = orig.isEmpty ? finalStructured : orig
 
             return buildResult(original: finalOriginal, structured: finalStructured, tag: tag, appName: appName)
@@ -181,10 +184,27 @@ public enum SmartPromptBuilder {
 
         let rawStructured = contentLines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanStructured = sanitizeOutput(rawStructured)
-        let finalStructured = cleanStructured.isEmpty ? (originalTranscript.isEmpty ? trimmed : originalTranscript) : cleanStructured
+        let finalStructured = cleanStructured.isEmpty ? originalTranscript : cleanStructured
         let finalOriginal = originalTranscript.isEmpty ? finalStructured : originalTranscript
 
         return buildResult(original: finalOriginal, structured: finalStructured, tag: actionTag, appName: appName)
+    }
+
+    // MARK: - Safety Filter: Strip Any Lingering Raw JSON Blobs
+    public static func stripJSONArtifactsIfNeeded(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if (trimmed.contains("\"formatted_text\"") || trimmed.contains("\"original_transcript\"")) &&
+           (trimmed.hasPrefix("{") || trimmed.contains("{")) {
+            if let data = extractJSONData(from: trimmed),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let fmt = (json["formatted_text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !fmt.isEmpty { return sanitizeOutput(fmt) }
+                let orig = (json["original_transcript"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !orig.isEmpty { return sanitizeOutput(orig) }
+                return ""
+            }
+        }
+        return text
     }
 
     // MARK: - Sanitization & Helper Methods
@@ -244,6 +264,15 @@ public enum SmartPromptBuilder {
         tag: String,
         appName: String
     ) -> SinglePassResult {
+        if structured.isEmpty {
+            return SinglePassResult(
+                originalTranscript: "",
+                structuredOutput: "",
+                actionTag: tag,
+                displayStatus: "No speech detected"
+            )
+        }
+
         let icon: String
         let tagLower = tag.lowercased()
         if tagLower.contains("question") {

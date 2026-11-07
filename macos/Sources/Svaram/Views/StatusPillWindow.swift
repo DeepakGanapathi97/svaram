@@ -178,38 +178,36 @@ public struct StatusPillView: View {
             listeningPillView
 
         case .processing(let msg):
-            HStack(spacing: 10) {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(EloquentTheme.googleBlue)
-
-                Text(msg.isEmpty ? appState.selectedMode.processingStatusText : msg)
+            HStack(spacing: 8) {
+                Text(cleanPreciseData(msg.isEmpty ? appState.selectedMode.processingStatusText : msg))
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(EloquentTheme.textPrimary)
+                    .lineLimit(1)
 
                 closeButton
             }
 
         case .completed(let msg):
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(Color(red: 0.10, green: 0.55, blue: 0.30))
                     .font(.system(size: 15))
 
-                Text(msg.isEmpty ? appState.selectedMode.completedStatusText : msg)
+                Text(cleanPreciseData(msg.isEmpty ? appState.selectedMode.completedStatusText : msg))
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(EloquentTheme.textPrimary)
+                    .lineLimit(1)
 
                 closeButton
             }
 
         case .error(let msg):
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(Color(red: 0.85, green: 0.30, blue: 0.20))
                     .font(.system(size: 15))
 
-                Text(msg.isEmpty ? "Set Gemini API Key" : msg)
+                Text(cleanPreciseData(msg.isEmpty ? "Set Gemini API Key" : msg))
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(EloquentTheme.textPrimary)
                     .lineLimit(1)
@@ -217,6 +215,17 @@ public struct StatusPillView: View {
                 closeButton
             }
         }
+    }
+
+    private func cleanPreciseData(_ text: String) -> String {
+        var clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefixesToRemove = ["✨", "⚡", "📋", "💬", "✉️", "✓", "★", "☆", "✳️", "✻"]
+        for prefix in prefixesToRemove {
+            if clean.hasPrefix(prefix) {
+                clean = clean.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return clean
     }
 
     private var listeningPillView: some View {

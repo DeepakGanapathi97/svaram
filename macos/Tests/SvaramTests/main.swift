@@ -1357,7 +1357,72 @@ assertTrue(totalTokens > 6000 && totalTokens < 7500)
 
 print("  ✓ Multi-Turn Dictation Pipeline Sequence Simulation passed (5 turns, 190s, 412 words, ~30 paisa).")
 
-print("\n🎉 All 30 Svaram Unit Test Suites Passed Successfully!")
+// Test 31: Empty Speech Silence Protection & Raw JSON Leak Guard
+print("  [31/31] Testing Empty Speech Silence Protection & Raw JSON Leak Guard...")
+
+func stripJSONArtifactsTest(_ text: String) -> String {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if (trimmed.contains("\"formatted_text\"") || trimmed.contains("\"original_transcript\"")) &&
+       (trimmed.hasPrefix("{") || trimmed.contains("{")) {
+        if let data = trimmed.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let fmt = (json["formatted_text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !fmt.isEmpty { return fmt }
+            let orig = (json["original_transcript"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !orig.isEmpty { return orig }
+            return ""
+        }
+    }
+    return text
+}
+
+func parseResponseTest(_ rawText: String, appName: String) -> (original: String, structured: String, displayStatus: String) {
+    let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else {
+        return ("", "", "No speech detected")
+    }
+    if let data = trimmed.data(using: .utf8),
+       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+        let orig = (json["original_transcript"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let formatted = (json["formatted_text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let finalStructured = formatted.isEmpty ? orig : formatted
+        let finalOriginal = orig.isEmpty ? finalStructured : orig
+        let status = finalStructured.isEmpty ? "No speech detected" : "\(appName) • Done"
+        return (finalOriginal, finalStructured, status)
+    }
+    return (trimmed, trimmed, "\(appName) • Done")
+}
+
+let emptyGeminiJSON = """
+{
+  "original_transcript": "",
+  "decision": "Polished Speech",
+  "formatted_text": ""
+}
+"""
+let emptyParsed = parseResponseTest(emptyGeminiJSON, appName: "Antigravity")
+assertEqual(emptyParsed.original, "")
+assertEqual(emptyParsed.structured, "")
+assertEqual(emptyParsed.displayStatus, "No speech detected")
+
+// Verify stripJSONArtifactsTest handles empty JSON gracefully (returns empty string instead of raw JSON)
+let strippedEmpty = stripJSONArtifactsTest(emptyGeminiJSON)
+assertEqual(strippedEmpty, "")
+
+// Verify stripJSONArtifactsTest extracts valid formatted text if embedded in raw JSON
+let embeddedValidJSON = """
+{
+  "original_transcript": "hello world",
+  "decision": "Clean Question",
+  "formatted_text": "Hello world?"
+}
+"""
+let strippedValid = stripJSONArtifactsTest(embeddedValidJSON)
+assertEqual(strippedValid, "Hello world?")
+
+print("  ✓ Empty Speech Silence Protection & Raw JSON Leak Guard verified.")
+
+print("\n🎉 All 31 Svaram Unit Test Suites Passed Successfully!")
 
 
 

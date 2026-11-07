@@ -108,11 +108,11 @@ public actor GeminiService {
 
         let appName = appContext.appName.isEmpty ? "Active App" : appContext.appName
         if mode == .direct || skipPolishing {
-            onStatusUpdate?("⚡ Transcribing speech...")
+            onStatusUpdate?("Transcribing speech...")
         } else if mode == .smartContextual {
-            onStatusUpdate?("✨ Adapting for \(appName)...")
+            onStatusUpdate?("Adapting for \(appName)...")
         } else {
-            onStatusUpdate?("✨ \(mode.processingStatusText)")
+            onStatusUpdate?(mode.processingStatusText)
         }
 
         let systemInstruction = SmartPromptBuilder.buildSystemInstruction(

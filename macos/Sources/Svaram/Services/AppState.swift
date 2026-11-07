@@ -603,7 +603,7 @@ public final class AppState: ObservableObject {
         let terms = dictionaryTerms
         let shouldSkip = (currentMode == .direct)
 
-        pillState = .processing("⚡ Transcribing speech...")
+        pillState = .processing("Transcribing speech...")
         let startClock = Date()
 
         activeProcessingTask?.cancel()
@@ -629,14 +629,17 @@ public final class AppState: ObservableObject {
                 guard !Task.isCancelled else { return }
 
                 let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
-                let output = result.structuredOutput
-                guard !output.isEmpty else {
+                let cleanOutput = SmartPromptBuilder.stripJSONArtifactsIfNeeded(result.structuredOutput).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !cleanOutput.isEmpty else {
                     await MainActor.run {
-                        self.pillState = .resting
+                        self.pillState = .completed("No speech detected")
+                        self.activeContext = .empty
+                        self.schedulePillReset(after: 1.5)
                     }
                     return
                 }
 
+                let output = cleanOutput
                 await MainActor.run {
                     self.lastOutputText = output
                 }
@@ -702,7 +705,7 @@ public final class AppState: ObservableObject {
 
                 let statusMessage = result.displayStatus.isEmpty ? currentMode.completedStatusText : result.displayStatus
                 if self.autoPasteIntoActiveApp {
-                    let pasteStatus = "📋 Pasting to \(currentContext.appName.isEmpty ? "active app" : currentContext.appName)..."
+                    let pasteStatus = "Pasting into \(currentContext.appName.isEmpty ? "active app" : currentContext.appName)..."
                     await MainActor.run {
                         self.pillState = .processing(pasteStatus)
                     }
