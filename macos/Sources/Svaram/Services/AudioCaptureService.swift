@@ -138,7 +138,7 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         guard let rawData = try? Data(contentsOf: fileURL), rawData.count > 1024 else {
             return nil
         }
-        let paddedData = Self.appendTrailingSilence(to: rawData, seconds: 0.8)
+        let paddedData = Self.appendTrailingSilence(to: rawData, seconds: 0.25)
         return AudioCaptureResult(
             wavData: paddedData,
             duration: duration,
@@ -149,7 +149,7 @@ public final class AudioCaptureService: NSObject, ObservableObject {
     }
 
     /// Appends trailing silence frames to the PCM WAV buffer to prevent the speech decoder from clipping trailing phonemes.
-    nonisolated public static func appendTrailingSilence(to wavData: Data, seconds: Double = 0.8) -> Data {
+    nonisolated public static func appendTrailingSilence(to wavData: Data, seconds: Double = 0.25) -> Data {
         guard wavData.count >= 44 else { return wavData }
         let sampleRate: Double = 16000.0
         let bytesPerSample = 2 // 16-bit mono

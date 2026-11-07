@@ -46,9 +46,23 @@ public actor GeminiService {
 
     public init() {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 120
-        config.timeoutIntervalForResource = 180
+        config.timeoutIntervalForRequest = 45
+        config.timeoutIntervalForResource = 60
+        config.httpShouldUsePipelining = true
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        config.httpAdditionalHeaders = ["Accept-Encoding": "gzip, deflate"]
         self.session = URLSession(configuration: config)
+    }
+
+    /// Pre-warms the HTTP/2 TLS socket connection while the user is actively speaking for zero DNS/TLS connection latency.
+    public func prewarmConnection(apiKey: String) {
+        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1") else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
+        session.dataTask(with: request).resume()
     }
 
     // MARK: - Verify API Key & Fetch Available Models
@@ -275,7 +289,7 @@ public actor GeminiService {
         userParts.append(["text": userText])
 
         var genConfig: [String: Any] = [
-            "maxOutputTokens": 8192
+            "maxOutputTokens": 2048
         ]
         if let mime = responseMimeType {
             genConfig["responseMimeType"] = mime
@@ -306,13 +320,23 @@ public actor GeminiService {
 
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
+        let startReq = Date()
         let (data, response) = try await session.data(for: request)
+        let elapsedMs = Int(Date().timeIntervalSince(startReq) * 1000)
         guard let http = response as? HTTPURLResponse else {
             throw GeminiServiceError.apiError(0, "No network response received.")
         }
 
+        if http.statusCode == 200 {
+            NSLog("[Svaram][GeminiService] HTTP 200 in %dms", elapsedMs)
+        } else {
+            let msg = extractErrorMessage(from: data) ?? "HTTP \(http.statusCode)"
+            NSLog("[Svaram][GeminiService] HTTP %d in %dms: %@", http.statusCode, elapsedMs, msg)
+        }
+
         // Resilient fallback: If thinkingConfig isn't accepted by a specific model version, retry without it
         if http.statusCode == 400 && disableThinking {
+            NSLog("[Svaram][GeminiService] Retrying without thinkingConfig fallback...")
             return try await executeGenerateContent(
                 apiKey: apiKey,
                 modelId: modelId,

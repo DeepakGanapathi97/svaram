@@ -595,6 +595,11 @@ public final class AppState: ObservableObject {
         self.pillState = locked ? .listeningLocked : .listeningPTT
         self.activeContext = accessibilityBridge.captureContext()
 
+        // Pre-warm TCP + TLS socket connection to Gemini API while user is speaking
+        Task {
+            await GeminiService.shared.prewarmConnection(apiKey: trimmedKey)
+        }
+
         if audioService.micPermissionGranted {
             do {
                 try audioService.startRecording()
@@ -688,7 +693,7 @@ public final class AppState: ObservableObject {
         let currentContext = activeContext
         let customInstruction = instruction(for: currentMode)
         let terms = dictionaryTerms
-        let shouldSkip = (currentMode == .direct)
+        let shouldSkip = (currentMode == .direct) || self.skipPolishing
 
         pillState = .processing(targetEnhanceId != nil ? "Enhancing prompt..." : "Transcribing speech")
         let startClock = Date()

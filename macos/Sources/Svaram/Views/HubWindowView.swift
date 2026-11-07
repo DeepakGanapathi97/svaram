@@ -2005,6 +2005,14 @@ private struct EloquentHistoryCard: View {
                         .font(.system(size: 11.5, weight: .bold, design: .rounded))
                         .foregroundStyle(EloquentTheme.textPrimary)
                         .help("Dynamic Billing: \(record.formattedCost(currency: currency, usdToInrRate: usdToInrRate)) • \(record.formattedTokens) total • Token-based calculation from exact speech volume and words generated.")
+
+                    if record.latencyMs > 0 {
+                        let sec = Double(record.latencyMs) / 1000.0
+                        Text("• \(String(format: "%.1fs", sec))")
+                            .font(.system(size: 11.5, weight: .regular, design: .rounded))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .help("Response Latency: \(record.latencyMs)ms from audio stop to text generation")
+                    }
                 }
 
                 Spacer()
