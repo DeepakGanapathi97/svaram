@@ -317,6 +317,12 @@ public final class AppState: ObservableObject {
     @Published public var isStylePresetsExpanded: Bool = false
     @Published public var isPromptEditorExpanded: Bool = false
     @Published public var isShortcutSettingsExpanded: Bool = false
+    @Published public var scrollToShortcutSettingsTrigger: Int = 0
+
+    public func navigateToShortcutSettings() {
+        selectedTab = .settings
+        scrollToShortcutSettingsTrigger += 1
+    }
 
     // Quick test text in Record tab
     @Published public var quickComposeText: String = ""

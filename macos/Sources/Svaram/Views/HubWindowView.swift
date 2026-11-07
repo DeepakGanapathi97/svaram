@@ -255,7 +255,7 @@ public struct HubWindowView: View {
     // MARK: - Sidebar Active Hotkey Guidance Footer (Shown when showDailyStatistics is false)
     private var sidebarShortcutFooter: some View {
         Button {
-            appState.selectedTab = .settings
+            appState.navigateToShortcutSettings()
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
@@ -801,11 +801,12 @@ public struct HubWindowView: View {
 
     // MARK: - 4. Settings Tab (API Key, Gemini Models, Shortcuts, Permissions)
     private var settingsTabView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Settings")
-                    .font(.system(size: 28, weight: .regular))
-                    .foregroundStyle(EloquentTheme.textPrimary)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("Settings")
+                        .font(.system(size: 28, weight: .regular))
+                        .foregroundStyle(EloquentTheme.textPrimary)
 
                 // 1. Gemini API Key Card
                 VStack(alignment: .leading, spacing: 14) {
@@ -1618,6 +1619,7 @@ public struct HubWindowView: View {
                 }
                 .padding(22)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .id("hands_free_shortcut_section")
 
                 // 5. History Auto-Cleanup & Expiration Timeline Card
                 VStack(alignment: .leading, spacing: 14) {
@@ -1685,7 +1687,24 @@ public struct HubWindowView: View {
             }
             .padding(32)
         }
+        .onChange(of: appState.scrollToShortcutSettingsTrigger) { _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    proxy.scrollTo("hands_free_shortcut_section", anchor: .top)
+                }
+            }
+        }
+        .onAppear {
+            if appState.scrollToShortcutSettingsTrigger > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        proxy.scrollTo("hands_free_shortcut_section", anchor: .top)
+                    }
+                }
+            }
+        }
     }
+}
 
     // MARK: - 5. How It Works Tab (Concise, Non-Technical User Guide)
     private var howItWorksTabView: some View {
@@ -1827,17 +1846,6 @@ private struct SmartContextualGuidelinesCardView: View {
                     .foregroundStyle(EloquentTheme.textPrimary)
 
                 Spacer()
-
-                HStack(spacing: 4) {
-                    Image(systemName: "globe")
-                        .font(.system(size: 10))
-                    Text("All Applications")
-                        .font(.system(size: 11, weight: .semibold))
-                }
-                .foregroundStyle(EloquentTheme.googleBlue)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(EloquentTheme.googleBlue.opacity(0.08), in: Capsule())
             }
 
             Text("Automatically detects whichever application is active when you speak—crafting structured prompts in IDEs, natural conversational text in chat apps, and polished drafts in email.")
