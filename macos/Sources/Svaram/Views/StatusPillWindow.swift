@@ -225,6 +225,12 @@ public struct StatusPillView: View {
                 clean = clean.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
             }
         }
+        while clean.hasSuffix("...") {
+            clean = String(clean.dropLast(3)).trimmingCharacters(in: .whitespaces)
+        }
+        while clean.hasSuffix("…") {
+            clean = String(clean.dropLast()).trimmingCharacters(in: .whitespaces)
+        }
         return clean
     }
 

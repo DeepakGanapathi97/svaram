@@ -104,14 +104,14 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
     public var processingStatusText: String {
         switch self {
-        case .direct: return "Transcribing audio..."
-        case .smartContextual: return "Adapting to context..."
-        case .structuredPrompt: return "Structuring prompt..."
-        case .polish: return "Polishing text..."
-        case .keyPoints: return "Extracting key points..."
-        case .formal: return "Formalizing tone..."
-        case .short: return "Condensing text..."
-        case .long: return "Expanding text..."
+        case .direct: return "Transcribing audio"
+        case .smartContextual: return "Formatting for context"
+        case .structuredPrompt: return "Structuring prompt"
+        case .polish: return "Polishing text"
+        case .keyPoints: return "Extracting key points"
+        case .formal: return "Formalizing tone"
+        case .short: return "Condensing text"
+        case .long: return "Expanding text"
         }
     }
 

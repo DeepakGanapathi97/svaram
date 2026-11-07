@@ -450,10 +450,16 @@ public final class AppState: ObservableObject {
             self.selectedModePresets = decoded
         }
 
-        if let terms = defaults.stringArray(forKey: "svara.dictionaryTerms") {
-            self.dictionaryTerms = terms
+        if let terms = defaults.stringArray(forKey: "svara.dictionaryTerms"), !terms.isEmpty {
+            var merged = terms
+            for defaultTerm in Self.defaultDictionaryTerms {
+                if !merged.contains(defaultTerm) {
+                    merged.append(defaultTerm)
+                }
+            }
+            self.dictionaryTerms = merged
         } else {
-            self.dictionaryTerms = ["Svaram", "Gemini 3.5 Flash-Lite", "macOS", "SwiftUI"]
+            self.dictionaryTerms = Self.defaultDictionaryTerms
         }
 
         if let curRaw = defaults.string(forKey: "svara.selectedCurrency"),
@@ -603,7 +609,7 @@ public final class AppState: ObservableObject {
         let terms = dictionaryTerms
         let shouldSkip = (currentMode == .direct)
 
-        pillState = .processing("Transcribing speech...")
+        pillState = .processing("Transcribing speech")
         let startClock = Date()
 
         activeProcessingTask?.cancel()
@@ -705,7 +711,7 @@ public final class AppState: ObservableObject {
 
                 let statusMessage = result.displayStatus.isEmpty ? currentMode.completedStatusText : result.displayStatus
                 if self.autoPasteIntoActiveApp {
-                    let pasteStatus = "Pasting into \(currentContext.appName.isEmpty ? "active app" : currentContext.appName)..."
+                    let pasteStatus = "Pasting into \(currentContext.appName.isEmpty ? "active app" : currentContext.appName)"
                     await MainActor.run {
                         self.pillState = .processing(pasteStatus)
                     }
@@ -1053,58 +1059,136 @@ public final class AppState: ObservableObject {
         return newURL
     }
 
+    // MARK: - Canonical Svaram Ecosystem Dictionary Terms (Shared Across All Users)
+    public static let defaultDictionaryTerms: [String] = [
+        "Svaram",
+        "Gemini 3.5 Flash-Lite",
+        "Smart Contextual",
+        "Quick Dictation",
+        "macOS"
+    ]
+
+    // MARK: - Pre-determined Starter History Showcase Items (Concise 5 Items)
+    public static var defaultStarterHistory: [DictationRecord] {
+        let now = Date()
+
+        // 1. Structured Prompt (AI Coding Tool / IDE)
+        var item1 = DictationRecord(
+            timestamp: now.addingTimeInterval(-180),
+            durationSeconds: 18.5,
+            activeMode: .structuredPrompt,
+            modelId: GeminiService.transcriptionModelId,
+            targetAppName: "Antigravity",
+            originalTranscript: "in svaram ensure that the hands free shortcut quick dictation feature works seamlessly across macos and uses the single model gemini 3.5 flash lite pipeline",
+            structuredOutput: """
+            **Context & Goal:**
+            Ensure the hands-free shortcut and Quick Dictation feature in Svaram works seamlessly across macOS, powered by the single-model Gemini 3.5 Flash-Lite pipeline.
+
+            **Requirements & Details:**
+            - Verify single-tap shortcut activation and automatic paste behavior.
+            - Maintain low-latency speech formatting and dictation accuracy.
+            """,
+            latencyMs: 720
+        )
+        item1.variants[OutputMode.polish.rawValue] = "In Svaram, ensure that the hands-free shortcut Quick Dictation feature works seamlessly across macOS and uses the single-model Gemini 3.5 Flash-Lite pipeline."
+        item1.variants[OutputMode.keyPoints.rawValue] = """
+        • Verify Svaram hands-free Quick Dictation shortcut on macOS.
+        • Enforce single-model Gemini 3.5 Flash-Lite processing pipeline.
+        • Guarantee low-latency direct auto-paste at the cursor.
+        """
+
+        // 2. Chat Message (Messaging / Team Communication)
+        var item2 = DictationRecord(
+            timestamp: now.addingTimeInterval(-900),
+            durationSeconds: 9.2,
+            activeMode: .smartContextual,
+            modelId: GeminiService.transcriptionModelId,
+            targetAppName: "Slack",
+            originalTranscript: "hey team i just tested svaram on macos with quick dictation and the gemini 3.5 flash lite response is super fast",
+            structuredOutput: "Hey team, I just tested Svaram on macOS with Quick Dictation. The Gemini 3.5 Flash-Lite response is super fast!",
+            latencyMs: 510
+        )
+        item2.variants[OutputMode.polish.rawValue] = "Hey team, I just tested Svaram on macOS with Quick Dictation, and the Gemini 3.5 Flash-Lite response is super fast."
+
+        // 3. Executive Email (Formal Communication)
+        var item3 = DictationRecord(
+            timestamp: now.addingTimeInterval(-3600),
+            durationSeconds: 22.0,
+            activeMode: .formal,
+            modelId: GeminiService.transcriptionModelId,
+            targetAppName: "Mail",
+            originalTranscript: "hi team please find the update on svaram we have enabled smart contextual dictation on macos using gemini 3.5 flash lite everything is running smoothly and ready for deployment best regards",
+            structuredOutput: """
+            Hi Team,
+
+            Please find below the latest update regarding Svaram. We have successfully enabled Smart Contextual dictation across macOS using the Gemini 3.5 Flash-Lite pipeline.
+
+            Everything is operating smoothly and is fully prepared for deployment.
+
+            Best regards,
+            """,
+            latencyMs: 640
+        )
+        item3.variants[OutputMode.keyPoints.rawValue] = """
+        • Svaram update: Smart Contextual dictation successfully enabled on macOS.
+        • Powered by the Gemini 3.5 Flash-Lite pipeline with high accuracy.
+        • System is validated and ready for production deployment.
+        """
+
+        // 4. Direct Transcript (Developer Terminal / Commands)
+        let item4 = DictationRecord(
+            timestamp: now.addingTimeInterval(-7200),
+            durationSeconds: 6.5,
+            activeMode: .direct,
+            modelId: GeminiService.transcriptionModelId,
+            targetAppName: "Cursor",
+            originalTranscript: "swift test --filter SvaramUnitTests && ./build_app.sh",
+            structuredOutput: "swift test --filter SvaramUnitTests && ./build_app.sh",
+            latencyMs: 380
+        )
+
+        // 5. Polished Thought / Notes (Notes & Writing)
+        var item5 = DictationRecord(
+            timestamp: now.addingTimeInterval(-14400),
+            durationSeconds: 14.0,
+            activeMode: .polish,
+            modelId: GeminiService.transcriptionModelId,
+            targetAppName: "Notes",
+            originalTranscript: "svaram transforms everyday speech into structured prompts using gemini 3.5 flash lite with zero local battery drain on macos",
+            structuredOutput: "Svaram transforms everyday speech into structured prompts using Gemini 3.5 Flash-Lite, with zero local battery drain on macOS.",
+            latencyMs: 590
+        )
+        item5.variants[OutputMode.structuredPrompt.rawValue] = """
+        **Context & Goal:**
+        Svaram transforms everyday speech into structured prompts using Gemini 3.5 Flash-Lite.
+
+        **Requirements & Details:**
+        - High-speed multimodal speech transcription.
+        - Zero local battery drain on macOS with cloud-accelerated inference.
+        """
+
+        return [item1, item2, item3, item4, item5]
+    }
+
     private func loadHistory() {
         if let data = try? Data(contentsOf: historyFileURL),
            let decoded = try? JSONDecoder().decode([DictationRecord].self, from: data),
            !decoded.isEmpty {
-            self.history = decoded
-            return
+            // Filter out any corrupt raw-JSON blobs from legacy runs or legacy external scraps
+            let valid = decoded.filter { rec in
+                let txt = rec.variants[rec.activeMode.rawValue] ?? rec.originalTranscript
+                let isRawJSON = txt.contains("\"original_transcript\":") || txt.contains("\"formatted_text\":")
+                let isLegacyFlowScrap = txt.contains("Flow-v1.6.1167.dmg") || txt.contains("reverse-engineer Wispr Flow")
+                return !isRawJSON && !isLegacyFlowScrap && !txt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            if !valid.isEmpty {
+                self.history = valid
+                saveHistory()
+                return
+            }
         }
 
-        // Seed with realistic starter examples matching the Google Eloquent screenshot so the UI looks immediately rich
-        var sample1 = DictationRecord(
-            timestamp: Date().addingTimeInterval(-120),
-            durationSeconds: 82,
-            activeMode: .polish,
-            modelId: GeminiService.transcriptionModelId,
-            targetAppName: "Antigravity",
-            originalTranscript: "uh run this in a loop and create a structured document helping me understand how whisper flow actually works the app I showed in the downloads folder is the very famous whisper flow app I have already shared the idea behind it I want you to create a structured document helping me understand how that works and also let's build a similar app",
-            structuredOutput: "Run this in a loop and create a structured document helping me understand how Wispr Flow actually works. The app I showed in the Downloads folder is the famous Wispr Flow app. I have already shared the idea behind it—create a structured document explaining its architecture, and let's build a native Gemini-powered clone called Svaram.",
-            latencyMs: 640
-        )
-        sample1.variants[OutputMode.structuredPrompt.rawValue] = """
-        **Objective:** Reverse-engineer Wispr Flow for macOS and build a native Gemini-powered clone called **Svaram**.
-
-        **Context & Key Points:**
-        - Analyze the `Flow-v1.6.1167.dmg` bundle in `~/Downloads` to document how it captures voice, active window context, and formats text without local LLM battery drain.
-        - Build **Svaram** with the clean Google AI Edge Eloquent UI aesthetic.
-        - Unified single-model Gemini 3.5 Flash-Lite pipeline for audio transcription and smart contextual polishing.
-        """
-        sample1.variants[OutputMode.keyPoints.rawValue] = """
-        • Reverse-engineer Wispr Flow (`Flow-v1.6.1167.dmg`) and document its cloud vs. local macOS architecture.
-        • Build a native macOS clone named **Svaram** modeled on the Google AI Edge Eloquent interface.
-        • Single-model Gemini 3.5 Flash-Lite pipeline.
-        """
-
-        var sample2 = DictationRecord(
-            timestamp: Date().addingTimeInterval(-600),
-            durationSeconds: 126,
-            activeMode: .polish,
-            modelId: GeminiService.transcriptionModelId,
-            targetAppName: "Cursor",
-            originalTranscript: "in this downloads folder there is an app called flow v1.6 I want you to use reverse engineering skills to check how I can recreate the same app how it works and everything let's understand how this model actually works inside my macbook",
-            structuredOutput: "In the Downloads folder, there is an app called Flow v1.6. Use reverse-engineering skills to inspect how I can recreate the same app, how it works end-to-end, and how its model pipeline operates on my MacBook.",
-            latencyMs: 580
-        )
-        sample2.variants[OutputMode.structuredPrompt.rawValue] = """
-        **Objective:** Inspect `Flow-v1.6.1167.dmg` using static binary & bundle reverse engineering and provide a complete recreation blueprint.
-
-        **Output Requirements:**
-        - Explain whether any speech or LLM model runs locally on the MacBook.
-        - Document the global hotkey, non-activating status pill, `AXUIElement` context reader, and `Cmd+V` paste synthesis.
-        """
-
-        self.history = [sample1, sample2]
+        self.history = Self.defaultStarterHistory
         saveHistory()
     }
 

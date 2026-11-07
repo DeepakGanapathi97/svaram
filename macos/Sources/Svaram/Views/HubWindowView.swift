@@ -1706,41 +1706,77 @@ public struct HubWindowView: View {
     }
 }
 
-    // MARK: - 5. How It Works Tab (Concise, Non-Technical User Guide)
+    // MARK: - 5. How It Works Tab (Comprehensive Feature & Architecture Guide)
     private var howItWorksTabView: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("How Svaram Works")
-                    .font(.system(size: 28, weight: .regular))
-                    .foregroundStyle(EloquentTheme.textPrimary)
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("How Svaram Works")
+                        .font(.system(size: 28, weight: .regular))
+                        .foregroundStyle(EloquentTheme.textPrimary)
 
-                Text("Turn your natural spoken thoughts into clear, structured prompts or polished writing anywhere on your computer.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(EloquentTheme.textSecondary)
+                    Text("Turn your natural spoken thoughts into clear, structured prompts or polished writing anywhere on your Mac.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(EloquentTheme.textSecondary)
+                }
 
-                infoCard(
-                    title: "Quick Start — Speak Into Any App",
-                    body: "Place your cursor in any text box, chat window, email, or document. Press your shortcut key (\(appState.selectedHotkey.displayName)) once and speak naturally—even if you pause or change your mind mid-sentence. When you are done speaking, press the shortcut key again. Svaram stops listening, turns what you said into clean writing or structured prompts, and pastes it right where you are typing."
+                guideCard(
+                    icon: "waveform.badge.mic",
+                    title: "1. Quick Start — Hands-Free Dictation Anywhere",
+                    body: "Place your cursor in any text field, code editor, chat app, or email client. Press your dedicated shortcut key (\(appState.selectedHotkey.displayName)) once to start speaking hands-free—even if you pause, hesitate, or think out loud. Svaram's floating obsidian pill displays your real-time audio waveform. When you are finished, press the shortcut key again (or click ✓ on the pill). Svaram stops listening, intelligently formats your speech, and pastes the result directly at your cursor via ⌘V.",
+                    highlight: "Hands-Free Hotkey"
                 )
 
-                infoCard(
-                    title: "Record",
-                    body: "Use the Record tab when you want to dictate inside Svaram or see your most recent recording at a glance. You can also type or paste rough, unorganized notes into the text box and turn them into a structured prompt with one click."
+                guideCard(
+                    icon: "sparkles",
+                    title: "2. Autonomous Smart Contextual Intelligence",
+                    body: """
+                    Svaram automatically detects whichever application has focus when you speak and shapes your speech specifically for that context:
+
+                    • AI Coding Tools & IDEs (Antigravity, Cursor, Xcode, VS Code, Warp, Terminal): Short queries stay clean, direct questions without boilerplate. Detailed tasks and complex instructions become structured specifications with **Context & Goal** and **Requirements & Details**, preserving every detail and technical constraint without lossy truncation.
+
+                    • Messaging & Chat (Slack, Teams, WhatsApp, Messages): Formatted into natural, conversational team messages with stutters, fillers (um, uh, like), and markdown headers stripped.
+
+                    • Email & Formal (Mail, Outlook, Gmail): Formatted as executive drafts with a clear subject line (if applicable), greeting, polite body paragraphs, and sign-off.
+
+                    • Browsers, Docs & Notes: Content-aware fallback that detects whether you dictated an email, a coding prompt, or general notes, applying restrained polish while strictly retaining your exact vocabulary.
+                    """,
+                    highlight: "Default Mode"
                 )
 
-                infoCard(
-                    title: "History",
-                    body: "Every dictation you record appears in History so you never lose a thought. On any card, you can click 'See original' to view your exact spoken words, or click the style buttons—Polish, Structured Prompt, Key points, Formal, Short, or Long—to instantly rewrite that recording in a different style."
+                guideCard(
+                    icon: "bolt.fill",
+                    title: "3. Single-Pass Engine (Gemini 3.5 Flash-Lite)",
+                    body: "Unlike traditional multi-stage dictation apps that transcribe with one model and rewrite with another, Svaram uses a unified single-pass multimodal pipeline powered by Gemini 3.5 Flash-Lite. Speech recognition, grammar polishing, and contextual formatting happen together in one model call—delivering sub-2-second speeds with zero local battery drain on your Mac.",
+                    highlight: "Ultra-Fast Single-Model"
                 )
 
-                infoCard(
-                    title: "Dictionaries",
-                    body: "Add personal names, company names, project titles, or uncommon words to your Personal Dictionary. Svaram uses this list every time you speak so your important terms are always spelled the way you want."
+                guideCard(
+                    icon: "clock.arrow.circlepath",
+                    title: "4. Dictation History & Instant Style Presets",
+                    body: "Every dictation you record is safely saved in History with its duration, spoken word count, speaking pace (WPM), target application, and estimated cost. Click 'See original' on any card to view your exact verbatim spoken words. Click any style button—Polish, Structured Prompt, Key points, Formal, Short, or Long—to instantly rewrite that recording in a different style without speaking again.",
+                    highlight: "Non-Destructive Rewrites"
                 )
 
-                infoCard(
-                    title: "Settings",
-                    body: "Manage everything in one place: save your Gemini API key, choose how your speech is formatted, customize your keyboard shortcut, and set automatic history expiration (30 Days, 7 Days, 24 Hours, or 1 Hour) so old recordings are cleaned up automatically."
+                guideCard(
+                    icon: "character.book.closed",
+                    title: "5. Personal Dictionary & Technical Context",
+                    body: "Pre-populated with canonical Svaram keywords (\(AppState.defaultDictionaryTerms.joined(separator: ", "))). Svaram injects your dictionary directly into Gemini's context every time you speak, ensuring technical terms, project names, and proper nouns are transcribed with 100% spelling precision. You can add or remove terms anytime in the Dictionaries tab.",
+                    highlight: "Phonetic Precision"
+                )
+
+                guideCard(
+                    icon: "indianrupeesign.circle",
+                    title: "6. Transparent Token Pricing & Billing Estimator",
+                    body: "Track your exact usage and costs based on live Gemini 3.5 Flash-Lite multimodal token rates ($0.30/1M audio input tokens, $2.50/1M output text tokens). Svaram accounts for your actual speaking dynamics: faster speech produces more output tokens, while gaps and pauses consume fewer. Toggle between INR (₹) and USD ($) anytime, with daily cached USD-to-INR exchange rates. Choose whether to display live daily usage or your active shortcut key indicator in the bottom-left sidebar.",
+                    highlight: "Live Token Pricing"
+                )
+
+                guideCard(
+                    icon: "gearshape.2",
+                    title: "7. Shortcuts, Permissions & History Auto-Cleanup",
+                    body: "Customize your dedicated shortcut key in Settings (Right Option, Left Option, or Fn / Globe). Configure History Auto-Cleanup (30 Days, 7 Days, 24 Hours, or 1 Hour) so old recordings are cleaned up automatically to keep your storage light and private. Svaram requires Microphone permission for audio capture and Accessibility permission for direct ⌘V auto-pasting.",
+                    highlight: "Configurable"
                 )
             }
             .padding(32)
@@ -1758,15 +1794,33 @@ public struct HubWindowView: View {
         }
     }
 
-    private func infoCard(title: String, body: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(EloquentTheme.textPrimary)
+    private func guideCard(icon: String, title: String, body: String, highlight: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(EloquentTheme.textPrimary)
+
+                Text(title)
+                    .font(.system(size: 15.5, weight: .bold))
+                    .foregroundStyle(EloquentTheme.textPrimary)
+
+                Spacer()
+
+                if let highlight = highlight {
+                    Text(highlight)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(EloquentTheme.sidebarActiveText)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                }
+            }
+
             Text(body)
                 .font(.system(size: 13.5))
                 .foregroundStyle(EloquentTheme.textSecondary)
-                .lineSpacing(3)
+                .lineSpacing(3.5)
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
