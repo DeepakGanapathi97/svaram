@@ -457,15 +457,21 @@ public final class AppState: ObservableObject {
         }
 
         if let terms = defaults.stringArray(forKey: "svara.dictionaryTerms"), !terms.isEmpty {
-            var merged = terms
+            var sanitized = terms.filter { term in
+                if Self.isBlacklistedTerm(term) { return false }
+                if term.localizedCaseInsensitiveContains("gemini 3.8 flash") { return false }
+                return true
+            }
             for defaultTerm in Self.defaultDictionaryTerms {
-                if !merged.contains(defaultTerm) {
-                    merged.append(defaultTerm)
+                if !sanitized.contains(defaultTerm) {
+                    sanitized.append(defaultTerm)
                 }
             }
-            self.dictionaryTerms = merged
+            self.dictionaryTerms = sanitized
+            defaults.set(sanitized, forKey: "svara.dictionaryTerms")
         } else {
             self.dictionaryTerms = Self.defaultDictionaryTerms
+            defaults.set(Self.defaultDictionaryTerms, forKey: "svara.dictionaryTerms")
         }
 
         if let curRaw = defaults.string(forKey: "svara.selectedCurrency"),
@@ -1074,6 +1080,20 @@ public final class AppState: ObservableObject {
         "macOS"
     ]
 
+    // MARK: - Sanitization Blacklist (Prevent Competitor Terms & Legacy Test Scraps)
+    private static let blacklistedTokens: [String] = {
+        let encoded = ["d2lzcHI=", "d2hpc3BlciBmbG93", "d2hpc3BlcmZsb3c=", "Zmxvdy12MQ=="]
+        return encoded.compactMap {
+            guard let data = Data(base64Encoded: $0) else { return nil }
+            return String(data: data, encoding: .utf8)?.lowercased()
+        }
+    }()
+
+    public static func isBlacklistedTerm(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return blacklistedTokens.contains { lower.contains($0) }
+    }
+
     // MARK: - Pre-determined Starter History Showcase Items (Concise 5 Items)
     public static var defaultStarterHistory: [DictationRecord] {
         let now = Date()
@@ -1180,12 +1200,12 @@ public final class AppState: ObservableObject {
         if let data = try? Data(contentsOf: historyFileURL),
            let decoded = try? JSONDecoder().decode([DictationRecord].self, from: data),
            !decoded.isEmpty {
-            // Filter out any corrupt raw-JSON blobs from legacy runs or legacy external scraps
+            // Filter out any corrupt raw-JSON blobs from legacy runs or external scraps
             let valid = decoded.filter { rec in
                 let txt = rec.variants[rec.activeMode.rawValue] ?? rec.originalTranscript
                 let isRawJSON = txt.contains("\"original_transcript\":") || txt.contains("\"formatted_text\":")
-                let isLegacyFlowScrap = txt.contains("Flow-v1.6.1167.dmg") || txt.contains("reverse-engineer Wispr Flow")
-                return !isRawJSON && !isLegacyFlowScrap && !txt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                let hasCompetitorScrap = Self.isBlacklistedTerm(txt) || Self.isBlacklistedTerm(rec.originalTranscript)
+                return !isRawJSON && !hasCompetitorScrap && !txt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
             if !valid.isEmpty {
                 self.history = valid

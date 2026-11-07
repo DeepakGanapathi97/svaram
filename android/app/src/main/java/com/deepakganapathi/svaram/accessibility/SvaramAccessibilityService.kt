@@ -88,7 +88,7 @@ class SvaramAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * 3-Tier Cascading Text Insertion (Replicates Wispr Flow KeepAliveFirstTextInserter)
+     * 3-Tier Cascading Text Insertion (InputMethod -> ACTION_SET_TEXT -> Clipboard Auto-Paste)
      */
     fun performCascadingTextInsert(text: String): Boolean {
         // Tier 1: Try Android 14+ InputMethod direct commit

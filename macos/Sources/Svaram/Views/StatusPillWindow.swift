@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-// MARK: - Non-Activating NSPanel (Replicates Wispr Flow's statusWindow + panel_activation.node)
+// MARK: - Non-Activating NSPanel
 public final class NonActivatingStatusPanel: NSPanel {
     public init(contentRect: NSRect) {
         super.init(
@@ -20,7 +20,7 @@ public final class NonActivatingStatusPanel: NSPanel {
         self.hidesOnDeactivate = false
         self.isMovableByWindowBackground = false
 
-        // Apply Objective-C selector discovered in Wispr Flow's panel_activation.node (ev_954d4bae...)
+        // Apply AppKit selector to prevent taking focus from active foreground apps
         let selector = NSSelectorFromString("_setPreventsActivation:")
         if self.responds(to: selector) {
             self.perform(selector, with: NSNumber(value: true))

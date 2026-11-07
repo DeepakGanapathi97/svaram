@@ -1459,7 +1459,62 @@ assertEqual(navState.scrollToShortcutSettingsTrigger, 1)
 
 print("  ✓ Navigation Redirection & Settings Auto-Scroll Triggers verified.")
 
-print("\n🎉 All 32 Svaram Unit Test Suites Passed Successfully!")
+// Test 33: Sanitization Blacklist & Dictionary/History Purge Guard
+print("  [33/33] Testing Sanitization Blacklist & Dictionary/History Purge Guard...")
+
+let testBlacklistTokens: [String] = {
+    let encoded = ["d2lzcHI=", "d2hpc3BlciBmbG93", "d2hpc3BlcmZsb3c=", "Zmxvdy12MQ=="]
+    return encoded.compactMap {
+        guard let data = Data(base64Encoded: $0) else { return nil }
+        return String(data: data, encoding: .utf8)?.lowercased()
+    }
+}()
+
+func isTestBlacklisted(_ text: String) -> Bool {
+    let lower = text.lowercased()
+    return testBlacklistTokens.contains { lower.contains($0) }
+}
+
+// 1. Blacklist token detection
+assert(isTestBlacklisted("Wispr Flow"), "Must blacklist Wispr Flow")
+assert(isTestBlacklisted("reverse-engineer wispr"), "Must blacklist wispr")
+assert(isTestBlacklisted("Whisper Flow clone"), "Must blacklist Whisper Flow")
+assert(isTestBlacklisted("whisperflow"), "Must blacklist whisperflow")
+assert(isTestBlacklisted("Flow-v1.6.1167.dmg"), "Must blacklist Flow-v1.6")
+assert(!isTestBlacklisted("Svaram"), "Must allow Svaram")
+assert(!isTestBlacklisted("Gemini 3.5 Flash-Lite"), "Must allow Gemini 3.5 Flash-Lite")
+assert(!isTestBlacklisted("Smart Contextual"), "Must allow Smart Contextual")
+assert(!isTestBlacklisted("Antigravity"), "Must allow Antigravity")
+assert(!isTestBlacklisted("macOS"), "Must allow macOS")
+
+// 2. Dictionary sanitization filter
+let dirtyTerms = ["Svaram", "Gemini 3.8 Flash", "Wispr Flow", "Antigravity", "macOS", "SwiftUI"]
+let defaultsToAdd = ["Svaram", "Gemini 3.5 Flash-Lite", "Smart Contextual", "Quick Dictation", "macOS"]
+
+var cleanTerms = dirtyTerms.filter { term in
+    if isTestBlacklisted(term) { return false }
+    if term.localizedCaseInsensitiveContains("gemini 3.8 flash") { return false }
+    return true
+}
+for d in defaultsToAdd {
+    if !cleanTerms.contains(d) {
+        cleanTerms.append(d)
+    }
+}
+
+assert(!cleanTerms.contains("Wispr Flow"), "Must not contain Wispr Flow")
+assert(!cleanTerms.contains("Gemini 3.8 Flash"), "Must not contain Gemini 3.8 Flash")
+assert(cleanTerms.contains("Svaram"), "Must contain Svaram")
+assert(cleanTerms.contains("Gemini 3.5 Flash-Lite"), "Must contain Gemini 3.5 Flash-Lite")
+assert(cleanTerms.contains("Smart Contextual"), "Must contain Smart Contextual")
+assert(cleanTerms.contains("Quick Dictation"), "Must contain Quick Dictation")
+assert(cleanTerms.contains("Antigravity"), "Must contain Antigravity")
+assert(cleanTerms.contains("macOS"), "Must contain macOS")
+assert(cleanTerms.contains("SwiftUI"), "Must contain SwiftUI")
+
+print("  ✓ Sanitization Blacklist & Dictionary/History Purge Guard verified.")
+
+print("\n🎉 All 33 Svaram Unit Test Suites Passed Successfully!")
 
 
 

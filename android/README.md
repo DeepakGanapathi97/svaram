@@ -1,12 +1,12 @@
 # Svaram for Android (`/android`) — Architecture & Implementation Guide
 
-Svaram for Android is a high-performance, private, zero-subscription AI voice dictation app for Android, adapted from the reverse engineering of Wispr Flow (`com.wispr.flowapp.apk`) and maintaining strict 1:1 design and functional parity with the Svaram macOS desktop application.
+Svaram for Android is a high-performance, private, zero-subscription AI voice dictation app for Android, maintaining strict 1:1 design and functional parity with the Svaram macOS desktop application.
 
 ---
 
 ## 🏗️ Architecture: Dual-Process Separation
 
-Modeled after Wispr Flow's battle-tested Android architecture, Svaram splits responsibilities into two isolated OS processes:
+Svaram splits responsibilities into two isolated OS processes:
 
 ```
 ┌────────────────────────────────────────────────────────┐
@@ -21,7 +21,7 @@ Modeled after Wispr Flow's battle-tested Android architecture, Svaram splits res
 │  ┌─────────▼──────────┐      ┌──────────────────────┐  │
 │  │ AudioCaptureService│      │    GeminiService     │  │
 │  │ (16kHz PCM AudioRec│      │ (Multimodal REST API │  │
-│  │  + Wispr RMS dB)   │      │  BYOK / Zero-Storage)│  │
+│  │  + RMS dB metering)│      │  Zero-Storage)       │  │
 │  └────────────────────┘      └──────────────────────┘  │
 └───────────────────────────┬────────────────────────────┘
                             │ AIDL IPC
@@ -119,7 +119,7 @@ android/
 │       │   ├── api/
 │       │   │   └── GeminiService.kt              # Multimodal audio REST client + BYOK
 │       │   ├── audio/
-│       │   │   ├── AudioCaptureService.kt        # 16kHz mono AudioRecord + Wispr RMS dB
+│       │   │   ├── AudioCaptureService.kt        # 16kHz mono AudioRecord + RMS dB metering
 │       │   │   └── WavEncoder.kt                 # In-memory WAV header encoder
 │       │   ├── data/
 │       │   │   ├── AppDatabase.kt                # Room SQLite database

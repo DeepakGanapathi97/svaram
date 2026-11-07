@@ -794,6 +794,10 @@ public struct HubWindowView: View {
 
     private func addDictionaryWord() {
         let trimmed = appState.newDictionaryWord.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !AppState.isBlacklistedTerm(trimmed) else {
+            appState.newDictionaryWord = ""
+            return
+        }
         guard !trimmed.isEmpty, !appState.dictionaryTerms.contains(trimmed) else { return }
         appState.dictionaryTerms.append(trimmed)
         appState.newDictionaryWord = ""

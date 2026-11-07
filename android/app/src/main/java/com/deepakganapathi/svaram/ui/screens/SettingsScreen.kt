@@ -446,7 +446,7 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                         )
 
                         DiagnosticRow(
-                            label = "Accessibility Service (Wispr Flow Auto-Typing)",
+                            label = "Accessibility Service (Automatic Typing)",
                             isGranted = PermissionUtils.isAccessibilityServiceEnabled(context),
                             colors = colors,
                             onGrantClick = {
@@ -514,7 +514,7 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Floating Pill Overlay", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("Keep Wispr Flow-style capsule floating on screen edge", color = colors.textSecondary, fontSize = 12.sp)
+                        Text("Keep floating voice capsule accessible on screen edge", color = colors.textSecondary, fontSize = 12.sp)
                     }
                     Switch(
                         checked = floatingPillEnabled,

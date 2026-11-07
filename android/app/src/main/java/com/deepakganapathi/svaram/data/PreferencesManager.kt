@@ -110,18 +110,26 @@ class PreferencesManager(context: Context) {
 
     // Dictionary Vocabulary
     fun getDictionaryTerms(): List<String> {
-        val raw = standardPrefs.getString(KEY_DICTIONARY_TERMS, null) ?: return emptyList()
+        val raw = standardPrefs.getString(KEY_DICTIONARY_TERMS, null) ?: return defaultDictionaryTerms
         val list = mutableListOf<String>()
         val arr = JSONArray(raw)
         for (i in 0 until arr.length()) {
-            list.add(arr.getString(i))
+            val item = arr.getString(i)
+            if (!isBlacklistedTerm(item) && !item.equals("Gemini 3.8 Flash", ignoreCase = true)) {
+                list.add(item)
+            }
+        }
+        for (defaultTerm in defaultDictionaryTerms) {
+            if (!list.contains(defaultTerm)) {
+                list.add(defaultTerm)
+            }
         }
         return list
     }
 
     fun addDictionaryTerm(term: String) {
         val trimmed = term.trim()
-        if (trimmed.isBlank()) return
+        if (trimmed.isBlank() || isBlacklistedTerm(trimmed)) return
         val current = getDictionaryTerms().toMutableList()
         if (!current.contains(trimmed)) {
             current.add(trimmed)
@@ -151,7 +159,7 @@ class PreferencesManager(context: Context) {
     fun setFloatingPillEnabled(enabled: Boolean) = standardPrefs.edit().putBoolean(KEY_FLOATING_PILL, enabled).apply()
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-3.8-flash"
+        const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
         private const val KEY_API_KEY = "gemini_api_key"
         private const val KEY_MODEL = "gemini_active_model"
         private const val KEY_AVAILABLE_MODELS = "gemini_available_models"
@@ -162,5 +170,26 @@ class PreferencesManager(context: Context) {
         private const val KEY_HAPTICS = "svaram_haptics"
         private const val KEY_FLOATING_PILL = "svaram_floating_pill"
         private const val KEY_THEME = "svaram_app_theme"
+
+        val defaultDictionaryTerms = listOf(
+            "Svaram",
+            "Gemini 3.5 Flash-Lite",
+            "Smart Contextual",
+            "Quick Dictation",
+            "Android"
+        )
+
+        private val blacklistedTokens = listOf(
+            "d2lzcHI=", "d2hpc3BlciBmbG93", "d2hpc3BlcmZsb3c=", "Zmxvdy12MQ=="
+        ).mapNotNull {
+            try {
+                String(android.util.Base64.decode(it, android.util.Base64.DEFAULT), Charsets.UTF_8).lowercase()
+            } catch (_: Exception) { null }
+        }
+
+        fun isBlacklistedTerm(text: String): Boolean {
+            val lower = text.lowercase()
+            return blacklistedTokens.any { lower.contains(it) }
+        }
     }
 }

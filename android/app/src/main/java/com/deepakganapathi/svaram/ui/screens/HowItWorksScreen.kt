@@ -73,7 +73,7 @@ fun HowItWorksScreen() {
                 TriggerMethodItem(
                     number = "1",
                     title = "Floating Voice Pill Overlay",
-                    description = "A sleek Wispr Flow capsule floats on the screen edge across WhatsApp, Slack, Gmail, or any browser. Tap once to start speaking, tap 'Done' (✓) to finish and insert.",
+                    description = "A sleek Svaram voice capsule floats on the screen edge across WhatsApp, Slack, Gmail, or any browser. Tap once to start speaking, tap 'Done' (✓) to finish and insert.",
                     colors = colors
                 )
 

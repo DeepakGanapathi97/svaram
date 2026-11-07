@@ -29,7 +29,7 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
     }
 }
 
-// MARK: - Output / Transform Modes (Google Eloquent Pills + Wispr Flow Prompt Engineer)
+// MARK: - Output / Transform Modes (Google Eloquent Style Pills)
 public enum OutputMode: String, CaseIterable, Codable, Identifiable {
     case direct = "direct"
     case smartContextual = "smart_contextual"
@@ -166,7 +166,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
         case .structuredPrompt:
             return """
-            You are Svaram's Prompt Engineer engine (inspired by Wispr Flow).
+            You are Svaram's Prompt Engineer engine.
             Convert the user's spoken audio or transcript—which may include rambling thoughts, filler words, or mid-sentence self-corrections—into a clean, structured, high-signal AI prompt ready to paste into an LLM or coding assistant.
 
             Rules:

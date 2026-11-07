@@ -125,7 +125,7 @@ class AudioCaptureService {
     }
 
     /**
-     * Replicates Wispr Flow's VoiceRecorder meterValue RMS decibel formula
+     * Calculates VoiceRecorder meterValue RMS decibel formula
      */
     private fun calculateNormalizedLevel(buffer: ByteArray, bytesRead: Int): Float {
         if (bytesRead <= 0) return 0.0f

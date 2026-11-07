@@ -8,9 +8,9 @@ import com.deepakganapathi.svaram.ipc.ISvaramCallback
 
 /**
  * Companion AIDL IPC Bridge Service running inside the `:accessibility` process.
- * Matches Wispr Flow's AccessibilityBridgeService pattern: since AccessibilityService.onBind()
- * is final and reserved by the Android OS framework, a secondary service in the same process
- * hosts the AIDL interface and connects directly to the AccessibilityService instance.
+ * Since AccessibilityService.onBind() is final and reserved by the Android OS framework,
+ * a secondary service in the same process hosts the AIDL interface and connects directly
+ * to the AccessibilityService instance.
  */
 class AccessibilityBridgeService : Service() {
 

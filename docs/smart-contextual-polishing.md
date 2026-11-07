@@ -3,7 +3,7 @@
 ## 1. Product Vision & Market Disruption
 
 ### 1.1 The "Paisa-Vasool" Micro-Pricing SaaS Model
-- **Competitor Flaw (Wispr Flow):** Charges a rigid, recurring monthly subscription (\$12–\$15/mo / ~₹1,000–₹1,300/mo) regardless of whether the user speaks 5 times or 500 times.
+- **Traditional Voice Typing Flaws:** Traditional services charge rigid, recurring monthly subscriptions ($12–$15/mo / ~₹1,000–₹1,300/mo) regardless of whether the user speaks 5 times or 500 times.
 - **Svaram's Market Disruption:** Svaram operates as a **prepaid wallet micro-billing SaaS**.
   - A user loads **₹100**, which powers **3 to 4 months** of daily productivity (~₹25/month effective cost).
   - All legacy BYOK (Bring Your Own Key) friction is deprecated and replaced by a managed, zero-friction backend wallet.

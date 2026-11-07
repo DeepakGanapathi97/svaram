@@ -175,7 +175,7 @@ public final class AccessibilityBridge: ObservableObject {
         return keyWindow.firstResponder is NSTextView
     }
 
-    // MARK: - Store Focused App & Element (Replicates Wispr Flow's storeFocusedAppAndElement)
+    // MARK: - Store Focused App & Element
     public func captureContext() -> ActiveAppContext {
         refreshTrustStatus()
         savedFocusedElement = nil
@@ -212,7 +212,7 @@ public final class AccessibilityBridge: ObservableObject {
 
             var focusedElement: AXUIElement?
 
-            // 1. Try system-wide focused element first (Wispr Flow's getFocusedUIElementFromSystem)
+            // 1. Try system-wide focused element first
             let systemWide = AXUIElementCreateSystemWide()
             var sysFocusedValue: CFTypeRef?
             if AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &sysFocusedValue) == .success,
@@ -336,7 +336,7 @@ public final class AccessibilityBridge: ObservableObject {
         return false
     }
 
-    // MARK: - Execute Paste Pipeline (Replicates Wispr Flow 0x100286df0 + 0x100286d18 + 0x1000752cc)
+    // MARK: - Execute Paste Pipeline
     public func pasteText(
         _ text: String,
         into context: ActiveAppContext,
@@ -348,10 +348,10 @@ public final class AccessibilityBridge: ObservableObject {
         let previousClipboard = pasteboard.string(forType: .string)
         let previousChangeCount = pasteboard.changeCount
 
-        // 1. Write structured text to NSPasteboard.general and verify changeCount (Wispr Flow 0x100286ef8 - 0x100287080)
+        // 1. Write structured text to NSPasteboard.general and verify changeCount
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
-        try? await Task.sleep(nanoseconds: 10_000_000) // 10ms (usleep(0x2710) in Wispr Flow)
+        try? await Task.sleep(nanoseconds: 10_000_000) // 10ms pasteboard sync delay
 
         if pasteboard.changeCount == previousChangeCount {
             pasteboard.declareTypes([.string], owner: nil)
@@ -377,7 +377,7 @@ public final class AccessibilityBridge: ObservableObject {
             try? await Task.sleep(nanoseconds: 15_000_000)
         }
 
-        // 4. Focus stored target app and element (Wispr Flow focusStoredAppAndElement 0x10007507c - 0x1000752c8)
+        // 4. Focus stored target app and element
         let targetPID = (!isIgnoredTarget(bundleId: context.bundleId, appName: context.appName, pid: context.processIdentifier))
             ? context.processIdentifier
             : (savedTargetPID > 0 ? savedTargetPID : lastTargetApp.processIdentifier)
@@ -386,7 +386,7 @@ public final class AccessibilityBridge: ObservableObject {
             if let runningApp = NSRunningApplication(processIdentifier: targetPID) {
                 if !runningApp.isActive {
                     runningApp.activate()
-                    try? await Task.sleep(nanoseconds: 42_000_000) // 42ms (0xa120 us in Wispr Flow)
+                    try? await Task.sleep(nanoseconds: 42_000_000) // 42ms focus settle
                 }
             }
         }
@@ -396,7 +396,7 @@ public final class AccessibilityBridge: ObservableObject {
             if let savedEl = targetElement {
                 let focusErr = AXUIElementSetAttributeValue(savedEl, kAXFocusedAttribute as CFString, kCFBooleanTrue)
                 if focusErr != .success && targetPID > 0 {
-                    // Fallback: query current focus from the activated target app (Wispr Flow 0x100075224)
+                    // Fallback: query current focus from the activated target app
                     let appEl = AXUIElementCreateApplication(targetPID)
                     var currentFocus: CFTypeRef?
                     if AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &currentFocus) == .success,
@@ -406,7 +406,7 @@ public final class AccessibilityBridge: ObservableObject {
                         targetElement = fallbackEl
                     }
                 }
-                try? await Task.sleep(nanoseconds: 42_000_000) // 42ms settle after element focus (Wispr Flow 0x1000752c0)
+                try? await Task.sleep(nanoseconds: 42_000_000) // 42ms settle after element focus
             } else if targetPID > 0 {
                 let appEl = AXUIElementCreateApplication(targetPID)
                 var currentFocus: CFTypeRef?
@@ -422,7 +422,7 @@ public final class AccessibilityBridge: ObservableObject {
 
         let prePasteAXValue = isAccessibilityTrusted ? readAXValue(of: targetElement) : nil
 
-        // 5. Primary Paste: Wispr Flow 0x100286d18 (CGEvent with nil source, flags = .maskCommand, posted to .cgSessionEventTap)
+        // 5. Primary Paste: CGEvent with nil source, flags = .maskCommand, posted to .cgSessionEventTap
         let vKeyCode = detectVKeyCode()
         var postedSessionEvent = false
 
@@ -432,9 +432,9 @@ public final class AccessibilityBridge: ObservableObject {
             vUp.flags = .maskCommand
 
             vDown.post(tap: .cgSessionEventTap)
-            try? await Task.sleep(nanoseconds: 5_000_000) // 5ms (usleep(0x1388) in Wispr Flow 0x100286d94)
+            try? await Task.sleep(nanoseconds: 5_000_000) // 5ms keydown hold
             vUp.post(tap: .cgSessionEventTap)
-            try? await Task.sleep(nanoseconds: 10_000_000) // 10ms (usleep(0x2710) in Wispr Flow 0x1002870c0)
+            try? await Task.sleep(nanoseconds: 10_000_000) // 10ms keyup settle
             postedSessionEvent = true
         }
 
@@ -447,7 +447,7 @@ public final class AccessibilityBridge: ObservableObject {
                 } else if let hidSource = CGEventSource(stateID: .combinedSessionState),
                           let hidDown = CGEvent(keyboardEventSource: hidSource, virtualKey: vKeyCode, keyDown: true),
                           let hidUp = CGEvent(keyboardEventSource: hidSource, virtualKey: vKeyCode, keyDown: false) {
-                    // Wispr Flow 0x1000752cc fallback (.combinedSessionState + .cghidEventTap)
+                    // HID event tap fallback
                     hidDown.flags = .maskCommand
                     hidUp.flags = .maskCommand
                     hidDown.post(tap: .cghidEventTap)
@@ -464,7 +464,7 @@ public final class AccessibilityBridge: ObservableObject {
             lastPasteDiagnostic = "Copied to clipboard (Accessibility permission needs reset in Settings)"
         }
 
-        // 7. Restore clipboard after 500ms if enabled (Wispr Flow 0x100283b88: 0x0007a120 = 500,000 us)
+        // 7. Restore clipboard after 500ms if enabled
         if restoreClipboard, let prev = previousClipboard {
             try? await Task.sleep(nanoseconds: 500_000_000)
             pasteboard.clearContents()

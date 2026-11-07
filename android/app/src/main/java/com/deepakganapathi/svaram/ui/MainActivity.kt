@@ -287,7 +287,7 @@ fun MainHubScaffold(
                                 color = if (colors.isDark) Color(0xFFFED7AA) else Color(0xFF9A3412)
                             )
                             Text(
-                                text = "Required for Wispr Flow automatic text typing & pop-up across apps.",
+                                text = "Required for Svaram automatic text typing & pop-up across apps.",
                                 fontSize = 11.sp,
                                 color = if (colors.isDark) Color(0xFFFED7AA).copy(alpha = 0.85f) else Color(0xFF9A3412).copy(alpha = 0.85f),
                                 lineHeight = 15.sp
