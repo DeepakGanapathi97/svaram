@@ -171,7 +171,7 @@ public struct HubWindowView: View {
         let rate = appState.usdToInrRate
 
         return Button {
-            appState.selectedTab = .settings
+            appState.navigateToUsageSettings()
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 // Header: live indicator + label + Today currency tag
@@ -1116,6 +1116,7 @@ public struct HubWindowView: View {
                 }
                 .padding(20)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .id("usage_cost_estimator_section")
 
                 // 3. Output Formatting & Style Presets Card
                 VStack(alignment: .leading, spacing: 16) {
@@ -1694,11 +1695,24 @@ public struct HubWindowView: View {
                 }
             }
         }
+        .onChange(of: appState.scrollToUsageSettingsTrigger) { _, _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    proxy.scrollTo("usage_cost_estimator_section", anchor: .top)
+                }
+            }
+        }
         .onAppear {
             if appState.scrollToShortcutSettingsTrigger > 0 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                     withAnimation(.easeInOut(duration: 0.35)) {
                         proxy.scrollTo("hands_free_shortcut_section", anchor: .top)
+                    }
+                }
+            } else if appState.scrollToUsageSettingsTrigger > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        proxy.scrollTo("usage_cost_estimator_section", anchor: .top)
                     }
                 }
             }

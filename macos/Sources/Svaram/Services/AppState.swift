@@ -318,10 +318,16 @@ public final class AppState: ObservableObject {
     @Published public var isPromptEditorExpanded: Bool = false
     @Published public var isShortcutSettingsExpanded: Bool = false
     @Published public var scrollToShortcutSettingsTrigger: Int = 0
+    @Published public var scrollToUsageSettingsTrigger: Int = 0
 
     public func navigateToShortcutSettings() {
         selectedTab = .settings
         scrollToShortcutSettingsTrigger += 1
+    }
+
+    public func navigateToUsageSettings() {
+        selectedTab = .settings
+        scrollToUsageSettingsTrigger += 1
     }
 
     // Quick test text in Record tab

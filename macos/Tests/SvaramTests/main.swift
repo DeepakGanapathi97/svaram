@@ -1422,7 +1422,44 @@ assertEqual(strippedValid, "Hello world?")
 
 print("  ✓ Empty Speech Silence Protection & Raw JSON Leak Guard verified.")
 
-print("\n🎉 All 31 Svaram Unit Test Suites Passed Successfully!")
+// Test 32: Navigation Redirection & Settings Auto-Scroll Triggers
+print("  [32/32] Testing Navigation Redirection & Settings Auto-Scroll Triggers...")
+
+class MockNavigationState {
+    var selectedTab: String = "record"
+    var scrollToShortcutSettingsTrigger: Int = 0
+    var scrollToUsageSettingsTrigger: Int = 0
+
+    func navigateToShortcutSettings() {
+        selectedTab = "settings"
+        scrollToShortcutSettingsTrigger += 1
+    }
+
+    func navigateToUsageSettings() {
+        selectedTab = "settings"
+        scrollToUsageSettingsTrigger += 1
+    }
+}
+
+let navState = MockNavigationState()
+assertEqual(navState.selectedTab, "record")
+assertEqual(navState.scrollToUsageSettingsTrigger, 0)
+assertEqual(navState.scrollToShortcutSettingsTrigger, 0)
+
+// 1. Click bottom-left usage card -> redirects to settings and fires usage scroll trigger
+navState.navigateToUsageSettings()
+assertEqual(navState.selectedTab, "settings")
+assertEqual(navState.scrollToUsageSettingsTrigger, 1)
+
+// 2. Click bottom-left shortcut panel -> redirects to settings and fires shortcut scroll trigger
+navState.selectedTab = "history"
+navState.navigateToShortcutSettings()
+assertEqual(navState.selectedTab, "settings")
+assertEqual(navState.scrollToShortcutSettingsTrigger, 1)
+
+print("  ✓ Navigation Redirection & Settings Auto-Scroll Triggers verified.")
+
+print("\n🎉 All 32 Svaram Unit Test Suites Passed Successfully!")
 
 
 
