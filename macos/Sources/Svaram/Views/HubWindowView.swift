@@ -935,10 +935,10 @@ public struct HubWindowView: View {
                 // 2. Gemini AI Engine Pipeline (Single-Model Pipeline)
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("AI Engine Pipeline")
+                        Text("AI Engine")
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(EloquentTheme.textPrimary)
-                        Text("Unified single-model pipeline delivering instant speech transcription and context-aware polishing in one pass")
+                        Text("Instant speech transcription and intelligent contextual formatting")
                             .font(.system(size: 12.5))
                             .foregroundStyle(EloquentTheme.textSecondary)
                     }
@@ -955,7 +955,7 @@ public struct HubWindowView: View {
                                 )
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Speech & Smart Polishing (Single-Pass)")
+                                Text("Speech & Smart Polishing")
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(EloquentTheme.textSecondary)
                                 Text("Gemini 3.5 Flash-Lite")
@@ -1721,7 +1721,7 @@ public struct HubWindowView: View {
 
                 infoCard(
                     title: "Settings",
-                    body: "Manage everything in one place: save your Gemini API key (Svaram uses Gemini 3.5 Flash-Lite for fast single-pass transcription and context-aware formatting), choose how your speech is formatted, customize your keyboard shortcut, and set automatic history expiration (30 Days, 7 Days, 24 Hours, or 1 Hour) so old recordings are cleaned up automatically."
+                    body: "Manage everything in one place: save your Gemini API key, choose how your speech is formatted, customize your keyboard shortcut, and set automatic history expiration (30 Days, 7 Days, 24 Hours, or 1 Hour) so old recordings are cleaned up automatically."
                 )
             }
             .padding(32)
@@ -1778,64 +1778,29 @@ public struct HubWindowView: View {
 private struct DirectTranscriptCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 14) {
+            HStack(spacing: 8) {
                 Image(systemName: "waveform")
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(EloquentTheme.googleBlue)
-                    .padding(.top, 2)
 
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 8) {
-                        Text("Direct Verbatim Transcription")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
-
-                        Text("0 Rewrite Tokens")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.sidebarActiveText)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(EloquentTheme.sidebarActivePill, in: Capsule())
-                    }
-
-                    Text("Delivers raw speech-to-text directly from Gemini 3.5 Flash-Lite with zero LLM rewriting. No formatting or prompt adjustments are applied, maximizing response speed and eliminating 100% of rewriting token usage.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(EloquentTheme.textSecondary)
-                        .lineSpacing(2)
-
-                    HStack(spacing: 16) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 10))
-                                .foregroundStyle(EloquentTheme.googleBlue)
-                            Text("Fastest Speed")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textSecondary)
-                        }
-
-                        HStack(spacing: 4) {
-                            Image(systemName: "slash.circle")
-                                .font(.system(size: 10))
-                                .foregroundStyle(EloquentTheme.googleBlue)
-                            Text("No AI Rewriting")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textSecondary)
-                        }
-
-                        HStack(spacing: 4) {
-                            Image(systemName: "quote.opening")
-                                .font(.system(size: 10))
-                                .foregroundStyle(EloquentTheme.googleBlue)
-                            Text("Pure Spoken Text")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textSecondary)
-                        }
-                    }
-                    .padding(.top, 4)
-                }
+                Text("Direct Verbatim Transcription")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(EloquentTheme.textPrimary)
 
                 Spacer()
+
+                Text("Fastest")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(EloquentTheme.sidebarActiveText)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(EloquentTheme.sidebarActivePill, in: Capsule())
             }
+
+            Text("Transcribes your speech exactly as spoken with zero modifications or formatting adjustments for maximum speed.")
+                .font(.system(size: 12))
+                .foregroundStyle(EloquentTheme.textSecondary)
+                .lineSpacing(2)
         }
         .padding(14)
         .background(
@@ -1853,131 +1818,36 @@ private struct SmartContextualGuidelinesCardView: View {
     @ObservedObject var appState: AppState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color(red: 0.96, green: 0.62, blue: 0.04))
-                    .padding(.top, 2)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text("Autonomous Context-Aware Intelligence")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
-
-                        Text("Single-Model AI")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.sidebarActiveText)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(EloquentTheme.sidebarActivePill, in: Capsule())
-                    }
-
-                    Text("Svaram automatically adapts your speech in a single pass using Gemini 3.5 Flash-Lite based on the active destination app and your spoken intent:")
-                        .font(.system(size: 12))
-                        .foregroundStyle(EloquentTheme.textSecondary)
-                        .lineSpacing(2)
-                }
+                Text("Smart Contextual Adaptation")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(EloquentTheme.textPrimary)
 
                 Spacer()
-            }
 
-            // The 4 Clear Context Guidelines
-            VStack(spacing: 8) {
-                HStack(spacing: 10) {
-                    // Rule 1: Antigravity & IDEs
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.left.forwardslash.chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(EloquentTheme.googleBlue)
-                            Text("Antigravity, Cursor & IDEs")
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                        }
-                        Text("Short queries stay clean direct questions; detailed instructions become structured specs.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-                            .lineLimit(3)
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
-
-                    // Rule 2: Slack & WhatsApp
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "bubble.left.and.bubble.right.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Color(red: 0.12, green: 0.70, blue: 0.35))
-                            Text("Slack & WhatsApp")
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                        }
-                        Text("Casual, natural team messaging voice with stutters & fillers removed and zero markdown headers.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-                            .lineLimit(3)
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+                let appName = appState.activeContext.appName.isEmpty ? "Mac System" : appState.activeContext.appName
+                let category = appState.activeContext.category
+                HStack(spacing: 4) {
+                    Image(systemName: "macbook")
+                        .font(.system(size: 10))
+                    Text("\(appName) (\(category))")
+                        .font(.system(size: 11, weight: .semibold))
                 }
-
-                HStack(spacing: 10) {
-                    // Rule 3: Mail & Outlook
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "envelope.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Color.orange)
-                            Text("Mail & Outlook")
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                        }
-                        Text("Articulate executive drafts with subject line, greeting, polite body, and sign-off.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-                            .lineLimit(3)
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
-
-                    // Rule 4: Browsers & Fallback
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "globe")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Color.purple)
-                            Text("Browsers & Notes Fallback")
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                        }
-                        Text("Detects content intent: auto-formats emails, coding prompts, or applies restrained light polish.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-                            .lineLimit(3)
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
-                }
+                .foregroundStyle(EloquentTheme.googleBlue)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(EloquentTheme.googleBlue.opacity(0.08), in: Capsule())
             }
 
-            HStack(spacing: 6) {
-                Image(systemName: "macbook")
-                    .font(.system(size: 11))
-                    .foregroundStyle(EloquentTheme.textSecondary)
-                Text("Current Active Target:")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(EloquentTheme.textSecondary)
-                Text(appState.activeContext.appName.isEmpty ? "Mac System" : "\(appState.activeContext.appName) (\(appState.activeContext.category))")
-                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(EloquentTheme.googleBlue)
-            }
-            .padding(.top, 2)
+            Text("Automatically shapes your speech to fit the active application—crafting structured prompts in coding tools, natural conversational text in chat, and polished drafts in email.")
+                .font(.system(size: 12))
+                .foregroundStyle(EloquentTheme.textSecondary)
+                .lineSpacing(2)
         }
         .padding(14)
         .background(

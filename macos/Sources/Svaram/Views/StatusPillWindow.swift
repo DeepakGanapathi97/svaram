@@ -97,7 +97,7 @@ public final class StatusPillWindowController {
     }
 }
 
-// MARK: - SwiftUI Floating Pill View (Shows ONLY "Svaram", Waveform, Done & Close — Never Model IDs)
+// MARK: - SwiftUI Floating Pill View (Symmetric: Checkmark on Left, Waveform Center, Close on Right)
 public struct StatusPillView: View {
     @ObservedObject var appState: AppState
     @ObservedObject var audioService: AudioCaptureService
@@ -111,8 +111,8 @@ public struct StatusPillView: View {
         ZStack {
             if appState.pillState != .resting {
                 pillContent
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
                     .background(
                         Capsule()
                             .fill(Color(red: 0.09, green: 0.10, blue: 0.13).opacity(0.96))
@@ -121,6 +121,7 @@ public struct StatusPillView: View {
                         Capsule()
                             .strokeBorder(borderGradient, lineWidth: 1.5)
                     )
+                    .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 3)
                     .transition(.scale(scale: 0.95).combined(with: .opacity))
             }
         }
@@ -214,18 +215,19 @@ public struct StatusPillView: View {
     }
 
     private var listeningPillView: some View {
-        HStack(spacing: 11) {
-            // Brand label: ONLY "Svaram"
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(Color(red: 0.35, green: 0.65, blue: 1.0))
-                    .frame(width: 7, height: 7)
-                Text("Svaram")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+        HStack(spacing: 12) {
+            // Left: Done / Finish Speaking Button (finishes recording & pastes)
+            Button {
+                appState.finishVoiceSession()
+            } label: {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Color(red: 0.45, green: 0.78, blue: 1.0))
             }
+            .buttonStyle(.plain)
+            .help("Finish speaking and paste")
 
-            // Live Audio Waveform Bars
+            // Center: Live Audio Waveform Bars
             HStack(alignment: .center, spacing: 2.5) {
                 ForEach(Array(audioService.waveformLevels.enumerated()), id: \.offset) { _, level in
                     RoundedRectangle(cornerRadius: 1.5)
@@ -241,19 +243,9 @@ public struct StatusPillView: View {
                 }
             }
             .frame(height: 20)
+            .padding(.horizontal, 2)
 
-            // Done / Stop Speaking Button (finishes recording & pastes)
-            Button {
-                appState.finishVoiceSession()
-            } label: {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 16))
-                    .foregroundStyle(Color(red: 0.45, green: 0.78, blue: 1.0))
-            }
-            .buttonStyle(.plain)
-            .help("Finish speaking and paste")
-
-            // Close / Dismiss Button (immediately closes pill)
+            // Right: Close / Dismiss Button (immediately closes pill)
             closeButton
         }
     }

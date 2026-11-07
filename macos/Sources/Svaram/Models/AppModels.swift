@@ -14,7 +14,7 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
             modelId: "gemini-3.5-flash-lite",
             displayName: "Gemini 3.5 Flash-Lite",
             badge: "Active",
-            subtitle: "Unified single-model pipeline for speech recognition and smart contextual polishing",
+            subtitle: "High-speed speech recognition and intelligent formatting",
             isRecommended: true
         )
     ]
@@ -84,7 +84,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
     public var summary: String {
         switch self {
         case .direct:
-            return "Raw speech-to-text directly from Gemini 3.5 Flash-Lite with zero LLM rewriting. Maximum speed and lowest latency."
+            return "Exact verbatim speech-to-text with zero AI modifications. Maximum speed and lowest latency."
         case .smartContextual:
             return "Intelligently adapts your speech to the active app. Short queries stay clean questions; complex instructions become structured specs."
         case .structuredPrompt:
