@@ -2,18 +2,18 @@ import SwiftUI
 import AppKit
 
 // MARK: - Google AI Edge Eloquent Palette Constants
-private enum EloquentTheme {
-    static let windowWhite = Color.white
-    static let canvasBg = Color(red: 0.953, green: 0.961, blue: 0.976)       // #F3F5F9
-    static let sidebarActivePill = Color(red: 0.761, green: 0.906, blue: 1.0) // #C2E7FF
-    static let sidebarActiveText = Color(red: 0.0, green: 0.114, blue: 0.208) // #001D35
-    static let sidebarInactiveText = Color(red: 0.34, green: 0.36, blue: 0.38)
-    static let textPrimary = Color(red: 0.12, green: 0.12, blue: 0.12)        // #1F1F1F
-    static let textSecondary = Color(red: 0.455, green: 0.467, blue: 0.459)   // #747775
-    static let pillBorder = Color(red: 0.769, green: 0.780, blue: 0.773)      // #C4C7C5
-    static let badgeCardBg = Color(red: 0.929, green: 0.949, blue: 0.980)     // #EDF2FA
-    static let badgeCardStroke = Color(red: 0.827, green: 0.890, blue: 0.992) // #D3E3FD
-    static let googleBlue = Color(red: 0.043, green: 0.341, blue: 0.816)      // #0B57D0
+public enum EloquentTheme {
+    public static let windowWhite = Color.white
+    public static let canvasBg = Color(red: 0.953, green: 0.961, blue: 0.976)       // #F3F5F9
+    public static let sidebarActivePill = Color(red: 0.761, green: 0.906, blue: 1.0) // #C2E7FF
+    public static let sidebarActiveText = Color(red: 0.0, green: 0.114, blue: 0.208) // #001D35
+    public static let sidebarInactiveText = Color(red: 0.34, green: 0.36, blue: 0.38)
+    public static let textPrimary = Color(red: 0.12, green: 0.12, blue: 0.12)        // #1F1F1F
+    public static let textSecondary = Color(red: 0.455, green: 0.467, blue: 0.459)   // #747775
+    public static let pillBorder = Color(red: 0.769, green: 0.780, blue: 0.773)      // #C4C7C5
+    public static let badgeCardBg = Color(red: 0.929, green: 0.949, blue: 0.980)     // #EDF2FA
+    public static let badgeCardStroke = Color(red: 0.827, green: 0.890, blue: 0.992) // #D3E3FD
+    public static let googleBlue = Color(red: 0.043, green: 0.341, blue: 0.816)      // #0B57D0
 }
 
 public struct HubWindowView: View {

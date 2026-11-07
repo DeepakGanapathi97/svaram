@@ -115,13 +115,18 @@ public struct StatusPillView: View {
                     .padding(.vertical, 8)
                     .background(
                         Capsule()
-                            .fill(Color(red: 0.09, green: 0.10, blue: 0.13).opacity(0.96))
+                            .fill(Color.white.opacity(0.96))
+                            .background(
+                                Capsule()
+                                    .fill(.ultraThinMaterial)
+                            )
                     )
                     .overlay(
                         Capsule()
-                            .strokeBorder(borderGradient, lineWidth: 1.5)
+                            .strokeBorder(borderGradient, lineWidth: 1.2)
                     )
-                    .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 3)
+                    .shadow(color: Color.black.opacity(0.12), radius: 10, x: 0, y: 4)
+                    .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
                     .transition(.scale(scale: 0.95).combined(with: .opacity))
             }
         }
@@ -132,31 +137,31 @@ public struct StatusPillView: View {
         switch appState.pillState {
         case .resting:
             return LinearGradient(
-                colors: [Color.white.opacity(0.22), Color.white.opacity(0.10)],
+                colors: [EloquentTheme.badgeCardStroke, EloquentTheme.pillBorder.opacity(0.4)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         case .listeningPTT, .listeningLocked:
             return LinearGradient(
-                colors: [Color(red: 0.26, green: 0.52, blue: 0.96), Color(red: 0.61, green: 0.32, blue: 0.88)],
+                colors: [EloquentTheme.googleBlue.opacity(0.85), EloquentTheme.sidebarActivePill],
                 startPoint: .leading,
                 endPoint: .trailing
             )
         case .processing:
             return LinearGradient(
-                colors: [Color(red: 0.26, green: 0.52, blue: 0.96), Color(red: 0.55, green: 0.36, blue: 0.96)],
+                colors: [EloquentTheme.googleBlue, Color(red: 0.55, green: 0.20, blue: 0.85).opacity(0.8)],
                 startPoint: .leading,
                 endPoint: .trailing
             )
         case .completed:
             return LinearGradient(
-                colors: [Color.green.opacity(0.85), Color.mint.opacity(0.65)],
+                colors: [Color(red: 0.10, green: 0.55, blue: 0.30), Color.mint.opacity(0.8)],
                 startPoint: .leading,
                 endPoint: .trailing
             )
         case .error:
             return LinearGradient(
-                colors: [Color.red.opacity(0.9), Color.orange.opacity(0.8)],
+                colors: [Color(red: 0.85, green: 0.25, blue: 0.20), Color.orange.opacity(0.8)],
                 startPoint: .leading,
                 endPoint: .trailing
             )
@@ -176,11 +181,11 @@ public struct StatusPillView: View {
             HStack(spacing: 10) {
                 ProgressView()
                     .controlSize(.small)
-                    .tint(.white)
+                    .tint(EloquentTheme.googleBlue)
 
                 Text(msg.isEmpty ? appState.selectedMode.processingStatusText : msg)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(EloquentTheme.textPrimary)
 
                 closeButton
             }
@@ -188,12 +193,12 @@ public struct StatusPillView: View {
         case .completed(let msg):
             HStack(spacing: 9) {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                    .font(.system(size: 14))
+                    .foregroundStyle(Color(red: 0.10, green: 0.55, blue: 0.30))
+                    .font(.system(size: 15))
 
                 Text(msg.isEmpty ? appState.selectedMode.completedStatusText : msg)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(EloquentTheme.textPrimary)
 
                 closeButton
             }
@@ -201,12 +206,12 @@ public struct StatusPillView: View {
         case .error(let msg):
             HStack(spacing: 9) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .font(.system(size: 14))
+                    .foregroundStyle(Color(red: 0.85, green: 0.30, blue: 0.20))
+                    .font(.system(size: 15))
 
                 Text(msg.isEmpty ? "Set Gemini API Key" : msg)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(EloquentTheme.textPrimary)
                     .lineLimit(1)
 
                 closeButton
@@ -221,8 +226,8 @@ public struct StatusPillView: View {
                 appState.finishVoiceSession()
             } label: {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Color(red: 0.45, green: 0.78, blue: 1.0))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(EloquentTheme.googleBlue)
             }
             .buttonStyle(.plain)
             .help("Finish speaking and paste")
@@ -233,7 +238,10 @@ public struct StatusPillView: View {
                     RoundedRectangle(cornerRadius: 1.5)
                         .fill(
                             LinearGradient(
-                                colors: [Color(red: 0.45, green: 0.72, blue: 1.0), .white],
+                                colors: [
+                                    EloquentTheme.googleBlue,
+                                    Color(red: 0.25, green: 0.58, blue: 0.98)
+                                ],
                                 startPoint: .bottom,
                                 endPoint: .top
                             )
@@ -255,10 +263,10 @@ public struct StatusPillView: View {
             appState.cancelVoiceSession()
         } label: {
             Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 16))
-                .foregroundStyle(.white.opacity(0.75))
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(EloquentTheme.textSecondary.opacity(0.85))
         }
         .buttonStyle(.plain)
-        .help("Close Svaram pill (Esc)")
+        .help("Cancel recording (Esc)")
     }
 }
