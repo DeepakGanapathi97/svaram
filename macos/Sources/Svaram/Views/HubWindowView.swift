@@ -979,7 +979,7 @@ public struct HubWindowView: View {
                             Text("Usage & Cost Estimator")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundStyle(EloquentTheme.textPrimary)
-                            Text("Estimated usage statistics based on Gemini 3.5 Flash-Lite")
+                            Text("Estimated dictation usage and speech metrics")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(EloquentTheme.textSecondary)
                         }
@@ -1007,63 +1007,39 @@ public struct HubWindowView: View {
                         .help("Clears all recorded usage statistics and resets billing counters to zero")
                     }
 
-                    // Exchange Rate Bar & Location Auto-Detection Badge
-                    HStack(spacing: 8) {
-                        if UsageCurrency.isDeviceInIndia {
-                            HStack(spacing: 4) {
-                                Image(systemName: "location.fill")
-                                    .font(.system(size: 9.5))
-                                Text("Auto-Detected: India (en_IN)")
-                                    .font(.system(size: 11, weight: .semibold))
-                            }
-                            .foregroundStyle(Color(red: 0.10, green: 0.55, blue: 0.30))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color(red: 0.88, green: 0.96, blue: 0.90), in: Capsule())
-                        }
-
-                        // Live Exchange Rate Indicator with Interactive Refresh Button
+                    // Live Exchange Rate Indicator (shown when INR is selected)
+                    if appState.selectedCurrency == .inr {
                         HStack(spacing: 6) {
                             Text(String(format: "1 USD ≈ ₹%.2f INR", appState.usdToInrRate))
-                                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                .foregroundStyle(EloquentTheme.textSecondary)
 
                             Button {
                                 appState.refreshExchangeRate(force: true)
                             } label: {
-                                HStack(spacing: 2) {
-                                    if appState.isFetchingExchangeRate {
-                                        ProgressView()
-                                            .controlSize(.mini)
-                                            .scaleEffect(0.65)
-                                    } else {
-                                        Image(systemName: "arrow.triangle.2.circlepath")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(EloquentTheme.googleBlue)
-                                    }
+                                if appState.isFetchingExchangeRate {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                        .scaleEffect(0.6)
+                                } else {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(EloquentTheme.textSecondary)
                                 }
-                                .frame(width: 16, height: 16)
                             }
                             .buttonStyle(.plain)
                             .disabled(appState.isFetchingExchangeRate)
-                            .help("Refresh real-time USD to INR exchange rate from global currency markets (ExchangeRate-API & European Central Bank)")
-                        }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(EloquentTheme.canvasBg, in: Capsule())
+                            .help("Refresh real-time USD to INR exchange rate")
 
-                        if let status = appState.exchangeRateFetchStatus {
-                            HStack(spacing: 4) {
-                                Image(systemName: status.contains("Updated") ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
-                                    .font(.system(size: 9.5))
-                                    .foregroundStyle(status.contains("Updated") ? Color.green : EloquentTheme.googleBlue)
-                                Text(status)
+                            if let status = appState.exchangeRateFetchStatus {
+                                Text("• \(status)")
                                     .font(.system(size: 10.5))
-                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                    .foregroundStyle(EloquentTheme.textSecondary.opacity(0.8))
                             }
-                        }
 
-                        Spacer()
+                            Spacer()
+                        }
+                        .padding(.top, -2)
                     }
 
                     let tot = appState.totalUsage
@@ -1071,8 +1047,8 @@ public struct HubWindowView: View {
                     let curr = appState.selectedCurrency
                     let rate = appState.usdToInrRate
 
-                    // 4 Metric Cards Grid: Cost, Pace & Token Modalities
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    // 3 Metric Cards Grid
+                    HStack(spacing: 12) {
                         // Card 1: Today Estimated Cost
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Today (\(curr.code))")
@@ -1120,53 +1096,7 @@ public struct HubWindowView: View {
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
-
-                        // Card 4: Tokens Processed & Modality Split
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Tokens Processed")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textSecondary)
-                            Text(tot.formattedTokens)
-                                .font(.system(size: 20, weight: .bold, design: .rounded))
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                            Text("Audio ~32 tok/s • Output ~1.3 tok/w")
-                                .font(.system(size: 11))
-                                .foregroundStyle(EloquentTheme.textSecondary)
-                        }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
                     }
-
-                    // Dynamic Token-Based Pricing Explanation Callout
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 11))
-                                .foregroundStyle(EloquentTheme.googleBlue)
-                            Text("Dynamic Gemini 3.5 Flash-Lite Token Pricing")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
-                        }
-
-                        Text("Usage is calculated dynamically from live API token metadata, not a flat audio clock. Multimodal audio input is billed at $0.30/1M tokens (~32 tok/s), while generated text output is billed at $2.50/1M tokens (~1.3 tok/word). Fast speakers generating more words produce more output tokens, while pauses and gaps consume fewer, ensuring fair billing for the exact words transcribed.")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-                            .lineSpacing(2)
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(EloquentTheme.googleBlue.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
-
-                    HStack(spacing: 6) {
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 10))
-                            .foregroundStyle(Color(red: 0.12, green: 0.70, blue: 0.35))
-                        Text("Natural speech averages ~130–160 WPM—about 3× faster than typing on a physical keyboard.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-                    }
-                    .padding(.top, 2)
 
                     Divider()
                         .foregroundStyle(EloquentTheme.pillBorder.opacity(0.5))
