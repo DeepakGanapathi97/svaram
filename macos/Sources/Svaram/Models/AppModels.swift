@@ -695,7 +695,7 @@ public struct ActiveAppContext: Codable, Equatable {
 public struct DictationRecord: Identifiable, Codable, Equatable {
     public let id: UUID
     public let timestamp: Date
-    public let durationSeconds: Double
+    public var durationSeconds: Double
     public var activeMode: OutputMode
     public let modelId: String
     public let targetAppName: String

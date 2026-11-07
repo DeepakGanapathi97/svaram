@@ -304,6 +304,8 @@ public final class AppState: ObservableObject {
     @Published public var activeContext: ActiveAppContext = .empty
     @Published public var lastOutputText: String = ""
     @Published public var transformingRecordId: UUID? = nil
+    @Published public var enhancingRecordId: UUID? = nil
+    @Published public var pendingDeleteRecordId: UUID? = nil
     @Published public var copiedRecordId: UUID? = nil
 
     @Published public var apiKeyVerificationState: VerificationState = .idle
@@ -558,6 +560,25 @@ public final class AppState: ObservableObject {
         }
     }
 
+    public func toggleEnhancePrompt(for recordId: UUID) {
+        if audioService.isRecording {
+            if enhancingRecordId == recordId {
+                finishVoiceSession()
+            } else {
+                cancelVoiceSession()
+                startEnhancingPrompt(for: recordId)
+            }
+        } else {
+            startEnhancingPrompt(for: recordId)
+        }
+    }
+
+    public func startEnhancingPrompt(for recordId: UUID) {
+        guard history.contains(where: { $0.id == recordId }) else { return }
+        self.enhancingRecordId = recordId
+        startVoiceSession(locked: true)
+    }
+
     public func startVoiceSession(locked: Bool) {
         statusResetTask?.cancel()
 
@@ -605,6 +626,7 @@ public final class AppState: ObservableObject {
         activeProcessingTask?.cancel()
         audioService.cancelRecording()
         activeContext = .empty
+        enhancingRecordId = nil
         pillState = .resting
     }
 
@@ -612,24 +634,26 @@ public final class AppState: ObservableObject {
         statusResetTask?.cancel()
         activeProcessingTask?.cancel()
         audioService.cancelRecording()
+        audioService.playAbortSound()
         activeContext = .empty
-        pillState = .completed(reason)
-        schedulePillReset(after: 1.5)
+        enhancingRecordId = nil
+        pillState = .resting
     }
 
     public func finishVoiceSession() {
         guard let capture = audioService.stopRecording() else {
             activeContext = .empty
+            enhancingRecordId = nil
             pillState = .resting
             return
         }
 
-        // Accidental micro-tap guard (< 0.8s) -> abort with sound without API call
+        // Accidental micro-tap guard (< 0.8s) -> abort silently with Pop sound without showing error banner or API call
         if capture.duration < 0.8 {
             audioService.playAbortSound()
             activeContext = .empty
-            pillState = .completed("Too short")
-            schedulePillReset(after: 1.5)
+            enhancingRecordId = nil
+            pillState = .resting
             return
         }
 
@@ -639,17 +663,23 @@ public final class AppState: ObservableObject {
         let speechPresent = liveDetectedSpeech || pcmDetectedSpeech
 
         // If recording was short (< 2.5s) without speech, or no speech was detected in session:
-        // Abort immediately with audible feedback and prevent burning Gemini API calls.
+        // Abort immediately with audible Pop feedback and instantly dismiss the floating pill (no error banner).
         if !speechPresent || (capture.duration < 2.5 && !speechPresent) {
             audioService.playAbortSound()
             activeContext = .empty
-            pillState = .completed("No speech detected")
-            schedulePillReset(after: 1.5)
+            enhancingRecordId = nil
+            pillState = .resting
             return
         }
 
         // Valid speech confirmed: play completion feedback sound
         audioService.playCompletionSound()
+
+        let targetEnhanceId = self.enhancingRecordId
+        self.enhancingRecordId = nil
+        if let targetId = targetEnhanceId {
+            self.transformingRecordId = targetId
+        }
 
         let effectiveMode: OutputMode = selectedMode
         let currentMode = effectiveMode
@@ -660,13 +690,90 @@ public final class AppState: ObservableObject {
         let terms = dictionaryTerms
         let shouldSkip = (currentMode == .direct)
 
-        pillState = .processing("Transcribing speech")
+        pillState = .processing(targetEnhanceId != nil ? "Enhancing prompt..." : "Transcribing speech")
         let startClock = Date()
 
         activeProcessingTask?.cancel()
         activeProcessingTask = Task { [weak self] in
             guard let self = self else { return }
             do {
+                // MARK: - Branch A: Append / Enhance Context for Existing Prompt Card
+                if let targetId = targetEnhanceId,
+                   let recordIndex = self.history.firstIndex(where: { $0.id == targetId }) {
+                    await MainActor.run {
+                        self.pillState = .processing("Enhancing prompt...")
+                    }
+
+                    // 1. Transcribe the new spoken context verbatim
+                    let result = try await GeminiService.shared.processAudio(
+                        wavData: capture.wavData,
+                        apiKey: currentKey,
+                        modelId: currentModel,
+                        mode: .direct,
+                        skipPolishing: true,
+                        customSystemInstruction: "",
+                        appContext: .empty,
+                        dictionaryTerms: terms,
+                        onStatusUpdate: { [weak self] status in
+                            Task { @MainActor [weak self] in
+                                self?.pillState = .processing(status)
+                            }
+                        }
+                    )
+
+                    guard !Task.isCancelled else { return }
+
+                    let newSpeech = result.originalTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !newSpeech.isEmpty else {
+                        await MainActor.run {
+                            self.audioService.playAbortSound()
+                            self.transformingRecordId = nil
+                            self.pillState = .resting
+                            self.activeContext = .empty
+                        }
+                        return
+                    }
+
+                    let targetRecord = self.history[recordIndex]
+                    let combinedTranscript = "\(targetRecord.originalTranscript)\n\n[Additional Context]: \(newSpeech)"
+                    let mode = targetRecord.activeMode
+
+                    let updatedOutput: String
+                    if mode == .direct {
+                        updatedOutput = combinedTranscript
+                    } else {
+                        updatedOutput = try await GeminiService.shared.transformText(
+                            sourceText: combinedTranscript,
+                            apiKey: currentKey,
+                            modelId: currentModel,
+                            targetMode: mode,
+                            customSystemInstruction: self.instruction(for: mode),
+                            appContext: .empty,
+                            dictionaryTerms: terms
+                        )
+                    }
+
+                    _ = Int(Date().timeIntervalSince(startClock) * 1000)
+                    let cleanOutput = SmartPromptBuilder.stripJSONArtifactsIfNeeded(updatedOutput).trimmingCharacters(in: .whitespacesAndNewlines)
+
+                    await MainActor.run {
+                        if let currentIdx = self.history.firstIndex(where: { $0.id == targetId }) {
+                            self.history[currentIdx].originalTranscript = combinedTranscript
+                            self.history[currentIdx].variants[mode.rawValue] = cleanOutput
+                            self.history[currentIdx].durationSeconds += capture.duration
+                            self.history[currentIdx].isShowingOriginal = false
+                            self.saveHistory()
+                            self.copyRecord(self.history[currentIdx])
+                        }
+                        self.transformingRecordId = nil
+                        self.activeContext = .empty
+                        self.pillState = .completed("Prompt enhanced & copied!")
+                        self.schedulePillReset(after: 1.8)
+                    }
+                    return
+                }
+
+                // MARK: - Branch B: Regular New Dictation Session
                 let result = try await GeminiService.shared.processAudio(
                     wavData: capture.wavData,
                     apiKey: currentKey,
@@ -689,9 +796,9 @@ public final class AppState: ObservableObject {
                 let cleanOutput = SmartPromptBuilder.stripJSONArtifactsIfNeeded(result.structuredOutput).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !cleanOutput.isEmpty else {
                     await MainActor.run {
-                        self.pillState = .completed("No speech detected")
+                        self.audioService.playAbortSound()
+                        self.pillState = .resting
                         self.activeContext = .empty
-                        self.schedulePillReset(after: 1.5)
                     }
                     return
                 }
@@ -720,9 +827,6 @@ public final class AppState: ObservableObject {
                     candidateTokens = max(1, GeminiPricingEstimator.estimateTextTokens(text: output))
                 }
 
-                // In UsageEvent:
-                // audioDurationSeconds stores the audio duration (which accounts for audioToks).
-                // inputTokens stores additional prompt text tokens beyond audio, ensuring totalTokens = audioToks + inputTokens + outputTokens.
                 let additionalInputTokens = max(0, promptTokens - audioToks)
 
                 let estCost = GeminiPricingEstimator.calculateCost(
@@ -761,7 +865,18 @@ public final class AppState: ObservableObject {
                 }
 
                 let statusMessage = result.displayStatus.isEmpty ? currentMode.completedStatusText : result.displayStatus
-                if self.autoPasteIntoActiveApp {
+                let isTargetSvaram = currentContext.bundleId == (Bundle.main.bundleIdentifier ?? "com.deepakganapathi.svaram")
+                    || currentContext.appName == "Svaram"
+
+                if isTargetSvaram {
+                    // Safety Guard: When dictating with Svaram Hub open, never paste into Svaram's own search bar!
+                    // Copy to clipboard safely.
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(output, forType: .string)
+                    await MainActor.run {
+                        self.pillState = .completed(statusMessage)
+                    }
+                } else if self.autoPasteIntoActiveApp {
                     let pasteStatus = "Pasting into \(currentContext.appName.isEmpty ? "active app" : currentContext.appName)"
                     await MainActor.run {
                         self.pillState = .processing(pasteStatus)

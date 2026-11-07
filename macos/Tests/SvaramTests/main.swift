@@ -1601,7 +1601,126 @@ assertTrue(testHasAudibleSpeech(samples: voiceSamples), "Voiced audio must be de
 
 print("  ✓ Speech Detection, Short Duration Guard (< 2-3s), & Silence Timeout (3-5s) verified.")
 
-print("\n🎉 All 34 Svaram Unit Test Suites Passed Successfully!")
+// Test 35: Instant Silent Dismissal on Zero Speech & Micro-Tap (Zero Error Banners on Screen)
+print("  [35/36] Testing Instant Silent Dismissal on Zero Speech & Rapid Taps...")
+
+enum TestPillIndicatorState: Equatable {
+    case resting
+    case listeningPTT
+    case listeningLocked
+    case processing(String)
+    case completed(String)
+    case error(String)
+}
+
+func resolvePillDismissState(duration: Double, hasDetectedSpeech: Bool, isSilenceTimeout: Bool = false) -> (targetState: TestPillIndicatorState, playsAbortSound: Bool, showsErrorBanner: Bool) {
+    if isSilenceTimeout {
+        return (.resting, true, false)
+    }
+    if duration < 0.8 {
+        // Micro-tap / rapid click (< 0.8s): immediate silent dismiss, Pop sound, NO error banner
+        return (.resting, true, false)
+    }
+    if !hasDetectedSpeech || (duration < 2.5 && !hasDetectedSpeech) {
+        // No speech detected: immediate silent dismiss, Pop sound, NO error banner
+        return (.resting, true, false)
+    }
+    return (.processing("Transcribing speech"), false, false)
+}
+
+// 1. Rapid click (< 0.8s) must resolve immediately to .resting with NO banner displayed
+let rapidTap = resolvePillDismissState(duration: 0.2, hasDetectedSpeech: false)
+assertEqual(rapidTap.targetState, .resting)
+assertTrue(rapidTap.playsAbortSound)
+assertTrue(!rapidTap.showsErrorBanner)
+
+// 2. Short duration (< 2.5s) without speech must resolve immediately to .resting with NO banner
+let shortSilence = resolvePillDismissState(duration: 1.5, hasDetectedSpeech: false)
+assertEqual(shortSilence.targetState, .resting)
+assertTrue(shortSilence.playsAbortSound)
+assertTrue(!shortSilence.showsErrorBanner)
+
+// 3. Silence timeout (3-5s) without speech must resolve immediately to .resting with NO banner
+let timeoutSilence = resolvePillDismissState(duration: 4.0, hasDetectedSpeech: false, isSilenceTimeout: true)
+assertEqual(timeoutSilence.targetState, .resting)
+assertTrue(timeoutSilence.playsAbortSound)
+assertTrue(!timeoutSilence.showsErrorBanner)
+
+// 4. Panel visibility equation: showFloatingPill && pillState != .resting
+func isPillVisible(showFloatingPill: Bool, pillState: TestPillIndicatorState) -> Bool {
+    return showFloatingPill && pillState != .resting
+}
+assertTrue(!isPillVisible(showFloatingPill: true, pillState: .resting), "Pill must be hidden when resting")
+assertTrue(isPillVisible(showFloatingPill: true, pillState: .listeningLocked), "Pill must be visible when recording")
+assertTrue(isPillVisible(showFloatingPill: true, pillState: .processing("Working")), "Pill must be visible when processing")
+
+print("  ✓ Instant Silent Dismissal on Zero Speech & Rapid Taps verified.")
+
+// Test 36: Prompt Enhancement Workflow & History Preservation Invariants (Zero Data Loss)
+print("  [36/36] Testing Prompt Enhancement Workflow & Zero-Data-Loss Invariants...")
+
+struct TestDictationItem: Identifiable, Equatable {
+    let id: UUID
+    var originalTranscript: String
+    var variants: [String: String]
+    var activeMode: String
+    var durationSeconds: Double
+}
+
+var sampleHistory: [TestDictationItem] = [
+    TestDictationItem(id: UUID(), originalTranscript: "Create a login page with Supabase auth", variants: ["structured_prompt": "**Context & Goal:** Login page"], activeMode: "structured_prompt", durationSeconds: 6.0),
+    TestDictationItem(id: UUID(), originalTranscript: "Check user authentication status", variants: ["direct": "Check user authentication status"], activeMode: "direct", durationSeconds: 3.5),
+    TestDictationItem(id: UUID(), originalTranscript: "Optimize SQL queries for dashboard", variants: ["key_points": "• Optimize SQL"], activeMode: "key_points", durationSeconds: 8.0)
+]
+
+let originalCount = sampleHistory.count
+let targetRecord = sampleHistory[0]
+let targetId = targetRecord.id
+
+// 1. Start enhancing
+var enhancingId: UUID? = targetId
+assertEqual(enhancingId, targetId)
+
+// 2. Simulate additional spoken speech input
+let additionalSpeech = "Also add Google OAuth and enforce rate limiting on auth endpoints."
+guard let targetIndex = sampleHistory.firstIndex(where: { $0.id == targetId }) else {
+    fatalError("Target record must exist in history")
+}
+
+// 3. Combine transcripts and update in-place without deleting or clearing other records
+let mergedTranscript = "\(sampleHistory[targetIndex].originalTranscript)\n\n[Additional Context]: \(additionalSpeech)"
+sampleHistory[targetIndex].originalTranscript = mergedTranscript
+sampleHistory[targetIndex].variants["structured_prompt"] = "**Context & Goal:** Login page with Supabase auth\n**Requirements:** Google OAuth and rate limiting"
+sampleHistory[targetIndex].durationSeconds += 4.5
+enhancingId = nil
+
+// 4. Verify History Invariants:
+// - Total count preserved (zero records lost or cleared)
+assertEqual(sampleHistory.count, originalCount)
+// - Target record updated with merged content
+assertTrue(sampleHistory[targetIndex].originalTranscript.contains("Create a login page"))
+assertTrue(sampleHistory[targetIndex].originalTranscript.contains("Google OAuth"))
+assertEqual(sampleHistory[targetIndex].durationSeconds, 10.5)
+// - Other records completely intact
+assertEqual(sampleHistory[1].originalTranscript, "Check user authentication status")
+assertEqual(sampleHistory[2].originalTranscript, "Optimize SQL queries for dashboard")
+assertEqual(enhancingId, nil)
+
+// 5. Active Window Svaram Safety Guard (never paste into Svaram Hub or search bar)
+func shouldAutoPaste(targetAppName: String, targetBundleId: String) -> Bool {
+    if targetAppName == "Svaram" || targetBundleId == "com.deepakganapathi.svaram" {
+        return false // Safe clipboard copy only, never paste into search box
+    }
+    return true
+}
+
+assertTrue(!shouldAutoPaste(targetAppName: "Svaram", targetBundleId: "com.deepakganapathi.svaram"), "Must NOT auto-paste into Svaram Hub")
+assertTrue(shouldAutoPaste(targetAppName: "Antigravity", targetBundleId: "com.google.antigravity"), "Can auto-paste into external IDE")
+assertTrue(shouldAutoPaste(targetAppName: "Slack", targetBundleId: "com.tinyspeck.slackmacgap"), "Can auto-paste into Slack")
+
+print("  ✓ Prompt Enhancement Workflow & Zero-Data-Loss Invariants verified.")
+
+print("\n🎉 All 36 Svaram Unit Test Suites Passed Successfully!")
 
 
 

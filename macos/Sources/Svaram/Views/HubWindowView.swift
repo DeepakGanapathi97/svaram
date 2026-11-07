@@ -49,6 +49,26 @@ public struct HubWindowView: View {
         .background(EloquentTheme.windowWhite)
         .preferredColorScheme(.light)
         .frame(minWidth: 980, minHeight: 660)
+        .confirmationDialog(
+            "Delete this prompt from history?",
+            isPresented: Binding(
+                get: { appState.pendingDeleteRecordId != nil },
+                set: { if !$0 { appState.pendingDeleteRecordId = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let id = appState.pendingDeleteRecordId {
+                    appState.deleteHistoryRecord(id)
+                    appState.pendingDeleteRecordId = nil
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                appState.pendingDeleteRecordId = nil
+            }
+        } message: {
+            Text("This action cannot be undone.")
+        }
         .onAppear {
             appState.editingMode = appState.selectedMode
             appState.draftInstructionText = appState.instruction(for: appState.selectedMode)
@@ -461,10 +481,11 @@ public struct HubWindowView: View {
                                     currency: appState.selectedCurrency,
                                     usdToInrRate: appState.usdToInrRate,
                                     isTransforming: appState.transformingRecordId == record.id,
+                                    isEnhancing: appState.enhancingRecordId == record.id,
                                     isCopied: appState.copiedRecordId == record.id,
                                     onCopy: { appState.copyRecord(record) },
-                                    onReRecord: { appState.toggleVoiceSessionFromUI() },
-                                    onDelete: { appState.deleteHistoryRecord(record.id) },
+                                    onReRecord: { appState.toggleEnhancePrompt(for: record.id) },
+                                    onDelete: { appState.pendingDeleteRecordId = record.id },
                                     onToggleOriginal: { appState.toggleShowOriginal(for: record.id) },
                                     onSelectMode: { mode in
                                         appState.selectOrGenerateVariant(for: record.id, mode: mode)
@@ -702,10 +723,11 @@ public struct HubWindowView: View {
                             currency: appState.selectedCurrency,
                             usdToInrRate: appState.usdToInrRate,
                             isTransforming: appState.transformingRecordId == latest.id,
+                            isEnhancing: appState.enhancingRecordId == latest.id,
                             isCopied: appState.copiedRecordId == latest.id,
                             onCopy: { appState.copyRecord(latest) },
-                            onReRecord: { appState.toggleVoiceSessionFromUI() },
-                            onDelete: { appState.deleteHistoryRecord(latest.id) },
+                            onReRecord: { appState.toggleEnhancePrompt(for: latest.id) },
+                            onDelete: { appState.pendingDeleteRecordId = latest.id },
                             onToggleOriginal: { appState.toggleShowOriginal(for: latest.id) },
                             onSelectMode: { mode in
                                 appState.selectOrGenerateVariant(for: latest.id, mode: mode)
@@ -1943,6 +1965,7 @@ private struct EloquentHistoryCard: View {
     let currency: UsageCurrency
     let usdToInrRate: Double
     let isTransforming: Bool
+    let isEnhancing: Bool
     let isCopied: Bool
     let onCopy: () -> Void
     let onReRecord: () -> Void
@@ -2003,12 +2026,12 @@ private struct EloquentHistoryCard: View {
                     .help("Copy text")
 
                     Button(action: onReRecord) {
-                        Image(systemName: "mic.badge.plus")
+                        Image(systemName: isEnhancing ? "waveform" : "mic.badge.plus")
                             .font(.system(size: 14.5, weight: .medium))
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(isEnhancing ? EloquentTheme.googleBlue : EloquentTheme.textPrimary)
                     }
                     .buttonStyle(.plain)
-                    .help("Record new dictation")
+                    .help(isEnhancing ? "Stop recording and enhance prompt" : "Enhance prompt with voice")
 
                     Button(action: onDelete) {
                         Image(systemName: "trash")
@@ -2024,11 +2047,21 @@ private struct EloquentHistoryCard: View {
             if isTransforming {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text("Transforming with Gemini...")
+                    Text("Enhancing prompt with Gemini...")
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(EloquentTheme.textSecondary)
                 }
                 .padding(.vertical, 8)
+            } else if isEnhancing {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 8, height: 8)
+                    Text("Listening... speak additional instructions or context to enhance this prompt")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(EloquentTheme.googleBlue)
+                }
+                .padding(.vertical, 6)
             } else {
                 Text(record.displayedText)
                     .font(.system(size: 14.5, weight: .semibold))

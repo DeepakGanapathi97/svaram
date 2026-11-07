@@ -275,7 +275,6 @@ public actor GeminiService {
         userParts.append(["text": userText])
 
         var genConfig: [String: Any] = [
-            "temperature": 0.1,
             "maxOutputTokens": 8192
         ]
         if let mime = responseMimeType {
@@ -283,7 +282,7 @@ public actor GeminiService {
         }
         if disableThinking {
             genConfig["thinkingConfig"] = [
-                "thinkingBudget": 0
+                "thinkingLevel": "minimal"
             ]
         }
 
