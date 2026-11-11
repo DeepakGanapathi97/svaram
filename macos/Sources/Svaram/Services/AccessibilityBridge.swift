@@ -32,13 +32,15 @@ public final class AccessibilityBridge: ObservableObject {
         "System Settings"
     ]
 
-    public init() {
-        refreshTrustStatus()
-        captureInitialExternalApp()
-        observeWorkspaceActivation()
-        observeKeyboardSourceChange()
-        if !isAccessibilityTrusted || !isPostEventTrusted {
-            startTrustPolling()
+    public init(observeSystemEvents: Bool = true) {
+        if observeSystemEvents {
+            refreshTrustStatus()
+            captureInitialExternalApp()
+            observeWorkspaceActivation()
+            observeKeyboardSourceChange()
+            if !isAccessibilityTrusted || !isPostEventTrusted {
+                startTrustPolling()
+            }
         }
     }
 
@@ -175,6 +177,152 @@ public final class AccessibilityBridge: ObservableObject {
         return keyWindow.firstResponder is NSTextView
     }
 
+    // MARK: - Pure Context Sanitization & Extraction Helpers (Testable without AX permissions)
+    nonisolated public static func isSecureSubrole(_ subrole: String?, role: String?) -> Bool {
+        let secureToken = kAXSecureTextFieldSubrole as String
+        return subrole == secureToken || role == secureToken
+    }
+
+    nonisolated public static func sanitizeWindowTitle(_ rawTitle: String?, maxLength: Int = 180) -> String {
+        guard let rawTitle = rawTitle else { return "" }
+        let collapsed = rawTitle
+            .replacingOccurrences(of: #"[\r\n\t]+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !collapsed.isEmpty else { return "" }
+        if collapsed.count <= maxLength {
+            return collapsed
+        }
+        return String(collapsed.prefix(maxLength)).trimmingCharacters(in: .whitespacesAndNewlines) + "..."
+    }
+
+    nonisolated public static func sanitizeDocumentName(_ rawDoc: String?) -> String {
+        guard let rawDoc = rawDoc?.trimmingCharacters(in: .whitespacesAndNewlines), !rawDoc.isEmpty else {
+            return ""
+        }
+        let cleaned: String
+        if let url = URL(string: rawDoc), url.isFileURL {
+            cleaned = url.path
+        } else if let url = URL(string: rawDoc), let scheme = url.scheme, !scheme.isEmpty {
+            // Strip query string and fragment to avoid exposing auth tokens in URLs
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            components?.query = nil
+            components?.fragment = nil
+            cleaned = components?.path.isEmpty == false ? (components?.path ?? rawDoc) : (components?.host ?? rawDoc)
+        } else {
+            cleaned = rawDoc.components(separatedBy: "?").first ?? rawDoc
+        }
+
+        let parts = cleaned.split(separator: "/").map(String.init).filter { !$0.isEmpty }
+        let compact: String
+        if parts.count >= 2 {
+            compact = parts.suffix(2).joined(separator: "/")
+        } else if let last = parts.last {
+            compact = last
+        } else {
+            compact = cleaned
+        }
+        let trimmed = compact.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.count <= 120 { return trimmed }
+        return String(trimmed.suffix(120))
+    }
+
+    nonisolated public static func capSelectedText(_ rawSelected: String, maxChars: Int = 1200) -> String {
+        let trimmed = rawSelected.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        if trimmed.count <= maxChars {
+            return trimmed
+        }
+        return String(trimmed.prefix(maxChars)).trimmingCharacters(in: .whitespacesAndNewlines) + "\n...[truncated]"
+    }
+
+    nonisolated public static func extractBalancedSurroundingText(
+        _ fullText: String,
+        selectedLocationUTF16: Int?,
+        selectedLengthUTF16: Int? = nil,
+        maxBeforeUTF16: Int = 500,
+        maxAfterUTF16: Int = 350,
+        maxTotalUTF16: Int = 1200
+    ) -> String {
+        let ns = fullText as NSString
+        let totalLen = ns.length
+        guard totalLen > 0 else { return "" }
+
+        if totalLen <= maxTotalUTF16 {
+            return fullText
+        }
+
+        let rawStart: Int
+        let rawEnd: Int
+        if let selLoc = selectedLocationUTF16, selLoc >= 0, selLoc <= totalLen {
+            let selLen = max(0, min(selectedLengthUTF16 ?? 0, totalLen - selLoc))
+            let selEnd = selLoc + selLen
+            let boundedSelEnd = min(selEnd, selLoc + max(0, maxTotalUTF16 - maxBeforeUTF16))
+            rawStart = max(0, selLoc - maxBeforeUTF16)
+            rawEnd = min(totalLen, max(boundedSelEnd + maxAfterUTF16, rawStart + min(maxTotalUTF16, totalLen - rawStart)))
+            let clampedEnd = min(totalLen, min(rawEnd, rawStart + maxTotalUTF16))
+            let composedRange = ns.rangeOfComposedCharacterSequences(for: NSRange(location: rawStart, length: max(0, clampedEnd - rawStart)))
+            var snippet = ns.substring(with: composedRange)
+            if composedRange.location > 0 { snippet = "... " + snippet }
+            if composedRange.location + composedRange.length < totalLen { snippet += " ..." }
+            return snippet
+        } else {
+            let fallbackWindow = min(totalLen, maxBeforeUTF16 + maxAfterUTF16)
+            let start = max(0, totalLen - fallbackWindow)
+            let composedRange = ns.rangeOfComposedCharacterSequences(for: NSRange(location: start, length: totalLen - start))
+            var snippet = ns.substring(with: composedRange)
+            if composedRange.location > 0 { snippet = "... " + snippet }
+            return snippet
+        }
+    }
+
+    private func extractFocusedWindowMetadata(appElement: AXUIElement, focusedElement: AXUIElement?) -> (title: String, document: String) {
+        var windowEl: AXUIElement?
+        var winRef: CFTypeRef?
+
+        if AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &winRef) == .success,
+           let obj = winRef {
+            windowEl = (obj as! AXUIElement)
+        } else if let el = focusedElement {
+            var elWinRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(el, kAXWindowAttribute as CFString, &elWinRef) == .success,
+               let obj = elWinRef {
+                windowEl = (obj as! AXUIElement)
+            }
+        }
+
+        if windowEl == nil {
+            var mainWinRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(appElement, kAXMainWindowAttribute as CFString, &mainWinRef) == .success,
+               let obj = mainWinRef {
+                windowEl = (obj as! AXUIElement)
+            }
+        }
+
+        guard let win = windowEl else { return ("", "") }
+
+        var titleRef: CFTypeRef?
+        var rawTitle: String? = nil
+        if AXUIElementCopyAttributeValue(win, kAXTitleAttribute as CFString, &titleRef) == .success {
+            rawTitle = titleRef as? String
+        }
+
+        var docRef: CFTypeRef?
+        var rawDoc: String? = nil
+        if AXUIElementCopyAttributeValue(win, kAXDocumentAttribute as CFString, &docRef) == .success {
+            if let str = docRef as? String {
+                rawDoc = str
+            } else if let url = docRef as? URL {
+                rawDoc = url.absoluteString
+            }
+        }
+
+        return (
+            title: Self.sanitizeWindowTitle(rawTitle),
+            document: Self.sanitizeDocumentName(rawDoc)
+        )
+    }
+
     // MARK: - Store Focused App & Element
     public func captureContext() -> ActiveAppContext {
         refreshTrustStatus()
@@ -202,8 +350,11 @@ public final class AccessibilityBridge: ObservableObject {
         let category = ActiveAppContext.categorize(bundleId: bundleId, appName: appName)
         self.savedTargetPID = pid
 
+        var windowTitle = ""
+        var documentName = ""
         var selectedText = ""
         var surroundingText = ""
+        var isSecureField = false
 
         if isAccessibilityTrusted && pid > 0 {
             let appElement = AXUIElementCreateApplication(pid)
@@ -233,22 +384,47 @@ public final class AccessibilityBridge: ObservableObject {
                 }
             }
 
+            let windowMeta = extractFocusedWindowMetadata(appElement: appElement, focusedElement: focusedElement)
+            windowTitle = windowMeta.title
+            documentName = windowMeta.document
+
             if let focusedEl = focusedElement {
                 self.savedFocusedElement = focusedEl
 
-                var selRef: CFTypeRef?
-                if AXUIElementCopyAttributeValue(focusedEl, kAXSelectedTextAttribute as CFString, &selRef) == .success,
-                   let selStr = selRef as? String {
-                    selectedText = selStr.trimmingCharacters(in: .whitespacesAndNewlines)
-                }
+                var subroleRef: CFTypeRef?
+                AXUIElementCopyAttributeValue(focusedEl, kAXSubroleAttribute as CFString, &subroleRef)
+                var roleRef: CFTypeRef?
+                AXUIElementCopyAttributeValue(focusedEl, kAXRoleAttribute as CFString, &roleRef)
+                isSecureField = Self.isSecureSubrole(subroleRef as? String, role: roleRef as? String)
 
-                var valRef: CFTypeRef?
-                if AXUIElementCopyAttributeValue(focusedEl, kAXValueAttribute as CFString, &valRef) == .success,
-                   let valStr = valRef as? String {
-                    if valStr.count > 600 {
-                        surroundingText = String(valStr.suffix(600))
-                    } else {
-                        surroundingText = valStr
+                if !isSecureField {
+                    var selRef: CFTypeRef?
+                    if AXUIElementCopyAttributeValue(focusedEl, kAXSelectedTextAttribute as CFString, &selRef) == .success,
+                       let selStr = selRef as? String {
+                        selectedText = Self.capSelectedText(selStr)
+                    }
+
+                    var selectedLocationUTF16: Int? = nil
+                    var selectedLengthUTF16: Int? = nil
+                    var rangeRef: CFTypeRef?
+                    if AXUIElementCopyAttributeValue(focusedEl, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
+                       let rangeObj = rangeRef,
+                       CFGetTypeID(rangeObj) == AXValueGetTypeID() {
+                        var cfRange = CFRange(location: 0, length: 0)
+                        if AXValueGetValue(rangeObj as! AXValue, .cfRange, &cfRange), cfRange.location >= 0 {
+                            selectedLocationUTF16 = cfRange.location
+                            selectedLengthUTF16 = max(0, cfRange.length)
+                        }
+                    }
+
+                    var valRef: CFTypeRef?
+                    if AXUIElementCopyAttributeValue(focusedEl, kAXValueAttribute as CFString, &valRef) == .success,
+                       let valStr = valRef as? String {
+                        surroundingText = Self.extractBalancedSurroundingText(
+                            valStr,
+                            selectedLocationUTF16: selectedLocationUTF16,
+                            selectedLengthUTF16: selectedLengthUTF16
+                        )
                     }
                 }
             }
@@ -258,8 +434,11 @@ public final class AccessibilityBridge: ObservableObject {
             appName: appName,
             bundleId: bundleId,
             category: category,
+            windowTitle: windowTitle,
+            documentName: documentName,
             selectedText: selectedText,
             surroundingText: surroundingText,
+            isSecureField: isSecureField,
             processIdentifier: pid
         )
         if !isIgnoredTarget(bundleId: bundleId, appName: appName, pid: pid) {

@@ -143,7 +143,7 @@ fun HowItWorksScreen() {
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "• 100% Free & Open-Source (Bring Your Own Gemini API Key)\n• Audio is sent straight to Google's official Gemini endpoint and never passes through any Svaram server.\n• Zero account creation required.",
+                    text = "• Zero Svaram Subscription (Bring Your Own Gemini API Key)\n• Audio is sent straight to Google's official Gemini endpoint and never passes through any Svaram server.\n• Zero account creation required.",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                     lineHeight = 18.sp

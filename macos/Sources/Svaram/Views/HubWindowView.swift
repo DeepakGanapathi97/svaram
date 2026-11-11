@@ -480,7 +480,7 @@ public struct HubWindowView: View {
                                     record: record,
                                     currency: appState.selectedCurrency,
                                     usdToInrRate: appState.usdToInrRate,
-                                    isTransforming: appState.transformingRecordId == record.id,
+                                    isTransforming: appState.isTransformingRecord(record.id),
                                     isEnhancing: appState.enhancingRecordId == record.id,
                                     isCopied: appState.copiedRecordId == record.id,
                                     onCopy: { appState.copyRecord(record) },
@@ -722,7 +722,7 @@ public struct HubWindowView: View {
                             record: latest,
                             currency: appState.selectedCurrency,
                             usdToInrRate: appState.usdToInrRate,
-                            isTransforming: appState.transformingRecordId == latest.id,
+                            isTransforming: appState.isTransformingRecord(latest.id),
                             isEnhancing: appState.enhancingRecordId == latest.id,
                             isCopied: appState.copiedRecordId == latest.id,
                             onCopy: { appState.copyRecord(latest) },
@@ -791,7 +791,7 @@ public struct HubWindowView: View {
                                 .foregroundStyle(EloquentTheme.textPrimary)
                             Spacer()
                             Button {
-                                appState.dictionaryTerms.removeAll { $0 == term }
+                                appState.removeDictionaryTerm(term)
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.system(size: 14))
@@ -815,14 +815,12 @@ public struct HubWindowView: View {
     }
 
     private func addDictionaryWord() {
-        let trimmed = appState.newDictionaryWord.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !AppState.isBlacklistedTerm(trimmed) else {
+        let raw = appState.newDictionaryWord
+        if appState.addDictionaryTerm(raw)
+            || AppState.isBlacklistedTerm(raw)
+            || raw.localizedCaseInsensitiveContains("gemini 3.8 flash") {
             appState.newDictionaryWord = ""
-            return
         }
-        guard !trimmed.isEmpty, !appState.dictionaryTerms.contains(trimmed) else { return }
-        appState.dictionaryTerms.append(trimmed)
-        appState.newDictionaryWord = ""
     }
 
     // MARK: - 4. Settings Tab (API Key, Gemini Models, Shortcuts, Permissions)
@@ -1168,12 +1166,6 @@ public struct HubWindowView: View {
                                     Button {
                                         withAnimation(.easeInOut(duration: 0.18)) {
                                             appState.selectedMode = mode
-                                            if mode == .direct {
-                                                appState.isStylePresetsExpanded = false
-                                                appState.isPromptEditorExpanded = false
-                                            }
-                                            appState.editingMode = mode
-                                            appState.draftInstructionText = appState.instruction(for: mode)
                                         }
                                     } label: {
                                         HStack(spacing: 6) {
@@ -1208,7 +1200,7 @@ public struct HubWindowView: View {
                     if appState.selectedMode == .direct {
                         DirectTranscriptCardView()
                     } else if appState.selectedMode == .smartContextual {
-                        SmartContextualGuidelinesCardView()
+                        SmartContextualGuidelinesCardView(appState: appState)
                     } else {
                         // Active Style Summary Card for Rewrite Modes
                         let activePresets = ModeStylePreset.presets(for: appState.selectedMode)
@@ -1590,6 +1582,8 @@ public struct HubWindowView: View {
                                 Toggle("Auto-paste structured output into active window (⌘V)", isOn: $appState.autoPasteIntoActiveApp)
                                 Toggle("Restore previous clipboard contents after auto-pasting", isOn: $appState.restoreClipboardAfterPaste)
                                 Toggle("Show non-activating floating pill at bottom of screen", isOn: $appState.showFloatingPill)
+                                Toggle("Ground prompts in active window title & cursor selection", isOn: $appState.includeCursorContext)
+                                Toggle("Dynamic agent role & persona (\"Work as...\")", isOn: $appState.enableDynamicPersona)
                             }
                             .font(.system(size: 13))
 
@@ -1771,15 +1765,15 @@ public struct HubWindowView: View {
                     icon: "sparkles",
                     title: "2. Autonomous Smart Contextual Intelligence",
                     body: """
-                    Svaram automatically detects whichever application has focus when you speak and shapes your speech specifically for that context:
+                    Svaram reads your active app, focused window title, document name, and cursor selection (automatically skipping password fields) so your speech turns into the highest-leverage format for what you're actually doing:
 
-                    • AI Coding Tools & IDEs (Antigravity, Cursor, Xcode, VS Code, Warp, Terminal): Short queries stay clean, direct questions without boilerplate. Detailed tasks and complex instructions become structured specifications with **Context & Goal** and **Requirements & Details**, preserving every detail and technical constraint without lossy truncation.
+                    • AI Coding Agents & IDEs (Antigravity, Cursor, Xcode, VS Code, Warp, Terminal): Adapts structure dynamically to your intent rather than forcing one rigid template—Clean Questions stay concise, short commands become sharp Agent Directives, bug reports become Debug Briefs, audits become Code Reviews, and multi-step builds become full Agent Specs. When you say "work as this user" or tackle complex tasks, Svaram synthesizes a grounded **Role:** Work as ... perspective and resolves self-corrections cleanly.
 
-                    • Messaging & Chat (Slack, Teams, WhatsApp, Messages): Formatted into natural, conversational team messages with stutters, fillers (um, uh, like), and markdown headers stripped.
+                    • Messaging & Chat (Slack, Teams, WhatsApp, Messages): Natural, conversational team messages with stutters, fillers, and markdown headers stripped while preserving technical symbol casing.
 
-                    • Email & Formal (Mail, Outlook, Gmail): Formatted as executive drafts with a clear subject line (if applicable), greeting, polite body paragraphs, and sign-off.
+                    • Email & Webmail (Mail, Outlook, Gmail tabs): Executive or collaborative drafts adapted to the thread, respecting any explicit "write as..." persona.
 
-                    • Browsers, Docs & Notes: Content-aware fallback that detects whether you dictated an email, a coding prompt, or general notes, applying restrained polish while strictly retaining your exact vocabulary.
+                    • Browsers, Notes & Docs: Detects GitHub PRs, AI web chats, Gmail, Notion, and Linear from browser window context to route accurately, or applies restrained light polish without corporate fluff.
                     """,
                     highlight: "Default Mode"
                 )
@@ -1928,24 +1922,62 @@ private struct DirectTranscriptCardView: View {
 }
 
 private struct SmartContextualGuidelinesCardView: View {
+    @ObservedObject var appState: AppState
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color(red: 0.96, green: 0.62, blue: 0.04))
 
-                Text("Smart Contextual Adaptation")
+                Text("Smart Contextual Prompt Architecture")
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(EloquentTheme.textPrimary)
 
                 Spacer()
+
+                Text("Intent-Adaptive")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(EloquentTheme.sidebarActiveText)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(EloquentTheme.sidebarActivePill, in: Capsule())
             }
 
-            Text("Automatically detects whichever application is active when you speak—crafting structured prompts in IDEs, natural conversational text in chat apps, and polished drafts in email.")
+            Text("Shapes each dictation from your active app, window title, selection, and intent—routing between Clean Questions, Agent Directives, Debug Briefs, Code Reviews, Agent Specs, Chat, and Emails.")
                 .font(.system(size: 12))
                 .foregroundStyle(EloquentTheme.textSecondary)
                 .lineSpacing(2)
+
+            Divider()
+                .foregroundStyle(EloquentTheme.badgeCardStroke)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(isOn: $appState.enableDynamicPersona) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("Dynamic agent role & persona (\"Work as...\")")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                        Text("Adopts spoken perspectives (e.g. \"work as this user\") or synthesizes a domain specialist stance for complex tasks.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                    }
+                }
+                .toggleStyle(.switch)
+
+                Toggle(isOn: $appState.includeCursorContext) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("Ground prompts in window title & cursor selection")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(EloquentTheme.textPrimary)
+                        Text("Resolves \"this file\" / \"this error\" and symbol casing while automatically excluding password fields.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(EloquentTheme.textSecondary)
+                    }
+                }
+                .toggleStyle(.switch)
+            }
         }
         .padding(14)
         .background(

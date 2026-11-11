@@ -1,129 +1,88 @@
-# Svaram Smart Contextual Polishing & SaaS Architecture Specification
+# Svaram Smart Contextual Polishing Architecture (`main` / macOS)
 
-## 1. Product Vision & Market Disruption
+> [!NOTE]
+> This specification describes the shipped single-pass `Smart Contextual` pipeline on `main` (Bring Your Own Gemini API Key). Phase 2 managed-wallet SaaS billing lives separately on the hosted Phase 2 release track (`main-copy-2026-11-08`).
 
-### 1.1 The "Paisa-Vasool" Micro-Pricing SaaS Model
-- **Traditional Voice Typing Flaws:** Traditional services charge rigid, recurring monthly subscriptions ($12–$15/mo / ~₹1,000–₹1,300/mo) regardless of whether the user speaks 5 times or 500 times.
-- **Svaram's Market Disruption:** Svaram operates as a **prepaid wallet micro-billing SaaS**.
-  - A user loads **₹100**, which powers **3 to 4 months** of daily productivity (~₹25/month effective cost).
-  - All legacy BYOK (Bring Your Own Key) friction is deprecated and replaced by a managed, zero-friction backend wallet.
-  - Rewriting via **Gemini 3.5 Flash-Lite** costs less than a single paisa per turn, making each user wallet last remarkably long while delivering premium intelligence.
+## 1. Core Design: Single-Pass Gemini 3.5 Flash-Lite
+
+Rather than running separate ASR + LLM stages or forcing non-trivial prompts into a single rigid template, **Svaram executes audio transcription, intent classification, dynamic persona framing, and context-grounded formatting in one API call** using `gemini-3.5-flash-lite` (`thinkingLevel: "minimal"`, `responseMimeType: "application/json"`, max `8192` output tokens).
+
+### Why Single-Pass XML-Grounded JSON?
+1. **Halves Round-Trip Latency:** Eliminates serial ASR -> LLM hops and duplicate prompt setup.
+2. **Acoustic & Visual Intent Together:** The model hears pacing, pauses, self-corrections, and emphasis directly from 16 kHz mono audio alongside `ActiveAppContext` (`appName`, `effectiveCategory`, `inferredSurface`, `windowTitle`, `documentName`, `selectedText`, and UTF-16 cursor-balanced `surroundingText`).
+3. **Inspectable Original vs Formatted Pairs:** Returning both `original_transcript` and `formatted_text` lets the Hub History card toggle **"See original"** without running a second model call.
 
 ---
 
-## 2. Core AI Brain: Unified Gemini 3.5 Flash-Lite
-
-Rather than brittle local regex heuristics that fail on edge cases, **Gemini 3.5 Flash-Lite acts as the single unified brain** on every voice turn. It evaluates the raw transcript along with the active application context in a single, ultra-fast pass ($\text{TTFT} \sim 180\text{–}220\text{ms}$).
-
-### 2.1 Dual-Context Decision Matrix
+## 2. Intent-Adaptive Context & Persona Matrix (`SmartPromptBuilder.swift`)
 
 ```mermaid
 flowchart TD
-    A["Voice Input Captured"] --> B["Gemini 3.5 Transcribe (Raw Text)"]
-    B --> C["Gemini 3.5 Flash-Lite (Unified Brain)"]
-    
-    subgraph Single-Pass Contextual Intelligence
-        C --> D{"App Context: Antigravity / Cursor"}
-        D -->|"Short Question ('Is this API key valid?')\n[DECISION: Clean Question]"| E["Is this API key valid?"]
-        D -->|"Complex Task Briefing\n[DECISION: Task Spec]"| F["**Task:** ...\n**Requirements:** ..."]
-        
-        C --> G{"App Context: Slack / Teams / Chat"}
-        G -->|"Conversational Chat Message\n[DECISION: Chat Message]"| H["Hey, are we meeting at 3:00 PM?"]
-        
-        C --> I{"App Context: Unknown / Browser / General"}
-        I -->|"Fallback Default\n[DECISION: Light Polish]"| J["Clean natural text with grammar & punctuation"]
-        I -->|"Technical directive detected in speech\n[DECISION: Code Directive]"| K["Structured technical instruction"]
-    end
+    A["16 kHz Mono WAV Audio + AX ActiveAppContext"] --> B["Accessibility Sanitization & Browser Surface Routing<br/>(AXSecureTextField redaction + XML escaping)"]
+    B --> C["GeminiService.processAudio<br/>(gemini-3.5-flash-lite, responseMimeType: application/json)"]
+    C --> D{"Effective Surface / Spoken Intent"}
 
-    E --> L["Paste at Cursor & Update Pill: '⚡ Antigravity • Clean Question'"]
-    F --> M["Paste at Cursor & Update Pill: '✨ Antigravity • Task Spec'"]
-    H --> N["Paste at Cursor & Update Pill: '💬 Slack • Chat Message'"]
-    J --> O["Paste at Cursor & Update Pill: '⚡ Polished & Pasted'"]
-    K --> P["Paste at Cursor & Update Pill: '✨ Code Directive'"]
+    D -->|"AI & IDEs / Code Tabs<br/>Quick lookup question"| E["Clean Question<br/>Grounded question, zero headers"]
+    D -->|"AI & IDEs / Code Tabs<br/>Short 1-2 line action command"| F["Agent Directive<br/>Crisp command with exact symbols"]
+    D -->|"AI & IDEs / Bug or regression"| G["Debug Brief<br/>Work-as Role + Symptom + Constraints + Verification"]
+    D -->|"AI & IDEs / PR or security audit"| H["Code Review<br/>Work-as Role + Scope + Audit Criteria"]
+    D -->|"AI & IDEs / Complex build or explicit 'work as...'"| I["Agent Spec / Architecture Plan<br/>Dynamic Role + Objective + Constraints + Done"]
+    D -->|"Slack, Discord, Teams, Signal, WhatsApp"| J["Chat Message<br/>Natural conversational prose, zero headers"]
+    D -->|"Mail, Outlook, Gmail, Spark, Superhuman"| K["Executive Email<br/>Calibrated email prose (respects 'write as...')"]
+    D -->|"Notion, Obsidian, Linear, Google Docs, Confluence"| L["Structured Notes / Agent Spec<br/>Clean hierarchy + action items"]
+
+    E --> M["SmartPromptBuilder.parseResponse -> Pill + Cursor Paste"]
+    F --> M
+    G --> M
+    H --> M
+    I --> M
+    J --> M
+    K --> M
+    L --> M
 ```
+
+### Dynamic Agent Role & Persona (`enableDynamicPersona`)
+- **Explicit Role Cues:** When the speaker says *"work as this user"*, *"act as..."*, *"review as..."*, or *"write from the user's perspective"*, Svaram anchors the prompt with `**Role:** Work as ...` grounded in `<target_context>` (selected user profile, PR, ticket, or code) without fabricating unstated facts.
+- **Implicit Specialist Matching:** For complex bugs, code reviews, security audits, or architectural builds in AI/IDE tools, Svaram synthesizes a calibrated specialist stance (`**Role:** Work as a ...`).
+- **Automatic Omission:** Svaram omits `**Role:**` headers on simple questions, short 1–2 line commands, casual team chat, and routine emails unless explicitly requested.
 
 ---
 
-## 3. The 70-Token Micro-Prompt Specification
+## 3. Accessibility Context Grounding & Privacy (`AccessibilityBridge` + `includeCursorContext`)
 
-To prevent token waste and keep latency under $400\text{ms}$, the prompt sent to Gemini 3.5 Flash-Lite is stripped of all multi-paragraph bloat.
-
-### System Prompt Template (`rewritingSystemPrompt`)
-
-```markdown
-Role: In-place text polisher for {app_name}.
-Output format: First line must be '[DECISION: <Action Tag>]', followed by the final text.
-
-Rules:
-1. In {app_name} (AI/IDE like Antigravity, Cursor):
-   - If the user asks a simple question, output a clean, well-punctuated direct question. Do NOT add markdown headers.
-   - If the user dictates a complex task or code spec, structure it into concise bulleted requirements.
-2. In Chat/Messaging (Slack, Teams, WhatsApp):
-   - Keep casual, concise, natural voice. Remove fillers (um/uh). Zero markdown headers.
-3. Fallback (Unknown app, Browser, General):
-   - Apply light conversational polish (fix grammar, stutters, punctuation). If content is technical, format cleanly.
-4. Output ONLY the decision tag and the final text.
-```
-
-### Example Input / Output Pairs
-
-#### Case A: Quick Question in Antigravity
-- **Spoken Input:** *"is this api key valid or not"*
-- **Target App:** Antigravity
-- **Model Output:**
-  ```
-  [DECISION: Clean Question]
-  Is this API key valid or not?
-  ```
-- **Pill Display:** `⚡ Antigravity • Clean Question`
-- **Pasted Text:** `Is this API key valid or not?`
-
-#### Case B: Multi-clause Task in Antigravity
-- **Spoken Input:** *"hey write a swift function to parse json and handle network timeouts with three retries"*
-- **Target App:** Antigravity
-- **Model Output:**
-  ```
-  [DECISION: Task Spec]
-  **Task:** Write a Swift function to parse JSON.
-  **Requirements:**
-  - Handle network timeouts with a maximum of 3 retries.
-  ```
-- **Pill Display:** `✨ Antigravity • Task Spec`
-- **Pasted Text:** The structured prompt.
-
-#### Case C: Casual Chat in Slack
-- **Spoken Input:** *"yeah um sounds good let's catch up after lunch"*
-- **Target App:** Slack
-- **Model Output:**
-  ```
-  [DECISION: Chat Message]
-  Yeah, sounds good. Let's catch up after lunch.
-  ```
-- **Pill Display:** `💬 Slack • Chat Message`
-
-#### Case D: Unknown Browser Window / Generic
-- **Spoken Input:** *"can you send me the link when you get a chance"*
-- **Target App:** Chrome / General
-- **Model Output:**
-  ```
-  [DECISION: Light Polish]
-  Can you send me the link when you get a chance?
-  ```
-- **Pill Display:** `⚡ Polished & Pasted`
+1. **Passive Untrusted Data Boundary:** Window title, document path, cursor selection, and balanced cursor neighborhood are wrapped in `<target_context trust="untrusted_reference_data">...</target_context>` with `&`, `<`, and `>` XML-escaped (`SmartPromptBuilder.escapeXML`), and user text rewrites are isolated inside `<source_text>` / `<input_text>` tags so text in another app cannot hijack system instructions.
+2. **Password & Token Redaction:** Fields with `AXSecureTextField` role/subrole (`isSecureSubrole`) emit `<field_security>protected_secure_field_redacted</field_security>` and skip selection/value reads; `kAXDocumentAttribute` strips URL query parameters and fragments before formatting `window_title`/`document`.
+3. **Browser Tab Surface Inference:** Standard browsers (`Google Chrome`, `Safari`, `Arc`, `Firefox`, `Edge`, `Brave`, `Dia`, etc.) inspect `windowTitle`/`documentName` to dynamically classify Gmail/Outlook (`Email`), GitHub PRs/Stack Overflow/localhost (`Code / IDE`), Claude/ChatGPT/Gemini (`AI Assistant`), web Slack/Discord/Teams (`Messaging / Chat`), or Notion/Linear/Docs (`Notes / Docs`).
+4. **User-Controlled Toggles:** Both `Dynamic agent role & persona ("Work as...")` (`svara.enableDynamicPersona`) and `Ground prompts in window title & cursor selection` (`svara.includeCursorContext`) are configurable inside **Settings → Output Formatting (Smart Contextual)** and **Settings → Hands-Free Shortcut → More Options**, immediately scrubbing cursor metadata when turned off.
 
 ---
 
-## 4. Floating Pill Ambient Feedback UX
+## 4. Single-Pass JSON Contract & Parser Safeguards
 
-The Floating Pill provides instant, non-intrusive feedback on the exact decision taken:
+For every mode except `Direct Transcript` (`direct`), `SmartPromptBuilder.buildSystemInstruction` builds a structured XML-sectioned prompt (`<role>`, `<output_contract>`, `<completeness_and_cleaning>`, `<context_grounding>`, `<target_context>`, `<dynamic_persona>`, `<intent_routing>`, `<example_anchors>`, `<personal_dictionary>`) and instructs `gemini-3.5-flash-lite` to return:
 
-1. **During Processing:**
-   `[ ⟳ Svaram • Thinking... ]`
-2. **On Completion (Shows Decision for 2.2 seconds):**
-   - For Clean Question: `[ ⚡ Antigravity • Clean Question ]`
-   - For Task Spec: `[ ✨ Antigravity • Task Spec ]`
-   - For Slack Chat: `[ 💬 Slack • Chat Message ]`
-   - For Mail: `[ ✉️ Mail • Formal Polish ]`
-   - For Fallback: `[ ✓ Polished & Pasted ]`
-3. **Transition to Resting:**
-   Fades out smoothly into resting state.
+```json
+{
+  "original_transcript": "<exact verbatim spoken words from the complete audio with NO omissions>",
+  "decision": "<Best-fit Action Tag: Clean Question | Agent Directive | Debug Brief | Code Review | Agent Spec | Architecture Plan | Structured Prompt | Chat Message | Executive Email | Structured Notes | Polished Speech>",
+  "formatted_text": "<Final paste-ready text with NO tags, XML markup, or conversational preamble>"
+}
+```
+
+### Prompt Engineering Improvements Across All 8 Modes
+Named modes (`Structured Prompt`, `Polish`, `Key points`, `Formal`, `Short`, `Long`), all 5 `PromptStructurePreset` templates, `ModeStylePreset` presets, History Card Rewrites, and Quick Compose share `<context_grounding>`, `<target_context>` deictic/symbol-casing recovery, mid-sentence self-correction collapsing (`"use REST, wait no GraphQL"` -> `GraphQL`), negative-constraint preservation, and zero-hallucination rules.
+
+### Parser Safeguards (`SmartPromptBuilder.parseResponse`)
+1. **Primary JSON Decode (`looksLikeEnvelopeDictionary`):** Checks for `"formatted_text"`, `"original_transcript"`, or `"decision"` keys so literal dictated JSON in `Direct` mode is preserved verbatim.
+2. **Verbatim Isolation Fix:** Status routing matches `"Direct"` / `"Direct Transcript"` explicitly (`tagLower == "direct" || tagLower == "direct transcript"`) so `"Agent Directive"` (`"⚡ <App> • Agent Directive"`) never collides with verbatim status.
+3. **Empty-Speech Guard:** Empty or `[SILENT]` responses resolve cleanly to empty output and dismiss the pill without pasting.
+4. **Truncated Envelope Recovery (`looksLikeTruncatedEnvelope` / `recoverEnvelopeFields`):** Unescapes partial JSON strings cleanly without exposing raw JSON keys.
+5. **Legacy Bracket Compatibility:** Continues to parse `[DECISION: ...]` line headers in plain-text fallbacks and JS test vectors.
+
+---
+
+## 5. Ambient Floating Pill Cues
+
+- **Listening:** Waveform visualizer + `Stop` checkmark (`Done Speaking`) + `Cancel` (`✕`).
+- **Processing (`.smartContextual`):** `"Formatting for <AppName>"` (or `"Working"` fallback).
+- **Completion:** Shows the icon-mapped intent badge (`⚡ Clean Question`, `⚡ Agent Directive`, `✨ Debug Brief`, `✨ Code Review`, `✨ Agent Spec`, `💬 Chat Message`, `✉️ Executive Email`, `✨ Structured Notes`, or `✓ Polished Speech`) before dismissing to `.resting`.

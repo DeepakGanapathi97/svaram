@@ -8,7 +8,7 @@ description: >
 
 # macOS App GitHub Release SOP & Publishing Guide
 
-This skill provides a battle-tested, repeatable workflow for packaging, signing, and distributing macOS desktop applications (`.dmg` and `.zip`) via GitHub Releases, modeled on top-tier open-source desktop releases (such as SimpMusic).
+This skill provides a battle-tested, repeatable workflow for packaging, signing, and distributing macOS desktop applications (`.dmg` and `.zip`) via GitHub Releases.
 
 ---
 
@@ -68,7 +68,7 @@ codesign --force --deep --options runtime \
   "$APP_DIR"
 ```
 
-**B. Ad-Hoc / Self-Signed (Open-Source / Community Distribution):**
+**B. Ad-Hoc / Self-Signed (Local Development / Internal Builds):**
 ```bash
 codesign --force --deep \
   --entitlements "macos/${APP_NAME}.entitlements" \
@@ -183,7 +183,7 @@ Include this section in the project's root `README.md` to ensure non-technical u
 
 ### 🛡️ macOS Gatekeeper & "Unverified Developer" Notice
 
-Because Svaram is an open-source application built directly from source code, macOS may display a Gatekeeper dialog stating:
+Because standalone macOS builds distributed outside the Mac App Store may be ad-hoc signed rather than notarized, macOS may display a Gatekeeper dialog stating:
 > *"Svaram can't be opened because Apple cannot check it for malicious software"* or *"developer cannot be verified"*.
 
 **To open Svaram:**
@@ -202,7 +202,18 @@ xattr -cr /Applications/Svaram.app
 
 ---
 
-## 6. Pre-Publish Verification Checklist
+## 6. Clean Latest-Build-Only Rule (Local Machine Hygiene)
+
+Every time you build and install the latest macOS application locally, do NOT leave older builds or stale installers cluttering the machine:
+
+1. **Stop older running app processes silently** before replacing `/Applications/${APP_NAME}.app` so an old binary never remains active in memory.
+2. **Silently clear previous `.app` bundles and local build clutter** (`lsregister -u` + remove duplicate `~/Applications`, workspace `./*.app`, staging dirs, and stale `./dist/*.dmg` / `./dist/*.zip` archives unless `KEEP_DIST=1` is explicitly needed for an active GitHub Release upload). Preserve user preferences (`~/Library/Preferences`), `Application Support`, and Keychain entries.
+3. **Install one canonical `/Applications/${APP_NAME}.app` and launch it** (`open -a /Applications/${APP_NAME}.app`, unless `NO_LAUNCH=1` in CI) so the latest validated build is immediately running.
+4. **Rely on Git for rollback:** Never stockpile old local `.app` versions on disk; if the user explicitly asks to go back to an older version, check out that commit/change in Git, build it cleanly, and clear the superseded build.
+
+---
+
+## 7. Pre-Publish Verification Checklist
 
 - [ ] Release binary compiles with zero warnings under `swift build -c release`.
 - [ ] Automated unit test suites pass (`swift run SvaramUnitTests`).

@@ -1,9 +1,9 @@
 import SwiftUI
 import AppKit
 
-@main
 public struct SvaramMain {
-    public static func main() {
+    @MainActor
+    public static func runMain() {
         if CommandLine.arguments.contains("--validate-ui") {
             runUIValidation()
             exit(0)
@@ -31,10 +31,9 @@ public struct SvaramMain {
 
     @MainActor
     private static func captureSnapshot(state: AppState, filename: String, height: CGFloat = 860) {
-        let targets = [
-            "/Users/deepakganapathi/Projects/svaram/macos/ui/\(filename)",
-            "/Users/deepakganapathi/.gemini/antigravity/brain/3760a9c0-53f9-440d-856d-842a1fa5ee4b/\(filename)"
-        ]
+        let uiDir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("macos/ui", isDirectory: true)
+        try? FileManager.default.createDirectory(at: uiDir, withIntermediateDirectories: true)
+        let target = uiDir.appendingPathComponent(filename)
         let hubView = HubWindowView(appState: state)
             .frame(width: 1040, height: height)
         let window = NSWindow(
@@ -51,9 +50,7 @@ public struct SvaramMain {
             if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                 view.cacheDisplay(in: view.bounds, to: rep)
                 if let png = rep.representation(using: .png, properties: [:]) {
-                    for path in targets {
-                        try? png.write(to: URL(fileURLWithPath: path))
-                    }
+                    try? png.write(to: target)
                     print("  ✓ Captured UI Snapshot: \(filename)")
                 }
             }
@@ -62,10 +59,9 @@ public struct SvaramMain {
 
     @MainActor
     private static func capturePillSnapshot(state: AppState, filename: String) {
-        let targets = [
-            "/Users/deepakganapathi/Projects/svaram/macos/ui/\(filename)",
-            "/Users/deepakganapathi/.gemini/antigravity/brain/3760a9c0-53f9-440d-856d-842a1fa5ee4b/\(filename)"
-        ]
+        let uiDir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("macos/ui", isDirectory: true)
+        try? FileManager.default.createDirectory(at: uiDir, withIntermediateDirectories: true)
+        let target = uiDir.appendingPathComponent(filename)
         let pillView = StatusPillView(appState: state)
             .padding(16)
         let rect = NSRect(x: 0, y: 0, width: 440, height: 90)
@@ -85,9 +81,7 @@ public struct SvaramMain {
             if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                 view.cacheDisplay(in: view.bounds, to: rep)
                 if let png = rep.representation(using: .png, properties: [:]) {
-                    for path in targets {
-                        try? png.write(to: URL(fileURLWithPath: path))
-                    }
+                    try? png.write(to: target)
                     print("  ✓ Captured Pill Snapshot: \(filename)")
                 }
             }
@@ -97,7 +91,19 @@ public struct SvaramMain {
     @MainActor
     private static func runUIValidation() {
         print("==> Running Automated macOS UI Screen Capture & Reference Generation...")
-        let state = AppState.shared
+        let suiteName = "com.deepakganapathi.svaram.uivalidation.\(UUID().uuidString)"
+        let tempDefaults = UserDefaults(suiteName: suiteName) ?? .standard
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("svaram_uivalidation_\(UUID().uuidString)", isDirectory: true)
+        defer {
+            tempDefaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+        let state = AppState(
+            defaults: tempDefaults,
+            storageDirectory: tempDir,
+            enableSystemMonitors: false,
+            useKeychain: false
+        )
 
         // 1. Tab 1: Record Tab
         state.selectedTab = .record
@@ -181,10 +187,12 @@ public struct SvaramMain {
 }
 
 @MainActor
-public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private var hubWindow: NSWindow?
     private var pillController: StatusPillWindowController?
     private var statusItem: NSStatusItem?
+    private var modeMenu: NSMenu?
+    private var togglePillItem: NSMenuItem?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         let state = AppState.shared
@@ -305,6 +313,7 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         }
 
         let menu = NSMenu()
+        menu.delegate = self
 
         let recordItem = NSMenuItem(
             title: "Start / Stop Voice Recording",
@@ -333,6 +342,7 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         menu.addItem(.separator())
 
         let modeMenu = NSMenu()
+        modeMenu.delegate = self
         for mode in OutputMode.allCases {
             let mItem = NSMenuItem(
                 title: mode.title,
@@ -341,8 +351,10 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
             )
             mItem.representedObject = mode.rawValue
             mItem.target = self
+            mItem.state = (mode == AppState.shared.selectedMode) ? .on : .off
             modeMenu.addItem(mItem)
         }
+        self.modeMenu = modeMenu
         let modeParent = NSMenuItem(title: "Default Output Style", action: nil, keyEquivalent: "")
         modeParent.submenu = modeMenu
         menu.addItem(modeParent)
@@ -355,6 +367,8 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
             keyEquivalent: ""
         )
         togglePillItem.target = self
+        togglePillItem.state = AppState.shared.showFloatingPill ? .on : .off
+        self.togglePillItem = togglePillItem
         menu.addItem(togglePillItem)
 
         menu.addItem(.separator())
@@ -369,6 +383,20 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
 
         item.menu = menu
         self.statusItem = item
+    }
+
+    public func menuNeedsUpdate(_ menu: NSMenu) {
+        let state = AppState.shared
+        if menu == modeMenu {
+            for item in menu.items {
+                if let raw = item.representedObject as? String,
+                   let mode = OutputMode(rawValue: raw) {
+                    item.state = (mode == state.selectedMode) ? .on : .off
+                }
+            }
+        } else {
+            togglePillItem?.state = state.showFloatingPill ? .on : .off
+        }
     }
 
     @objc private func toggleRecordingAction() {

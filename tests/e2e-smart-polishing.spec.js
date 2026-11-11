@@ -85,21 +85,65 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
   // Heuristic categorization engine matching ActiveAppContext.swift
   function categorizeApp(bundleId, appName) {
     const lower = `${bundleId} ${appName}`.toLowerCase();
-    if (lower.includes('cursor') || lower.includes('vscode') || lower.includes('windsurf') || 
-        lower.includes('xcode') || lower.includes('terminal') || lower.includes('iterm') || lower.includes('warp')) {
+    const appLower = appName.trim().toLowerCase();
+    if (lower.includes('cursor') || lower.includes('vscode') || lower.includes('windsurf') ||
+        lower.includes('xcode') || lower.includes('terminal') || lower.includes('iterm') ||
+        lower.includes('warp') || lower.includes('ghostty') || lower.includes('zed') ||
+        lower.includes('jetbrains') || lower.includes('intellij') || lower.includes('pycharm') ||
+        lower.includes('webstorm') || lower.includes('goland') || lower.includes('android studio')) {
       return 'Code / IDE';
-    } else if (lower.includes('chatgpt') || lower.includes('claude') || lower.includes('antigravity') || lower.includes('gemini')) {
+    } else if (lower.includes('chatgpt') || lower.includes('claude') || lower.includes('antigravity') ||
+               lower.includes('gemini') || lower.includes('perplexity') || lower.includes('ollama') ||
+               lower.includes('lm studio')) {
       return 'AI Assistant';
-    } else if (lower.includes('mail') || lower.includes('outlook') || lower.includes('superhuman')) {
+    } else if (lower.includes('mail') || lower.includes('outlook') || lower.includes('superhuman') ||
+               lower.includes('mimestream') || lower.includes('readdle.smartemail') || appLower === 'spark') {
       return 'Email';
-    } else if (lower.includes('slack') || lower.includes('discord') || lower.includes('teams') || 
-               lower.includes('messages') || lower.includes('whatsapp') || lower.includes('telegram')) {
+    } else if (lower.includes('slack') || lower.includes('discord') || lower.includes('teams') ||
+               lower.includes('messages') || lower.includes('whatsapp') || lower.includes('telegram') ||
+               lower.includes('whispersystems.signal') || appLower === 'signal') {
       return 'Messaging / Chat';
+    } else if (lower.includes('notion') || lower.includes('obsidian') || lower.includes('notes') ||
+               lower.includes('linear') || lower.includes('confluence') || lower.includes('figma') ||
+               lower.includes('lukilabs.lukiapp') || appLower === 'craft') {
+      return 'Notes / Docs';
     }
     return 'General';
   }
 
-  // Decision tag parser matching GeminiService.swift
+  function effectiveCategory(bundleId, appName, windowTitle = '', documentName = '') {
+    const base = categorizeApp(bundleId, appName);
+    if (base !== 'General') return base;
+    const signal = `${windowTitle} ${documentName}`.toLowerCase().trim();
+    if (!signal) return base;
+    if (signal.includes('gmail') || signal.includes('outlook') || signal.includes('fastmail') ||
+        signal.includes('superhuman') || signal.includes('inbox') || signal.includes('compose mail')) {
+      return 'Email';
+    }
+    if (signal.includes('antigravity') || signal.includes('chatgpt') || signal.includes('claude') ||
+        signal.includes('gemini') || signal.includes('ai studio') || signal.includes('perplexity') ||
+        signal.includes('v0.dev')) {
+      return 'AI Assistant';
+    }
+    if (signal.includes('github') || signal.includes('gitlab') || signal.includes('bitbucket') ||
+        signal.includes('pull request') || signal.includes('merge request') || signal.includes('stack overflow') ||
+        signal.includes('localhost') || signal.includes('127.0.0.1') || signal.includes('vscode') ||
+        signal.includes('.swift') || signal.includes('.tsx')) {
+      return 'Code / IDE';
+    }
+    if (signal.includes('slack') || signal.includes('discord') || signal.includes('microsoft teams') ||
+        signal.includes('whatsapp') || signal.includes('telegram')) {
+      return 'Messaging / Chat';
+    }
+    if (signal.includes('notion') || signal.includes('google docs') || signal.includes('confluence') ||
+        signal.includes('linear') || signal.includes('jira') || signal.includes('obsidian') ||
+        signal.includes('figma')) {
+      return 'Notes / Docs';
+    }
+    return base;
+  }
+
+  // Decision tag parser matching SmartPromptBuilder.swift
   function parseDecisionAndText(rawText, appName, fallbackText) {
     const lines = rawText.split('\n');
     const firstLine = lines[0] || '';
@@ -110,17 +154,32 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
       const remainingText = lines.slice(1).join('\n').trim();
       const finalOutput = remainingText.length > 0 ? remainingText : rawText;
 
-      let icon = '✓';
       const lowerTag = tag.toLowerCase();
-      if (lowerTag.includes('question')) icon = '⚡';
-      else if (lowerTag.includes('prompt') || lowerTag.includes('task') || lowerTag.includes('spec')) icon = '✨';
+      const isDirectVerbatim = (lowerTag === 'direct' || lowerTag === 'direct transcript');
+      let icon = '✓';
+      if (lowerTag.includes('question') || lowerTag.includes('directive') || isDirectVerbatim) icon = '⚡';
+      else if (
+        lowerTag.includes('prompt') ||
+        lowerTag.includes('task') ||
+        lowerTag.includes('spec') ||
+        lowerTag.includes('debug') ||
+        lowerTag.includes('brief') ||
+        lowerTag.includes('review') ||
+        lowerTag.includes('plan') ||
+        lowerTag.includes('architecture') ||
+        lowerTag.includes('notes')
+      ) icon = '✨';
       else if (lowerTag.includes('chat') || lowerTag.includes('message')) icon = '💬';
       else if (lowerTag.includes('email') || lowerTag.includes('mail') || lowerTag.includes('formal')) icon = '✉️';
+
+      const displayStatus = isDirectVerbatim
+        ? '⚡ Direct • Pasted!'
+        : `${icon} ${appName} • ${tag}`;
 
       return {
         transformedText: finalOutput,
         actionTag: tag,
-        displayStatus: `${icon} ${appName} • ${tag}`
+        displayStatus
       };
     }
     return {
@@ -260,9 +319,9 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
         return {
           hasChangeStyleButton: false,
           hasEditPromptButton: false,
-          badge: 'Single-Model AI',
+          badge: 'Intent-Adaptive',
           isAutonomous: true,
-          guidelinesCount: 4
+          toggleSwitches: ['enableDynamicPersona', 'includeCursorContext']
         };
       } else {
         return {
@@ -279,8 +338,9 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
 
     const smartProps = getCardPropertiesForMode('smart_contextual');
     expect(smartProps.hasChangeStyleButton).toBe(false);
-    expect(smartProps.badge).toBe('Single-Model AI');
-    expect(smartProps.guidelinesCount).toBe(4);
+    expect(smartProps.hasEditPromptButton).toBe(false);
+    expect(smartProps.badge).toBe('Intent-Adaptive');
+    expect(smartProps.toggleSwitches).toHaveLength(2);
 
     const polishProps = getCardPropertiesForMode('polish');
     expect(polishProps.hasChangeStyleButton).toBe(true);
@@ -347,6 +407,53 @@ Yesterday I was checking the database queries, and they were taking too long to 
     expect(parsedTask.displayStatus).toBe('✨ Google Chrome • Structured Prompt');
     expect(parsedTask.transformedText).toContain('**Context & Goal:**');
     expect(parsedTask.transformedText).not.toContain('[DECISION:');
+  });
+
+  test('10. Smart Contextual intent diversity in Antigravity (Agent Directive, Debug Brief, Code Review) avoids Direct substring bug', async () => {
+    const directiveRaw = `[DECISION: Agent Directive]\nRename the buildResult icon helper to resolveActionIcon.`;
+    const parsedDirective = parseDecisionAndText(directiveRaw, 'Antigravity', 'raw');
+    expect(parsedDirective.actionTag).toBe('Agent Directive');
+    expect(parsedDirective.displayStatus).toBe('⚡ Antigravity • Agent Directive');
+    expect(parsedDirective.displayStatus).not.toContain('Pasted!');
+    expect(parsedDirective.transformedText).not.toContain('**Context & Goal:**');
+
+    const debugRaw = `[DECISION: Debug Brief]\n**Role:** Work as a Senior Swift macOS Engineer.\n\n**Symptom & Grounded Context:** Agent Directive contains substring "direct".\n\n**Verification:** Run swift run SvaramUnitTests.`;
+    const parsedDebug = parseDecisionAndText(debugRaw, 'Antigravity', 'raw');
+    expect(parsedDebug.actionTag).toBe('Debug Brief');
+    expect(parsedDebug.displayStatus).toBe('✨ Antigravity • Debug Brief');
+    expect(parsedDebug.transformedText).toContain('**Symptom & Grounded Context:**');
+    expect(parsedDebug.transformedText).not.toContain('**Context & Goal:**');
+
+    const reviewRaw = `[DECISION: Code Review]\n**Role:** Work as a Staff Security Reviewer.\n\n**Review Scope & Context:** Audit XML escaping in SmartPromptBuilder.swift.`;
+    const parsedReview = parseDecisionAndText(reviewRaw, 'Cursor', 'raw');
+    expect(parsedReview.actionTag).toBe('Code Review');
+    expect(parsedReview.displayStatus).toBe('✨ Cursor • Code Review');
+  });
+
+  test('11. Dynamic "Work as this user" persona framing and clean self-correction resolution', async () => {
+    const personaSpec = `[DECISION: Agent Spec]
+**Role:** Work as Priya (Product Manager focused on mobile activation and checkout conversion).
+
+**Objective:** Redesign mobile checkout onboarding using GraphQL instead of REST.
+
+**Requirements & Constraints:**
+- Do NOT break existing Guest Checkout flow.
+
+**Verification:** Validate end-to-end conversion funnel events.`;
+    const parsedPersona = parseDecisionAndText(personaSpec, 'Antigravity', 'raw');
+    expect(parsedPersona.actionTag).toBe('Agent Spec');
+    expect(parsedPersona.displayStatus).toBe('✨ Antigravity • Agent Spec');
+    expect(parsedPersona.transformedText).toContain('**Role:** Work as Priya');
+    expect(parsedPersona.transformedText).not.toContain('wait no REST');
+  });
+
+  test('12. Browser window-title sub-surface routing distinguishes Gmail, GitHub PRs, AI web chats, Slack, and Notion', async () => {
+    expect(effectiveCategory('com.google.Chrome', 'Google Chrome', 'Inbox (4) - Gmail')).toBe('Email');
+    expect(effectiveCategory('com.google.Chrome', 'Google Chrome', 'Harden parser · Pull Request #42 · acme/repo')).toBe('Code / IDE');
+    expect(effectiveCategory('com.apple.Safari', 'Safari', 'Claude - Architecture Review')).toBe('AI Assistant');
+    expect(effectiveCategory('com.google.Chrome', 'Google Chrome', '#eng-alerts | Acme Slack')).toBe('Messaging / Chat');
+    expect(effectiveCategory('company.thebrowser.Browser', 'Arc', 'Release Checklist - Notion')).toBe('Notes / Docs');
+    expect(effectiveCategory('com.google.Chrome', 'Google Chrome', 'New Tab')).toBe('General');
   });
 
 });

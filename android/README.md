@@ -167,9 +167,9 @@ android/
 ## 🛠️ Building and Running
 
 ### Prerequisites
-- Android SDK Platforms 34+ installed
+- Android SDK Platform 35 (`compileSdk = 35`) installed
 - Java Development Kit (JDK) 17+ (e.g. `/opt/homebrew/opt/openjdk@17`)
-- Android device or emulator running Android 8.0 (API 26) through Android 15 (API 35+)
+- Android device or emulator running Android 13 (API 33) through Android 15+ (`minSdk = 33`, `targetSdk = 35`)
 
 ### Command-Line Build
 ```bash

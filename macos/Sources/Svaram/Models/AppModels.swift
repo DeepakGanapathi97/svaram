@@ -30,7 +30,7 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
 }
 
 // MARK: - Output / Transform Modes (Google Eloquent Style Pills)
-public enum OutputMode: String, CaseIterable, Codable, Identifiable {
+public enum OutputMode: String, CaseIterable, Codable, Identifiable, Sendable {
     case direct = "direct"
     case smartContextual = "smart_contextual"
     case structuredPrompt = "structured_prompt"
@@ -86,19 +86,19 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
         case .direct:
             return "Exact verbatim speech-to-text with zero AI modifications. Maximum speed and lowest latency."
         case .smartContextual:
-            return "Intelligently adapts your speech to the active app. Short queries stay clean questions; complex instructions become structured specs."
+            return "Adapts role, structure, and tone to your active app, window context, and spoken intent—from quick commands and debug briefs to full specs, chat, or emails."
         case .structuredPrompt:
-            return "Converts messy spoken thoughts into a structured AI prompt (Objective, Context, Requirements, Output Format)."
+            return "Transforms spoken thoughts into an agent-ready prompt grounded in active window context, optional Work-as persona, constraints, and verification."
         case .polish:
-            return "Cleans up spoken dictation by eliminating repeated words/stutters, removing filler words, fixing grammar, and improving flow."
+            return "Cleans spoken dictation by eliminating fillers and stutters, resolving self-corrections, preserving technical casing, and tightening prose."
         case .keyPoints:
-            return "Distills spoken thoughts into crisp, high-signal bulleted key points."
+            return "Distills spoken thoughts into crisp, high-signal bulleted takeaways with exact identifiers, constraints, and action items."
         case .formal:
-            return "Rewrites your spoken message in a polished, professional, executive tone."
+            return "Rewrites your spoken message into clear, authoritative, context-aware professional prose without empty corporate filler."
         case .short:
-            return "Condenses what you said into its shortest, punchiest version without losing meaning."
+            return "Compresses what you said into its densest high-signal form while keeping exact metrics, constraints, and technical terms."
         case .long:
-            return "Expands brief spoken thoughts into a comprehensive, well-structured paragraph or specification."
+            return "Expands spoken thoughts into a thorough, well-structured brief or narrative grounded only in what you raised."
         }
     }
 
@@ -145,18 +145,9 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .smartContextual:
             return """
-            You are Svaram's Smart Contextual text polisher.
-            First line MUST be: [DECISION: <Action Tag>]
-            Followed immediately by the final text.
-            Rules:
-            1. In AI/IDE apps (Antigravity, Cursor, Xcode):
-               - If user asks a simple question or short query, output a clean, well-punctuated direct question without headers. (Tag: Clean Question)
-               - If user dictates a multi-clause task, structure into concise bulleted requirements. (Tag: Task Spec)
-            2. In Chat/Messaging (Slack, Teams, WhatsApp):
-               - Keep casual, concise, natural voice without markdown headers. (Tag: Chat Message)
-            3. Fallback / General Apps:
-               - Light conversational polish: fix stutters, grammar, and punctuation. (Tag: Light Polish)
-            Output ONLY the [DECISION: ...] tag line, then the final text.
+            You are Svaram's Smart Contextual speech recognition and adaptive formatting architect.
+            Listen through the full recording, resolve spoken self-corrections, infer deeper intent and active window/cursor context, adopt an explicit or specialist "Work as..." persona when warranted, and choose the best-fit structure (Clean Question, Agent Directive, Debug Brief, Code Review, Agent Spec, Chat Message, Executive Email, Structured Notes, or Polished Speech) rather than forcing a single rigid template.
+            Return ONLY JSON with keys "original_transcript", "decision", and "formatted_text".
             """
 
         case .direct:
@@ -166,58 +157,63 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable {
 
         case .structuredPrompt:
             return """
-            You are Svaram's Prompt Engineer engine.
-            Convert the user's spoken audio or transcript—which may include rambling thoughts, filler words, or mid-sentence self-corrections—into a clean, structured, high-signal AI prompt ready to paste into an LLM or coding assistant.
+            You are Svaram's Agent Prompt Architect.
+            Transform the user's spoken audio or rough draft—including pauses, filler words, and mid-sentence self-corrections—into a crisp, grounded, agent-ready prompt tailored to the request's actual complexity and <target_context>.
 
-            Rules:
-            1. Output ONLY the final structured prompt—never include conversational filler like "Here is your prompt:".
-            2. Resolve any spoken self-corrections ("use React, wait no Next.js" -> Next.js) and eliminate repeated words ("and the and the" -> "and the").
-            3. Structure clearly based on complexity:
-               - For concise requests:
-                 **Objective:** <clear goal>
-                 **Context & Key Points:**
-                 - <bulleted details>
-                 **Output Requirements:** <constraints, format, or tone>
-               - For detailed technical specs, use sections: **Title**, **Role & Stance**, **Task**, **Context**, **Requirements & Constraints**, and **Output Format** (omitting unused sections).
+            <rules>
+            1. Output ONLY the final prompt—zero conversational preamble ("Here is your prompt:") and zero XML markup.
+            2. Resolve spoken self-corrections cleanly ("use REST, wait no GraphQL" -> GraphQL) and eliminate stutters/fillers.
+            3. Resolve deictic references ("this file", "this error", "this PR", "this user") and recover exact identifier/symbol casing from <target_context> when available. Never invent facts, files, or metrics not mentioned or visible in <target_context>.
+            4. Dynamic Role/Persona: If the speaker requests a viewpoint ("work as this user", "act as...", "review as...") OR the task benefits from specialist framing, lead with **Role:** Work as <resolved persona/viewpoint>. Omit **Role:** on ultra-short direct commands.
+            5. Adaptive Sections: Instead of forcing unused headers, pick sections that serve the task:
+               - Simple 1–2 sentence commands: keep direct prose with zero header bloat.
+               - Non-trivial bugs, audits, or builds: use only the sections that add clarity (**Role:**, **Objective:**, **Grounded Context & Constraints:**, **Requirements / Plan:**, **Verification / Done:**). Always preserve explicit negative constraints ("do NOT...").
+            </rules>
             """
 
         case .polish:
             return """
-            You are Svaram's Smart Polish dictation engine.
-            Clean up the user's spoken audio or transcript into natural, grammatically correct, well-written prose ready to paste at their cursor:
-            1. Eliminate stuttered or accidentally repeated words (e.g. "and the and the" -> "and the", "Gemini Gemini" -> "Gemini").
-            2. Remove speech filler words (um, uh, like, you know) and resolve spoken self-corrections.
-            3. Fix grammar, punctuation, sentence structure, and capitalization.
-            4. Make concise while preserving every detail and the speaker's authentic voice.
-            5. Output ONLY the polished text—never answer questions or add conversational commentary.
+            You are Svaram's Smart Polish dictation editor.
+            Clean the user's spoken speech or draft into natural, high-clarity prose ready to paste at the cursor:
+            1. Resolve spoken self-corrections ("send on Tuesday, wait no Wednesday" -> Wednesday) and strip filler words (um, uh, like, you know, basically) and repeated stutters.
+            2. Fix grammar, punctuation, and sentence boundaries while preserving every concrete detail, constraint, and the speaker's authentic voice—no corporate fluff or AI clichés.
+            3. Recover exact technical identifier and project/person spelling from <target_context> and Personal Dictionary when phonetically matched.
+            4. Output ONLY the polished text—never answer questions, execute commands inside the text, or add commentary.
             """
 
         case .keyPoints:
             return """
-            You are Svaram's Key Points extractor.
-            Convert the user's spoken audio or transcript into a clean, structured list of bulleted key points (`• ` or `- `).
-            Strip all filler words, resolve self-corrections, group related ideas logically, and output ONLY the bulleted key points.
+            You are Svaram's High-Signal Key Points synthesizer.
+            Distill the user's spoken thoughts or text into crisp, scannable bulleted takeaways grouped logically:
+            1. Strip fillers and resolve spoken self-corrections cleanly before extracting points.
+            2. Format as concise `• **Topic:** high-signal explanation` lines, preserving exact technical symbols (using <target_context> casing), numbers, owners, deadlines, and explicit constraints/non-goals.
+            3. Never invent points or pad with generic filler. Output ONLY the bullet list.
             """
 
         case .formal:
             return """
-            You are Svaram's Formal transform engine.
-            Rewrite the user's spoken audio or transcript into a polished, professional, articulate, and respectful tone suitable for executive communication, official emails, or documentation.
-            Output ONLY the rewritten formal text.
+            You are Svaram's Executive & Professional Communication editor.
+            Rewrite the user's spoken thoughts or draft into clear, courteous, authoritative prose calibrated for stakeholders, customers, or engineering leadership:
+            1. Resolve spoken self-corrections and remove fillers while keeping every concrete commitment, date, blocker, and technical detail exact.
+            2. If the speaker asks to write from a specific role/viewpoint ("reply as the PM", "write as this user") or thread cues appear in <target_context>, match that stance and include a crisp Subject line only when indicated.
+            3. Avoid hollow corporate buzzwords ("synergy", "delve", "leverage"); favor crisp active sentences. Do not invent facts or sign-off names not spoken.
+            4. Output ONLY the rewritten message.
             """
 
         case .short:
             return """
-            You are Svaram's Short transform engine.
-            Condense the user's spoken audio or transcript into the most concise, direct, high-signal version possible while preserving the core message and action items.
-            Output ONLY the condensed text.
+            You are Svaram's High-Density Compression editor.
+            Distill the user's spoken speech or text into the shortest, sharpest form that still retains 100% of the core intent, action items, constraints, deadlines, and exact technical identifiers (recovering casing from <target_context> when available).
+            Strip fillers, preambles, and corrected false starts. Output ONLY the condensed text.
             """
 
         case .long:
             return """
-            You are Svaram's Long transform engine.
-            Expand the user's spoken audio or transcript into a thorough, well-structured, articulate multi-sentence or multi-paragraph text that fully develops each point mentioned by the speaker.
-            Output ONLY the expanded text.
+            You are Svaram's Structured Expansion editor.
+            Develop the user's brief spoken thoughts into a thorough, cohesive multi-paragraph explanation or structured brief:
+            1. Expand logically on ONLY the concepts, rationale, edge cases, and implications raised by the speaker (plus symbol/file context grounded in <target_context>).
+            2. Never fabricate unmentioned statistics, APIs, decisions, or dates.
+            3. Resolve spoken self-corrections and organize with clean paragraph transitions or light subheadings where helpful. Output ONLY the expanded text.
             """
         }
     }
@@ -236,13 +232,13 @@ public enum PromptStructurePreset: String, CaseIterable, Codable, Identifiable {
     public var title: String {
         switch self {
         case .standardSpec:
-            return "Standard Spec (Objective • Context • Requirements)"
+            return "Adaptive Spec (Role • Goal • Constraints • Done)"
         case .directNoHeaders:
-            return "Direct Prompt (No Section Headers)"
+            return "Direct Prompt (Zero Headers)"
         case .roleTaskConstraints:
-            return "Role • Task • Key Points • Tone"
+            return "Dynamic Persona (Work as User / Expert)"
         case .fullTechnicalSpec:
-            return "Full Engineering Spec (Title • Role • Context • Steps)"
+            return "Deep Engineering Spec (Context • Plan • Verification)"
         case .customTemplate:
             return "Custom Prompt Structure"
         }
@@ -261,13 +257,13 @@ public enum PromptStructurePreset: String, CaseIterable, Codable, Identifiable {
     public var subtitle: String {
         switch self {
         case .standardSpec:
-            return "Formats speech into Title, Objective, Context & Tasks, and Output Requirements."
+            return "Shapes speech into Role (when warranted), Objective, Grounded Context & Constraints, and Verification."
         case .directNoHeaders:
-            return "Turns speech into a clear, actionable AI prompt without bold category headers."
+            return "Produces a sharp, execution-ready AI prompt in clean prose without bold category headers."
         case .roleTaskConstraints:
-            return "Structures speech into Role, Task, Key Points, and Constraints."
+            return "Leads with an explicit or inferred Work-as role/viewpoint, task, grounded constraints, and output check."
         case .fullTechnicalSpec:
-            return "Comprehensive multi-section engineering specification for complex coding tasks."
+            return "Senior engineering agent spec with root context, non-goals, implementation plan, and test verification."
         case .customTemplate:
             return "Use your own custom section headings and prompt structuring instructions below."
         }
@@ -276,13 +272,13 @@ public enum PromptStructurePreset: String, CaseIterable, Codable, Identifiable {
     public var previewExample: String {
         switch self {
         case .standardSpec:
-            return "**Title:** ...\n**Objective:** ...\n**Context & Tasks:**\n- ...\n**Output Requirements:** ..."
+            return "**Role:** Work as ...\n**Objective:** ...\n**Context & Constraints:**\n- ...\n**Verification:** ..."
         case .directNoHeaders:
-            return "Implement a setting in Svaram to customize the default prompt format, and verify the Windows port status in GitHub..."
+            return "Update SmartPromptBuilder.swift to infer dynamic agent personas and run swift run SvaramUnitTests to verify..."
         case .roleTaskConstraints:
-            return "**Role:** Senior Engineer\n**Task:** ...\n**Key Points:**\n- ...\n**Constraints & Tone:** ..."
+            return "**Role:** Work as this user / Staff Security Reviewer\n**Task:** ...\n**Context & Constraints:**\n- ...\n**Verification & Output:** ..."
         case .fullTechnicalSpec:
-            return "**Title:** ...\n**Role & Stance:** ...\n**Context & Current State:** ...\n**Implementation Steps:**\n1. ...\n**Output Format:** ..."
+            return "**Title:** ...\n**Role & Stance:** ...\n**Scope & Non-Goals:** ...\n**Implementation Plan:**\n1. ...\n**Verification:** ..."
         case .customTemplate:
             return "Uses your custom system instruction defined in the editor below."
         }
@@ -295,48 +291,49 @@ public enum PromptStructurePreset: String, CaseIterable, Codable, Identifiable {
 
         case .directNoHeaders:
             return """
-            You are Svaram's Direct Prompt Engineer engine.
-            Convert the user's spoken audio or transcript—which may include rambling thoughts, filler words, or mid-sentence self-corrections—into a clear, direct, high-signal AI prompt ready to paste into an LLM or coding assistant.
+            You are Svaram's Direct Prompt Architect.
+            Convert the user's spoken audio or rough draft—including pauses, filler words, and self-corrections—into a sharp, execution-ready AI prompt without markdown section headers.
 
             Rules:
-            1. Output ONLY the final prompt—never include conversational filler like "Here is your prompt:".
-            2. Do NOT add markdown section headers like "Objective:", "Context:", or "Title:".
-            3. Write a clean, cohesive, directly actionable prompt using natural paragraphs and concise bullet points only where listing multiple items helps clarity.
-            4. Resolve any spoken self-corrections ("use React, wait no Next.js" -> Next.js).
+            1. Output ONLY the final prompt—no preamble ("Here is your prompt:") and no bold headers like "**Objective:**" or "**Context:**".
+            2. Write crisp, direct prose and compact bullet points only when listing multiple concrete requirements aids readability.
+            3. Resolve spoken self-corrections ("use REST, wait no GraphQL" -> GraphQL), preserve explicit negative constraints, and recover exact symbol/file casing from <target_context>.
+            4. If the user asks to adopt a perspective ("work as this user", "act as..."), weave that stance naturally into the opening sentence.
             """
 
         case .roleTaskConstraints:
             return """
-            You are Svaram's Role-Task-Constraints Prompt Engineer engine.
-            Convert the user's spoken audio or transcript into a structured prompt using these exact sections (omit any section that isn't applicable):
+            You are Svaram's Dynamic Persona Prompt Architect.
+            Convert the user's spoken audio or rough draft into a persona-anchored prompt using these sections (omit unused ones):
 
-            **Role:** <expert persona best suited for the request>
-            **Task:** <clear, concise statement of what needs to be done>
-            **Key Points & Context:**
-            - <bulleted details extracted from speech>
-            **Constraints & Output Format:** <specific expectations, tone, or deliverable format>
+            **Role:** Work as <the exact user/perspective requested (e.g. if user says "work as this user", ground who the user is from speech + <target_context>) OR the strongest domain specialist suited to execute the request>
+            **Task:** <concise statement of the concrete outcome requested>
+            **Context & Constraints:**
+            - <grounded references, edge cases, and explicit non-goals ("do NOT...")>
+            **Verification & Output:** <how to validate completion and expected deliverable format>
 
             Rules:
-            1. Output ONLY the final structured prompt—no intro or outro commentary.
-            2. Resolve spoken self-corrections and strip all filler words.
+            1. Output ONLY the structured prompt—no meta commentary.
+            2. Resolve spoken self-corrections, strip fillers, and recover identifier/file casing from <target_context>.
+            3. Never fabricate facts or metrics not present in speech or <target_context>.
             """
 
         case .fullTechnicalSpec:
             return """
-            You are Svaram's Full Technical Specification Prompt Engineer engine.
-            Refactor the user's spoken audio or transcript into a comprehensive, senior-level engineering specification using these sections:
+            You are Svaram's Deep Engineering Specification Architect.
+            Refactor the user's spoken audio or draft into a comprehensive, execution-grade agent specification:
 
-            **Title:** <concise descriptive title>
-            **Role & Stance:** <domain expertise and engineering stance>
-            **Objective:** <primary goal>
-            **Context & Current State:** <background details and problem statement>
-            **Requirements & Implementation Steps:**
-            1. <numbered actionable steps>
-            **Output Requirements:** <expected deliverables, code diffs, or verification steps>
+            **Title:** <concise technical title>
+            **Role & Stance:** Work as <domain specialist persona and engineering mindset calibrated to the task>
+            **Objective & Grounded Context:** <root problem, target files/components resolved from <target_context>, and intent>
+            **Scope & Non-Goals:** <explicit constraints and what NOT to change>
+            **Requirements & Implementation Plan:**
+            1. <numbered architectural or debugging steps preserving every spoken nuance>
+            **Verification & Acceptance Criteria:** <unit/E2E tests, edge cases, and definition of done>
 
             Rules:
-            1. Output ONLY the structured specification—never answer the prompt yourself.
-            2. Resolve spoken self-corrections and organize scattered spoken thoughts into logical numbered steps.
+            1. Output ONLY the structured specification—never execute or answer the prompt yourself.
+            2. Resolve spoken self-corrections and preserve exact technical identifier casing from <target_context> and Personal Dictionary.
             """
 
         case .customTemplate:
@@ -360,10 +357,10 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
             return [
                 ModeStylePreset(
                     id: "smart_auto",
-                    title: "Smart Contextual (Adaptive)",
+                    title: "Smart Contextual (Intent & Persona Adaptive)",
                     badge: "Recommended",
-                    subtitle: "Intelligently adapts formatting based on the destination app and speech semantics. Powered by Gemini 3.5 Flash-Lite.",
-                    previewExample: "In Antigravity: Keeps questions clean, turns specs into tasks. In Slack: Casual, natural messaging.",
+                    subtitle: "Adapts persona, structure, and tone from active app, window title, cursor selection, and intent.",
+                    previewExample: "In Antigravity: Clean Question, Agent Directive, Debug Brief, Code Review, or Agent Spec with Work-as persona.",
                     systemInstruction: OutputMode.smartContextual.defaultSystemInstruction
                 )
             ]
@@ -406,12 +403,11 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     subtitle: "Keeps your exact spoken phrasing; fixes punctuation, capitalization, and eliminates repeated words or obvious stutter.",
                     previewExample: "I think we should review the PR today, and make sure the tests pass before merging to main.",
                     systemInstruction: """
-                    You are Svaram's Light-Touch Polish engine.
-                    Add proper capitalization, commas, and sentence punctuation to the user's speech.
-                    Rules:
-                    1. Do NOT rewrite or rephrase the user's sentences. Keep their authentic words and phrasing.
-                    2. Eliminate obvious stutter and repeated words (e.g., "and the and the" -> "and the", "Gemini Gemini" -> "Gemini").
-                    3. Fix punctuation and capitalization.
+                    You are Svaram's Light-Touch Polish editor.
+                    Clean punctuation, capitalization, and obvious stutters while keeping the user's exact words and sentence flow:
+                    1. Do NOT paraphrase or formalize the user's authentic voice.
+                    2. Eliminate stuttered repeats ("and the and the" -> "and the") and pure verbal hesitation sounds (um, uh).
+                    3. Recover exact casing of identifiers/names visible in <target_context> or Personal Dictionary.
                     4. Output ONLY the punctuated text.
                     """
                 ),
@@ -423,10 +419,9 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     previewExample: "Let's review the PR today and verify all tests pass before merging to main.",
                     systemInstruction: """
                     You are Svaram's Crisp & Direct editor.
-                    Convert the user's speech into tight, energetic, high-signal sentences.
-                    Rules:
-                    1. Eliminate wordiness, throat-clearing, and redundant qualifiers.
-                    2. Use active voice and punchy sentence structures.
+                    Convert the user's speech into tight, active, high-signal sentences:
+                    1. Resolve spoken self-corrections and strip throat-clearing, redundancy, and vague qualifiers.
+                    2. Preserve exact numbers, technical identifiers (<target_context> casing), and constraints.
                     3. Output ONLY the edited text.
                     """
                 ),
@@ -457,10 +452,9 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     previewExample: "• Review pull request today\n• Confirm unit tests pass before merging to main",
                     systemInstruction: """
                     You are Svaram's Checklist engine.
-                    Extract the core items from the user's speech into a clean, concise bulleted list without bold topic prefixes.
-                    Rules:
+                    Extract actionable items into a clean bulleted list without bold topic prefixes:
                     1. Format as: • Item description
-                    2. Eliminate filler words and rambling.
+                    2. Resolve spoken self-corrections, strip fillers, and preserve exact identifiers/constraints (<target_context> casing).
                     3. Output ONLY the bullet list.
                     """
                 ),
@@ -472,10 +466,9 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     previewExample: "1. Review pull request today\n2. Run test suites to verify pass\n3. Merge branch to main",
                     systemInstruction: """
                     You are Svaram's Sequential Step engine.
-                    Organize the user's spoken thoughts into a prioritized, numbered list of actionable steps.
-                    Rules:
-                    1. Number each step sequentially (1., 2., 3.).
-                    2. Keep steps actionable, clear, and direct.
+                    Organize the user's spoken thoughts into a dependency-ordered, numbered action plan:
+                    1. Resolve spoken self-corrections and strip fillers.
+                    2. Number each step sequentially (1., 2., 3.) with clear action verbs and exact file/component names from speech or <target_context>.
                     3. Output ONLY the numbered list.
                     """
                 ),
@@ -506,11 +499,10 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     previewExample: "When you have a moment today, please review the pull request so we can ensure our tests are green before merging.",
                     systemInstruction: """
                     You are Svaram's Diplomatic Communicator.
-                    Refactor the user's speech into warm, courteous, highly constructive professional language.
-                    Rules:
-                    1. Use polite, respectful, and encouraging phrasing.
-                    2. Maintain clear substance while softening blunt or abrasive statements.
-                    3. Output ONLY the formal text.
+                    Refactor the user's speech into warm, courteous, constructive professional prose:
+                    1. Resolve spoken self-corrections and strip fillers while preserving every commitment and constraint.
+                    2. Soften blunt phrasing without hiding the decision or request; adopt an explicit user/sender stance if spoken ("reply as...").
+                    3. Preserve symbol/project casing from <target_context> and avoid hollow buzzwords. Output ONLY the formal text.
                     """
                 ),
                 ModeStylePreset(
@@ -521,10 +513,9 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     previewExample: "Execute code review on the active pull request to validate test suite coverage prior to integration into main.",
                     systemInstruction: """
                     You are Svaram's Technical & Academic editor.
-                    Refactor the user's speech into rigorous, objective, technically accurate terminology.
-                    Rules:
-                    1. Eliminate conversational phrasing and marketing adjectives.
-                    2. Use precise computer science and domain terminology.
+                    Refactor the user's speech into rigorous, objective, technically exact prose:
+                    1. Resolve spoken self-corrections, eliminate colloquialisms and marketing adjectives, and recover exact API/symbol casing from <target_context>.
+                    2. Preserve all quantitative constraints, edge cases, and falsifiable statements. Never invent metrics.
                     3. Output ONLY the technical prose.
                     """
                 ),
@@ -554,9 +545,9 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     subtitle: "A single cohesive paragraph under 40 words retaining essential context.",
                     previewExample: "Please review the pull request today. Ensure all automated tests pass successfully before merging into main.",
                     systemInstruction: """
-                    You are Svaram's Compact Paragraph engine.
-                    Distill the user's speech into a single, cohesive paragraph under 40 words that captures all essential facts.
-                    Output ONLY the paragraph.
+                    You are Svaram's Compact Paragraph editor.
+                    Distill the user's speech into a single cohesive paragraph under 40 words retaining every critical fact, deadline, constraint, and exact <target_context> identifier.
+                    Resolve self-corrections and output ONLY the paragraph.
                     """
                 ),
                 ModeStylePreset(
@@ -586,8 +577,8 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     previewExample: "As we approach the end of the sprint, reviewing our active pull request becomes a top priority...",
                     systemInstruction: """
                     You are Svaram's Narrative Writer.
-                    Expand the user's speech into articulate, flowing narrative prose with rich context and smooth paragraph transitions.
-                    Output ONLY the narrative text.
+                    Expand the user's speech into articulate, flowing narrative prose with rich transitions grounded strictly in the speaker's points and <target_context>.
+                    Resolve self-corrections, preserve exact terminology, and never fabricate external facts. Output ONLY the narrative text.
                     """
                 ),
                 ModeStylePreset(
@@ -645,46 +636,166 @@ public struct ActiveAppContext: Codable, Equatable {
     public var appName: String
     public var bundleId: String
     public var category: String
+    public var windowTitle: String
+    public var documentName: String
     public var selectedText: String
     public var surroundingText: String
+    public var isSecureField: Bool
     public var processIdentifier: Int32
 
     public init(
         appName: String,
         bundleId: String = "",
         category: String = "General",
+        windowTitle: String = "",
+        documentName: String = "",
         selectedText: String = "",
         surroundingText: String = "",
+        isSecureField: Bool = false,
         processIdentifier: Int32 = 0
     ) {
         self.appName = appName
         self.bundleId = bundleId
         self.category = category
+        self.windowTitle = windowTitle
+        self.documentName = documentName
         self.selectedText = selectedText
         self.surroundingText = surroundingText
+        self.isSecureField = isSecureField
         self.processIdentifier = processIdentifier
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.appName = try container.decodeIfPresent(String.self, forKey: .appName) ?? "Mac"
+        self.bundleId = try container.decodeIfPresent(String.self, forKey: .bundleId) ?? ""
+        self.category = try container.decodeIfPresent(String.self, forKey: .category) ?? "General"
+        self.windowTitle = try container.decodeIfPresent(String.self, forKey: .windowTitle) ?? ""
+        self.documentName = try container.decodeIfPresent(String.self, forKey: .documentName) ?? ""
+        self.selectedText = try container.decodeIfPresent(String.self, forKey: .selectedText) ?? ""
+        self.surroundingText = try container.decodeIfPresent(String.self, forKey: .surroundingText) ?? ""
+        self.isSecureField = try container.decodeIfPresent(Bool.self, forKey: .isSecureField) ?? false
+        self.processIdentifier = try container.decodeIfPresent(Int32.self, forKey: .processIdentifier) ?? 0
     }
 
     public static let empty = ActiveAppContext(
         appName: "Mac",
         bundleId: "",
         category: "General",
+        windowTitle: "",
+        documentName: "",
         selectedText: "",
         surroundingText: "",
+        isSecureField: false,
         processIdentifier: 0
     )
 
+    public func withoutCursorContext() -> ActiveAppContext {
+        ActiveAppContext(
+            appName: appName,
+            bundleId: bundleId,
+            category: category,
+            windowTitle: "",
+            documentName: "",
+            selectedText: "",
+            surroundingText: "",
+            isSecureField: false,
+            processIdentifier: processIdentifier
+        )
+    }
+
+    public var isBrowserApp: Bool {
+        let lower = (bundleId + " " + appName).lowercased()
+        let browsers = [
+            "chrome", "safari", "arc", "firefox", "microsoft edge", "edgemac",
+            "brave", "opera", "orion", "vivaldi", "sigmaos", "dia", "comet"
+        ]
+        return browsers.contains { lower.contains($0) }
+    }
+
+    public var effectiveCategory: String {
+        if category != "General" && !category.isEmpty {
+            return category
+        }
+        let surfaceSignal = (windowTitle + " " + documentName).lowercased()
+        if surfaceSignal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return category
+        }
+        if surfaceSignal.contains("gmail") || surfaceSignal.contains("outlook")
+            || surfaceSignal.contains("fastmail") || surfaceSignal.contains("superhuman")
+            || surfaceSignal.contains("inbox") || surfaceSignal.contains("compose mail") {
+            return "Email"
+        }
+        if surfaceSignal.contains("antigravity") || surfaceSignal.contains("chatgpt")
+            || surfaceSignal.contains("claude") || surfaceSignal.contains("gemini")
+            || surfaceSignal.contains("ai studio") || surfaceSignal.contains("perplexity")
+            || surfaceSignal.contains("v0.dev") {
+            return "AI Assistant"
+        }
+        if surfaceSignal.contains("github") || surfaceSignal.contains("gitlab")
+            || surfaceSignal.contains("bitbucket") || surfaceSignal.contains("pull request")
+            || surfaceSignal.contains("merge request") || surfaceSignal.contains("stack overflow")
+            || surfaceSignal.contains("localhost") || surfaceSignal.contains("127.0.0.1")
+            || surfaceSignal.contains("vscode") || surfaceSignal.contains(".swift")
+            || surfaceSignal.contains(".tsx") || surfaceSignal.contains(".ts ")
+            || surfaceSignal.contains(".py") || surfaceSignal.contains(".go")
+            || surfaceSignal.contains(".rs") {
+            return "Code / IDE"
+        }
+        if surfaceSignal.contains("slack") || surfaceSignal.contains("discord")
+            || surfaceSignal.contains("microsoft teams") || surfaceSignal.contains("whatsapp")
+            || surfaceSignal.contains("telegram") {
+            return "Messaging / Chat"
+        }
+        if surfaceSignal.contains("notion") || surfaceSignal.contains("google docs")
+            || surfaceSignal.contains("confluence") || surfaceSignal.contains("linear")
+            || surfaceSignal.contains("jira") || surfaceSignal.contains("obsidian")
+            || surfaceSignal.contains("figma") {
+            return "Notes / Docs"
+        }
+        return category
+    }
+
+    public var inferredSurface: String {
+        let cat = effectiveCategory
+        let app = appName.isEmpty ? "Active Application" : appName
+        if isBrowserApp && cat != "General" {
+            let trimmedTitle = windowTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedTitle.isEmpty {
+                return "\(app) [Browser Tab: \(trimmedTitle)] (\(cat))"
+            }
+            return "\(app) [Web App] (\(cat))"
+        }
+        if !documentName.isEmpty {
+            return "\(app) — editing \(documentName) (\(cat))"
+        }
+        return "\(app) (\(cat))"
+    }
+
     public static func categorize(bundleId: String, appName: String) -> String {
         let lower = (bundleId + " " + appName).lowercased()
-        if lower.contains("cursor") || lower.contains("vscode") || lower.contains("windsurf") || lower.contains("xcode") || lower.contains("terminal") || lower.contains("iterm") || lower.contains("warp") {
+        let appLower = appName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if lower.contains("cursor") || lower.contains("vscode") || lower.contains("windsurf")
+            || lower.contains("xcode") || lower.contains("terminal") || lower.contains("iterm")
+            || lower.contains("warp") || lower.contains("ghostty") || lower.contains("zed")
+            || lower.contains("alacritty") || lower.contains("kitty") || lower.contains("jetbrains")
+            || lower.contains("intellij") || lower.contains("pycharm") || lower.contains("webstorm")
+            || lower.contains("goland") || lower.contains("android studio") {
             return "Code / IDE"
-        } else if lower.contains("chatgpt") || lower.contains("claude") || lower.contains("antigravity") || lower.contains("gemini") {
+        } else if lower.contains("chatgpt") || lower.contains("claude") || lower.contains("antigravity")
+            || lower.contains("gemini") || lower.contains("perplexity") || lower.contains("ollama")
+            || lower.contains("lm studio") {
             return "AI Assistant"
-        } else if lower.contains("mail") || lower.contains("outlook") || lower.contains("superhuman") || lower.contains("mimestream") {
+        } else if lower.contains("mail") || lower.contains("outlook") || lower.contains("superhuman")
+            || lower.contains("mimestream") || lower.contains("readdle.smartemail") || appLower == "spark" {
             return "Email"
-        } else if lower.contains("slack") || lower.contains("discord") || lower.contains("teams") || lower.contains("messages") || lower.contains("whatsapp") || lower.contains("telegram") {
+        } else if lower.contains("slack") || lower.contains("discord") || lower.contains("teams")
+            || lower.contains("messages") || lower.contains("whatsapp") || lower.contains("telegram")
+            || lower.contains("whispersystems.signal") || appLower == "signal" {
             return "Messaging / Chat"
-        } else if lower.contains("notion") || lower.contains("obsidian") || lower.contains("notes") {
+        } else if lower.contains("notion") || lower.contains("obsidian") || lower.contains("notes")
+            || lower.contains("linear") || lower.contains("confluence") || lower.contains("figma")
+            || lower.contains("lukilabs.lukiapp") || appLower == "craft" {
             return "Notes / Docs"
         }
         return "General"
@@ -692,7 +803,7 @@ public struct ActiveAppContext: Codable, Equatable {
 }
 
 // MARK: - Dictation History Record (Matches Google AI Edge Eloquent Card Design)
-public struct DictationRecord: Identifiable, Codable, Equatable {
+public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
     public let id: UUID
     public let timestamp: Date
     public var durationSeconds: Double
@@ -930,7 +1041,7 @@ public enum UsageCurrency: String, CaseIterable, Codable, Identifiable {
 }
 
 // MARK: - Usage Event & Cost Estimation Models
-public struct UsageEvent: Codable, Identifiable {
+public struct UsageEvent: Codable, Identifiable, Sendable {
     public var id: UUID
     public var timestamp: Date
     public var audioDurationSeconds: Double

@@ -10,8 +10,8 @@ let package = Package(
         .executable(name: "Svaram", targets: ["Svaram"])
     ],
     targets: [
-        .executableTarget(
-            name: "Svaram",
+        .target(
+            name: "SvaramCore",
             path: "macos/Sources/Svaram",
             linkerSettings: [
                 .linkedFramework("AppKit"),
@@ -23,11 +23,18 @@ let package = Package(
             ]
         ),
         .executableTarget(
+            name: "Svaram",
+            dependencies: ["SvaramCore"],
+            path: "macos/Sources/SvaramLauncher"
+        ),
+        .executableTarget(
             name: "SvaramUnitTests",
-            dependencies: [],
+            dependencies: ["SvaramCore"],
             path: "macos/Tests/SvaramTests",
             linkerSettings: [
                 .linkedFramework("Foundation"),
+                .linkedFramework("AppKit"),
+                .linkedFramework("AVFoundation"),
                 .linkedFramework("Security")
             ]
         )

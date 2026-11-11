@@ -164,7 +164,7 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                 )
 
                 Text(
-                    text = "Svaram is 100% free and open-source. Connect your Google AI Studio key directly. Your key is stored securely in hardware Keystore and never sent to any third party.",
+                    text = "Connect your Google AI Studio key directly. No Svaram subscription is required. Your key is stored securely in hardware Keystore and never sent to any third party or Svaram server.",
                     color = colors.textSecondary,
                     fontSize = 12.sp,
                     lineHeight = 17.sp

@@ -44,6 +44,13 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         refreshPermissionStatus()
     }
 
+    public init(checkPermissions: Bool) {
+        super.init()
+        if checkPermissions {
+            refreshPermissionStatus()
+        }
+    }
+
     public func refreshPermissionStatus() {
         let status = AVCaptureDevice.authorizationStatus(for: .audio)
         self.micPermissionGranted = (status == .authorized)
@@ -92,6 +99,8 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         let recorder = try AVAudioRecorder(url: fileURL, settings: settings)
         recorder.isMeteringEnabled = true
         guard recorder.prepareToRecord(), recorder.record() else {
+            try? FileManager.default.removeItem(at: fileURL)
+            self.currentFileURL = nil
             throw NSError(
                 domain: "AudioCaptureService",
                 code: -1,
@@ -148,12 +157,51 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         )
     }
 
+    /// Walks RIFF/WAVE subchunks starting at byte offset 12 to accurately locate the "data" chunk header.
+    nonisolated private static func findDataChunk(in wavData: Data) -> (sizeOffset: Int, payloadOffset: Int, payloadSize: Int)? {
+        guard wavData.count >= 44 else { return nil }
+        guard wavData.subdata(in: 0..<4) == Data("RIFF".utf8),
+              wavData.subdata(in: 8..<12) == Data("WAVE".utf8) else {
+            return nil
+        }
+
+        let dataTag = Data("data".utf8)
+        var offset = 12
+        while offset + 8 <= wavData.count {
+            let chunkId = wavData.subdata(in: offset..<(offset + 4))
+            let b0 = UInt32(wavData[offset + 4])
+            let b1 = UInt32(wavData[offset + 5]) << 8
+            let b2 = UInt32(wavData[offset + 6]) << 16
+            let b3 = UInt32(wavData[offset + 7]) << 24
+            let chunkSize = Int(b0 | b1 | b2 | b3)
+
+            if chunkId == dataTag {
+                return (sizeOffset: offset + 4, payloadOffset: offset + 8, payloadSize: chunkSize)
+            }
+
+            let paddedSize = chunkSize + (chunkSize & 1)
+            let nextOffset = offset + 8 + paddedSize
+            guard nextOffset > offset, nextOffset <= wavData.count else { break }
+            offset = nextOffset
+        }
+
+        // Fallback search after RIFF/WAVE header if subchunk size was malformed
+        if let dataRange = wavData.range(of: dataTag, options: [], in: 12..<wavData.count),
+           dataRange.upperBound + 4 <= wavData.count {
+            let sizeOffset = dataRange.upperBound
+            let payloadOffset = sizeOffset + 4
+            return (sizeOffset: sizeOffset, payloadOffset: payloadOffset, payloadSize: wavData.count - payloadOffset)
+        }
+        return nil
+    }
+
     /// Appends trailing silence frames to the PCM WAV buffer to prevent the speech decoder from clipping trailing phonemes.
     nonisolated public static func appendTrailingSilence(to wavData: Data, seconds: Double = 0.25) -> Data {
-        guard wavData.count >= 44 else { return wavData }
+        guard wavData.count >= 44, seconds > 0 else { return wavData }
         let sampleRate: Double = 16000.0
         let bytesPerSample = 2 // 16-bit mono
         let silenceBytesCount = Int(sampleRate * Double(bytesPerSample) * seconds)
+        guard silenceBytesCount > 0 else { return wavData }
         let silenceData = Data(repeating: 0, count: silenceBytesCount)
 
         var extended = wavData
@@ -164,14 +212,11 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         let riffBytes = withUnsafeBytes(of: &riffChunkSize) { Data($0) }
         extended.replaceSubrange(4..<8, with: riffBytes)
 
-        // Find "data" subchunk header and update its length
-        if let dataRange = extended.range(of: Data("data".utf8)) {
-            let lengthOffset = dataRange.upperBound
-            if lengthOffset + 4 <= extended.count {
-                var dataSize = UInt32(extended.count - lengthOffset - 4).littleEndian
-                let sizeBytes = withUnsafeBytes(of: &dataSize) { Data($0) }
-                extended.replaceSubrange(lengthOffset..<(lengthOffset + 4), with: sizeBytes)
-            }
+        // Locate "data" subchunk via RIFF chunk walk and update its length
+        if let dataChunk = findDataChunk(in: extended) {
+            var dataSize = UInt32(extended.count - dataChunk.payloadOffset).littleEndian
+            let sizeBytes = withUnsafeBytes(of: &dataSize) { Data($0) }
+            extended.replaceSubrange(dataChunk.sizeOffset..<(dataChunk.sizeOffset + 4), with: sizeBytes)
         }
 
         return extended
@@ -181,34 +226,42 @@ public final class AudioCaptureService: NSObject, ObservableObject {
     nonisolated public static func hasAudibleSpeech(in wavData: Data) -> Bool {
         guard wavData.count > 44 else { return false }
 
-        var dataStart = 44
-        if let dataRange = wavData.range(of: Data("data".utf8)) {
-            dataStart = dataRange.upperBound + 4
+        let dataStart: Int
+        let dataEnd: Int
+        if let dataChunk = findDataChunk(in: wavData) {
+            dataStart = dataChunk.payloadOffset
+            let expectedEnd = dataChunk.payloadOffset + max(0, dataChunk.payloadSize)
+            dataEnd = (expectedEnd > dataStart && expectedEnd <= wavData.count) ? expectedEnd : wavData.count
+        } else {
+            dataStart = 44
+            dataEnd = wavData.count
         }
-        guard dataStart < wavData.count else { return false }
+        guard dataStart < dataEnd else { return false }
 
-        let pcmData = wavData.subdata(in: dataStart..<wavData.count)
-        let sampleCount = pcmData.count / 2
-        guard sampleCount > 0 else { return false }
-
+        let byteCount = dataEnd - dataStart
+        let sampleCount = byteCount / 2
         // Analyze 50ms windows (800 samples at 16kHz)
         let windowSize = 800
+        guard sampleCount >= windowSize else { return false }
+
         var voicedWindows = 0
         var maxPeak: Double = 0
 
-        pcmData.withUnsafeBytes { rawBuffer in
-            guard let ptr = rawBuffer.bindMemory(to: Int16.self).baseAddress else { return }
+        wavData.withUnsafeBytes { rawBuffer in
             let totalWindows = sampleCount / windowSize
             for w in 0..<totalWindows {
                 var sumSquare: Double = 0
-                let offset = w * windowSize
+                let sampleOffset = w * windowSize
                 for i in 0..<windowSize {
-                    let s = Double(ptr[offset + i])
-                    let absVal = abs(s)
+                    let byteIdx = dataStart + ((sampleOffset + i) * 2)
+                    let lo = UInt16(rawBuffer[byteIdx])
+                    let hi = UInt16(rawBuffer[byteIdx + 1]) << 8
+                    let sample = Double(Int16(bitPattern: lo | hi))
+                    let absVal = abs(sample)
                     if absVal > maxPeak {
                         maxPeak = absVal
                     }
-                    sumSquare += s * s
+                    sumSquare += sample * sample
                 }
                 let rms = sqrt(sumSquare / Double(windowSize))
                 // Voiced frame threshold: RMS > 350.0 (~-39 dBFS) corresponds to active voice presence
@@ -222,7 +275,7 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         return voicedWindows >= 3 && maxPeak > 1200
     }
 
-    public func cancelRecording() {
+    public func cancelRecording(playAbortSound shouldPlaySound: Bool = true) {
         if let recorder = audioRecorder {
             recorder.stop()
         }
@@ -230,14 +283,17 @@ public final class AudioCaptureService: NSObject, ObservableObject {
             try? FileManager.default.removeItem(at: fileURL)
         }
         stopRecordingCleanup()
-        // Distinct abort/cancel sound (only plays when cancelling in between)
-        playAbortSound()
+        // Distinct abort/cancel sound (only plays when aborting an active recording/session)
+        if shouldPlaySound {
+            playAbortSound()
+        }
     }
 
     private func stopRecordingCleanup() {
         meterTimer?.invalidate()
         meterTimer = nil
         audioRecorder = nil
+        currentFileURL = nil
         isRecording = false
         waveformLevels = Array(repeating: 0.12, count: 14)
     }
