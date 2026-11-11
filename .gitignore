@@ -3,3 +3,12 @@
 *.app/
 .DS_Store
 DerivedData/
+
+# .NET / Windows build output
+bin/
+obj/
+*.user
+*.suo
+windows/dist/
+windows/dotnet-install.ps1
+package.json

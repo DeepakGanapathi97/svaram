@@ -7,17 +7,24 @@ namespace Svara.Windows.Services;
 public sealed record AudioCaptureResult(byte[] WavData, double DurationSeconds);
 
 /// <summary>
-/// Captures 16 kHz, 16-bit mono PCM WAV audio on Windows using NAudio (matching Wispr Flow's NAudio.Wasapi dependency).
-/// Computes real-time RMS audio levels for the non-activating floating pill waveform.
+/// Captures 16 kHz, 16-bit mono PCM WAV audio on Windows using NAudio.
+/// Computes real-time 14-bar RMS audio levels matching Svara macOS AudioCaptureService.
 /// </summary>
 public sealed class WasapiAudioCaptureService : IDisposable
 {
     private WaveInEvent? _waveIn;
     private MemoryStream? _pcmStream;
     private DateTime _startTime;
+    private readonly float[] _bars = new float[14];
+    private static readonly Random _rng = new();
 
     public bool IsRecording { get; private set; }
     public event Action<float[]>? OnWaveformLevelsUpdated;
+
+    public WasapiAudioCaptureService()
+    {
+        Array.Fill(_bars, 0.12f);
+    }
 
     public void StartRecording()
     {
@@ -27,7 +34,7 @@ public sealed class WasapiAudioCaptureService : IDisposable
         _waveIn = new WaveInEvent
         {
             WaveFormat = new WaveFormat(16000, 16, 1),
-            BufferMilliseconds = 50
+            BufferMilliseconds = 33 // ~30 Hz sampling
         };
 
         _waveIn.DataAvailable += (_, e) =>
@@ -58,6 +65,7 @@ public sealed class WasapiAudioCaptureService : IDisposable
 
         double duration = (DateTime.UtcNow - _startTime).TotalSeconds;
         byte[] wavBytes = WrapPcmInWavContainer(rawPcm, 16000, 1, 16);
+        Array.Fill(_bars, 0.12f);
         return new AudioCaptureResult(wavBytes, duration);
     }
 
@@ -69,6 +77,7 @@ public sealed class WasapiAudioCaptureService : IDisposable
         _waveIn = null;
         _pcmStream?.Dispose();
         _pcmStream = null;
+        Array.Fill(_bars, 0.12f);
     }
 
     private void ComputeAndPublishWaveform(byte[] buffer, int bytesRecorded)
@@ -84,15 +93,23 @@ public sealed class WasapiAudioCaptureService : IDisposable
             sumSquares += norm * norm;
         }
         double rms = Math.Sqrt(sumSquares / sampleCount);
-        float baseLevel = (float)Math.Clamp(rms * 4.5, 0.08, 1.0);
 
-        float[] bars = new float[12];
-        for (int i = 0; i < bars.Length; i++)
+        // Convert to decibels with clamp (-52.0 dB to -2.0 dB) matching macOS AudioCaptureService
+        double db = (rms > 1e-5) ? 20.0 * Math.Log10(rms) : -60.0;
+        double clamped = Math.Clamp(db, -52.0, -2.0);
+        double normalized = (clamped + 52.0) / 50.0;
+        float curved = (float)Math.Clamp(Math.Pow(normalized, 1.25), 0.10, 1.0);
+
+        // Shift queue and add new level with slight jitter
+        for (int i = 0; i < _bars.Length - 1; i++)
         {
-            double phase = Math.Sin(DateTime.UtcNow.Millisecond * 0.02 + i * 0.65) * 0.25 + 0.75;
-            bars[i] = Math.Clamp(baseLevel * (float)phase, 0.12f, 1.0f);
+            _bars[i] = _bars[i + 1];
         }
-        OnWaveformLevelsUpdated?.Invoke(bars);
+        float jitter = (float)(0.88 + _rng.NextDouble() * (1.12 - 0.88));
+        _bars[^1] = Math.Clamp(curved * jitter, 0.10f, 1.0f);
+
+        float[] copy = (float[])_bars.Clone();
+        OnWaveformLevelsUpdated?.Invoke(copy);
     }
 
     private static byte[] WrapPcmInWavContainer(byte[] pcm, int sampleRate, short channels, short bitsPerSample)
