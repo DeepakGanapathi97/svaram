@@ -1,0 +1,22 @@
+<UserControl x:Class="Svaram.Windows.Views.Controls.EloquentSparkleLogo"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="22" Height="22">
+    <Viewbox Stretch="Uniform">
+        <Canvas Width="24" Height="24">
+            <!-- 4-Color Google AI Edge Eloquent Sparkle Star -->
+            <!-- Top Arm: Blue -->
+            <Path Data="M 12 12 Q 12 4 12 2 Q 13 4 13 12 Z" Fill="#4285F4"/>
+            <!-- Right Arm: Red -->
+            <Path Data="M 12 12 Q 20 12 22 12 Q 20 13 12 13 Z" Fill="#EA4335"/>
+            <!-- Bottom Arm: Yellow -->
+            <Path Data="M 12 12 Q 12 20 12 22 Q 11 20 11 12 Z" Fill="#FBBC05"/>
+            <!-- Left Arm: Green -->
+            <Path Data="M 12 12 Q 4 12 2 12 Q 4 11 12 11 Z" Fill="#34A853"/>
+
+            <!-- Center Four-Point Sparkle Overlay -->
+            <Path Data="M 12 2 Q 12 12 22 12 Q 12 12 12 22 Q 12 12 2 12 Q 12 12 12 2 Z"
+                  Fill="#4285F4" Opacity="0.9"/>
+        </Canvas>
+    </Viewbox>
+</UserControl>

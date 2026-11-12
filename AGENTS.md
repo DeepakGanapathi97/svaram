@@ -2,6 +2,10 @@
 
 These rules apply across the `/Users/deepakganapathi/Projects/svaram` repository.
 
+## 0. Second Brain Context-First Rule
+
+Before making any code or architecture changes on any project, always check and search the Second Brain (`C:\Users\ganap\Documents\second-brain` on Windows, `~/Projects/Second Brain` on macOS) for relevant files, design systems, system architecture, and product requirements. Read the relevant documents thoroughly to gain complete context before making any modifications.
+
 ## 1. Clean Latest-Build-Only Rule (macOS)
 
 Every time the latest macOS application is built locally (`./build_app.sh` or manual packaging), silently clear previous builds so older binaries and installers do not accumulate on the machine:
