@@ -6,8 +6,12 @@
         Width="1080" Height="740"
         MinHeight="660" MinWidth="980"
         WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI Variable Text, Segoe UI, sans-serif"
         Background="#FFFFFF">
     <Window.Resources>
+        <!-- Subtle Eloquent Soft Card Shadow -->
+        <DropShadowEffect x:Key="EloquentCardShadow" BlurRadius="12" Color="#000000" Opacity="0.04" Direction="270" ShadowDepth="1.5"/>
+
         <!-- Button Capsule Template for Navigation -->
         <ControlTemplate x:Key="NavPillTemplate" TargetType="Button">
             <Border x:Name="PillBorder" CornerRadius="22" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
@@ -197,7 +201,7 @@
                             <TextBlock Text="Record &amp; Structure" FontSize="28" FontWeight="Regular" Foreground="#1F1F1F" Margin="0,0,0,22"/>
 
                             <!-- Voice Studio Main Card -->
-                            <Border Background="White" CornerRadius="16" Padding="24" Margin="0,0,0,18">
+                            <Border Background="White" CornerRadius="16" Padding="24" Margin="0,0,0,18" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource EloquentCardShadow}">
                                 <StackPanel>
                                     <!-- Top Row: Shortcut Pill Badge -->
                                     <Grid Margin="0,0,0,16">
@@ -256,7 +260,7 @@
                             </Border>
 
                             <!-- Quick Rough-Thoughts Compose Box -->
-                            <Border Background="White" CornerRadius="16" Padding="20" Margin="0,0,0,18">
+                            <Border Background="White" CornerRadius="16" Padding="20" Margin="0,0,0,18" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource EloquentCardShadow}">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,12">
                                         <TextBlock Text="Or Type / Paste Rough Thoughts to Structure" FontSize="14" FontWeight="SemiBold" Foreground="#1F1F1F" VerticalAlignment="Center"/>
@@ -309,7 +313,7 @@
                             </Border>
 
                             <!-- Terms Card -->
-                            <Border Background="White" CornerRadius="16" Padding="0">
+                            <Border Background="White" CornerRadius="16" Padding="0" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource EloquentCardShadow}">
                                 <StackPanel x:Name="DictionaryTermsStack"/>
                             </Border>
                         </StackPanel>
@@ -323,7 +327,7 @@
                             <TextBlock Text="Settings" FontSize="28" FontWeight="Regular" Foreground="#1F1F1F" Margin="0,0,0,20"/>
 
                             <!-- 1. Gemini API Key Card -->
-                            <Border Background="White" CornerRadius="16" Padding="22" Margin="0,0,0,18">
+                            <Border Background="White" CornerRadius="16" Padding="22" Margin="0,0,0,18" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource EloquentCardShadow}">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,4">
                                         <TextBlock Text="Gemini API Key (Bring Your Own Key)" FontSize="16" FontWeight="Bold" Foreground="#1F1F1F"/>
@@ -370,7 +374,7 @@
                             </Border>
 
                             <!-- 2. Gemini Model Selection Card -->
-                            <Border Background="White" CornerRadius="16" Padding="22" Margin="0,0,0,18">
+                            <Border Background="White" CornerRadius="16" Padding="22" Margin="0,0,0,18" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource EloquentCardShadow}">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,14">
                                         <TextBlock Text="Gemini Model" FontSize="16" FontWeight="Bold" Foreground="#1F1F1F"/>
@@ -391,7 +395,7 @@
                             </Border>
 
                             <!-- 3. Push-to-Talk Shortcut & Windows System Integration Card -->
-                            <Border Background="White" CornerRadius="16" Padding="22">
+                            <Border Background="White" CornerRadius="16" Padding="22" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource EloquentCardShadow}">
                                 <StackPanel>
                                     <TextBlock Text="Push-to-Talk Shortcut &amp; Windows Integration" FontSize="16" FontWeight="Bold" Foreground="#1F1F1F" Margin="0,0,0,12"/>
                                     <WrapPanel x:Name="HotkeyPillsPanel" Margin="0,0,0,14"/>
@@ -419,7 +423,7 @@
                                        FontSize="14" Foreground="#747775" Margin="0,0,0,22"/>
 
                             <!-- Card 1 -->
-                            <Border Background="White" CornerRadius="16" Padding="20" Margin="0,0,0,14">
+                            <Border Background="White" CornerRadius="16" Padding="20" Margin="0,0,0,14" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource EloquentCardShadow}">
                                 <StackPanel>
                                     <TextBlock Text="1. Zero Local LLM Memory or Battery Drain" FontSize="15" FontWeight="Bold" Foreground="#1F1F1F" Margin="0,0,0,6"/>
                                     <TextBlock Text="Svaram runs zero local weights on your PC. It captures clean 16 kHz mono WAV audio and streams it directly to your private Gemini API key using under 45 MB of RAM and zero battery/GPU drain."
@@ -428,7 +432,7 @@
                             </Border>
 
                             <!-- Card 2 -->
-                            <Border Background="White" CornerRadius="16" Padding="20" Margin="0,0,0,14">
+                            <Border Background="White" CornerRadius="16" Padding="20" Margin="0,0,0,14" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource EloquentCardShadow}">
                                 <StackPanel>
                                     <TextBlock Text="2. Non-Activating Floating Status Pill (WS_EX_NOACTIVATE)" FontSize="15" FontWeight="Bold" Foreground="#1F1F1F" Margin="0,0,0,6"/>
                                     <TextBlock Text="Svaram's floating status pill uses Win32 WS_EX_NOACTIVATE (0x08000000) and WM_MOUSEACTIVATE returning MA_NOACTIVATE. The pill never steals focus from your active code editor, terminal, or browser."
@@ -437,7 +441,7 @@
                             </Border>
 
                             <!-- Card 3 -->
-                            <Border Background="White" CornerRadius="16" Padding="20" Margin="0,0,0,14">
+                            <Border Background="White" CornerRadius="16" Padding="20" Margin="0,0,0,14" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource EloquentCardShadow}">
                                 <StackPanel>
                                     <TextBlock Text="3. Active Window Context (IUIAutomation) &amp; Direct Paste" FontSize="15" FontWeight="Bold" Foreground="#1F1F1F" Margin="0,0,0,6"/>
                                     <TextBlock Text="When you hold Right Alt, Svaram queries the active window via Windows UI Automation, extracts the window title, highlighted text, and surrounding cursor context, sends it to Gemini, and synthesizes Ctrl+V (or Shift+Insert for terminal windows) directly into your editor."
@@ -446,7 +450,7 @@
                             </Border>
 
                             <!-- Card 4 -->
-                            <Border Background="White" CornerRadius="16" Padding="20">
+                            <Border Background="White" CornerRadius="16" Padding="20" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource EloquentCardShadow}">
                                 <StackPanel>
                                     <TextBlock Text="4. Instant Per-Card Transform Pills" FontSize="15" FontWeight="Bold" Foreground="#1F1F1F" Margin="0,0,0,6"/>
                                     <TextBlock Text="Every dictation card saves both your verbatim spoken words ('See original') and allows on-demand switching between Smart Contextual, Direct, Structured Prompt, Polish, Key points, Formal, Short, and Long with one click."

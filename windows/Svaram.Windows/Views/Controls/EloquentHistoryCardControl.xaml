@@ -3,7 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:models="clr-namespace:Svaram.Windows.Models"
              Margin="0,0,0,14">
-    <Border Background="White" CornerRadius="16" Padding="20">
+    <UserControl.Resources>
+        <DropShadowEffect x:Key="CardShadow" BlurRadius="10" Color="#000000" Opacity="0.04" Direction="270" ShadowDepth="1.5"/>
+    </UserControl.Resources>
+    <Border Background="White" CornerRadius="16" Padding="20" BorderBrush="#E8EAEF" BorderThickness="0.8" Effect="{StaticResource CardShadow}">
         <StackPanel>
             <!-- Top Metadata Row -->
             <Grid Margin="0,0,0,12">
