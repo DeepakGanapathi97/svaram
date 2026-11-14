@@ -97,6 +97,31 @@ Location:
         "minimum": 0,
         "description": "Elapsed latency from audio stop to final text generation."
       },
+      "audio_record_ms": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Duration of audio recording in milliseconds."
+      },
+      "api_total_ms": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Turnaround duration of the Gemini API roundtrip."
+      },
+      "text_insertion_ms": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Target window text insertion / paste duration."
+      },
+      "total_turnaround_ms": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Total end-to-end turnaround latency from mic cutoff to target insertion."
+      },
+      "insertion_method": {
+        "type": "string",
+        "enum": ["DirectUiaOrSendInput", "ClipboardFallback", "ClipboardCopy"],
+        "description": "Text delivery method used for active window insertion."
+      },
       "input_tokens": {
         "type": "integer",
         "minimum": 0,

@@ -19,6 +19,7 @@
 │ EPC-5 │ Svaram Unified Design System (UDS)       │ All          │ In-Flight │
 │ EPC-6 │ Local Data Persistence & Privacy         │ All          │ Complete  │
 │ EPC-7 │ Continuous Verification & Latency Parity │ macOS / Win  │ Complete  │
+│ EPC-8 │ Cross-Platform Hardening & Telemetry     │ All          │ Complete  │
 └───────┴──────────────────────────────────────────┴──────────────┴───────────┘
 ```
 
@@ -83,3 +84,12 @@
 - [x] **TCK-702 (Testing):** Maintain Playwright E2E sequence and smart contextual polishing test specs.
 - [x] **TCK-703 (Testing):** Build pre-push verification script (`scripts/verify_pre_push.sh`) gating on latency parity and clean snapshots.
 - [x] **TCK-704 (Build):** Enforce clean latest-build-only rule in `build_app.sh` (terminates old process, cleans dist clutter, signs canonical `/Applications/Svaram.app`).
+
+### Epic 8: Cross-Platform Hardening & Telemetry Parity
+- [x] **TCK-801 (Android):** Implement in-RAM MediaCodec ADTS AAC-LC encoder at 24 kbps (`AacEncoder.kt`), reducing audio payload by >90%.
+- [x] **TCK-802 (Android):** Upgrade audio capture thread priority to `THREAD_PRIORITY_URGENT_AUDIO` in `AudioCaptureService.kt`.
+- [x] **TCK-803 (Android):** Add `PARTIAL_WAKE_LOCK` (capped at 60s timeout) and `WAKE_LOCK` permission in `AndroidManifest.xml` and `SvaramOverlayService.kt`.
+- [x] **TCK-804 (Android):** Fix silent clipboard data loss: fallback to `ClipboardManager.setPrimaryClip` when accessibility text replacement fails, with Toast notification.
+- [x] **TCK-805 (Windows):** Implement latency telemetry breakdown contract in `DictationRecord` (`AudioRecordMs`, `ApiTotalMs`, `TextInsertionMs`, `TotalTurnaroundMs`, `InsertionMethod`).
+- [x] **TCK-806 (Windows):** Implement target injection fallback toast (`Copied to clipboard (paste blocked)`) when `SendInput` is blocked by elevated UIPI windows.
+- [x] **TCK-807 (Windows):** WASAPI device invalidation recovery (`AUDCLNT_E_DEVICE_INVALIDATED` COM exception handling).

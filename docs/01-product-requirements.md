@@ -78,3 +78,31 @@ Svaram is a native, hands-free voice-to-structured-text and prompt engineering w
 2. **Zero Centralized Audio Retention:** Svaram does not maintain cloud database servers that store user audio recordings or transcript histories.
 3. **No Heavy Local LLM Bloat:** Svaram refuses to load multi-gigabyte models (e.g., 7B parameter models) into user system RAM, preserving memory and battery life for developer IDEs and compilers.
 4. **No Strong Copyleft Dependencies:** Shipped binaries must strictly avoid GPL or AGPL libraries to protect proprietary application code.
+
+---
+
+## 6. Cross-Platform Parity Matrix & SLA Benchmarks
+
+### 6.1 P0 Parity Matrix
+
+| Capability | macOS (`main`) | Windows (`net10.0-windows`) | Android (`API 33+`) | Parity Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Audio Capture** | `AVAudioEngine` (16kHz mono) | WASAPI Loopback/Capture (16kHz mono) | `AudioRecord` (16kHz mono, `THREAD_PRIORITY_URGENT_AUDIO`) | **P0 Parity Verified** |
+| **Audio Compression** | In-RAM ADTS AAC-LC (24 kbps) | In-RAM Ogg Opus (24 kbps) + WAV fallback | In-RAM ADTS AAC-LC (`MediaCodec` 24 kbps) | **P0 Parity Verified** (Payloads < 80 KB) |
+| **Lifecycle Protection** | Background daemon / AppKit panel | System tray + MTA background thread | Foreground Service + `PARTIAL_WAKE_LOCK` (60s cap) | **P0 Parity Verified** |
+| **App Context Detection** | macOS Accessibility API (`AXUIElement`) | Windows UI Automation (`IUIAutomation`) | Android Accessibility Service (`AccessibilityNodeInfo`) | **P0 Parity Verified** |
+| **AI Engine Pipeline** | Gemini 3.5 Flash-Lite (Single-Pass) | Gemini 3.5 Flash-Lite (Single-Pass) | Gemini 3.5 Flash-Lite (Single-Pass) | **P0 Parity Verified** (Identical Prompts) |
+| **Text Insertion** | Accessibility AX / synthetic keystroke | UI Automation / `SendInput` (Ctrl+V) | `AccessibilityNodeInfo.ACTION_SET_TEXT` | **P0 Parity Verified** |
+| **Failure Fallback** | Clipboard copy with user notification | Private Clipboard Transaction with UIPI check | `ClipboardManager.setPrimaryClip` with Toast | **P0 Parity Verified** (Zero Text Loss) |
+| **Telemetry Tracking** | Latency breakdown & token counters | Latency breakdown (`DictationRecord`) & tokens | Latency breakdown & token metrics | **P0 Parity Verified** |
+
+### 6.2 Service Level Agreement (SLA) Targets
+
+| Telemetry Phase | Target SLA | Degraded Threshold | Failure Boundary | Platform Metric |
+| :--- | :--- | :--- | :--- | :--- |
+| **VAD / Stop Cutoff** | `< 50 ms` | `100 ms` | `> 250 ms` | Trailing silence padding & capture thread drain |
+| **In-RAM Compression** | `< 25 ms` | `50 ms` | `> 100 ms` | AAC/Opus encoding time |
+| **Network TTFT** | `< 600 ms` | `1200 ms` | `> 2500 ms` | Gemini 3.5 Flash-Lite streaming TTFT |
+| **Target Text Insertion**| `< 40 ms` | `100 ms` | `> 300 ms` | AX / UIA / Accessibility insertion latency |
+| **Total Turnaround** | `< 1200 ms` | `2000 ms` | `> 3500 ms` | Stop tap to text displayed in target editor |
+

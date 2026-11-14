@@ -81,9 +81,18 @@ public sealed partial class DictationCardViewModel : ObservableObject
     public string FormattedTokensTooltip => Record.FormattedTokens;
     public string FormattedBillingTooltip =>
         $"Dynamic Billing: {FormattedCost} • {FormattedTokens} total • Token-based calculation from exact speech volume and words generated.";
-    public string LatencyTooltip => Record.ProcessLatencyMs > 0
-        ? $"Response Latency: {Record.ProcessLatencyMs}ms from audio stop to text generation"
-        : string.Empty;
+    public string LatencyTooltip
+    {
+        get
+        {
+            if (Record.ProcessLatencyMs <= 0) return string.Empty;
+            if (Record.TotalTurnaroundMs.HasValue && Record.TextInsertionMs.HasValue)
+            {
+                return $"Response Latency: {Record.ProcessLatencyMs}ms (API: {Record.ApiTotalMs ?? Record.ProcessLatencyMs}ms, Insert: {Record.TextInsertionMs}ms, Method: {Record.InsertionMethod ?? "Direct"})";
+            }
+            return $"Response Latency: {Record.ProcessLatencyMs}ms from audio stop to text generation";
+        }
+    }
     public bool CanToggleOriginal => !string.Equals(Record.OriginalTranscript, Record.FormattedText, StringComparison.Ordinal);
     public string ToggleOriginalLabel => Record.IsShowingOriginal ? "Hide original" : "See original";
 
@@ -456,6 +465,7 @@ public sealed partial class SvaramCoordinator : ObservableObject, IDisposable
     public string SidebarWordsFormatted => TodayUsage.FormattedWords;
     public string SidebarWpmFormatted => TodayUsage.FormattedWpm;
     public int HistoryCount => _historyRecords.Count;
+    public IReadOnlyList<DictationRecord> HistoryRecords => _historyRecords;
     public bool HasNoHistory => HistoryCards.Count == 0;
 
     public static bool IsBlacklistedTerm(string? text)
@@ -1395,6 +1405,59 @@ public sealed partial class SvaramCoordinator : ObservableObject, IDisposable
             outputTokens: candidateTokens,
             isPolished: !shouldSkip);
 
+        string statusMessage = string.IsNullOrWhiteSpace(result.DisplayStatus)
+            ? currentMode.CompletedStatusText()
+            : result.DisplayStatus;
+
+        bool isTargetSvaram =
+            (currentContext.ProcessId.HasValue && currentContext.ProcessId.Value == _currentProcessIdProvider()) ||
+            string.Equals(currentContext.AppName, "Svaram", StringComparison.OrdinalIgnoreCase);
+
+        int textInsertionMs = 0;
+        string insertionMethod = "ClipboardCopy";
+
+        if (isTargetSvaram || !AutoPasteEnabled)
+        {
+            textInsertionMs = 5;
+            insertionMethod = "ClipboardCopy";
+            _uiDispatch(() =>
+            {
+                _clipboard.SetText(cleanOutput);
+                PillState = PillIndicatorState.Completed(statusMessage);
+                SchedulePillReset(2.2);
+            });
+        }
+        else
+        {
+            _uiDispatch(() =>
+            {
+                string targetName = string.IsNullOrWhiteSpace(currentContext.AppName) ? "active app" : currentContext.AppName;
+                PillState = PillIndicatorState.Processing($"Pasting into {targetName}");
+            });
+
+            DateTimeOffset insertClockStart = DateTimeOffset.UtcNow;
+            bool pasted = await _textInserter.PasteTextAsync(cleanOutput, currentContext, restoreClipboard: RestoreClipboardAfterPaste, cancellationToken).ConfigureAwait(false);
+            textInsertionMs = Math.Max(1, (int)(DateTimeOffset.UtcNow - insertClockStart).TotalMilliseconds);
+            insertionMethod = pasted ? "DirectUiaOrSendInput" : "ClipboardFallback";
+            cancellationToken.ThrowIfCancellationRequested();
+
+            _uiDispatch(() =>
+            {
+                if (!pasted)
+                {
+                    _clipboard.SetText(cleanOutput);
+                    PillState = PillIndicatorState.Completed("Copied to clipboard (paste blocked)");
+                }
+                else
+                {
+                    PillState = PillIndicatorState.Completed(statusMessage);
+                }
+                SchedulePillReset(2.2);
+            });
+        }
+
+        int totalTurnaroundMs = Math.Max(1, (int)(DateTimeOffset.UtcNow - startClock).TotalMilliseconds);
+
         DictationRecord newRecord = DictationRecord.Create(
             audioDurationSeconds: captureDuration,
             mode: currentMode,
@@ -1407,7 +1470,12 @@ public sealed partial class SvaramCoordinator : ObservableObject, IDisposable
             promptTokens: promptTokens,
             candidateTokens: candidateTokens,
             estimatedCostUsd: estCost,
-            activeModeLabel: result.ActionTag);
+            activeModeLabel: result.ActionTag,
+            audioRecordMs: (int)Math.Round(captureDuration * 1000),
+            apiTotalMs: latencyMs,
+            textInsertionMs: textInsertionMs,
+            totalTurnaroundMs: totalTurnaroundMs,
+            insertionMethod: insertionMethod);
 
         _uiDispatch(() =>
         {
@@ -1421,44 +1489,6 @@ public sealed partial class SvaramCoordinator : ObservableObject, IDisposable
                 isPolished: !shouldSkip,
                 estimatedCostUsd: estCost,
                 isEstimated: isEstimated);
-        });
-
-        string statusMessage = string.IsNullOrWhiteSpace(result.DisplayStatus)
-            ? currentMode.CompletedStatusText()
-            : result.DisplayStatus;
-
-        bool isTargetSvaram =
-            (currentContext.ProcessId.HasValue && currentContext.ProcessId.Value == _currentProcessIdProvider()) ||
-            string.Equals(currentContext.AppName, "Svaram", StringComparison.OrdinalIgnoreCase);
-
-        if (isTargetSvaram || !AutoPasteEnabled)
-        {
-            _uiDispatch(() =>
-            {
-                _clipboard.SetText(cleanOutput);
-                PillState = PillIndicatorState.Completed(statusMessage);
-                SchedulePillReset(2.2);
-            });
-            return;
-        }
-
-        _uiDispatch(() =>
-        {
-            string targetName = string.IsNullOrWhiteSpace(currentContext.AppName) ? "active app" : currentContext.AppName;
-            PillState = PillIndicatorState.Processing($"Pasting into {targetName}");
-        });
-
-        bool pasted = await _textInserter.PasteTextAsync(cleanOutput, currentContext, restoreClipboard: RestoreClipboardAfterPaste, cancellationToken).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        _uiDispatch(() =>
-        {
-            if (!pasted)
-            {
-                _clipboard.SetText(cleanOutput);
-            }
-            PillState = PillIndicatorState.Completed(statusMessage);
-            SchedulePillReset(2.2);
         });
     }
 

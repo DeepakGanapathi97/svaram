@@ -24,8 +24,8 @@ node tests/e2e-smart-polishing.spec.js
 ```
 - **Requirements:** Node.js 18+, valid test API key configured via environment variable `GEMINI_API_KEY`.
 
-### 1.3 Windows Unit & Platform Tests (PowerShell)
-Execute on a Windows 10/11 development host:
+### 1.3 Windows Unit & Platform Tests (PowerShell / macOS)
+Execute on a development host:
 
 ```powershell
 # Core MVVM & prompt tests (runs on macOS or Windows)
@@ -36,7 +36,15 @@ dotnet test Windows/tests/Svaram.Platform.Tests/Svaram.Platform.Tests.csproj -c 
 ```
 - **Expected Baselines:** 28/28 passing in `Svaram.Core.Tests`, 7/7 passing in `Svaram.Platform.Tests`.
 
-### 1.4 Headless UI Snapshot Validation (`--validate-ui`)
+### 1.4 Android Unit Tests (Gradle)
+Execute Android JVM unit tests verifying audio encoding and mode contracts:
+
+```bash
+cd android && ./gradlew testDebugUnitTest
+```
+- **Expected Baselines:** All unit tests (`AacEncoderTest`, `OutputModeTest`, `WavEncoderTest`) passing 100% green.
+
+### 1.5 Headless UI Snapshot Validation (`--validate-ui`)
 Verify visual layout across all screens offscreen without modifying live user settings:
 
 - **macOS:**

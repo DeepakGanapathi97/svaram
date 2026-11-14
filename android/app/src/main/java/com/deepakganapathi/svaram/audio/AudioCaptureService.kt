@@ -20,6 +20,13 @@ class AudioCaptureService {
         const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
         private const val NOISE_FLOOR_DB = -50.0f
         private const val TARGET_SNR = 30.0f
+
+        fun getAudioMimeType(data: ByteArray): String {
+            if (data.size >= 4 && data[0] == 'R'.code.toByte() && data[1] == 'I'.code.toByte()) {
+                return "audio/wav"
+            }
+            return "audio/aac"
+        }
     }
 
     private var audioRecord: AudioRecord? = null
@@ -78,6 +85,9 @@ class AudioCaptureService {
             recordingStartTime = System.currentTimeMillis()
 
             recordJob = scope.launch(Dispatchers.IO) {
+                try {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+                } catch (_: Exception) {}
                 val buffer = ByteArray(bufferSize)
                 var tick = 0
                 var consecutiveSpeechTicks = 0
@@ -136,7 +146,8 @@ class AudioCaptureService {
         _waveformBars.value = listOf(0.15f, 0.25f, 0.4f, 0.25f, 0.15f)
 
         val pcmData = pcmOutputStream.toByteArray()
-        return WavEncoder.encodePcmToWav(pcmData, SAMPLE_RATE, 1, 16)
+        val aac = AacEncoder.encodePcmToAac(pcmData, SAMPLE_RATE, 1)
+        return if (aac.isNotEmpty()) aac else WavEncoder.encodePcmToWav(pcmData, SAMPLE_RATE, 1, 16)
     }
 
     fun cancelRecording() {

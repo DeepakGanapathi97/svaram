@@ -29,7 +29,7 @@ flowchart TB
     subgraph Android["Android Client Target"]
         A_LANG["Kotlin 1.9 / 2.0 (Coroutines)"]
         A_UI["Jetpack Compose + Material3"]
-        A_AUDIO["AudioRecord 16 kHz PCM + WavEncoder"]
+        A_AUDIO["AudioRecord 16 kHz PCM + AacEncoder (MediaCodec ADTS 24kbps)"]
         A_AX["SvaramAccessibilityService + InputConnection IME"]
         A_KEY["Android Keystore + EncryptedSharedPreferences"]
     end
@@ -64,21 +64,23 @@ flowchart TB
 - **UI Framework:** Windows Presentation Foundation (WPF) modernised with **`WPF UI`** (`lepoco/wpfui`, MIT License). Delivered as a single NuGet package (~2 MB).
 - **Build System:** Microsoft .NET Solution (`Windows/Svaram.slnx`) with Central Package Management (`Directory.Packages.props`).
   - Projects: `Svaram.Core` (MVVM, models, prompt builder, audio DSP), `Svaram.Platform` (WASAPI, Win32 hooks, UIA, DPAPI), `Svaram.App` (WPF UI, tray icon, `--validate-ui` headless renderer).
-- **Audio Capture & DSP:** Event-driven WASAPI capture (`WasapiRecorder`) converting 32-bit float or 16-bit PCM to 16 kHz mono WAV. Real-time 14-bar visualizer and 4.0s silence abort.
+- **Audio Capture & DSP:** Event-driven WASAPI capture (`WasapiRecorder`) converting 32-bit float or 16-bit PCM to 16 kHz mono WAV with real-time 14-bar visualizer, 4.0s silence abort, and graceful `AUDCLNT_E_DEVICE_INVALIDATED` (`0x88890004`) COM disconnection handling.
 - **Input & Accessibility:**
   - Low-Level Keyboard Hook: CsWin32 `WH_KEYBOARD_LL` thread (`KeyboardHookThread`) paired with `HotkeyStateMachine` supporting `Right Alt` (with synthetic AltGr `VK_LCONTROL` pair filter), `Right Ctrl`, and `Left Alt`. `0xFF` Alt-masking stops Windows menu flicker.
   - Floating Pill: Win32 extended style `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST` positioned 44 DIP above taskbar (`GetDpiForMonitor`).
   - UIA Context Reader: COM `IUIAutomation` MTA worker thread with bounded 250ms timeout. Skips `IsPassword` and `ES_PASSWORD`.
-  - Clipboard Injection: Non-destructive private clipboard transaction setting `ExcludeClipboardContentFromMonitorProcessing` and `CanIncludeInClipboardHistory = 0`, UIPI elevation guard, `SendInput` `Ctrl+V`, and sequence-checked 500ms restore.
+  - Clipboard Injection & Telemetry: Non-destructive private clipboard transaction setting `ExcludeClipboardContentFromMonitorProcessing = 1`, `CanIncludeInClipboardHistory = 0`, and `CanUploadToCloudClipboard = 0`. UIPI elevation guard falls back to clean clipboard copy with a user toast if target is elevated. Detailed telemetry (`AudioRecordMs`, `ApiTotalMs`, `TextInsertionMs`, `TotalTurnaroundMs`, `InsertionMethod`) recorded per dictation.
 - **Persistence:** Windows DPAPI (`ProtectedData`, `DataProtectionScope.CurrentUser`) storing encrypted key at `%LocalAppData%\Svaram\secrets\gemini_api_key.dpapi`. Atomic JSON storage for history and dictionary.
 
 ### 2.3 Android Native Implementation
 - **Language & Runtime:** Kotlin 1.9 / 2.0 with Kotlin Coroutines (`kotlinx-coroutines-android`). Min SDK: 33 (Android 13), Target SDK: 35 (Android 15).
 - **UI Framework:** Jetpack Compose with Material3.
+- **Audio Capture & Compression:** 16 kHz mono `AudioRecord` executing on high-priority audio thread (`THREAD_PRIORITY_URGENT_AUDIO`). Hardware/MediaCodec in-RAM ADTS AAC-LC encoding at 24 kbps (`AacEncoder`) reducing cellular upload size from ~1.2 MB to ~70 KB (>90% reduction), with transparent fallback to `WavEncoder`.
+- **Lifecycle & Power Protection:** `SvaramOverlayService` acquires a `PARTIAL_WAKE_LOCK` (capped at 60s timeout) and runs as a `FOREGROUND_SERVICE_MICROPHONE` ensuring uninterrupted capture and streaming under aggressive OEM background task killing.
 - **Architecture:** Two isolated processes defined in `AndroidManifest.xml`:
-  - Process `:main`: Runs `MainActivity`, `SvaramOverlayService` (foreground `microphone|specialUse` floating pill), `AudioCaptureService` (16 kHz PCM `AudioRecord`), `GeminiService`, Room SQLite DB (`AppDatabase`), and `SvaramTileService`.
+  - Process `:main`: Runs `MainActivity`, `SvaramOverlayService` (foreground `microphone|specialUse` floating pill), `AudioCaptureService`, `GeminiService`, Room SQLite DB (`AppDatabase`), and `SvaramTileService`.
   - Process `:accessibility`: Runs `SvaramAccessibilityService` and `AccessibilityBridgeService` communicating via AIDL (`ISvaramAccessibilityService.aidl`, `ISvaramCallback.aidl`).
-- **Text Insertion:** Cascading tier: Android 14+ `SvaramInputMethod` `InputConnection.commitText`, fallback to `AccessibilityNodeInfo.ACTION_SET_TEXT`, and clipboard `ACTION_PASTE`.
+- **Text Insertion & Fallback:** Cascading tier: Android 14+ `SvaramInputMethod` `InputConnection.commitText`, fallback to `AccessibilityNodeInfo.ACTION_SET_TEXT`. If accessibility text replacement is rejected by custom webviews or non-standard apps, guaranteed fallback copies to system `ClipboardManager.setPrimaryClip` and displays a user toast to ensure zero text loss.
 - **Persistence:** Android Keystore + `EncryptedSharedPreferences` for API key. Room SQLite for local history.
 
 ---

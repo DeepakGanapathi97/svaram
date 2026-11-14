@@ -39,6 +39,12 @@ public sealed record DictationRecord
     public int? PromptTokens { get; init; }
     public int? CandidateTokens { get; init; }
     public double? EstimatedCostUsd { get; init; }
+    public int? AudioRecordMs { get; init; }
+    public int? ApiTtftMs { get; init; }
+    public int? ApiTotalMs { get; init; }
+    public int? TextInsertionMs { get; init; }
+    public int? TotalTurnaroundMs { get; init; }
+    public string? InsertionMethod { get; init; }
 
     [JsonIgnore]
     public OutputMode OutputMode => OutputModeExtensions.FromStorageKey(OutputModeKey);
@@ -179,7 +185,13 @@ public sealed record DictationRecord
         double? estimatedCostUsd = null,
         bool isVoiceEnhance = false,
         string? activeModeLabel = null,
-        DateTimeOffset? createdAt = null)
+        DateTimeOffset? createdAt = null,
+        int? audioRecordMs = null,
+        int? apiTtftMs = null,
+        int? apiTotalMs = null,
+        int? textInsertionMs = null,
+        int? totalTurnaroundMs = null,
+        string? insertionMethod = null)
     {
         string safeOrig = string.IsNullOrWhiteSpace(originalTranscript) ? structuredOutput : originalTranscript;
         string key = mode.ToStorageKey();
@@ -199,7 +211,13 @@ public sealed record DictationRecord
             ActiveModeLabel = activeModeLabel,
             PromptTokens = promptTokens,
             CandidateTokens = candidateTokens,
-            EstimatedCostUsd = estimatedCostUsd
+            EstimatedCostUsd = estimatedCostUsd,
+            AudioRecordMs = audioRecordMs ?? (int)Math.Round(audioDurationSeconds * 1000),
+            ApiTtftMs = apiTtftMs,
+            ApiTotalMs = apiTotalMs ?? latencyMs,
+            TextInsertionMs = textInsertionMs,
+            TotalTurnaroundMs = totalTurnaroundMs,
+            InsertionMethod = insertionMethod
         };
     }
 }

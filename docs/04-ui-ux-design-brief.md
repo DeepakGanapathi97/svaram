@@ -99,7 +99,15 @@ All typefaces are bundled offline under the **SIL Open Font License 1.1** withou
   - `radius-sheet`: 20pt
   - `radius-pill`: 999pt (capsule)
 
-### 5.3 Design System Reference Links & Upstream Resources
+### 5.3 Floating Pill Component States & Fallback Visuals
+The floating pill (`SvaramFloatingPillView` / `PillWindow.xaml` / `SvaramPillOverlay`) implements 5 discrete visual states:
+1. **Listening State:** 14 live audio bars (height 6pt to 28pt) dynamically rendered from RMS volume. Center resonance bar rendered in Resonant Amber (`#F2A649`).
+2. **Processing State:** Indeterminate spinner ring with semantic context label (e.g. `Formatting for VS Code...`).
+3. **Completed State:** Solid context confirmation pill with green/amber icon cue auto-fading after 1.2s.
+4. **Fallback Toast State:** When target app blocks direct paste (e.g. elevated window or custom webview), the pill transitions to an Amber Warning cue (`#E8C15A`) displaying `Copied to clipboard (paste blocked)` with Lucide `ClipboardCopy` icon, confirming safe clipboard copy with zero text loss.
+5. **Error State:** Coral error indicator (`#F07E70`) with plain-English explanation auto-resetting after 3.0s.
+
+### 5.4 Design System Reference Links & Upstream Resources
 - Svaram Unified Design System Spec: [docs/svaram-unified-design-system.md](svaram-unified-design-system.md)
 - WPF UI Open-Source Library: [github.com/lepoco/wpfui](https://github.com/lepoco/wpfui)
 - Lucide Icon System: [lucide.dev](https://lucide.dev)

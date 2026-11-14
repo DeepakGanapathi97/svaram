@@ -6,6 +6,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -62,6 +64,27 @@ class SvaramOverlayService : Service() {
 
     private val pillStateFlow = MutableStateFlow<PillState>(PillState.Resting)
     private var vibrator: Vibrator? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    private fun acquireWakeLock() {
+        try {
+            if (wakeLock == null) {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Svaram:AudioRecordWakeLock")
+            }
+            if (wakeLock?.isHeld == false) {
+                wakeLock?.acquire(60000L)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+            }
+        } catch (_: Exception) {}
+    }
 
     // IPC to SvaramAccessibilityService
     private var accessibilityBinder: ISvaramAccessibilityService? = null
@@ -269,11 +292,13 @@ class SvaramOverlayService : Service() {
 
     // Dictation Flow
     private fun startVoiceCapture() {
+        acquireWakeLock()
         val started = audioCapture.startRecording(serviceScope)
         if (started) {
             triggerHaptic(HapticType.START)
             pillStateFlow.value = PillState.Listening
         } else {
+            releaseWakeLock()
             pillStateFlow.value = PillState.Error("Mic Permission Needed")
         }
     }
@@ -283,6 +308,7 @@ class SvaramOverlayService : Service() {
 
         val durationSec = (System.currentTimeMillis() - audioCapture.recordingStartTime) / 1000.0
         val hasSpeech = audioCapture.hasDetectedSpeech
+        releaseWakeLock()
 
         if (durationSec < 0.8 || !hasSpeech || (durationSec < 2.5 && !hasSpeech)) {
             audioCapture.cancelRecording()
@@ -301,7 +327,7 @@ class SvaramOverlayService : Service() {
         pillStateFlow.value = PillState.Processing(mode.processingStatusText)
 
         serviceScope.launch {
-            val wavBytes = withContext(Dispatchers.IO) {
+            val audioBytes = withContext(Dispatchers.IO) {
                 audioCapture.stopRecording()
             }
 
@@ -315,7 +341,7 @@ class SvaramOverlayService : Service() {
 
             try {
                 val result = geminiService.processAudio(
-                    wavBytes = wavBytes,
+                    audioBytes = audioBytes,
                     apiKey = apiKey,
                     modelId = modelId,
                     mode = mode,
@@ -336,17 +362,24 @@ class SvaramOverlayService : Service() {
                     )
                 }
 
-                // Insert text via Accessibility Service
-                if (prefsManager.isAutoPasteEnabled()) {
-                    val inserted = accessibilityBinder?.insertText(result.structuredOutput) ?: false
-                    triggerHaptic(HapticType.SUCCESS)
-                    pillStateFlow.value = PillState.Completed(
-                        if (inserted) mode.completedStatusText else "Copied to Clipboard"
-                    )
-                } else {
-                    triggerHaptic(HapticType.SUCCESS)
-                    pillStateFlow.value = PillState.Completed("Copied to Clipboard")
+                // Insert text via Accessibility Service with fallback to ClipboardManager
+                val shouldAutoPaste = prefsManager.isAutoPasteEnabled()
+                var inserted = false
+                if (shouldAutoPaste) {
+                    inserted = accessibilityBinder?.insertText(result.structuredOutput) ?: false
                 }
+
+                if (!inserted) {
+                    // Actual system clipboard copy so user data is never lost
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val clip = ClipData.newPlainText("Svaram Dictation", result.structuredOutput)
+                    clipboard?.setPrimaryClip(clip)
+                }
+
+                triggerHaptic(HapticType.SUCCESS)
+                pillStateFlow.value = PillState.Completed(
+                    if (inserted) mode.completedStatusText else "Copied to Clipboard"
+                )
 
                 // Auto-dismiss pill after 1.2s matching macOS Svaram
                 delay(1200)
@@ -363,6 +396,7 @@ class SvaramOverlayService : Service() {
     }
 
     private fun cancelVoiceCapture() {
+        releaseWakeLock()
         audioCapture.cancelRecording()
         triggerHaptic(HapticType.TICK)
         pillStateFlow.value = PillState.Resting

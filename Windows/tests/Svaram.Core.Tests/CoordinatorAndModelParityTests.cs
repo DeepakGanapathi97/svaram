@@ -140,6 +140,13 @@ public sealed class CoordinatorAndModelParityTests
         Assert.Equal(1, coord.HistoryCount);
         Assert.Equal(PillStatusKind.Completed, coord.PillState.Kind);
 
+        DictationRecord recorded = coord.HistoryRecords[0];
+        Assert.True(recorded.AudioRecordMs > 0);
+        Assert.True(recorded.ApiTotalMs > 0);
+        Assert.True(recorded.TextInsertionMs >= 0);
+        Assert.True(recorded.TotalTurnaroundMs > 0);
+        Assert.Equal("DirectUiaOrSendInput", recorded.InsertionMethod);
+
         // 4. Target is Svaram itself (self-paste guard) -> copies to clipboard without Ctrl+V auto-paste
         inserter.Calls.Clear();
         context.NextContext = ActiveAppContext.Create("Svaram", processId: 99999);
@@ -149,6 +156,20 @@ public sealed class CoordinatorAndModelParityTests
 
         Assert.Empty(inserter.Calls);
         Assert.Equal("Objective: Fix build now.", clipboard.Text);
+        Assert.Equal("ClipboardCopy", coord.HistoryRecords[0].InsertionMethod);
+
+        // 5. Inserter fails (simulated UIPI elevation or focus blocked) -> copies to clipboard with fallback toast
+        inserter.Calls.Clear();
+        inserter.ReturnResult = false;
+        context.NextContext = ActiveAppContext.Create("ElevatedAdminApp", processId: 1337);
+        coord.StartVoiceSession();
+        audio.NextStopResult = new CapturedAudioData(TestFixtures.GenerateSineWave(440, 1.2, 8000), 16000, 1.2, true);
+        await coord.FinishVoiceSessionAsync();
+
+        Assert.Single(inserter.Calls);
+        Assert.Equal("Objective: Fix build now.", clipboard.Text);
+        Assert.Equal("ClipboardFallback", coord.HistoryRecords[0].InsertionMethod);
+        Assert.Equal("Copied to clipboard (paste blocked)", coord.PillState.StatusBadgeText);
     }
 
     [Fact]

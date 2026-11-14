@@ -74,12 +74,16 @@ stateDiagram-v2
 
 ### 2.4 State 4: Completed & Direct Insertion
 - **Visual State:** Status pill flashes green/amber context confirmation badge (`⚡ VS Code • Refactoring Plan`, `✨ Gmail • Executive Email`, `Smart adapted & pasted!`).
-- **Cascade Text Paste:**
-  1. Target application PID reactivated.
-  2. Pasteboard snapshot taken.
-  3. Formatted text written to system clipboard with private exclusion flags (`ExcludeClipboardContentFromMonitorProcessing = 1`, `CanIncludeInClipboardHistory = 0`).
-  4. Virtual `Cmd+V` (macOS) or `SendInput Ctrl+V` (Windows) posted.
-  5. Asynchronous 500ms clipboard restoration restores user's prior clipboard content if enabled.
+- **Cascade Text Paste & Fallback Flow:**
+  1. Target application PID reactivated / verified.
+  2. Direct accessibility / input connection insertion attempted (`AXUIElement` on macOS, `IUIAutomation` on Windows, `InputConnection.commitText` / `ACTION_SET_TEXT` on Android).
+  3. If direct accessibility succeeds: Pill displays context badge and auto-dismisses after 1.2s.
+  4. If direct accessibility fails or target is elevated (Windows UIPI / custom Android webviews):
+     - Prior clipboard content captured (if clipboard restoration is enabled).
+     - Text written to private clipboard transaction with privacy flags (`ExcludeClipboardContentFromMonitorProcessing = 1`, `CanIncludeInClipboardHistory = 0`, `CanUploadToCloudClipboard = 0` on Windows; `ClipboardManager.setPrimaryClip` on Android).
+     - Synthetic `Cmd+V` (macOS) or `SendInput Ctrl+V` (Windows) posted.
+     - If synthetic keystroke is also blocked (elevated process): Status pill explicitly displays `"Copied to clipboard (paste blocked)"` or Android Toast `"Copied to Clipboard"`, ensuring zero user text loss.
+     - 500ms sequence-checked clipboard restoration restores prior user clipboard if auto-paste succeeded.
 - **Auto-Dismiss:** Pill smoothly fades out after 1.2s delay or immediately upon user typing.
 
 ### 2.5 State 5: Error / Retrying

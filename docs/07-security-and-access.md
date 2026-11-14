@@ -67,6 +67,9 @@ When auto-pasting into Windows applications:
 ### 4.2 Windows UIPI Elevation Guard (`ForegroundGuard`)
 If the active foreground process is running with Administrator / Elevated privileges and Svaram is running unelevated, Windows User Interface Privilege Isolation (UIPI) blocks synthetic `SendInput`. Rather than failing silently, Svaram detects the elevation boundary, leaves the text safely on the clipboard, and flashes a gentle toast: *"Copied to clipboard (Admin window requires Ctrl+V)"*.
 
+### 4.3 Android Clipboard Safety & Fallback Guarantee
+When accessibility-based text replacement is blocked by custom web views, games, or non-standard UI toolkits on Android, Svaram immediately falls back to writing the full formatted text directly to Android's primary clipboard using `ClipboardManager.setPrimaryClip`. This guarantees that user dictation is never dropped or silently lost, and a clear toast is displayed informing the user.
+
 ---
 
 ## 5. Failure Handling Protocols & Error Catalog

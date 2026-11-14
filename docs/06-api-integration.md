@@ -57,8 +57,8 @@ The multimodal payload dispatches the recorded audio PCM/AAC buffer alongside XM
         },
         {
           "inlineData": {
-            "mimeType": "audio/wav",
-            "data": "{BASE64_ENCODED_16KHZ_MONO_AUDIO}"
+            "mimeType": "audio/aac", // "audio/aac" (macOS/Android ADTS 24kbps), "audio/ogg" (Windows Opus 24kbps), or "audio/wav"
+            "data": "{BASE64_ENCODED_AUDIO_BUFFER}"
           }
         },
         {
