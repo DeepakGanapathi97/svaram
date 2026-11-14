@@ -23,10 +23,10 @@ flowchart TD
     C --> D{"Effective Surface / Spoken Intent"}
 
     D -->|"AI & IDEs / Code Tabs<br/>Quick lookup question"| E["Clean Question<br/>Grounded question, zero headers"]
-    D -->|"AI & IDEs / Code Tabs<br/>Short 1-2 line action command"| F["Agent Directive<br/>Crisp command with exact symbols"]
-    D -->|"AI & IDEs / Bug or regression"| G["Debug Brief<br/>Work-as Role + Symptom + Constraints + Verification"]
-    D -->|"AI & IDEs / PR or security audit"| H["Code Review<br/>Work-as Role + Scope + Audit Criteria"]
-    D -->|"AI & IDEs / Complex build or explicit 'work as...'"| I["Agent Spec / Architecture Plan<br/>Dynamic Role + Objective + Constraints + Done"]
+    D -->|"AI & IDEs / Code Tabs<br/>Short 1-2 line action command"| F["Agent Directive<br/>Crisp command with exact symbols, zero role"]
+    D -->|"AI & IDEs / Routine bug fix"| G["Debug Brief<br/>Symptom + Constraints + Verification (Role omitted unless deep/explicit)"]
+    D -->|"AI & IDEs / PR or security audit"| H["Code Review<br/>Scope + Audit Criteria (+ selective Role if security/deep audit)"]
+    D -->|"AI & IDEs / Deep architecture or explicit 'work as...'"| I["Agent Spec / Architecture Plan<br/>Selective Role + Objective + Constraints + Done"]
     D -->|"Slack, Discord, Teams, Signal, WhatsApp"| J["Chat Message<br/>Natural conversational prose, zero headers"]
     D -->|"Mail, Outlook, Gmail, Spark, Superhuman"| K["Executive Email<br/>Calibrated email prose (respects 'write as...')"]
     D -->|"Notion, Obsidian, Linear, Google Docs, Confluence"| L["Structured Notes / Agent Spec<br/>Clean hierarchy + action items"]
@@ -41,19 +41,21 @@ flowchart TD
     L --> M
 ```
 
-### Dynamic Agent Role & Persona (`enableDynamicPersona`)
-- **Explicit Role Cues:** When the speaker says *"work as this user"*, *"act as..."*, *"review as..."*, or *"write from the user's perspective"*, Svaram anchors the prompt with `**Role:** Work as ...` grounded in `<target_context>` (selected user profile, PR, ticket, or code) without fabricating unstated facts.
-- **Implicit Specialist Matching:** For complex bugs, code reviews, security audits, or architectural builds in AI/IDE tools, Svaram synthesizes a calibrated specialist stance (`**Role:** Work as a ...`).
-- **Automatic Omission:** Svaram omits `**Role:**` headers on simple questions, short 1–2 line commands, casual team chat, and routine emails unless explicitly requested.
+### Selective Dynamic Context & Role Routing (`SmartPromptBuilder`)
+- **Surface-Scoped Prompt Pruning (`PromptSurfaceRoute`):** Before calling Gemini, `SmartPromptBuilder.assessRoutingNeed` scopes instructions to the active surface (`aiAndIDE`, `messaging`, `email`, `notesAndDocs`, or `general`), stripping unrelated IDE/review boilerplate on chat, email, and notes to cut prompt prefill tokens and output latency.
+- **Explicit Role Cues (`rolePolicy: .requiredExplicit`):** When the speaker says *"work as this user"*, *"act as..."*, *"review as..."*, or *"reply as..."*, Svaram anchors the prompt with `Role: Work as ...` (plain colon label, zero markdown asterisks) grounded in `<target_context>` without fabricating unstated facts.
+- **Selective Deep-Engineering Gate (`rolePolicy: .selective`):** Implicit `Role: Work as ...` framing is invoked ONLY when the task genuinely demands deep domain-specialist or multi-system contextual engineering (architecture design, threat/security audit, distributed/cross-layer diagnosis).
+- **Automatic Omission (`rolePolicy: .omit`):** Simple questions, short commands, routine single-issue bug fixes, casual team chat, and standard emails/notes strictly omit `Role:` boilerplate (`detectExplicitRoleRequest` and `detectDeepContextualEngineering` pre-route known-text transforms deterministically).
+- **Zero Unauthorized Markdown Stars:** All prompt builders and `SmartPromptBuilder.stripUnauthorizedMarkdownStars` eliminate extraneous `*` and `**` emphasis or bullet stars unless explicitly requested, while preserving code spans, file globs (`*.swift`), SQL, pointers, and math operators.
 
 ---
 
-## 3. Accessibility Context Grounding & Privacy (`AccessibilityBridge` + `includeCursorContext`)
+## 3. Accessibility Context Grounding & Privacy (`AccessibilityBridge`)
 
 1. **Passive Untrusted Data Boundary:** Window title, document path, cursor selection, and balanced cursor neighborhood are wrapped in `<target_context trust="untrusted_reference_data">...</target_context>` with `&`, `<`, and `>` XML-escaped (`SmartPromptBuilder.escapeXML`), and user text rewrites are isolated inside `<source_text>` / `<input_text>` tags so text in another app cannot hijack system instructions.
 2. **Password & Token Redaction:** Fields with `AXSecureTextField` role/subrole (`isSecureSubrole`) emit `<field_security>protected_secure_field_redacted</field_security>` and skip selection/value reads; `kAXDocumentAttribute` strips URL query parameters and fragments before formatting `window_title`/`document`.
 3. **Browser Tab Surface Inference:** Standard browsers (`Google Chrome`, `Safari`, `Arc`, `Firefox`, `Edge`, `Brave`, `Dia`, etc.) inspect `windowTitle`/`documentName` to dynamically classify Gmail/Outlook (`Email`), GitHub PRs/Stack Overflow/localhost (`Code / IDE`), Claude/ChatGPT/Gemini (`AI Assistant`), web Slack/Discord/Teams (`Messaging / Chat`), or Notion/Linear/Docs (`Notes / Docs`).
-4. **User-Controlled Toggles:** Both `Dynamic agent role & persona ("Work as...")` (`svara.enableDynamicPersona`) and `Ground prompts in window title & cursor selection` (`svara.includeCursorContext`) are configurable inside **Settings → Output Formatting (Smart Contextual)** and **Settings → Hands-Free Shortcut → More Options**, immediately scrubbing cursor metadata when turned off.
+4. **Zero-Toggle Autonomous Routing:** Smart Contextual runs automatically from active target app context and spoken speech without user-facing toggles; `AppState.init` clears any legacy `svara.enableDynamicPersona` or `svara.includeCursorContext` preference keys while keeping `SmartPromptBuilder`'s internal redaction parameters testable.
 
 ---
 

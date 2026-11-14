@@ -70,12 +70,6 @@ public final class AppState: ObservableObject {
     @Published public var isSmartContextualPolishingEnabled: Bool {
         didSet { defaults.set(isSmartContextualPolishingEnabled, forKey: "svara.isSmartContextualPolishingEnabled") }
     }
-    @Published public var enableDynamicPersona: Bool {
-        didSet { defaults.set(enableDynamicPersona, forKey: "svara.enableDynamicPersona") }
-    }
-    @Published public var includeCursorContext: Bool {
-        didSet { defaults.set(includeCursorContext, forKey: "svara.includeCursorContext") }
-    }
     public var shouldShowOutputStyleControls: Bool {
         return true
     }
@@ -382,12 +376,16 @@ public final class AppState: ObservableObject {
     }
 
     private var statusResetTask: Task<Void, Never>?
+    private var copiedResetTask: Task<Void, Never>?
     private var activeProcessingTask: Task<Void, Never>?
+    private var activeProcessingRunId: UUID? = nil
+    private var prewarmKeepaliveTask: Task<Void, Never>?
     private var retentionTimerTask: Task<Void, Never>?
     private var micPermissionTask: Task<Void, Never>?
     private var currentVoiceSessionId: UUID? = nil
     private var activeEnhanceTargetId: UUID? = nil
     private var activeTransformTasks: [UUID: Task<Void, Never>] = [:]
+    private var activeTransformTokens: [UUID: UUID] = [:]
 
     public var effectiveModelId: String {
         return GeminiService.transcriptionModelId
@@ -467,20 +465,10 @@ public final class AppState: ObservableObject {
         self.isSmartContextualPolishingEnabled = (initialMode == .smartContextual)
 
         self.restoreClipboardAfterPaste = defaults.bool(forKey: "svara.restoreClipboard")
-        // Purge deprecated hidden skipPolishing key so stale UserDefaults never override Smart Contextual or other modes
+        // Purge deprecated hidden/toggle keys so stale UserDefaults never disable Smart Contextual behavior
         defaults.removeObject(forKey: "svara.skipPolishing")
-
-        if defaults.object(forKey: "svara.enableDynamicPersona") == nil {
-            self.enableDynamicPersona = true
-        } else {
-            self.enableDynamicPersona = defaults.bool(forKey: "svara.enableDynamicPersona")
-        }
-
-        if defaults.object(forKey: "svara.includeCursorContext") == nil {
-            self.includeCursorContext = true
-        } else {
-            self.includeCursorContext = defaults.bool(forKey: "svara.includeCursorContext")
-        }
+        defaults.removeObject(forKey: "svara.enableDynamicPersona")
+        defaults.removeObject(forKey: "svara.includeCursorContext")
 
         if defaults.object(forKey: "svara.showFloatingPill") == nil {
             self.showFloatingPill = true
@@ -609,6 +597,14 @@ public final class AppState: ObservableObject {
                 self.handleNoSpeechAbort(reason: "No speech detected")
             }
         }
+        audioService.onRecordingInterrupted = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                self.cancelVoiceSession()
+                self.pillState = .error("Microphone stream interrupted")
+                self.schedulePillReset(after: 3.0)
+            }
+        }
     }
 
     // MARK: - Voice Recording Lifecycle
@@ -652,8 +648,10 @@ public final class AppState: ObservableObject {
     public func startVoiceSession(locked: Bool) {
         guard !audioService.isRecording, micPermissionTask == nil else { return }
         statusResetTask?.cancel()
+        statusResetTask = nil
         activeProcessingTask?.cancel()
         activeProcessingTask = nil
+        activeProcessingRunId = nil
         clearEnhanceTransformState(for: activeEnhanceTargetId)
 
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -671,18 +669,29 @@ public final class AppState: ObservableObject {
 
         // IMMEDIATELY show floating pill on screen for zero perceived latency
         self.pillState = locked ? .listeningLocked : .listeningPTT
-        let capturedContext = accessibilityBridge.captureContext()
-        self.activeContext = includeCursorContext ? capturedContext : capturedContext.withoutCursorContext()
+        self.activeContext = accessibilityBridge.captureContext()
 
-        // Pre-warm TCP + TLS socket connection to Gemini API while user is speaking
-        Task { [geminiService = self.geminiService] in
+        // Pre-warm TCP + TLS socket connection while speaking and keep HTTP/2 alive on >20s recordings
+        prewarmKeepaliveTask?.cancel()
+        prewarmKeepaliveTask = Task { @MainActor [weak self, geminiService = self.geminiService] in
             await geminiService.prewarmConnection(apiKey: trimmedKey)
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                guard !Task.isCancelled,
+                      let self = self,
+                      self.audioService.isRecording else {
+                    break
+                }
+                await geminiService.prewarmConnection(apiKey: trimmedKey)
+            }
         }
 
         if audioService.micPermissionGranted {
             do {
                 try audioService.startRecording()
             } catch {
+                self.prewarmKeepaliveTask?.cancel()
+                self.prewarmKeepaliveTask = nil
                 self.currentVoiceSessionId = nil
                 self.enhancingRecordId = nil
                 self.pillState = .error(error.localizedDescription)
@@ -695,6 +704,8 @@ public final class AppState: ObservableObject {
                 let granted = await self.audioService.requestMicrophonePermission()
                 guard !Task.isCancelled, self.currentVoiceSessionId == sessionId else { return }
                 guard granted else {
+                    self.prewarmKeepaliveTask?.cancel()
+                    self.prewarmKeepaliveTask = nil
                     self.currentVoiceSessionId = nil
                     self.enhancingRecordId = nil
                     self.pillState = .error("Microphone permission required")
@@ -705,6 +716,8 @@ public final class AppState: ObservableObject {
                 do {
                     try self.audioService.startRecording()
                 } catch {
+                    self.prewarmKeepaliveTask?.cancel()
+                    self.prewarmKeepaliveTask = nil
                     self.currentVoiceSessionId = nil
                     self.enhancingRecordId = nil
                     self.pillState = .error(error.localizedDescription)
@@ -738,10 +751,13 @@ public final class AppState: ObservableObject {
 
         statusResetTask?.cancel()
         statusResetTask = nil
+        prewarmKeepaliveTask?.cancel()
+        prewarmKeepaliveTask = nil
         micPermissionTask?.cancel()
         micPermissionTask = nil
         activeProcessingTask?.cancel()
         activeProcessingTask = nil
+        activeProcessingRunId = nil
         currentVoiceSessionId = nil
         clearEnhanceTransformState(for: activeEnhanceTargetId)
 
@@ -762,10 +778,13 @@ public final class AppState: ObservableObject {
     public func handleNoSpeechAbort(reason: String = "No speech detected") {
         statusResetTask?.cancel()
         statusResetTask = nil
+        prewarmKeepaliveTask?.cancel()
+        prewarmKeepaliveTask = nil
         micPermissionTask?.cancel()
         micPermissionTask = nil
         activeProcessingTask?.cancel()
         activeProcessingTask = nil
+        activeProcessingRunId = nil
         currentVoiceSessionId = nil
         clearEnhanceTransformState(for: activeEnhanceTargetId)
         audioService.cancelRecording(playAbortSound: true)
@@ -775,6 +794,10 @@ public final class AppState: ObservableObject {
     }
 
     public func finishVoiceSession() {
+        statusResetTask?.cancel()
+        statusResetTask = nil
+        prewarmKeepaliveTask?.cancel()
+        prewarmKeepaliveTask = nil
         micPermissionTask?.cancel()
         micPermissionTask = nil
         currentVoiceSessionId = nil
@@ -802,9 +825,9 @@ public final class AppState: ObservableObject {
         let pcmDetectedSpeech = AudioCaptureService.hasAudibleSpeech(in: capture.wavData)
         let speechPresent = liveDetectedSpeech || pcmDetectedSpeech
 
-        // If recording was short (< 2.5s) without speech, or no speech was detected in session:
+        // If no speech was detected in session:
         // Abort immediately with audible Pop feedback and instantly dismiss the floating pill (no error banner).
-        if !speechPresent || (capture.duration < 2.5 && !speechPresent) {
+        if !speechPresent {
             audioService.playAbortSound()
             clearEnhanceTransformState(for: activeEnhanceTargetId)
             activeContext = .empty
@@ -828,9 +851,7 @@ public final class AppState: ObservableObject {
         let currentMode = effectiveMode
         let currentModel = effectiveModelId
         let currentKey = apiKey
-        let allowCursorContext = includeCursorContext
-        let allowDynamicPersona = enableDynamicPersona
-        let currentContext = allowCursorContext ? activeContext : activeContext.withoutCursorContext()
+        let currentContext = activeContext
         let customInstruction = instruction(for: currentMode)
         let terms = dictionaryTerms
         let shouldSkip = (currentMode == .direct)
@@ -850,14 +871,37 @@ public final class AppState: ObservableObject {
         let startClock = Date()
 
         activeProcessingTask?.cancel()
+        let processingRunId = UUID()
+        activeProcessingRunId = processingRunId
         activeProcessingTask = Task { @MainActor [weak self] in
             guard let self = self else { return }
             defer {
-                if let targetId = targetEnhanceId {
-                    self.clearEnhanceTransformState(for: targetId)
+                if self.activeProcessingRunId == processingRunId {
+                    self.activeProcessingRunId = nil
+                    self.activeProcessingTask = nil
+                    if let targetId = targetEnhanceId {
+                        self.clearEnhanceTransformState(for: targetId)
+                    }
                 }
             }
             do {
+                if let targetId = targetEnhanceId, !self.history.contains(where: { $0.id == targetId }) {
+                    self.activeContext = .empty
+                    self.pillState = .resting
+                    return
+                }
+
+                // Encode 16 kHz mono WAV -> 24 kbps ADTS AAC off the MainActor (~9-10x smaller upload payload)
+                let wavSnapshot = capture.wavData
+                let wavDuration = AudioCaptureService.pcmDurationSeconds(in: wavSnapshot) ?? capture.duration
+                let preparedAudio = await Task.detached(priority: .userInitiated) { () -> (data: Data, mimeType: String) in
+                    if let aacData = AudioCaptureService.compressPCMToAACADTS(wavData: wavSnapshot) {
+                        return (aacData, "audio/aac")
+                    }
+                    return (wavSnapshot, "audio/wav")
+                }.value
+                guard !Task.isCancelled else { return }
+
                 // MARK: - Branch A: Append / Enhance Context for Existing Prompt Card
                 if let targetId = targetEnhanceId {
                     guard let recordIndex = self.history.firstIndex(where: { $0.id == targetId }) else {
@@ -869,7 +913,9 @@ public final class AppState: ObservableObject {
 
                     // 1. Transcribe the new spoken context verbatim
                     let result = try await self.geminiService.processAudio(
-                        wavData: capture.wavData,
+                        audioData: preparedAudio.data,
+                        mimeType: preparedAudio.mimeType,
+                        audioDurationSeconds: wavDuration,
                         apiKey: currentKey,
                         modelId: currentModel,
                         mode: .direct,
@@ -879,7 +925,10 @@ public final class AppState: ObservableObject {
                         dictionaryTerms: terms,
                         onStatusUpdate: { [weak self] status in
                             Task { @MainActor [weak self] in
-                                self?.pillState = .processing(status)
+                                guard let self = self,
+                                      self.activeProcessingRunId == processingRunId,
+                                      case .processing = self.pillState else { return }
+                                self.pillState = .processing(status)
                             }
                         }
                     )
@@ -907,6 +956,13 @@ public final class AppState: ObservableObject {
                     let updatedOutput: String
                     var rewritePromptTokens = 0
                     var rewriteOutputTokens = 0
+                    let activeInstruction = self.instruction(for: mode)
+                    let allowStars = mode == .direct || SmartPromptBuilder.shouldAllowMarkdownStars(
+                        appContext: recordContext,
+                        customInstruction: activeInstruction,
+                        spokenOrSourceText: combinedTranscript,
+                        isCustomInstructionExplicit: !ModeStylePreset.isBuiltInSystemInstruction(activeInstruction, for: mode)
+                    )
                     if mode == .direct {
                         updatedOutput = combinedTranscript
                     } else if mode == .smartContextual {
@@ -915,9 +971,7 @@ public final class AppState: ObservableObject {
                             apiKey: currentKey,
                             modelId: currentModel,
                             appContext: recordContext,
-                            dictionaryTerms: terms,
-                            includeCursorContext: allowCursorContext,
-                            enableDynamicPersona: allowDynamicPersona
+                            dictionaryTerms: terms
                         )
                         updatedOutput = smartResult.transformedText
                         if let u = smartResult.usage {
@@ -933,11 +987,9 @@ public final class AppState: ObservableObject {
                             apiKey: currentKey,
                             modelId: currentModel,
                             targetMode: mode,
-                            customSystemInstruction: self.instruction(for: mode),
+                            customSystemInstruction: activeInstruction,
                             appContext: recordContext,
-                            dictionaryTerms: terms,
-                            includeCursorContext: allowCursorContext,
-                            enableDynamicPersona: allowDynamicPersona
+                            dictionaryTerms: terms
                         )
                         rewritePromptTokens = GeminiPricingEstimator.estimateTextTokens(text: combinedTranscript) + 120
                         rewriteOutputTokens = max(1, GeminiPricingEstimator.estimateTextTokens(text: updatedOutput))
@@ -945,7 +997,10 @@ public final class AppState: ObservableObject {
 
                     guard !Task.isCancelled else { return }
 
-                    let cleanOutput = SmartPromptBuilder.stripJSONArtifactsIfNeeded(updatedOutput).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let cleanOutput = SmartPromptBuilder.stripJSONArtifactsIfNeeded(
+                        mode == .direct ? updatedOutput : SmartPromptBuilder.sanitizeOutput(updatedOutput, allowMarkdownStars: allowStars),
+                        allowMarkdownStars: allowStars
+                    ).trimmingCharacters(in: .whitespacesAndNewlines)
                     let audioToks = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: capture.duration)
                     let sttPromptTokens = (result.usage?.promptTokenCount ?? 0) > 0 ? (result.usage?.promptTokenCount ?? 0) : (audioToks + 120)
                     let sttOutputTokens = (result.usage?.candidatesTokenCount ?? 0) > 0 ? (result.usage?.candidatesTokenCount ?? 1) : max(1, GeminiPricingEstimator.estimateTextTokens(text: newSpeech))
@@ -990,7 +1045,9 @@ public final class AppState: ObservableObject {
 
                 // MARK: - Branch B: Regular New Dictation Session
                 let result = try await self.geminiService.processAudio(
-                    wavData: capture.wavData,
+                    audioData: preparedAudio.data,
+                    mimeType: preparedAudio.mimeType,
+                    audioDurationSeconds: wavDuration,
                     apiKey: currentKey,
                     modelId: currentModel,
                     mode: currentMode,
@@ -998,11 +1055,12 @@ public final class AppState: ObservableObject {
                     customSystemInstruction: customInstruction,
                     appContext: currentContext,
                     dictionaryTerms: terms,
-                    includeCursorContext: allowCursorContext,
-                    enableDynamicPersona: allowDynamicPersona,
                     onStatusUpdate: { [weak self] status in
                         Task { @MainActor [weak self] in
-                            self?.pillState = .processing(status)
+                            guard let self = self,
+                                  self.activeProcessingRunId == processingRunId,
+                                  case .processing = self.pillState else { return }
+                            self.pillState = .processing(status)
                         }
                     }
                 )
@@ -1010,7 +1068,16 @@ public final class AppState: ObservableObject {
                 guard !Task.isCancelled else { return }
 
                 let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
-                let cleanOutput = SmartPromptBuilder.stripJSONArtifactsIfNeeded(result.structuredOutput).trimmingCharacters(in: .whitespacesAndNewlines)
+                let allowBranchBStars = shouldSkip || SmartPromptBuilder.shouldAllowMarkdownStars(
+                    appContext: currentContext,
+                    customInstruction: customInstruction,
+                    spokenOrSourceText: result.originalTranscript,
+                    isCustomInstructionExplicit: !ModeStylePreset.isBuiltInSystemInstruction(customInstruction, for: currentMode)
+                )
+                let cleanOutput = SmartPromptBuilder.stripJSONArtifactsIfNeeded(
+                    result.structuredOutput,
+                    allowMarkdownStars: allowBranchBStars
+                ).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !cleanOutput.isEmpty else {
                     self.audioService.playAbortSound()
                     self.pillState = .resting
@@ -1094,6 +1161,7 @@ public final class AppState: ObservableObject {
                         into: currentContext,
                         restoreClipboard: self.restoreClipboardAfterPaste
                     )
+                    guard !Task.isCancelled else { return }
                     self.pillState = .completed(statusMessage)
                 } else {
                     NSPasteboard.general.clearContents()
@@ -1116,18 +1184,28 @@ public final class AppState: ObservableObject {
         statusResetTask?.cancel()
         statusResetTask = Task {
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            if !Task.isCancelled && !self.audioService.isRecording {
+            if !Task.isCancelled && !self.audioService.isRecording && self.activeProcessingTask == nil {
                 self.pillState = .resting
                 self.activeContext = .empty
             }
         }
     }
 
-    // MARK: - Per-Card Eloquent Style Transformations & Original Toggle
+    // MARK: - Per-Card Style Transformations & Original Toggle
     public func toggleShowOriginal(for recordId: UUID) {
         guard let idx = history.firstIndex(where: { $0.id == recordId }) else { return }
         history[idx].isShowingOriginal.toggle()
         saveHistory()
+    }
+
+    private func cancelTransformTask(for recordId: UUID) {
+        activeTransformTasks[recordId]?.cancel()
+        activeTransformTasks[recordId] = nil
+        activeTransformTokens[recordId] = nil
+        transformingRecordIds.remove(recordId)
+        if transformingRecordId == recordId {
+            transformingRecordId = transformingRecordIds.first
+        }
     }
 
     public func selectOrGenerateVariant(for recordId: UUID, mode: OutputMode) {
@@ -1135,6 +1213,7 @@ public final class AppState: ObservableObject {
 
         // Direct mode immediately switches to original transcript without making an API call
         if mode == .direct {
+            cancelTransformTask(for: recordId)
             history[idx].isShowingOriginal = false
             history[idx].activeMode = mode
             history[idx].variants[mode.rawValue] = history[idx].originalTranscript
@@ -1145,6 +1224,7 @@ public final class AppState: ObservableObject {
 
         // If we already cached this variant on the card, switch to it immediately!
         if let existing = history[idx].variants[mode.rawValue], !existing.isEmpty {
+            cancelTransformTask(for: recordId)
             history[idx].isShowingOriginal = false
             history[idx].activeMode = mode
             copyText(existing, recordId: recordId)
@@ -1160,7 +1240,9 @@ public final class AppState: ObservableObject {
             return
         }
 
-        activeTransformTasks[recordId]?.cancel()
+        cancelTransformTask(for: recordId)
+        let runToken = UUID()
+        activeTransformTokens[recordId] = runToken
 
         let source = history[idx].originalTranscript
         let targetAppName = history[idx].targetAppName
@@ -1171,18 +1253,19 @@ public final class AppState: ObservableObject {
         )
         let customInstruction = instruction(for: mode)
         let terms = dictionaryTerms
-        let allowCursorContext = includeCursorContext
-        let allowDynamicPersona = enableDynamicPersona
         transformingRecordIds.insert(recordId)
         transformingRecordId = recordId
 
         let task = Task { @MainActor [weak self] in
             guard let self = self else { return }
             defer {
-                self.activeTransformTasks[recordId] = nil
-                self.transformingRecordIds.remove(recordId)
-                if self.transformingRecordId == recordId {
-                    self.transformingRecordId = self.transformingRecordIds.first
+                if self.activeTransformTokens[recordId] == runToken {
+                    self.activeTransformTasks[recordId] = nil
+                    self.activeTransformTokens[recordId] = nil
+                    self.transformingRecordIds.remove(recordId)
+                    if self.transformingRecordId == recordId {
+                        self.transformingRecordId = self.transformingRecordIds.first
+                    }
                 }
             }
             do {
@@ -1193,9 +1276,7 @@ public final class AppState: ObservableObject {
                         apiKey: trimmedKey,
                         modelId: GeminiService.rewritingModelId,
                         appContext: recordContext,
-                        dictionaryTerms: terms,
-                        includeCursorContext: allowCursorContext,
-                        enableDynamicPersona: allowDynamicPersona
+                        dictionaryTerms: terms
                     )
                     rawTransformed = smartResult.transformedText
                 } else {
@@ -1206,14 +1287,19 @@ public final class AppState: ObservableObject {
                         targetMode: mode,
                         customSystemInstruction: customInstruction,
                         appContext: recordContext,
-                        dictionaryTerms: terms,
-                        includeCursorContext: allowCursorContext,
-                        enableDynamicPersona: allowDynamicPersona
+                        dictionaryTerms: terms
                     )
                 }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self.activeTransformTokens[recordId] == runToken else { return }
+                let allowStars = SmartPromptBuilder.shouldAllowMarkdownStars(
+                    appContext: recordContext,
+                    customInstruction: customInstruction,
+                    spokenOrSourceText: source,
+                    isCustomInstructionExplicit: !ModeStylePreset.isBuiltInSystemInstruction(customInstruction, for: mode)
+                )
                 let transformed = SmartPromptBuilder.stripJSONArtifactsIfNeeded(
-                    SmartPromptBuilder.sanitizeOutput(rawTransformed)
+                    SmartPromptBuilder.sanitizeOutput(rawTransformed, allowMarkdownStars: allowStars),
+                    allowMarkdownStars: allowStars
                 ).trimmingCharacters(in: .whitespacesAndNewlines)
                 if let currentIdx = self.history.firstIndex(where: { $0.id == recordId }), !transformed.isEmpty {
                     self.history[currentIdx].variants[mode.rawValue] = transformed
@@ -1245,6 +1331,7 @@ public final class AppState: ObservableObject {
             } catch is CancellationError {
                 // Superseded by a newer variant selection on the same card
             } catch {
+                guard !Task.isCancelled, self.activeTransformTokens[recordId] == runToken else { return }
                 self.pillState = .error(error.localizedDescription)
                 self.schedulePillReset(after: 3.5)
             }
@@ -1260,21 +1347,17 @@ public final class AppState: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         copiedRecordId = recordId
-        Task {
+        copiedResetTask?.cancel()
+        copiedResetTask = Task {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
-            if self.copiedRecordId == recordId {
+            if !Task.isCancelled && self.copiedRecordId == recordId {
                 self.copiedRecordId = nil
             }
         }
     }
 
     public func deleteHistoryRecord(_ recordId: UUID) {
-        activeTransformTasks[recordId]?.cancel()
-        activeTransformTasks[recordId] = nil
-        transformingRecordIds.remove(recordId)
-        if transformingRecordId == recordId {
-            transformingRecordId = transformingRecordIds.first
-        }
+        cancelTransformTask(for: recordId)
         history.removeAll { $0.id == recordId }
         defaults.set(true, forKey: Self.hasSeededStarterHistoryKey)
         saveHistory()
@@ -1282,6 +1365,7 @@ public final class AppState: ObservableObject {
 
     // MARK: - Quick Text Transform in Record Tab
     public func createCardFromQuickText() {
+        guard !isQuickTransforming else { return }
         let raw = quickComposeText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return }
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1297,10 +1381,8 @@ public final class AppState: ObservableObject {
         let mode = effectiveMode
         let customInst = instruction(for: mode)
         let terms = dictionaryTerms
-        let allowCursorContext = includeCursorContext
-        let allowDynamicPersona = enableDynamicPersona
         let baseContext = (activeContext.appName == "Svaram" || activeContext.appName.isEmpty) ? .empty : activeContext
-        let currentContext = allowCursorContext ? baseContext : baseContext.withoutCursorContext()
+        let currentContext = baseContext
         let startClock = Date()
 
         Task { @MainActor [weak self] in
@@ -1317,9 +1399,7 @@ public final class AppState: ObservableObject {
                         apiKey: trimmedKey,
                         modelId: GeminiService.rewritingModelId,
                         appContext: currentContext,
-                        dictionaryTerms: terms,
-                        includeCursorContext: allowCursorContext,
-                        enableDynamicPersona: allowDynamicPersona
+                        dictionaryTerms: terms
                     )
                     rawOut = smartResult.transformedText
                     smartUsage = smartResult.usage
@@ -1331,13 +1411,18 @@ public final class AppState: ObservableObject {
                         targetMode: mode,
                         customSystemInstruction: customInst,
                         appContext: currentContext,
-                        dictionaryTerms: terms,
-                        includeCursorContext: allowCursorContext,
-                        enableDynamicPersona: allowDynamicPersona
+                        dictionaryTerms: terms
                     )
                 }
+                let allowStars = mode == .direct || SmartPromptBuilder.shouldAllowMarkdownStars(
+                    appContext: currentContext,
+                    customInstruction: customInst,
+                    spokenOrSourceText: raw,
+                    isCustomInstructionExplicit: !ModeStylePreset.isBuiltInSystemInstruction(customInst, for: mode)
+                )
                 let cleanedOut = SmartPromptBuilder.stripJSONArtifactsIfNeeded(
-                    SmartPromptBuilder.sanitizeOutput(rawOut)
+                    mode == .direct ? rawOut : SmartPromptBuilder.sanitizeOutput(rawOut, allowMarkdownStars: allowStars),
+                    allowMarkdownStars: allowStars
                 ).trimmingCharacters(in: .whitespacesAndNewlines)
                 let finalOut = cleanedOut.isEmpty ? raw : cleanedOut
 
@@ -1591,15 +1676,15 @@ public final class AppState: ObservableObject {
             targetAppName: "Antigravity",
             originalTranscript: "in svaram ensure that the hands free shortcut quick dictation feature works seamlessly across macos and uses the single model gemini 3.5 flash lite pipeline",
             structuredOutput: """
-            **Role:** Work as a Senior macOS Swift Engineer specializing in Accessibility and low-latency audio pipelines.
+            Role: Work as a Senior macOS Swift Engineer specializing in Accessibility and low-latency audio pipelines.
 
-            **Objective:** Ensure Svaram's hands-free shortcut and Quick Dictation pipeline operate reliably across macOS on the single-model Gemini 3.5 Flash-Lite architecture.
+            Objective: Ensure Svaram's hands-free shortcut and Quick Dictation pipeline operate reliably across macOS on the single-model Gemini 3.5 Flash-Lite architecture.
 
-            **Requirements & Constraints:**
+            Requirements & Constraints:
             - Verify single-tap shortcut activation, cursor context capture, and direct ⌘V paste behavior without skipping rewrite modes.
             - Maintain low-latency speech formatting (`thinkingLevel: minimal`) and phonetic dictionary accuracy.
 
-            **Verification:** Run `swift run SvaramUnitTests` and validate live end-to-end dictation in an external IDE window.
+            Verification: Run `swift run SvaramUnitTests` and validate live end-to-end dictation in an external IDE window.
             """,
             latencyMs: 720
         )
@@ -1672,12 +1757,10 @@ public final class AppState: ObservableObject {
             latencyMs: 590
         )
         item5.variants[OutputMode.structuredPrompt.rawValue] = """
-        **Role:** Work as a Senior macOS Systems Writer.
+        Objective: Explain how Svaram converts everyday speech into intent-adapted prompts on Gemini 3.5 Flash-Lite with zero local battery drain.
 
-        **Objective:** Explain how Svaram converts everyday speech into intent-adapted prompts on Gemini 3.5 Flash-Lite with zero local battery drain.
-
-        **Requirements & Constraints:**
-        - High-speed single-pass multimodal speech transcription and formatting.
+        Requirements & Constraints:
+        - High-speed single-pass multimodal speech transcription and selective context formatting.
         - Ground prompts safely in active window and cursor context with zero local battery drain.
         """
 
@@ -1771,6 +1854,7 @@ public final class AppState: ObservableObject {
             task.cancel()
         }
         activeTransformTasks.removeAll()
+        activeTransformTokens.removeAll()
         transformingRecordIds.removeAll()
         transformingRecordId = nil
         history.removeAll()

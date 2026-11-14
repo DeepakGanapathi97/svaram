@@ -100,33 +100,23 @@ public final class GlobalHotkeyService: ObservableObject {
     }
 
     public func processFlagsChangedForTesting(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags, now: Date = Date()) {
+        let flags = modifierFlags.intersection(.deviceIndependentFlagsMask)
+
         switch selectedHotkey {
-        case .rightOption:
-            guard keyCode == 61 else { return }
-            let flags = modifierFlags.intersection(.deviceIndependentFlagsMask)
-            if flags.contains(.command) || flags.contains(.control) {
-                if isHotkeyPhysicallyDown {
-                    isHotkeyPhysicallyDown = false
-                    sessionStartTime = nil
-                    if isSessionActive?() ?? (isCurrentlyRecording?() ?? false) {
-                        onCancelRecording?()
-                    }
+        case .rightOption, .leftOption:
+            // Cancel Option press immediately when Cmd or Ctrl is pressed at any keyCode so Option+Cmd/Ctrl shortcuts never record
+            if isHotkeyPhysicallyDown && (flags.contains(.command) || flags.contains(.control)) {
+                isHotkeyPhysicallyDown = false
+                sessionStartTime = nil
+                if isSessionActive?() ?? (isCurrentlyRecording?() ?? false) {
+                    onCancelRecording?()
                 }
                 return
             }
-            processTriggerTransition(isDown: flags.contains(.option), now: now)
 
-        case .leftOption:
-            guard keyCode == 58 else { return }
-            let flags = modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let expectedKeyCode: UInt16 = (selectedHotkey == .rightOption) ? 61 : 58
+            guard keyCode == expectedKeyCode else { return }
             if flags.contains(.command) || flags.contains(.control) {
-                if isHotkeyPhysicallyDown {
-                    isHotkeyPhysicallyDown = false
-                    sessionStartTime = nil
-                    if isSessionActive?() ?? (isCurrentlyRecording?() ?? false) {
-                        onCancelRecording?()
-                    }
-                }
                 return
             }
             processTriggerTransition(isDown: flags.contains(.option), now: now)

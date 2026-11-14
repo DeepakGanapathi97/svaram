@@ -173,8 +173,13 @@ public final class AccessibilityBridge: ObservableObject {
     }
 
     private var isTextFieldFocusedInSvaram: Bool {
-        guard NSApp.isActive, let keyWindow = NSApp.keyWindow else { return false }
+        guard NSApp?.isActive == true, let keyWindow = NSApp?.keyWindow else { return false }
         return keyWindow.firstResponder is NSTextView
+    }
+
+    @inline(__always)
+    private func applyAXTimeout(_ element: AXUIElement, seconds: Float = 0.25) {
+        AXUIElementSetMessagingTimeout(element, seconds)
     }
 
     // MARK: - Pure Context Sanitization & Extraction Helpers (Testable without AX permissions)
@@ -300,6 +305,7 @@ public final class AccessibilityBridge: ObservableObject {
         }
 
         guard let win = windowEl else { return ("", "") }
+        applyAXTimeout(win)
 
         var titleRef: CFTypeRef?
         var rawTitle: String? = nil
@@ -358,6 +364,7 @@ public final class AccessibilityBridge: ObservableObject {
 
         if isAccessibilityTrusted && pid > 0 {
             let appElement = AXUIElementCreateApplication(pid)
+            applyAXTimeout(appElement)
             // Enable AXManualAccessibility for Electron / Chromium apps (Antigravity, VS Code, Cursor, Chrome)
             AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
 
@@ -365,10 +372,12 @@ public final class AccessibilityBridge: ObservableObject {
 
             // 1. Try system-wide focused element first
             let systemWide = AXUIElementCreateSystemWide()
+            applyAXTimeout(systemWide)
             var sysFocusedValue: CFTypeRef?
             if AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &sysFocusedValue) == .success,
                let sysObj = sysFocusedValue {
                 let candidate = sysObj as! AXUIElement
+                applyAXTimeout(candidate)
                 var elemPID: pid_t = 0
                 if AXUIElementGetPid(candidate, &elemPID) == .success, elemPID == pid {
                     focusedElement = candidate
@@ -380,7 +389,9 @@ public final class AccessibilityBridge: ObservableObject {
                 var appFocusedValue: CFTypeRef?
                 if AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &appFocusedValue) == .success,
                    let appObj = appFocusedValue {
-                    focusedElement = (appObj as! AXUIElement)
+                    let candidate = (appObj as! AXUIElement)
+                    applyAXTimeout(candidate)
+                    focusedElement = candidate
                 }
             }
 
@@ -389,6 +400,7 @@ public final class AccessibilityBridge: ObservableObject {
             documentName = windowMeta.document
 
             if let focusedEl = focusedElement {
+                applyAXTimeout(focusedEl)
                 self.savedFocusedElement = focusedEl
 
                 var subroleRef: CFTypeRef?
@@ -527,23 +539,30 @@ public final class AccessibilityBridge: ObservableObject {
         let previousClipboard = pasteboard.string(forType: .string)
         let previousChangeCount = pasteboard.changeCount
 
-        // 1. Write structured text to NSPasteboard.general and verify changeCount
+        // 1. Write structured text to NSPasteboard.general and verify changeCount immediately
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
-        try? await Task.sleep(nanoseconds: 10_000_000) // 10ms pasteboard sync delay
 
         if pasteboard.changeCount == previousChangeCount {
             pasteboard.declareTypes([.string], owner: nil)
             pasteboard.setString(text, forType: .string)
-            try? await Task.sleep(nanoseconds: 10_000_000)
+            try? await Task.sleep(nanoseconds: 8_000_000)
+        } else {
+            try? await Task.sleep(nanoseconds: 4_000_000) // Brief pasteboard IPC settle
         }
+        let writtenChangeCount = pasteboard.changeCount
 
         let myPID = ProcessInfo.processInfo.processIdentifier
 
         // 2. If focused inside Svaram's own window text box, paste directly via responder chain
-        if (context.processIdentifier == myPID || NSApp.isActive) && isTextFieldFocusedInSvaram {
-            NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
+        if (context.processIdentifier == myPID || NSApp?.isActive == true) && isTextFieldFocusedInSvaram {
+            NSApp?.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
             lastPasteDiagnostic = "Pasted into Svaram text field"
+            scheduleClipboardRestoreIfNeeded(
+                restoreClipboard: restoreClipboard,
+                previousClipboard: previousClipboard,
+                writtenChangeCount: writtenChangeCount
+            )
             return true
         }
 
@@ -556,16 +575,18 @@ public final class AccessibilityBridge: ObservableObject {
             try? await Task.sleep(nanoseconds: 15_000_000)
         }
 
-        // 4. Focus stored target app and element
+        // 4. Focus stored target app and element only if not already focused (avoids unnecessary settle waits)
         let targetPID = (!isIgnoredTarget(bundleId: context.bundleId, appName: context.appName, pid: context.processIdentifier))
             ? context.processIdentifier
             : (savedTargetPID > 0 ? savedTargetPID : lastTargetApp.processIdentifier)
 
+        var didSwitchAppOrFocus = false
         if targetPID > 0 && targetPID != myPID {
             if let runningApp = NSRunningApplication(processIdentifier: targetPID) {
                 if !runningApp.isActive {
                     runningApp.activate()
-                    try? await Task.sleep(nanoseconds: 42_000_000) // 42ms focus settle
+                    didSwitchAppOrFocus = true
+                    try? await Task.sleep(nanoseconds: 35_000_000) // 35ms focus settle
                 }
             }
         }
@@ -573,28 +594,43 @@ public final class AccessibilityBridge: ObservableObject {
         var targetElement = savedFocusedElement
         if isAccessibilityTrusted {
             if let savedEl = targetElement {
-                let focusErr = AXUIElementSetAttributeValue(savedEl, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-                if focusErr != .success && targetPID > 0 {
-                    // Fallback: query current focus from the activated target app
-                    let appEl = AXUIElementCreateApplication(targetPID)
-                    var currentFocus: CFTypeRef?
-                    if AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &currentFocus) == .success,
-                       let currentObj = currentFocus {
-                        let fallbackEl = currentObj as! AXUIElement
-                        AXUIElementSetAttributeValue(fallbackEl, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-                        targetElement = fallbackEl
+                applyAXTimeout(savedEl)
+                var isAlreadyFocused = false
+                if !didSwitchAppOrFocus {
+                    var focusedRef: CFTypeRef?
+                    if AXUIElementCopyAttributeValue(savedEl, kAXFocusedAttribute as CFString, &focusedRef) == .success,
+                       let flag = focusedRef as? Bool {
+                        isAlreadyFocused = flag
                     }
                 }
-                try? await Task.sleep(nanoseconds: 42_000_000) // 42ms settle after element focus
+                if !isAlreadyFocused {
+                    let focusErr = AXUIElementSetAttributeValue(savedEl, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                    if focusErr != .success && targetPID > 0 {
+                        // Fallback: query current focus from the activated target app
+                        let appEl = AXUIElementCreateApplication(targetPID)
+                        applyAXTimeout(appEl)
+                        var currentFocus: CFTypeRef?
+                        if AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &currentFocus) == .success,
+                           let currentObj = currentFocus {
+                            let fallbackEl = currentObj as! AXUIElement
+                            applyAXTimeout(fallbackEl)
+                            AXUIElementSetAttributeValue(fallbackEl, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+                            targetElement = fallbackEl
+                        }
+                    }
+                    try? await Task.sleep(nanoseconds: 25_000_000) // 25ms settle after focus recovery
+                }
             } else if targetPID > 0 {
                 let appEl = AXUIElementCreateApplication(targetPID)
+                applyAXTimeout(appEl)
                 var currentFocus: CFTypeRef?
                 if AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &currentFocus) == .success,
                    let currentObj = currentFocus {
                     let fallbackEl = currentObj as! AXUIElement
+                    applyAXTimeout(fallbackEl)
                     AXUIElementSetAttributeValue(fallbackEl, kAXFocusedAttribute as CFString, kCFBooleanTrue)
                     targetElement = fallbackEl
-                    try? await Task.sleep(nanoseconds: 42_000_000)
+                    try? await Task.sleep(nanoseconds: 25_000_000)
                 }
             }
         }
@@ -613,14 +649,19 @@ public final class AccessibilityBridge: ObservableObject {
             vDown.post(tap: .cgSessionEventTap)
             try? await Task.sleep(nanoseconds: 5_000_000) // 5ms keydown hold
             vUp.post(tap: .cgSessionEventTap)
-            try? await Task.sleep(nanoseconds: 10_000_000) // 10ms keyup settle
+            try? await Task.sleep(nanoseconds: 8_000_000) // 8ms keyup settle
             postedSessionEvent = true
         }
 
         // 6. Verify if paste landed when AXValue is readable; fallback to Direct AXSelectedText if unchanged
         if isAccessibilityTrusted, let element = targetElement, let beforeVal = prePasteAXValue {
-            try? await Task.sleep(nanoseconds: 45_000_000)
-            if let afterVal = readAXValue(of: element), afterVal == beforeVal {
+            try? await Task.sleep(nanoseconds: 28_000_000)
+            var afterVal = readAXValue(of: element)
+            if afterVal == beforeVal {
+                try? await Task.sleep(nanoseconds: 18_000_000)
+                afterVal = readAXValue(of: element)
+            }
+            if let afterVal, afterVal == beforeVal {
                 if tryDirectAXTextInsertion(text, into: element) {
                     lastPasteDiagnostic = "Pasted via direct AXSelectedText fallback into \(context.appName)"
                 } else if let hidSource = CGEventSource(stateID: .combinedSessionState),
@@ -643,13 +684,29 @@ public final class AccessibilityBridge: ObservableObject {
             lastPasteDiagnostic = "Copied to clipboard (Accessibility permission needs reset in Settings)"
         }
 
-        // 7. Restore clipboard after 500ms if enabled
-        if restoreClipboard, let prev = previousClipboard {
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            pasteboard.clearContents()
-            pasteboard.setString(prev, forType: .string)
-        }
+        // 7. Restore clipboard asynchronously after 500ms if enabled so UI completion returns immediately
+        scheduleClipboardRestoreIfNeeded(
+            restoreClipboard: restoreClipboard,
+            previousClipboard: previousClipboard,
+            writtenChangeCount: writtenChangeCount
+        )
 
         return isAccessibilityTrusted
+    }
+
+    private func scheduleClipboardRestoreIfNeeded(
+        restoreClipboard: Bool,
+        previousClipboard: String?,
+        writtenChangeCount: Int
+    ) {
+        guard restoreClipboard, let prev = previousClipboard else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            let pb = NSPasteboard.general
+            // Only restore if the user has not subsequently copied something else
+            guard pb.changeCount == writtenChangeCount else { return }
+            pb.clearContents()
+            pb.setString(prev, forType: .string)
+        }
     }
 }

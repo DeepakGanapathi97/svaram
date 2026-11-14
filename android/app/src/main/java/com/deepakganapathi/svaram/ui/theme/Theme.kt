@@ -23,19 +23,19 @@ data class SvaramPalette(
 )
 
 val LightSvaramPalette = SvaramPalette(
-    windowBg = EloquentWhite,
-    canvasBg = EloquentCanvasBg,
-    cardBg = EloquentCardBg,
-    cardBorder = EloquentCardBorder,
-    textPrimary = EloquentTextPrimary,
-    textSecondary = EloquentTextSecondary,
-    activePill = EloquentSidebarActivePill,
-    activePillText = EloquentSidebarActiveText,
-    inactiveNavText = EloquentSidebarInactiveText,
-    badgeBg = EloquentBadgeCardBg,
-    badgeStroke = EloquentBadgeCardStroke,
-    accentPrimary = EloquentGoogleBlue,
-    blueRing = EloquentBlueRing,
+    windowBg = SvaramLightWhite,
+    canvasBg = SvaramLightCanvasBg,
+    cardBg = SvaramLightCardBg,
+    cardBorder = SvaramLightCardBorder,
+    textPrimary = SvaramLightTextPrimary,
+    textSecondary = SvaramLightTextSecondary,
+    activePill = SvaramLightSidebarActivePill,
+    activePillText = SvaramLightSidebarActiveText,
+    inactiveNavText = SvaramLightSidebarInactiveText,
+    badgeBg = SvaramLightBadgeCardBg,
+    badgeStroke = SvaramLightBadgeCardStroke,
+    accentPrimary = SvaramLightAccentBlue,
+    blueRing = SvaramLightBlueRing,
     isDark = false
 )
 

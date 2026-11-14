@@ -41,16 +41,16 @@ The floating capsule renders centered above the macOS Dock (`+44pt` above visibl
 
 ---
 
-## Visual Design Tokens (macOS Light Eloquent Theme)
+## Visual Design Tokens (Svaram Unified Design System Light Theme)
 
-Derived from `EloquentTheme` in `macos/Sources/Svaram/Views/HubWindowView.swift`:
+Derived from `SvaramTheme` in `macos/Sources/Svaram/Views/HubWindowView.swift`:
 
 | Role | Color / Spec | Usage |
 |---|---|---|
 | Window Background | `#FFFFFF` (`windowWhite`) | Outer Hub frame and sidebar |
 | Content Canvas | `#F3F5F9` (`canvasBg`) | Rounded (`24pt`) main scroll surface |
 | Sidebar Active Pill | `#C2E7FF` / Text `#001D35` | Selected navigation tab capsule |
-| Accent Primary | `#0B57D0` (`googleBlue`) | Primary action pills and icons |
+| Accent Primary | `#0B57D0` (`accentBlue`) | Primary action pills and icons |
 | Text Primary / Secondary | `#1F1F1F` / `#747775` | Headings, body copy, metadata |
 | Badge / Context Card | `#EDF2FA` fill, `#D3E3FD` stroke | Shortcut chips and mode callout cards |
 | Pill Border | `#C4C7C5` (`pillBorder`) | Unselected capsule borders |

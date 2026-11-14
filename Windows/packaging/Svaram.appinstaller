@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppInstaller
+  Uri="https://github.com/deepakganapathi/svaram/releases/latest/download/Svaram.appinstaller"
+  Version="1.0.0.0"
+  xmlns="http://schemas.microsoft.com/appx/appinstaller/2021">
+  <MainPackage
+    Name="DeepakGanapathi.Svaram"
+    Publisher="CN=DeepakGanapathi"
+    Version="1.0.0.0"
+    Uri="https://github.com/deepakganapathi/svaram/releases/latest/download/Svaram-win-x64.msix"
+    ProcessorArchitecture="x64" />
+  <UpdateSettings>
+    <OnLaunch HoursBetweenUpdateChecks="24" />
+  </UpdateSettings>
+</AppInstaller>

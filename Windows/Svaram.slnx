@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Svaram.App/Svaram.App.csproj" />
+    <Project Path="src/Svaram.Core/Svaram.Core.csproj" />
+    <Project Path="src/Svaram.Platform/Svaram.Platform.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Svaram.Core.Tests/Svaram.Core.Tests.csproj" />
+    <Project Path="tests/Svaram.Platform.Tests/Svaram.Platform.Tests.csproj" />
+  </Folder>
+</Solution>

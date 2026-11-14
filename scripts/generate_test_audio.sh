@@ -7,10 +7,11 @@ generate_wav() {
     local outfile="$1"
     local text="$2"
     local rate="${3:-180}"
+    local voice="${4:-Samantha}"
     local tmp_aiff="/tmp/svaram_gen_$$.aiff"
 
-    say -v Samantha -r "$rate" "$text" -o "$tmp_aiff"
-    afconvert -f WAVE -d LEI16@16000 "$tmp_aiff" "$outfile"
+    say -v "$voice" -r "$rate" "$text" -o "$tmp_aiff"
+    afconvert -f WAVE -d LEI16@16000 -c 1 "$tmp_aiff" "$outfile"
     rm -f "$tmp_aiff"
     echo "  ✓ Generated $(basename "$outfile") ($(soxi -D "$outfile" 2>/dev/null || afinfo "$outfile" | grep "estimated duration" | awk '{print $3}')s)"
 }
@@ -38,6 +39,41 @@ generate_wav "/tmp/speech_3min.wav" "$TEXT_3MIN" 140
 # 6. 5-Minute Audio (~618 words with anchors: architectural, pipeline, contextual, intent, final system evaluation, absolute confidence, opening word to the final conclusion)
 TEXT_5MIN="We begin this comprehensive five minute evaluation by examining the architectural design of the Svaram speech processing pipeline. Built natively for macOS using Swift and SwiftUI, the application captures high quality 16 kilohertz mono audio and streams it to Gemini 3.5 Flash-Lite. Unlike legacy systems that required a dedicated speech to text model followed by an independent large language model rewriting stage, our unified single model design performs both transcription and contextual formatting in a single pass. This dramatically reduces network roundtrips and cuts system latency in half. Moving to our second topic, let us discuss how contextual awareness operates. By inspecting the frontmost application bundle identifier through Accessibility APIs, Svaram detects whether the user is in an engineering environment like Cursor, Antigravity, or Xcode, or in a messaging client like Slack, or in an email client. The single prompt builder instructs Gemini to tailor the formatted output to match the user's intent. Next, we address billing and token economics. Multimodal audio input is tokenized at approximately 32 tokens per second and billed at thirty cents per million tokens. Meanwhile, generated text output is billed at two dollars and fifty cents per million tokens. Because output tokens cost eight times more than input tokens, fast speakers naturally consume more output tokens than users who speak with deliberate pauses. The app calculates usage using real time token metadata returned by Google, giving users completely accurate billing down to the paisa. We conclude with our final system evaluation. After extensive testing across thousands of sessions, we have absolute confidence in the stability, speed, and precision of the Svaram engine, from the opening word to the final conclusion."
 generate_wav "/tmp/speech_5min.wav" "$TEXT_5MIN" 130
+
+# 7. Indian English (en-IN) Dialect & Terminology Audio (~12s)
+TEXT_EN_IN="Please prepone the morning standup to ten thirty AM IST, share the Supabase RLS migration diff on Slack, and revert before six PM today."
+generate_wav "/tmp/speech_en_in.wav" "$TEXT_EN_IN" 165 "Rishi"
+
+# 8. Code-Switched Hinglish (en-IN + hi-IN interleaved) Audio (~12-15s)
+if say -v '?' | grep -q "^Lekha "; then
+    SEG1="/tmp/svaram_seg1_$$.wav"
+    SEG2="/tmp/svaram_seg2_$$.wav"
+    SEG3="/tmp/svaram_seg3_$$.wav"
+    generate_wav "$SEG1" "Yaar, deploy karne se pehle" 160 "Lekha"
+    generate_wav "$SEG2" "Supabase migration aur Gemini streaming benchmark verify kar lena," 165 "Rishi"
+    generate_wav "$SEG3" "kal subah client demo hai." 160 "Lekha"
+    python3 - <<'PY' "$SEG1" "$SEG2" "$SEG3" "/tmp/speech_hinglish.wav"
+import sys, wave
+seg_paths = sys.argv[1:4]
+out_path = sys.argv[4]
+params = None
+frames = []
+for p in seg_paths:
+    with wave.open(p, "rb") as w:
+        if params is None:
+            params = w.getparams()
+        frames.append(w.readframes(w.getnframes()))
+with wave.open(out_path, "wb") as out:
+    out.setparams(params)
+    for f in frames:
+        out.writeframes(f)
+PY
+    rm -f "$SEG1" "$SEG2" "$SEG3"
+    echo "  ✓ Generated speech_hinglish.wav ($(afinfo /tmp/speech_hinglish.wav | grep 'estimated duration' | awk '{print $3}')s)"
+else
+    TEXT_HINGLISH="Yaar, deploy karne se pehle Supabase migration aur Gemini streaming benchmark verify kar lena, kal subah client demo hai."
+    generate_wav "/tmp/speech_hinglish.wav" "$TEXT_HINGLISH" 160 "Rishi"
+fi
 
 echo "==> All test audio files generated in /tmp successfully!"
 ls -lh /tmp/speech_*.wav

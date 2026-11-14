@@ -113,7 +113,7 @@ test.describe('Svaram Playwright Sequence & Real-Time Latency Suite', () => {
         app: 'Antigravity',
         bundleId: 'com.google.antigravity',
         spoken: 'create an architectural plan for audio silence trimming and trailing padding buffer in our native swift app',
-        rawOutput: '[DECISION: Structured Prompt]\n**Objective:** Implement audio silence trimming and trailing padding in the native macOS audio capture engine.\n\n**Key Requirements:**\n- Trailing silence buffer of 0.8s to avoid phoneme clipping.\n- Seamless integration with single-model pipeline.',
+        rawOutput: '[DECISION: Structured Prompt]\nObjective: Implement audio silence trimming and trailing padding in the native macOS audio capture engine.\n\nKey Requirements:\n- Trailing silence buffer of 0.8s to avoid phoneme clipping.\n- Seamless integration with single-model pipeline.',
         expectedTag: 'Structured Prompt',
         expectedIcon: '✨'
       },

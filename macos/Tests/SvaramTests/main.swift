@@ -81,20 +81,20 @@ func splitOriginalAndStructured(from response: String) -> (originalTranscript: S
 let mockCombined = """
 um let's write a python script that downloads videos
 ===SVARAM_SPLIT===
-**Objective:** Write a Python script to download videos.
+Objective: Write a Python script to download videos.
 """
 let (orig, structured) = splitOriginalAndStructured(from: mockCombined)
 assertEqual(orig, "um let's write a python script that downloads videos")
-assertEqual(structured, "**Objective:** Write a Python script to download videos.")
+assertEqual(structured, "Objective: Write a Python script to download videos.")
 
 let mockLegacyCombined = """
 sample text
 ===SVARA_SPLIT===
-**Objective:** Legacy split test
+Objective: Legacy split test
 """
 let (legacyOrig, legacyStruct) = splitOriginalAndStructured(from: mockLegacyCombined)
 assertEqual(legacyOrig, "sample text")
-assertEqual(legacyStruct, "**Objective:** Legacy split test")
+assertEqual(legacyStruct, "Objective: Legacy split test")
 
 let fallbackSplit = splitOriginalAndStructured(from: "Just clean text without separator")
 assertEqual(fallbackSplit.originalTranscript, "Just clean text without separator")
@@ -707,27 +707,27 @@ assertEqual(res1.transformedText, "Is this API key valid or not?")
 // 2. Antigravity structured prompt test (Context-Preserving)
 let sampleAntigravityPrompt = """
 [DECISION: Structured Prompt]
-**Context & Goal:** We are refactoring authentication to use JWT rotation. The current system lacks token invalidation.
-**Requirements & Details:**
+Context & Goal: We are refactoring authentication to use JWT rotation. The current system lacks token invalidation.
+Requirements & Details:
 - Implement token refresh endpoint
 - Rotate refresh token on each request
 """
 let resPrompt = parseDecisionAndTextTest(rawText: sampleAntigravityPrompt, appName: "Antigravity", fallbackText: "raw")
 assertEqual(resPrompt.actionTag, "Structured Prompt")
 assertEqual(resPrompt.displayStatus, "✨ Antigravity • Structured Prompt")
-assertTrue(resPrompt.transformedText.contains("**Context & Goal:**"))
+assertTrue(resPrompt.transformedText.contains("Context & Goal:"))
 
 // 3. Antigravity task spec test
 let sampleAntigravitySpec = """
 [DECISION: Task Spec]
-**Task:** Build user auth module.
-**Requirements:**
+Task: Build user auth module.
+Requirements:
 - Implement JWT rotation.
 """
 let res2 = parseDecisionAndTextTest(rawText: sampleAntigravitySpec, appName: "Antigravity", fallbackText: "raw")
 assertEqual(res2.actionTag, "Task Spec")
 assertEqual(res2.displayStatus, "✨ Antigravity • Task Spec")
-assertTrue(res2.transformedText.contains("**Task:** Build user auth module."))
+assertTrue(res2.transformedText.contains("Task: Build user auth module."))
 
 // 4. Slack chat test
 let sampleSlackChat = """
@@ -788,8 +788,8 @@ print("  [22/22] Testing Single-Pass SmartPromptBuilder Output Parser & Intent H
 let sampleSinglePassIDE = """
 [ORIGINAL: in the user service create a new function that validates the token]
 [DECISION: Structured Prompt]
-**Context & Goal:** In the user service, create a new function that validates the token.
-**Requirements & Details:**
+Context & Goal: In the user service, create a new function that validates the token.
+Requirements & Details:
 - Implement token validation logic
 """
 let ideLines = sampleSinglePassIDE.components(separatedBy: .newlines)
@@ -812,7 +812,7 @@ for l in ideLines {
 }
 assertEqual(ideOrig, "in the user service create a new function that validates the token")
 assertEqual(ideTag, "Structured Prompt")
-assertTrue(ideContent.joined(separator: "\n").contains("**Context & Goal:**"))
+assertTrue(ideContent.joined(separator: "\n").contains("Context & Goal:"))
 
 // Test Direct Verbatim Single-Pass
 let sampleDirect = """
@@ -1670,7 +1670,7 @@ struct TestDictationItem: Identifiable, Equatable {
 }
 
 var sampleHistory: [TestDictationItem] = [
-    TestDictationItem(id: UUID(), originalTranscript: "Create a login page with Supabase auth", variants: ["structured_prompt": "**Context & Goal:** Login page"], activeMode: "structured_prompt", durationSeconds: 6.0),
+    TestDictationItem(id: UUID(), originalTranscript: "Create a login page with Supabase auth", variants: ["structured_prompt": "Context & Goal: Login page"], activeMode: "structured_prompt", durationSeconds: 6.0),
     TestDictationItem(id: UUID(), originalTranscript: "Check user authentication status", variants: ["direct": "Check user authentication status"], activeMode: "direct", durationSeconds: 3.5),
     TestDictationItem(id: UUID(), originalTranscript: "Optimize SQL queries for dashboard", variants: ["key_points": "• Optimize SQL"], activeMode: "key_points", durationSeconds: 8.0)
 ]
@@ -1692,7 +1692,7 @@ guard let targetIndex = sampleHistory.firstIndex(where: { $0.id == targetId }) e
 // 3. Combine transcripts and update in-place without deleting or clearing other records
 let mergedTranscript = "\(sampleHistory[targetIndex].originalTranscript)\n\n[Additional Context]: \(additionalSpeech)"
 sampleHistory[targetIndex].originalTranscript = mergedTranscript
-sampleHistory[targetIndex].variants["structured_prompt"] = "**Context & Goal:** Login page with Supabase auth\n**Requirements:** Google OAuth and rate limiting"
+sampleHistory[targetIndex].variants["structured_prompt"] = "Context & Goal: Login page with Supabase auth\nRequirements: Google OAuth and rate limiting"
 sampleHistory[targetIndex].durationSeconds += 4.5
 enhancingId = nil
 
@@ -1894,8 +1894,8 @@ assertEqual(formatCost(costUSD: 0.05, currency: "USD", rate: 94.14), "$0.050")
 
 print("  ✓ User Flags, State Transitions & Edge Cases verified.")
 
-// Test 39: End-to-End Senior QA Battery — Per-Card Eloquent History Operations & State Machine
-print("  [39/40] Senior QA Battery: Per-Card Eloquent History Operations & State Machine...")
+// Test 39: End-to-End Senior QA Battery — Per-Card Svaram History Operations & State Machine
+print("  [39/40] Senior QA Battery: Per-Card Svaram History Operations & State Machine...")
 
 struct QAHistoryRecord: Identifiable, Equatable {
     let id: UUID
@@ -1929,7 +1929,7 @@ var qaHistory: [QAHistoryRecord] = [
         targetAppName: "Antigravity",
         originalTranscript: "Create an auth login endpoint using Supabase",
         variants: [
-            "structured_prompt": "**Context & Goal:** Create auth endpoint\n**Requirements:** Supabase auth",
+            "structured_prompt": "Context & Goal: Create auth endpoint\nRequirements: Supabase auth",
             "key_points": "• Create Supabase auth login endpoint"
         ],
         isShowingOriginal: false
@@ -1947,11 +1947,11 @@ var qaHistory: [QAHistoryRecord] = [
 ]
 
 // 1. Test "See Original" toggle
-assertEqual(qaHistory[0].displayedText, "**Context & Goal:** Create auth endpoint\n**Requirements:** Supabase auth")
+assertEqual(qaHistory[0].displayedText, "Context & Goal: Create auth endpoint\nRequirements: Supabase auth")
 qaHistory[0].isShowingOriginal = true
 assertEqual(qaHistory[0].displayedText, "Create an auth login endpoint using Supabase")
 qaHistory[0].isShowingOriginal = false
-assertEqual(qaHistory[0].displayedText, "**Context & Goal:** Create auth endpoint\n**Requirements:** Supabase auth")
+assertEqual(qaHistory[0].displayedText, "Context & Goal: Create auth endpoint\nRequirements: Supabase auth")
 
 // 2. Test switching variant mode (from structured_prompt to key_points)
 qaHistory[0].activeMode = "key_points"
@@ -1988,7 +1988,7 @@ if let idToDelete = pendingDelete {
 assertEqual(qaHistory.count, 1)
 assertEqual(qaHistory[0].id, recId1)
 
-print("  ✓ Per-Card Eloquent History Operations & State Machine verified.")
+print("  ✓ Per-Card Svaram History Operations & State Machine verified.")
 
 // Test 40: End-to-End Senior QA Battery — Latency Pipeline & Benchmark Invariants
 print("  [40/52] Senior QA Battery: Latency Pipeline & Benchmark Invariants...")
@@ -2084,10 +2084,15 @@ final class MockGeminiURLProtocol: URLProtocol {
     private static let lock = NSLock()
     private static var _requests: [RecordedRequest] = []
     private static var _handler: ((URLRequest) throws -> (Int, Data))?
+    private static var _contentType: String = "application/json"
 
-    static func reset(handler: @escaping (URLRequest) throws -> (Int, Data)) {
+    static func reset(
+        contentType: String = "application/json",
+        handler: @escaping (URLRequest) throws -> (Int, Data)
+    ) {
         lock.lock()
         _requests = []
+        _contentType = contentType
         _handler = handler
         lock.unlock()
     }
@@ -2130,6 +2135,7 @@ final class MockGeminiURLProtocol: URLProtocol {
         Self.lock.lock()
         Self._requests.append(rec)
         let currentHandler = Self._handler
+        let currentContentType = Self._contentType
         Self.lock.unlock()
 
         do {
@@ -2138,7 +2144,7 @@ final class MockGeminiURLProtocol: URLProtocol {
                 url: request.url!,
                 statusCode: status,
                 httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"]
+                headerFields: ["Content-Type": currentContentType]
             )!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: payload)
@@ -2179,6 +2185,39 @@ func makeGeminiCandidateJSON(text: String, promptTokens: Int = 120, candidateTok
         ]
     ]
     return try! JSONSerialization.data(withJSONObject: payload)
+}
+
+func makeGeminiSSEData(
+    chunks: [(text: String, includeThought: Bool)],
+    promptTokens: Int = 250,
+    candidateTokens: Int = 48,
+    thoughtsTokens: Int = 12
+) -> Data {
+    var sseString = ""
+    for (idx, chunk) in chunks.enumerated() {
+        var parts: [[String: Any]] = []
+        if chunk.includeThought {
+            parts.append(["thought": true, "text": "INTERNAL_THOUGHT_LEAK"])
+        }
+        parts.append(["text": chunk.text])
+        var obj: [String: Any] = [
+            "candidates": [
+                ["content": ["parts": parts]]
+            ]
+        ]
+        if idx == chunks.count - 1 {
+            obj["usageMetadata"] = [
+                "promptTokenCount": promptTokens,
+                "candidatesTokenCount": candidateTokens,
+                "thoughtsTokenCount": thoughtsTokens,
+                "totalTokenCount": promptTokens + candidateTokens + thoughtsTokens
+            ]
+        }
+        let lineData = try! JSONSerialization.data(withJSONObject: obj)
+        sseString += "data: " + String(data: lineData, encoding: .utf8)! + "\n\n"
+    }
+    sseString += "data: [DONE]\n\n"
+    return Data(sseString.utf8)
 }
 
 func makeSyntheticWAV(
@@ -2314,8 +2353,9 @@ let fencedValid = """
 let parsedFenced = SmartPromptBuilder.parseResponse(rawText: fencedValid, appName: "Antigravity", fallbackMode: .smartContextual)
 assertEqual(parsedFenced.originalTranscript, "um build an auth service in swift")
 assertEqual(parsedFenced.actionTag, "Structured Prompt")
-assertEqual(parsedFenced.structuredOutput, "**Context & Goal:** Build an authentication service in Swift.")
+assertEqual(parsedFenced.structuredOutput, "Context & Goal: Build an authentication service in Swift.")
 assertTrue(!parsedFenced.structuredOutput.contains("```"))
+assertTrue(!parsedFenced.structuredOutput.contains("**"))
 
 let truncatedEnvelope = """
 {"original_transcript": "long speech about database migrations", "decision": "Structured Prompt", "formatted_text": "Line 1 with \\"quotes\\" and unicode \\u003cTag\\u003e\\nLine 2 continues
@@ -2887,7 +2927,7 @@ runMainActorAsync {
         stateReloaded.toggleShowOriginal(for: rec.id)
         assertTrue(!stateReloaded.history[0].isShowingOriginal)
 
-        // Quick Compose in Smart Contextual mode
+        // Quick Compose in Smart Contextual mode (also strips stray ** markdown stars automatically)
         MockGeminiURLProtocol.reset { _ in
             let json = #"{"original_transcript":"fix login timeout bug","decision":"Structured Prompt","formatted_text":"**Context & Goal:** Fix login timeout bug."}"#
             return (200, makeGeminiCandidateJSON(text: json, promptTokens: 210, candidateTokens: 28))
@@ -2897,7 +2937,7 @@ runMainActorAsync {
         stateReloaded.createCardFromQuickText()
         await waitUntil { !stateReloaded.isQuickTransforming }
         assertEqual(stateReloaded.history.count, 2)
-        assertEqual(stateReloaded.history[0].displayedText, "**Context & Goal:** Fix login timeout bug.")
+        assertEqual(stateReloaded.history[0].displayedText, "Context & Goal: Fix login timeout bug.")
         assertEqual(stateReloaded.quickComposeText, "")
 
         // Dictionary sanitation & deduplication
@@ -3323,6 +3363,7 @@ runMainActorAsync {
     )
     assertEqual(audioPRRes.actionTag, "Code Review")
     assertEqual(audioPRRes.displayStatus, "✨ Google Chrome • Code Review")
+    assertEqual(audioPRRes.structuredOutput, "Role: Work as a Security Auditor.")
     let req3 = MockGeminiURLProtocol.recordedRequests().first?.bodyJSON
     let sys3 = ((req3?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
     assertTrue(sys3.contains("Google Chrome [Browser Tab: Harden XML parser"))
@@ -3330,11 +3371,14 @@ runMainActorAsync {
 }
 print("  ✓ GeminiService XML input isolation & context forwarding passed.")
 
-// Test 52: Isolated AppState New Toggles Persistence & Context Scrubbing
-print("  [52/52] Testing isolated AppState dynamic persona & cursor context persistence + scrubbing...")
+// Test 52: Autonomous Smart Contextual Grounding, Secure Field Protection & Legacy Toggle Key Cleanup
+print("  [52/55] Testing isolated AppState autonomous context grounding & legacy toggle key purge...")
 runMainActorAsync {
     let suite = "com.deepakganapathi.svaram.personaPrefs.\(UUID().uuidString)"
     let storageDir = FileManager.default.temporaryDirectory.appendingPathComponent("svaram_persona_\(UUID().uuidString)", isDirectory: true)
+    let seededDefaults = UserDefaults(suiteName: suite)!
+    seededDefaults.set(false, forKey: "svara.enableDynamicPersona")
+    seededDefaults.set(false, forKey: "svara.includeCursorContext")
     defer {
         UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: storageDir)
@@ -3345,71 +3389,1018 @@ runMainActorAsync {
         reuseStorageDir: storageDir,
         cleanup: false
     ) { state, defaults, _ in
-        assertTrue(state.enableDynamicPersona, "enableDynamicPersona must default to true")
-        assertTrue(state.includeCursorContext, "includeCursorContext must default to true")
+        assertTrue(defaults.object(forKey: "svara.enableDynamicPersona") == nil, "Legacy svara.enableDynamicPersona key must be purged")
+        assertTrue(defaults.object(forKey: "svara.includeCursorContext") == nil, "Legacy svara.includeCursorContext key must be purged")
 
-        state.enableDynamicPersona = false
-        state.includeCursorContext = false
-        assertEqual(defaults.bool(forKey: "svara.enableDynamicPersona"), false)
-        assertEqual(defaults.bool(forKey: "svara.includeCursorContext"), false)
-        state.flushStorageForTesting()
-    }
-
-    try await withIsolatedAppState(
-        reuseSuite: suite,
-        reuseStorageDir: storageDir,
-        cleanup: false
-    ) { state2, _, _ in
-        assertEqual(state2.enableDynamicPersona, false, "enableDynamicPersona must persist across relaunch")
-        assertEqual(state2.includeCursorContext, false, "includeCursorContext must persist across relaunch")
-
-        // Verify disabled toggles scrub cursor metadata & disable automatic persona in outbound Gemini calls
-        state2.apiKey = "AIzaIsolatedTest"
-        state2.selectedMode = .smartContextual
-        state2.activeContext = ActiveAppContext(
+        // Autonomous Smart Contextual automatically grounds non-secure active window & cursor selection
+        state.apiKey = "AIzaIsolatedTest"
+        state.selectedMode = .smartContextual
+        state.activeContext = ActiveAppContext(
             appName: "Antigravity",
             bundleId: "com.google.antigravity",
             category: "AI Assistant",
-            windowTitle: "PrivateSecrets.swift",
-            documentName: "Private/Secrets.swift",
-            selectedText: "SELECTED_CURSOR_SECRET",
-            surroundingText: "SURROUNDING_CURSOR_SECRET"
+            windowTitle: "CheckoutFlow.swift",
+            documentName: "Checkout/CheckoutFlow.swift",
+            selectedText: "SELECTED_PR_CONTEXT",
+            surroundingText: "SURROUNDING_CODE_SNIPPET"
         )
 
         MockGeminiURLProtocol.reset { _ in
-            return (200, makeGeminiCandidateJSON(text: #"{"original_transcript":"fix timeout","decision":"Debug Brief","formatted_text":"Fix timeout."}"#))
-        }
-        state2.quickComposeText = "fix timeout"
-        state2.createCardFromQuickText()
-        await waitUntil { !state2.isQuickTransforming }
-
-        let reqDisabled = MockGeminiURLProtocol.recordedRequests().first?.bodyJSON
-        let sysDisabled = ((reqDisabled?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
-        assertTrue(!sysDisabled.contains("PrivateSecrets.swift"), "Window title must be scrubbed when includeCursorContext == false")
-        assertTrue(!sysDisabled.contains("SELECTED_CURSOR_SECRET"), "Selected text must be scrubbed when includeCursorContext == false")
-        assertTrue(!sysDisabled.contains("SURROUNDING_CURSOR_SECRET"), "Surrounding text must be scrubbed when includeCursorContext == false")
-        assertTrue(sysDisabled.contains("Do NOT invent or prepend synthetic"))
-
-        // Re-enable both toggles and verify grounded context + dynamic persona flow through
-        state2.includeCursorContext = true
-        state2.enableDynamicPersona = true
-        MockGeminiURLProtocol.reset { _ in
             return (200, makeGeminiCandidateJSON(text: #"{"original_transcript":"work as this user","decision":"Agent Spec","formatted_text":"**Role:** Work as Priya."}"#))
         }
-        state2.quickComposeText = "work as this user"
-        state2.createCardFromQuickText()
-        await waitUntil { !state2.isQuickTransforming }
+        state.quickComposeText = "work as this user"
+        state.createCardFromQuickText()
+        await waitUntil { !state.isQuickTransforming }
 
+        assertEqual(state.history[0].displayedText, "Role: Work as Priya.")
         let reqEnabled = MockGeminiURLProtocol.recordedRequests().first?.bodyJSON
         let sysEnabled = ((reqEnabled?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
-        assertTrue(sysEnabled.contains("PrivateSecrets.swift"))
-        assertTrue(sysEnabled.contains("SELECTED_CURSOR_SECRET"))
+        assertTrue(sysEnabled.contains("CheckoutFlow.swift"))
+        assertTrue(sysEnabled.contains("SELECTED_PR_CONTEXT"))
         assertTrue(sysEnabled.contains("Explicit User/Role Requests"))
+
+        // Password / secure fields remain automatically redacted even with toggles removed
+        state.activeContext = ActiveAppContext(
+            appName: "1Password",
+            bundleId: "com.1password.1password",
+            category: "General",
+            windowTitle: "Unlock Vault",
+            selectedText: "TOP_SECRET_CREDENTIAL",
+            surroundingText: "MASTER_PASSWORD",
+            isSecureField: true
+        )
+        MockGeminiURLProtocol.reset { _ in
+            return (200, makeGeminiCandidateJSON(text: #"{"original_transcript":"unlock password field","decision":"Polished Speech","formatted_text":"Unlock password field."}"#))
+        }
+        state.quickComposeText = "unlock password field"
+        state.createCardFromQuickText()
+        await waitUntil { !state.isQuickTransforming }
+
+        let reqSecure = MockGeminiURLProtocol.recordedRequests().first?.bodyJSON
+        let sysSecure = ((reqSecure?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+        assertTrue(sysSecure.contains("protected_secure_field_redacted"))
+        assertTrue(!sysSecure.contains("TOP_SECRET_CREDENTIAL"))
+        assertTrue(!sysSecure.contains("MASTER_PASSWORD"))
+        state.flushStorageForTesting()
     }
 }
-print("  ✓ Isolated AppState new toggles persistence & context scrubbing passed.")
+print("  ✓ Isolated AppState autonomous context grounding & legacy toggle key purge passed.")
 
-print("\n🎉 All 52 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
+// Test 53: Zero Unauthorized Markdown Stars Across Prompts, Presets & Output Sanitizer
+print("  [53/53] Testing Zero Unauthorized Markdown Stars Across Prompts, Presets & Output Sanitizer...")
+
+// 1. Prompt generators, OutputMode, PromptStructurePreset, ModeStylePreset & defaultStarterHistory contain NO `**...**` templates
+for mode in OutputMode.allCases where mode != .direct {
+    let sys = SmartPromptBuilder.buildSystemInstruction(
+        mode: mode,
+        skipPolishing: false,
+        appContext: adversarialContext,
+        dictionaryTerms: ["Svaram"],
+        includeCursorContext: true,
+        enableDynamicPersona: true
+    )
+    assertTrue(!sys.contains("**Role:**"), "Prompt for \(mode.rawValue) must not contain **Role:**")
+    assertTrue(!sys.contains("**Objective:**"), "Prompt for \(mode.rawValue) must not contain **Objective:**")
+    assertTrue(!sys.contains("**Topic:**"), "Prompt for \(mode.rawValue) must not contain **Topic:**")
+    assertTrue(sys.contains("Zero Markdown Asterisks"), "Prompt for \(mode.rawValue) must enforce zero markdown asterisks")
+
+    for preset in ModeStylePreset.presets(for: mode) {
+        assertTrue(!preset.previewExample.contains("**"), "Preset preview '\(preset.id)' for \(mode.rawValue) must be star-free")
+        assertTrue(!preset.systemInstruction.contains("**Role:**"), "Preset '\(preset.id)' must not contain **Role:**")
+        assertTrue(!preset.systemInstruction.contains("**Topic:**"), "Preset '\(preset.id)' must not contain **Topic:**")
+        assertTrue(ModeStylePreset.isBuiltInSystemInstruction(preset.systemInstruction, for: mode))
+    }
+
+    let textSys = GeminiService.buildTextTransformSystemInstruction(
+        targetMode: mode,
+        customSystemInstruction: "",
+        appContext: adversarialContext,
+        dictionaryTerms: ["Svaram"],
+        includeCursorContext: true,
+        enableDynamicPersona: true
+    )
+    assertTrue(textSys.contains("Zero Markdown Asterisks"), "Text transform instruction for \(mode.rawValue) must enforce zero markdown asterisks")
+}
+
+for preset in PromptStructurePreset.allCases {
+    assertTrue(!preset.previewExample.contains("**"), "PromptStructurePreset '\(preset.rawValue)' preview must not contain **")
+    assertTrue(!preset.systemInstruction.contains("**Role:**"), "PromptStructurePreset '\(preset.rawValue)' instruction must not contain **Role:**")
+    assertTrue(!preset.systemInstruction.contains("**Task:**"), "PromptStructurePreset '\(preset.rawValue)' instruction must not contain **Task:**")
+    assertTrue(!preset.systemInstruction.contains("**Title:**"), "PromptStructurePreset '\(preset.rawValue)' instruction must not contain **Title:**")
+}
+
+runMainActorAsync {
+    for record in AppState.defaultStarterHistory {
+        assertTrue(!record.displayedText.contains("**"), "Starter history output for \(record.targetAppName) must not contain **")
+        for (_, val) in record.variants {
+            assertTrue(!val.contains("**"), "Starter variant must not contain **")
+        }
+    }
+}
+
+assertTrue(!SmartPromptBuilder.shouldAllowMarkdownStars(
+    appContext: adversarialContext,
+    customInstruction: "Keep summary under 30 words and strip any markdown asterisks (`*` or `**`).",
+    spokenOrSourceText: "summarize release notes",
+    isCustomInstructionExplicit: true
+), "Negative custom instructions mentioning (`*` or `**`) must NOT enable markdown stars")
+
+// 2. Programmatic star sanitizer strips unauthorized markdown emphasis/bullets across formats
+let dirtyInputs: [(input: String, expected: String)] = [
+    ("**Role:** Work as a Senior Engineer.\n\n**Objective:** Fix auth.", "Role: Work as a Senior Engineer.\n\nObjective: Fix auth."),
+    ("**Role**: Work as a PM.\n- **Constraint:** Zero mocks.", "Role: Work as a PM.\n- Constraint: Zero mocks."),
+    ("• **PR Review:** Review today\n* **Tests:** Run all\n  * nested item", "• PR Review: Review today\n- Tests: Run all\n  - nested item"),
+    ("This is *very important* and **urgent**!", "This is very important and urgent!"),
+    ("**bold *inner*** text", "bold inner text"),
+    ("***Critical*** notice", "Critical notice"),
+    ("**`SmartPromptBuilder.swift`** updated", "`SmartPromptBuilder.swift` updated"),
+    ("**Role: Unterminated bold label", "Role: Unterminated bold label"),
+    ("Check **Context/Architecture:** now", "Check Context/Architecture: now")
+]
+for pair in dirtyInputs {
+    let cleaned = SmartPromptBuilder.sanitizeOutput(pair.input)
+    assertEqual(cleaned, pair.expected, "Sanitizer mismatch for input: \(pair.input)")
+}
+
+// 3. Literal technical asterisks (globs, math, SQL, pointers, cron, comments, code spans/blocks) stay intact
+let technicalInputs = [
+    "Check *.swift, *.ts, and **/*.js globs",
+    "Math: 2 * 3 + 4 * 5 and 2 ** 3 + 4 ** 2 and 2**3 + 4**2 and a*b + c*d",
+    "SQL: SELECT * FROM users; SELECT count(*) + count(*)",
+    "Pointers: swap(*a, *b) and swap(*a,*b) and (*a) + (*b) and *ptr1 + *ptr2 and *ptr1+*ptr2",
+    "Cron: */5 * * * * root /bin/true",
+    "/*\n * block comment line\n */\n- real bullet",
+    "Run `*all*` and see ```swift\nlet y = a * b\n* keep comment\n```"
+]
+for technical in technicalInputs {
+    assertEqual(
+        SmartPromptBuilder.stripUnauthorizedMarkdownStars(technical),
+        technical,
+        "Sanitizer corrupted technical asterisk syntax: \(technical)"
+    )
+}
+
+// 4. Explicit request handling vs meta/negative discussion
+assertTrue(!SmartPromptBuilder.shouldAllowMarkdownStars(
+    appContext: adversarialContext,
+    customInstruction: OutputMode.polish.defaultSystemInstruction,
+    spokenOrSourceText: "Audit and eliminate unauthorized markdown star formatting and remove bold asterisks",
+    isCustomInstructionExplicit: false
+), "Discussing removal of markdown stars must NOT disable star stripping")
+
+assertTrue(SmartPromptBuilder.shouldAllowMarkdownStars(
+    appContext: adversarialContext,
+    customInstruction: "",
+    spokenOrSourceText: "Format it in markdown with bold headers",
+    isCustomInstructionExplicit: false
+), "Explicit spoken request to format in markdown should opt in")
+
+assertTrue(SmartPromptBuilder.shouldAllowMarkdownStars(
+    appContext: adversarialContext,
+    customInstruction: "Always format section headers using **Title:** bold syntax.",
+    spokenOrSourceText: "plan the migration",
+    isCustomInstructionExplicit: true
+), "Explicit custom template with ** bold markers should opt in")
+
+// 5. End-to-end GeminiService transformText + AppState variant & quick compose strip stray stars while preserving explicit requests
+runMainActorAsync {
+    let mockService = makeMockGeminiService()
+
+    // A. Named mode rewrite (Key points) strips **Topic:** even if model leaks stars
+    MockGeminiURLProtocol.reset { _ in
+        return (200, makeGeminiCandidateJSON(text: "• **Latency:** Cut TTFT below 2s.\n* **Cleanliness:** No **stars** here."))
+    }
+    let kp = try await mockService.transformText(
+        sourceText: "cut latency under two seconds and remove markdown stars",
+        apiKey: "AIzaTestKey",
+        targetMode: .keyPoints,
+        appContext: adversarialContext,
+        dictionaryTerms: ["Svaram"]
+    )
+    assertEqual(kp, "• Latency: Cut TTFT below 2s.\n- Cleanliness: No stars here.")
+
+    // B. smartTransformText strips stray **Role:** / **Objective:** when Antigravity even has README.md window open
+    let antigravityReadmeCtx = ActiveAppContext(
+        appName: "Antigravity",
+        bundleId: "com.google.antigravity",
+        category: "AI Assistant",
+        windowTitle: "svaram — README.md",
+        documentName: "README.md"
+    )
+    MockGeminiURLProtocol.reset { _ in
+        return (200, makeGeminiCandidateJSON(text: #"{"original_transcript":"audit prompts for stars","decision":"Code Review","formatted_text":"**Role:** Work as a Staff Engineer.\n\n**Scope:** Check `*.swift`."}"#))
+    }
+    let smartOut = try await mockService.smartTransformText(
+        sourceText: "audit prompts for stars",
+        apiKey: "AIzaTestKey",
+        appContext: antigravityReadmeCtx,
+        dictionaryTerms: ["Svaram"]
+    )
+    assertEqual(smartOut.transformedText, "Role: Work as a Staff Engineer.\n\nScope: Check `*.swift`.")
+
+    // C. Direct mode does NOT strip stars even if pasted/transcribed raw
+    let directParsed = SmartPromptBuilder.parseResponse(
+        rawText: #"{"original_transcript":"**raw**","decision":"Direct","formatted_text":"**raw**"}"#,
+        appName: "Cursor",
+        fallbackMode: .direct
+    )
+    assertEqual(directParsed.structuredOutput, "**raw**")
+
+    // D. Explicit spoken request to use markdown preserves stars in transformText
+    MockGeminiURLProtocol.reset { _ in
+        return (200, makeGeminiCandidateJSON(text: "**Summary:** Exported as markdown."))
+    }
+    let explicitMd = try await mockService.transformText(
+        sourceText: "format this in markdown with bold headers",
+        apiKey: "AIzaTestKey",
+        targetMode: .polish,
+        appContext: adversarialContext,
+        dictionaryTerms: ["Svaram"]
+    )
+    assertEqual(explicitMd, "**Summary:** Exported as markdown.")
+}
+print("  ✓ Zero unauthorized markdown star enforcement verified end-to-end.")
+
+// Test 54: Dynamic Context Routing & Selective Role Framing (No Unconditional Role Boilerplate)
+print("  [54/55] Testing Dynamic Context Routing & Selective Role Framing...")
+
+// 1. Explicit role request classifier: positives vs false-positive/negation traps
+let explicitRolePositives = [
+    "work as this user and redesign mobile checkout",
+    "work as Priya on this customer support ticket",
+    "act as a staff distributed systems engineer and design the failover",
+    "review as security auditor and inspect auth token parsing",
+    "reply as the engineering manager regarding the Q4 delay",
+    "write from the customer's perspective about onboarding friction"
+]
+for phrase in explicitRolePositives {
+    assertTrue(
+        SmartPromptBuilder.detectExplicitRoleRequest(phrase),
+        "Expected explicit role detection for: \(phrase)"
+    )
+}
+
+let explicitRoleNegatives = [
+    "make sure build_app.sh works as expected",
+    "this acts as a fallback cache when offline",
+    "write this as a bulleted list",
+    "do not work as a persona here",
+    "omit role headers and never act as an architect",
+    "where is calculateCost located?"
+]
+for phrase in explicitRoleNegatives {
+    assertTrue(
+        !SmartPromptBuilder.detectExplicitRoleRequest(phrase),
+        "Unexpected false-positive role detection for: \(phrase)"
+    )
+}
+
+// 2. Deep contextual engineering classifier: routine asks vs multi-system engineering
+let simpleOrRoutineInputs = [
+    "where is calculateCost located?",
+    "rename buildResult to resolveActionIcon",
+    "fix the bug where agent directive shows pasted as direct, run unit tests after",
+    "hey team can we push the standup by 15 minutes?"
+]
+for routine in simpleOrRoutineInputs {
+    assertTrue(
+        !SmartPromptBuilder.detectDeepContextualEngineering(routine, appContext: adversarialContext),
+        "Routine input must NOT trigger deep contextual engineering: \(routine)"
+    )
+}
+
+let deepEngineeringInputs = [
+    "Design a zero-trust multi-tenant PostgreSQL RLS and key rotation architecture across API gateway and worker queues with failure modes and verification.",
+    "Perform a comprehensive security audit and threat model on AuthenticationService.swift checking token replay, privilege escalation, and race conditions."
+]
+for complexInput in deepEngineeringInputs {
+    assertTrue(
+        SmartPromptBuilder.detectDeepContextualEngineering(complexInput, appContext: adversarialContext),
+        "Complex domain input SHOULD trigger deep contextual engineering: \(complexInput)"
+    )
+}
+
+let selectedCodeContext = ActiveAppContext(
+    appName: "Cursor",
+    bundleId: "com.anysphere.cursor",
+    category: "Code / IDE",
+    windowTitle: "SyncEngine.swift",
+    documentName: "Services/SyncEngine.swift",
+    selectedText: String(repeating: "func syncState() async throws { guard !isSyncing else { return } }\n", count: 3)
+)
+assertTrue(
+    SmartPromptBuilder.detectDeepContextualEngineering(
+        "Refactor the synchronization pipeline and design explicit verification and failure modes for the retry authentication protocol before deploy.",
+        appContext: selectedCodeContext
+    ),
+    "Long IDE spec with substantial selected code context should trigger deep engineering framing"
+)
+
+// 3. Routing decisions across surfaces, modes, toggles, and audio duration
+let antigravityCtx = ActiveAppContext(
+    appName: "Antigravity",
+    bundleId: "com.google.antigravity",
+    category: "AI Assistant",
+    windowTitle: "Svaram — SmartPromptBuilder.swift",
+    documentName: "Services/SmartPromptBuilder.swift"
+)
+let slackCtx = ActiveAppContext(
+    appName: "Slack",
+    bundleId: "com.tinyspeck.slackmacgap",
+    category: "Messaging / Chat",
+    windowTitle: "#engineering"
+)
+let mailCtx = ActiveAppContext(
+    appName: "Mail",
+    bundleId: "com.apple.mail",
+    category: "Email",
+    windowTitle: "Re: Release Blocker"
+)
+let notesCtx = ActiveAppContext(
+    appName: "Notion",
+    bundleId: "notion.id",
+    category: "Notes / Docs",
+    windowTitle: "Sprint Retrospective"
+)
+
+let routeSimpleIDE = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: "where is calculateCost located?",
+    appContext: antigravityCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: true
+)
+assertEqual(routeSimpleIDE.surfaceRoute, .aiAndIDE)
+assertEqual(routeSimpleIDE.technique, .conciseDirect)
+assertEqual(routeSimpleIDE.rolePolicy, .omit)
+assertTrue(routeSimpleIDE.isSimpleOrConciseQuery)
+
+let routeRoutineBug = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: "fix the bug where agent directive shows pasted as direct, run unit tests after",
+    appContext: antigravityCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: true
+)
+assertEqual(routeRoutineBug.rolePolicy, .omit)
+assertTrue(!routeRoutineBug.needsDeepContextualEngineering)
+
+let routeSlackText = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: "Can you review my PR after lunch?",
+    appContext: slackCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: true
+)
+assertEqual(routeSlackText.surfaceRoute, .messaging)
+assertEqual(routeSlackText.technique, .conversational)
+assertEqual(routeSlackText.rolePolicy, .omit)
+
+let routeSlackAudio = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: nil,
+    appContext: slackCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: true,
+    audioDurationSeconds: 6.0
+)
+assertEqual(routeSlackAudio.surfaceRoute, .messaging)
+assertEqual(routeSlackAudio.rolePolicy, .omit)
+
+let routeMailAudio = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: nil,
+    appContext: mailCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: true,
+    audioDurationSeconds: 5.0
+)
+assertEqual(routeMailAudio.surfaceRoute, .email)
+assertEqual(routeMailAudio.technique, .executiveEmail)
+assertEqual(routeMailAudio.rolePolicy, .explicitOnly)
+
+let routeMailPlain = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: "Let's move tomorrow's release review to 3 PM.",
+    appContext: mailCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: true
+)
+assertEqual(routeMailPlain.rolePolicy, .omit)
+
+let routeMailExplicit = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: "reply as the engineering manager and confirm the Friday cutoff",
+    appContext: mailCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: true
+)
+assertEqual(routeMailExplicit.rolePolicy, .requiredExplicit)
+assertTrue(routeMailExplicit.hasExplicitRoleRequest)
+
+let routeExplicitIDE = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: "work as this user and audit checkout latency",
+    appContext: antigravityCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: true
+)
+assertEqual(routeExplicitIDE.technique, .specialistStructured)
+assertEqual(routeExplicitIDE.rolePolicy, .requiredExplicit)
+
+let routeDeepIDE = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: deepEngineeringInputs[0],
+    appContext: antigravityCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: true
+)
+assertEqual(routeDeepIDE.technique, .specialistStructured)
+assertEqual(routeDeepIDE.rolePolicy, .selective)
+assertTrue(routeDeepIDE.needsDeepContextualEngineering)
+
+let routeStructuredSimple = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: "rename foo to bar in AppState",
+    appContext: antigravityCtx,
+    mode: .structuredPrompt,
+    enableDynamicPersona: true
+)
+assertEqual(routeStructuredSimple.rolePolicy, .omit)
+
+let routeStructuredDeep = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: deepEngineeringInputs[0],
+    appContext: antigravityCtx,
+    mode: .structuredPrompt,
+    enableDynamicPersona: true
+)
+assertEqual(routeStructuredDeep.rolePolicy, .selective)
+
+let routeFormalSimple = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: "please send me the updated schedule",
+    appContext: mailCtx,
+    mode: .formal,
+    enableDynamicPersona: true
+)
+assertEqual(routeFormalSimple.rolePolicy, .omit)
+
+let routeToggleOff = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: "work as Priya and design zero-trust multi-tenant architecture across services",
+    appContext: antigravityCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: false
+)
+assertEqual(routeToggleOff.rolePolicy, .omit)
+
+let routeShortAudio = SmartPromptBuilder.assessRoutingNeed(
+    sourceText: nil,
+    appContext: antigravityCtx,
+    mode: .smartContextual,
+    enableDynamicPersona: true,
+    audioDurationSeconds: 2.5
+)
+assertTrue(routeShortAudio.isSimpleOrConciseQuery)
+assertEqual(routeShortAudio.technique, .conciseDirect)
+assertEqual(routeShortAudio.rolePolicy, .selective)
+
+let shortAudioSystemPrompt = SmartPromptBuilder.buildSystemInstruction(
+    mode: .smartContextual,
+    skipPolishing: false,
+    appContext: antigravityCtx,
+    dictionaryTerms: [],
+    audioDurationSeconds: 2.5
+)
+assertTrue(shortAudioSystemPrompt.contains("Short Utterance Fast-Path"))
+
+// 4. Surface-scoped prompt pruning (non-IDE apps omit IDE/Code Review/Architecture bloat)
+let ideSystemPrompt = SmartPromptBuilder.buildSystemInstruction(
+    mode: .smartContextual,
+    skipPolishing: false,
+    appContext: antigravityCtx,
+    dictionaryTerms: []
+)
+let slackSystemPrompt = SmartPromptBuilder.buildSystemInstruction(
+    mode: .smartContextual,
+    skipPolishing: false,
+    appContext: slackCtx,
+    dictionaryTerms: []
+)
+let emailSystemPrompt = SmartPromptBuilder.buildSystemInstruction(
+    mode: .smartContextual,
+    skipPolishing: false,
+    appContext: mailCtx,
+    dictionaryTerms: []
+)
+let notesSystemPrompt = SmartPromptBuilder.buildSystemInstruction(
+    mode: .smartContextual,
+    skipPolishing: false,
+    appContext: notesCtx,
+    dictionaryTerms: []
+)
+
+assertTrue(
+    Double(slackSystemPrompt.count) < Double(ideSystemPrompt.count) * 0.70,
+    "Slack surface prompt (\(slackSystemPrompt.count) chars) should be >30% shorter than IDE prompt (\(ideSystemPrompt.count) chars)"
+)
+assertTrue(!slackSystemPrompt.contains("<example_anchors>"))
+assertTrue(!slackSystemPrompt.contains("Debug Brief` ->"))
+assertTrue(!emailSystemPrompt.contains("<example_anchors>"))
+assertTrue(emailSystemPrompt.contains("Omit `Role:` headers boilerplate"))
+assertTrue(!notesSystemPrompt.contains("<example_anchors>"))
+assertTrue(notesSystemPrompt.contains("Structured Notes"))
+
+// Verify starter history summary item omits gratuitous Role: while complex technical spec keeps Role:
+runMainActorAsync {
+    let items = AppState.defaultStarterHistory
+    assertTrue(!items.isEmpty)
+    let notesItem = items.first(where: { $0.targetAppName == "Notes" })
+    assertTrue(notesItem != nil, "Expected Notes starter item in defaultStarterHistory")
+    if let structuredSimple = notesItem?.variants[OutputMode.structuredPrompt.rawValue] {
+        assertTrue(!structuredSimple.contains("Role:"), "Simple starter prompt variant must not carry gratuitous Role: boilerplate")
+    } else {
+        assertTrue(false, "Expected Notes starter item to have structuredPrompt variant")
+    }
+    let engineeringItem = items.first(where: { $0.displayedText.contains("Role: Work as a Senior macOS Swift Engineer") })
+    assertTrue(engineeringItem != nil, "Expected specialist starter item for complex engineering spec")
+    assertTrue(engineeringItem?.displayedText.contains("Accessibility") == true)
+}
+
+// 5. Explicit Persona preset (.roleTaskConstraints) vs adaptive default (.standardSpec)
+let explicitPresetSys = SmartPromptBuilder.buildSystemInstruction(
+    mode: .structuredPrompt,
+    skipPolishing: false,
+    appContext: antigravityCtx,
+    dictionaryTerms: [],
+    customInstruction: PromptStructurePreset.roleTaskConstraints.systemInstruction,
+    sourceText: "rename foo to bar"
+)
+assertTrue(explicitPresetSys.contains("Honor the active `<style_guidelines>` template"))
+assertTrue(!explicitPresetSys.contains("Do NOT prepend a `Role:` header"))
+
+let adaptiveDefaultSys = SmartPromptBuilder.buildSystemInstruction(
+    mode: .structuredPrompt,
+    skipPolishing: false,
+    appContext: antigravityCtx,
+    dictionaryTerms: [],
+    customInstruction: PromptStructurePreset.standardSpec.systemInstruction,
+    sourceText: "rename foo to bar"
+)
+assertTrue(adaptiveDefaultSys.contains("Do NOT prepend a `Role:` header"))
+
+let explicitTextPresetSys = GeminiService.buildTextTransformSystemInstruction(
+    targetMode: .structuredPrompt,
+    customSystemInstruction: PromptStructurePreset.roleTaskConstraints.systemInstruction,
+    appContext: antigravityCtx,
+    dictionaryTerms: [],
+    sourceText: "rename foo to bar"
+)
+assertTrue(explicitTextPresetSys.contains("Follow the active template structure"))
+assertTrue(!explicitTextPresetSys.contains("Do NOT add a `Role:` header"))
+
+let adaptiveTextDefaultSys = GeminiService.buildTextTransformSystemInstruction(
+    targetMode: .structuredPrompt,
+    customSystemInstruction: "",
+    appContext: antigravityCtx,
+    dictionaryTerms: [],
+    sourceText: "rename foo to bar"
+)
+assertTrue(adaptiveTextDefaultSys.contains("Do NOT add a `Role:` header"))
+
+// 6. AudioCaptureService.pcmDurationSeconds(in:) chunk parsing
+let oneSecondSamples = (0..<16000).map { i in Int16(4000.0 * sin(2.0 * .pi * 440.0 * Double(i) / 16000.0)) }
+let plainWav = makeSyntheticWAV(samples: oneSecondSamples)
+let oddChunkWav = makeSyntheticWAV(
+    samples: oneSecondSamples,
+    extraChunksBeforeData: [(fourCC: "FLLR", payload: Data([1, 2, 3, 4, 5]))]
+)
+if let d1 = AudioCaptureService.pcmDurationSeconds(in: plainWav) {
+    assertTrue(abs(d1 - 1.0) < 0.01, "Expected 1.0s WAV duration, got \(d1)")
+} else {
+    assertTrue(false, "Expected non-nil duration for plain WAV")
+}
+if let d2 = AudioCaptureService.pcmDurationSeconds(in: oddChunkWav) {
+    assertTrue(abs(d2 - 1.0) < 0.01, "Expected 1.0s WAV duration with FLLR chunk, got \(d2)")
+} else {
+    assertTrue(false, "Expected non-nil duration for WAV with extra chunk")
+}
+assertTrue(AudioCaptureService.pcmDurationSeconds(in: Data("not_a_wav".utf8)) == nil)
+
+// 7. End-to-end mocked GeminiService selective routing across text & audio paths
+runMainActorAsync {
+    let service = makeMockGeminiService()
+
+    // A. Simple IDE query -> systemInstruction omits Role; output stays concise
+    MockGeminiURLProtocol.reset { _ in
+        return (200, makeGeminiCandidateJSON(text: #"{"original_transcript":"where is calculate cost defined","decision":"Clean Question","formatted_text":"Where is calculateCost defined?"}"#))
+    }
+    let simpleRes = try await service.smartTransformText(
+        sourceText: "where is calculate cost defined?",
+        apiKey: "AIzaMockTest",
+        appContext: antigravityCtx,
+        dictionaryTerms: ["calculateCost"]
+    )
+    assertEqual(simpleRes.transformedText, "Where is calculateCost defined?")
+    assertTrue(!simpleRes.transformedText.contains("Role:"))
+    let reqSimple = MockGeminiURLProtocol.recordedRequests().first?.bodyJSON
+    let sysSimple = ((reqSimple?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+    assertTrue(sysSimple.contains("Do NOT emit a `Role:` header"))
+
+    // B. Deep zero-trust / RLS architecture -> Selective Role Gate engaged
+    MockGeminiURLProtocol.reset { _ in
+        return (200, makeGeminiCandidateJSON(text: #"{"original_transcript":"design zero trust rls","decision":"Architecture Plan","formatted_text":"Role: Work as a Principal Security Architect.\n\nObjective: Design multi-tenant PostgreSQL RLS."}"#))
+    }
+    let deepRes = try await service.smartTransformText(
+        sourceText: deepEngineeringInputs[0],
+        apiKey: "AIzaMockTest",
+        appContext: antigravityCtx,
+        dictionaryTerms: ["Svaram"]
+    )
+    assertTrue(deepRes.transformedText.hasPrefix("Role: Work as a Principal Security Architect."))
+    let reqDeep = MockGeminiURLProtocol.recordedRequests().first?.bodyJSON
+    let sysDeep = ((reqDeep?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+    assertTrue(sysDeep.contains("Selective Role Gate"))
+
+    // C. Audio in Slack -> surface-pruned messaging prompt without IDE <example_anchors>
+    MockGeminiURLProtocol.reset { _ in
+        return (200, makeGeminiCandidateJSON(text: #"{"original_transcript":"hey team can we move standup","decision":"Chat Message","formatted_text":"Hey team, can we move standup by 15 minutes?"}"#))
+    }
+    let slackAudioRes = try await service.processAudio(
+        wavData: plainWav,
+        apiKey: "AIzaMockTest",
+        mode: .smartContextual,
+        appContext: slackCtx,
+        dictionaryTerms: []
+    )
+    assertEqual(slackAudioRes.displayStatus, "💬 Slack • Chat Message")
+    let reqSlack = MockGeminiURLProtocol.recordedRequests().first?.bodyJSON
+    let sysSlack = ((reqSlack?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+    assertTrue(sysSlack.contains("Messaging Surface (Slack)"))
+    assertTrue(!sysSlack.contains("<example_anchors>"))
+
+    // D. transformText(.structuredPrompt) omits Role on simple ask and enables it on explicit persona ask
+    MockGeminiURLProtocol.reset { _ in
+        return (200, makeGeminiCandidateJSON(text: "Rename foo to bar in AppState.swift."))
+    }
+    let stSimpleOut = try await service.transformText(
+        sourceText: "rename foo to bar",
+        apiKey: "AIzaMockTest",
+        targetMode: .structuredPrompt,
+        appContext: antigravityCtx,
+        dictionaryTerms: ["AppState"]
+    )
+    assertTrue(!stSimpleOut.contains("Role:"))
+    let reqStSimple = MockGeminiURLProtocol.recordedRequests().first?.bodyJSON
+    let sysStSimple = ((reqStSimple?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+    assertTrue(sysStSimple.contains("Do NOT add a `Role:` header"))
+
+    MockGeminiURLProtocol.reset { _ in
+        return (200, makeGeminiCandidateJSON(text: "Role: Work as Priya.\n\nObjective: Audit onboarding."))
+    }
+    _ = try await service.transformText(
+        sourceText: "work as Priya and audit mobile checkout onboarding",
+        apiKey: "AIzaMockTest",
+        targetMode: .structuredPrompt,
+        appContext: antigravityCtx,
+        dictionaryTerms: []
+    )
+    let reqStExplicit = MockGeminiURLProtocol.recordedRequests().first?.bodyJSON
+    let sysStExplicit = ((reqStExplicit?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+    assertTrue(sysStExplicit.contains("Explicit User/Role Requests"))
+}
+print("  ✓ Dynamic context routing & selective role framing verified across all paths.")
+
+// Test 55: ADTS AAC Compression & Gemini SSE Streaming Pipeline
+print("  [55/55] Testing In-RAM ADTS AAC 24 kbps Encoding & Multi-Chunk SSE Stream Parsing...")
+
+// 1. In-RAM ADTS AAC compression ratio, ADTS sync header, odd chunk handling, and invalid WAV fallback
+let oneSecSine = (0..<16_000).map { i in Int16(8000.0 * sin(2.0 * .pi * 440.0 * Double(i) / 16000.0)) }
+let threeSecSine = (0..<48_000).map { i in Int16(8000.0 * sin(2.0 * .pi * 440.0 * Double(i) / 16000.0)) }
+let wav1s = makeSyntheticWAV(samples: oneSecSine)
+let wav3s = makeSyntheticWAV(samples: threeSecSine)
+let wavOddMeta = makeSyntheticWAV(
+    samples: oneSecSine,
+    extraChunksBeforeData: [(fourCC: "FLLR", payload: Data([1, 2, 3, 4, 5]))]
+)
+
+guard let aac1s = AudioCaptureService.compressPCMToAACADTS(wavData: wav1s),
+      let aac3s = AudioCaptureService.compressPCMToAACADTS(wavData: wav3s),
+      let aacOdd = AudioCaptureService.compressPCMToAACADTS(wavData: wavOddMeta) else {
+    print("❌ FAIL: compressPCMToAACADTS returned nil on valid 16kHz PCM WAV")
+    exit(1)
+}
+assertTrue(aac1s.count > 100 && aac1s[0] == 0xFF && (aac1s[1] & 0xF0) == 0xF0, "AAC output must start with ADTS sync header 0xFF 0xFx")
+assertTrue(Double(wav1s.count) / Double(aac1s.count) >= 6.0, "1s AAC compression ratio should be >= 6x (got \(wav1s.count) -> \(aac1s.count))")
+assertTrue(Double(wav3s.count) / Double(aac3s.count) >= 7.0, "3s AAC compression ratio should be >= 7x (got \(wav3s.count) -> \(aac3s.count))")
+assertTrue(aacOdd[0] == 0xFF && (aacOdd[1] & 0xF0) == 0xF0, "WAV with odd FLLR chunk must still encode valid ADTS AAC")
+assertTrue(AudioCaptureService.compressPCMToAACADTS(wavData: Data("not_a_wav".utf8)) == nil, "Invalid WAV must return nil")
+assertTrue(AudioCaptureService.compressPCMToAACADTS(wavData: makeSyntheticWAV(samples: Array(oneSecSine.prefix(100)))) == nil, "Tiny <400-frame WAV must return nil")
+
+// 2. End-to-end SSE multi-chunk streaming with whitespace delta preservation, thought stripping, progressive decision status & audio/aac upload
+runMainActorAsync {
+    let service = makeMockGeminiService()
+    var statusEvents: [String] = []
+
+    MockGeminiURLProtocol.reset(contentType: "text/event-stream; charset=utf-8") { _ in
+        return (200, makeGeminiSSEData(
+            chunks: [
+                (text: #"{"original_transcript":"deploy"#, includeThought: true),
+                (text: " ", includeThought: false), // Standalone whitespace delta MUST NOT be dropped
+                (text: #"voice","decision":"Agent Directive""#, includeThought: false),
+                (text: #","formatted_text":"Run unit tests now."}"#, includeThought: true)
+            ],
+            promptTokens: 310,
+            candidateTokens: 52,
+            thoughtsTokens: 9
+        ))
+    }
+
+    let sseResult = try await service.processAudio(
+        audioData: aac3s,
+        mimeType: "audio/aac",
+        audioDurationSeconds: 3.0,
+        apiKey: "AIzaStreamTest",
+        mode: .smartContextual,
+        skipPolishing: false,
+        appContext: antigravityCtx,
+        dictionaryTerms: ["Svaram"],
+        onStatusUpdate: { status in
+            statusEvents.append(status)
+        }
+    )
+
+    assertEqual(sseResult.originalTranscript, "deploy voice")
+    assertEqual(sseResult.actionTag, "Agent Directive")
+    assertEqual(sseResult.structuredOutput, "Run unit tests now.")
+    assertEqual(sseResult.displayStatus, "⚡ Antigravity • Agent Directive")
+    assertEqual(sseResult.usage?.promptTokenCount, 310)
+    assertEqual(sseResult.usage?.candidatesTokenCount, 52)
+    assertEqual(sseResult.usage?.thoughtsTokenCount, 9)
+    assertTrue(!sseResult.structuredOutput.contains("INTERNAL_THOUGHT_LEAK"), "Thought parts must never leak into SSE output")
+    assertTrue(statusEvents.contains("Antigravity • Agent Directive"), "Progressive SSE status callback must fire once decision key closes")
+
+    let req = MockGeminiURLProtocol.recordedRequests().first
+    assertTrue(req?.url.contains(":streamGenerateContent?alt=sse") == true, "GeminiService must invoke :streamGenerateContent?alt=sse")
+    let genCfg = req?.bodyJSON?["generationConfig"] as? [String: Any]
+    let respSchema = genCfg?["responseSchema"] as? [String: Any]
+    let propOrdering = respSchema?["propertyOrdering"] as? [String]
+    assertEqual(propOrdering, ["decision", "original_transcript", "formatted_text"], "Smart/JSON schema must emit decision first for early pill feedback")
+    let parts = (((req?.bodyJSON?["contents"] as? [[String: Any]])?.first)?["parts"] as? [[String: Any]])
+    let inlineMime = (parts?.first?["inline_data"] as? [String: Any])?["mime_type"] as? String
+    assertEqual(inlineMime, "audio/aac")
+}
+
+print("  ✓ In-RAM ADTS AAC 24 kbps & Gemini SSE streaming pipeline verified.")
+
+// Test 56: Concurrency Guards, Option+Cmd Chord Cancellation, Selective HTTP 400 Retry & Escaped Envelope Recovery
+print("  [56/56] Testing variant cancel/defer race, quick-compose double-submit guard, Option+Cmd chord & selective 400 fallback...")
+
+final class DelayedMockGeminiURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var _requests: [MockGeminiURLProtocol.RecordedRequest] = []
+    private static var _handler: ((Int, URLRequest) -> (delay: TimeInterval, status: Int, data: Data))?
+    private let cancelLock = NSLock()
+    private var isStopped = false
+
+    static func reset(handler: @escaping (Int, URLRequest) -> (delay: TimeInterval, status: Int, data: Data)) {
+        lock.lock()
+        _requests = []
+        _handler = handler
+        lock.unlock()
+    }
+
+    static func recordedRequests() -> [MockGeminiURLProtocol.RecordedRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _requests
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        var bodyData = request.httpBody
+        if bodyData == nil, let stream = request.httpBodyStream {
+            stream.open()
+            var data = Data()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let count = stream.read(&buffer, maxLength: buffer.count)
+                if count > 0 { data.append(buffer, count: count) } else { break }
+            }
+            stream.close()
+            bodyData = data
+        }
+        let jsonBody = bodyData.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let rec = MockGeminiURLProtocol.RecordedRequest(
+            url: request.url?.absoluteString ?? "",
+            method: request.httpMethod ?? "GET",
+            headers: request.allHTTPHeaderFields ?? [:],
+            bodyJSON: jsonBody
+        )
+        Self.lock.lock()
+        Self._requests.append(rec)
+        let idx = Self._requests.count
+        let handler = Self._handler
+        Self.lock.unlock()
+
+        let result: (delay: TimeInterval, status: Int, data: Data) = handler?(idx, request) ?? (delay: 0.0, status: 500, data: Data())
+        let respond = { [weak self] in
+            guard let self = self else { return }
+            self.cancelLock.lock()
+            let stopped = self.isStopped
+            self.cancelLock.unlock()
+            guard !stopped else { return }
+            let response = HTTPURLResponse(
+                url: self.request.url!,
+                statusCode: result.status,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            self.client?.urlProtocol(self, didLoad: result.data)
+            self.client?.urlProtocolDidFinishLoading(self)
+        }
+        if result.delay > 0 {
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + result.delay, execute: respond)
+        } else {
+            respond()
+        }
+    }
+
+    override func stopLoading() {
+        cancelLock.lock()
+        isStopped = true
+        cancelLock.unlock()
+    }
+}
+
+func makeDelayedMockGeminiService() -> GeminiService {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [DelayedMockGeminiURLProtocol.self]
+    return GeminiService(session: URLSession(configuration: config))
+}
+
+runMainActorAsync(timeout: 15.0) {
+    let delayedService = makeDelayedMockGeminiService()
+
+    // 1. Concurrent selectOrGenerateVariant replacement & .direct cancellation
+    try await withIsolatedAppState(geminiService: delayedService) { state, _, _ in
+        state.clearHistory()
+        state.apiKey = "AIzaDelayedMock"
+        let rec = DictationRecord(
+            durationSeconds: 8.0,
+            activeMode: .polish,
+            modelId: GeminiService.transcriptionModelId,
+            targetAppName: "Slack",
+            originalTranscript: "ship release tomorrow at noon",
+            structuredOutput: "Ship release tomorrow at noon.",
+            latencyMs: 220
+        )
+        state.prependHistory(rec)
+
+        // Request 1 (.formal) finishes slower or fails after cancellation; Request 2 (.short) must keep spinner alive and win cleanly
+        DelayedMockGeminiURLProtocol.reset { idx, _ in
+            if idx == 1 {
+                let err = try! JSONSerialization.data(withJSONObject: ["error": ["message": "Stale formal failure"]])
+                return (0.08, 500, err)
+            }
+            return (0.14, 200, makeGeminiCandidateJSON(text: "Ship tomorrow 12 PM."))
+        }
+
+        state.selectOrGenerateVariant(for: rec.id, mode: .formal)
+        assertTrue(state.isTransformingRecord(rec.id))
+        try? await Task.sleep(nanoseconds: 15_000_000)
+
+        state.selectOrGenerateVariant(for: rec.id, mode: .short)
+        assertTrue(state.isTransformingRecord(rec.id))
+
+        // Wait past Request 1's completion (95ms > 80ms) but before Request 2 (140ms): spinner MUST remain active!
+        try? await Task.sleep(nanoseconds: 85_000_000)
+        assertTrue(state.isTransformingRecord(rec.id), "Cancelled task's defer must NOT clear newer task's transforming state")
+
+        await waitUntil { !state.isTransformingRecord(rec.id) }
+        assertEqual(state.history[0].activeMode, .short)
+        assertEqual(state.history[0].displayedText, "Ship tomorrow 12 PM.")
+        assertTrue({
+            if case .error = state.pillState { return false }
+            return true
+        }(), "Cancelled stale variant failure must not flash error pill")
+
+        // Switch to .direct while .keyPoints is in flight -> cancels in-flight task cleanly without later overwrite
+        DelayedMockGeminiURLProtocol.reset { _, _ in
+            return (0.10, 200, makeGeminiCandidateJSON(text: "- Bullet should not win"))
+        }
+        state.selectOrGenerateVariant(for: rec.id, mode: .keyPoints)
+        assertTrue(state.isTransformingRecord(rec.id))
+        try? await Task.sleep(nanoseconds: 15_000_000)
+        state.selectOrGenerateVariant(for: rec.id, mode: .direct)
+        assertTrue(!state.isTransformingRecord(rec.id), "Switching to .direct must immediately cancel in-flight variant task")
+        assertEqual(state.history[0].activeMode, .direct)
+        try? await Task.sleep(nanoseconds: 130_000_000)
+        assertEqual(state.history[0].activeMode, .direct, "Cancelled variant request must not clobber .direct selection")
+        assertTrue(state.history[0].variants[OutputMode.keyPoints.rawValue] == nil)
+
+        // 2. Concurrent createCardFromQuickText double-submit guard
+        DelayedMockGeminiURLProtocol.reset { _, _ in
+            return (0.08, 200, makeGeminiCandidateJSON(text: "Structured quick output"))
+        }
+        state.selectedMode = .formal
+        state.quickComposeText = "quick double submit check"
+        let countBefore = state.history.count
+        state.createCardFromQuickText()
+        state.createCardFromQuickText()
+        await waitUntil { !state.isQuickTransforming }
+        assertEqual(DelayedMockGeminiURLProtocol.recordedRequests().count, 1, "Double-submit must only fire 1 network request")
+        assertEqual(state.history.count, countBefore + 1, "Double-submit must only create 1 history card")
+        state.flushStorageForTesting()
+    }
+
+    // 3. Selective HTTP 400 fallback vs fast-fail on bad API key
+    MockGeminiURLProtocol.reset { _ in
+        let err = try! JSONSerialization.data(withJSONObject: ["error": ["message": "API key not valid. Please pass a valid API key."]])
+        return (400, err)
+    }
+    let unitGemini = makeMockGeminiService()
+    let validVoiceWav2 = makeSyntheticWAV(samples: (0..<16000).map { i in Int16(8000.0 * sin(2.0 * .pi * 400.0 * Double(i) / 16000.0)) })
+    do {
+        _ = try await unitGemini.processAudio(
+            wavData: validVoiceWav2,
+            apiKey: "AIzaInvalid400",
+            mode: .smartContextual,
+            appContext: antigravityCtx,
+            dictionaryTerms: []
+        )
+        assertTrue(false, "Expected 400 apiError")
+    } catch GeminiServiceError.apiError(let status, _) {
+        assertEqual(status, 400)
+    }
+    assertEqual(MockGeminiURLProtocol.recordedRequests().count, 1, "Permanent 400 invalid API key must fail fast without retrying 3x")
+
+    var schemaAttempt = 0
+    MockGeminiURLProtocol.reset { _ in
+        schemaAttempt += 1
+        if schemaAttempt == 1 {
+            let err = try! JSONSerialization.data(withJSONObject: ["error": ["message": "Unknown name \"propertyOrdering\" in response_schema"]])
+            return (400, err)
+        }
+        return (200, makeGeminiCandidateJSON(text: #"{"original_transcript":"hello","decision":"Clean Question","formatted_text":"Hello?"}"#))
+    }
+    let schemaRetryRes = try await unitGemini.processAudio(
+        wavData: validVoiceWav2,
+        apiKey: "AIzaValid",
+        mode: .smartContextual,
+        appContext: antigravityCtx,
+        dictionaryTerms: []
+    )
+    assertEqual(schemaRetryRes.structuredOutput, "Hello?")
+    let schemaReqs = MockGeminiURLProtocol.recordedRequests()
+    assertEqual(schemaReqs.count, 2)
+    let schemaCfg1 = schemaReqs[0].bodyJSON?["generationConfig"] as? [String: Any]
+    let schemaCfg2 = schemaReqs[1].bodyJSON?["generationConfig"] as? [String: Any]
+    assertTrue(schemaCfg1?["responseSchema"] != nil)
+    assertTrue(schemaCfg2?["responseSchema"] == nil, "Schema 400 fallback must strip responseSchema")
+    assertTrue(schemaCfg2?["thinkingConfig"] != nil, "Schema 400 fallback must preserve thinkingConfig")
+
+    // 4. GlobalHotkeyService Option+Cmd / Option+Ctrl chord cancellation at Cmd/Ctrl keyCode
+    let hk = GlobalHotkeyService(installMonitors: false)
+    var recActive = false
+    var hkCancels = 0
+    hk.isCurrentlyRecording = { recActive }
+    hk.isSessionActive = { recActive }
+    hk.onStartPushToTalk = { recActive = true }
+    hk.onStopRecording = { recActive = false }
+    hk.onCancelRecording = {
+        recActive = false
+        hkCancels += 1
+    }
+
+    hk.selectedHotkey = .rightOption
+    let base = Date()
+    hk.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: base)
+    assertTrue(recActive)
+    // User immediately presses Left Cmd (keyCode 55) while holding Right Option -> Option+Cmd chord must cancel immediately!
+    hk.processFlagsChangedForTesting(keyCode: 55, modifierFlags: [.option, .command], now: base.addingTimeInterval(0.08))
+    assertEqual(hkCancels, 1, "Pressing Cmd while holding Option must cancel Option+Cmd chord")
+    assertTrue(!recActive)
+    hk.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.command], now: base.addingTimeInterval(0.12))
+    hk.processFlagsChangedForTesting(keyCode: 55, modifierFlags: [], now: base.addingTimeInterval(0.14))
+
+    // During hands-free listening (Option already released), pressing Cmd+C must NOT cancel dictation
+    hk.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: base.addingTimeInterval(0.5))
+    hk.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: base.addingTimeInterval(0.55))
+    assertTrue(recActive)
+    hk.processFlagsChangedForTesting(keyCode: 55, modifierFlags: [.command], now: base.addingTimeInterval(0.70))
+    assertEqual(hkCancels, 1, "Hands-free dictation after Option release must allow normal Cmd shortcuts")
+    assertTrue(recActive)
+
+    // Left Option (58) + Right Control (62) chord also cancels immediately
+    hk.onStopRecording?()
+    hk.selectedHotkey = .leftOption
+    hk.processFlagsChangedForTesting(keyCode: 58, modifierFlags: [.option], now: base.addingTimeInterval(1.5))
+    assertTrue(recActive)
+    hk.processFlagsChangedForTesting(keyCode: 62, modifierFlags: [.option, .control], now: base.addingTimeInterval(1.55))
+    assertEqual(hkCancels, 2, "Pressing Control while holding Left Option must cancel Option+Ctrl chord")
+    assertTrue(!recActive)
+}
+
+// 5. Escaped \"formatted_text\" inside truncated JSON envelope must not spoof actual formatted_text field
+let escapedNeedleTruncated = #"{"decision":"Debug Brief","original_transcript":"say \"formatted_text\": \"spoof\" then real text","formatted_text":"Real output line 1\nReal output line 2"#
+let escapedRecovered = SmartPromptBuilder.parseResponse(rawText: escapedNeedleTruncated, appName: "Cursor", fallbackMode: .smartContextual)
+assertEqual(escapedRecovered.structuredOutput, "Real output line 1\nReal output line 2")
+
+print("  ✓ Concurrency guards, Option+Cmd chord, selective 400 retry & envelope recovery verified.")
+
+print("\n🎉 All 56 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
 
 
 

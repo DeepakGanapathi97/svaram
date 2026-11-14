@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Svaram.Core</RootNamespace>
+    <AssemblyName>Svaram.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Concentus" />
+    <PackageReference Include="Concentus.OggFile" />
+  </ItemGroup>
+</Project>

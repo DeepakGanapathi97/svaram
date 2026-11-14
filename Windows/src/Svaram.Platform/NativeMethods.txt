@@ -1,0 +1,13 @@
+GetForegroundWindow
+GetWindowThreadProcessId
+GetGUIThreadInfo
+GetWindowTextW
+GetAsyncKeyState
+GetClipboardSequenceNumber
+GetMonitorInfoW
+MonitorFromWindow
+GetDpiForWindow
+SetWindowPos
+IsWindow
+SendInput
+waveInGetNumDevs

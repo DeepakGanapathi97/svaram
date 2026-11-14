@@ -3,22 +3,24 @@ package com.deepakganapathi.svaram.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // ==========================================
-// macOS Eloquent Light Theme (1:1 with HubWindowView.swift)
+// Svaram Unified Design System (UDS) Light Palette
 // ==========================================
-val EloquentWhite = Color(0xFFFFFFFF)
-val EloquentCanvasBg = Color(0xFFF3F5F9)
-val EloquentCardBg = Color(0xFFFFFFFF)
-val EloquentCardBorder = Color(0xFFE2E8F0)
-val EloquentSidebarActivePill = Color(0xFFC2E7FF)
-val EloquentSidebarActiveText = Color(0xFF001D35)
-val EloquentSidebarInactiveText = Color(0xFF575C61)
-val EloquentTextPrimary = Color(0xFF1F1F1F)
-val EloquentTextSecondary = Color(0xFF747775)
-val EloquentPillBorder = Color(0xFFC4C7C5)
-val EloquentBadgeCardBg = Color(0xFFEDF2FA)
-val EloquentBadgeCardStroke = Color(0xFFD3E3FD)
-val EloquentGoogleBlue = Color(0xFF0B57D0)
-val EloquentBlueRing = Color(0xFFD3E3FD)
+val SvaramLightWhite = Color(0xFFFFFFFF)
+val SvaramLightCanvasBg = Color(0xFFF3F5F9)
+val SvaramLightCardBg = Color(0xFFFFFFFF)
+val SvaramLightCardBorder = Color(0xFFE2E8F0)
+val SvaramLightSidebarActivePill = Color(0xFFC2E7FF)
+val SvaramLightSidebarActiveText = Color(0xFF001D35)
+val SvaramLightSidebarInactiveText = Color(0xFF575C61)
+val SvaramLightTextPrimary = Color(0xFF1F1F1F)
+val SvaramLightTextSecondary = Color(0xFF747775)
+val SvaramLightPillBorder = Color(0xFFC4C7C5)
+val SvaramLightBadgeCardBg = Color(0xFFEDF2FA)
+val SvaramLightBadgeCardStroke = Color(0xFFD3E3FD)
+val SvaramLightAccentBlue = Color(0xFF0B57D0)
+val SvaramLightBlueRing = Color(0xFFD3E3FD)
+val SvaramAmberResonance = Color(0xFFF2A649)
+val SvaramAmberResonanceDark = Color(0xFFA85A12)
 
 // ==========================================
 // Dark Theme (Svaram Dark)
@@ -37,7 +39,7 @@ val DarkSidebarActiveText = Color(0xFF60A5FA)
 // ==========================================
 // Shared Accents & Highlights
 // ==========================================
-val AccentPrimary = Color(0xFF0B57D0) // Google Blue
+val AccentPrimary = Color(0xFF0B57D0) // Svaram Accent Blue
 val AccentPrimaryLight = Color(0xFFC2E7FF)
 val SuccessGreen = Color(0xFF10B981)
 val SuccessGreenLight = Color(0xFFD1FAE5)

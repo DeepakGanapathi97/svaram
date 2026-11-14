@@ -93,7 +93,7 @@ fun SettingsScreen(prefsManager: PreferencesManager) {
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Matches macOS Svaram Eloquent Pure White & Canvas",
+                            text = "Matches macOS Svaram Unified Pure White & Canvas (UDS)",
                             color = colors.textSecondary,
                             fontSize = 12.sp
                         )

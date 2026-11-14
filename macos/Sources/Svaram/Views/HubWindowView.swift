@@ -1,10 +1,10 @@
 import SwiftUI
 import AppKit
 
-// MARK: - Google AI Edge Eloquent Palette Constants
-public enum EloquentTheme {
+// MARK: - Svaram Unified Design System (UDS) Palette Constants
+public enum SvaramTheme {
     public static let windowWhite = Color.white
-    public static let canvasBg = Color(red: 0.953, green: 0.961, blue: 0.976)       // #F3F5F9
+    public static let canvasBg = Color(red: 0.953, green: 0.961, blue: 0.976)       // #F3F5F9 (UDS Canvas)
     public static let sidebarActivePill = Color(red: 0.761, green: 0.906, blue: 1.0) // #C2E7FF
     public static let sidebarActiveText = Color(red: 0.0, green: 0.114, blue: 0.208) // #001D35
     public static let sidebarInactiveText = Color(red: 0.34, green: 0.36, blue: 0.38)
@@ -13,8 +13,11 @@ public enum EloquentTheme {
     public static let pillBorder = Color(red: 0.769, green: 0.780, blue: 0.773)      // #C4C7C5
     public static let badgeCardBg = Color(red: 0.929, green: 0.949, blue: 0.980)     // #EDF2FA
     public static let badgeCardStroke = Color(red: 0.827, green: 0.890, blue: 0.992) // #D3E3FD
-    public static let googleBlue = Color(red: 0.043, green: 0.341, blue: 0.816)      // #0B57D0
+    public static let accentAmber = Color(red: 0.949, green: 0.651, blue: 0.286)    // #F2A649 (Svaram Brand Amber)
+    public static let accentBlue = Color(red: 0.043, green: 0.341, blue: 0.816)     // #0B57D0 (Svaram Accent Blue)
+    public static let primaryIndigo = accentBlue
 }
+
 
 public struct HubWindowView: View {
     @ObservedObject var appState: AppState
@@ -29,15 +32,15 @@ public struct HubWindowView: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            // Left Sidebar (Pure White — Google AI Edge Eloquent style)
+            // Left Sidebar (Pure White — Svaram Unified Design System style)
             sidebarView
                 .frame(width: 248)
-                .background(EloquentTheme.windowWhite)
+                .background(SvaramTheme.windowWhite)
 
             // Right Rounded Canvas (#F3F5F9 inset inside white window)
             ZStack {
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(EloquentTheme.canvasBg)
+                    .fill(SvaramTheme.canvasBg)
 
                 detailContentView
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -46,7 +49,7 @@ public struct HubWindowView: View {
             .padding(.bottom, 12)
             .padding(.trailing, 12)
         }
-        .background(EloquentTheme.windowWhite)
+        .background(SvaramTheme.windowWhite)
         .preferredColorScheme(.light)
         .frame(minWidth: 980, minHeight: 660)
         .confirmationDialog(
@@ -77,7 +80,7 @@ public struct HubWindowView: View {
         }
     }
 
-    // MARK: - Left Sidebar (Google AI Edge Eloquent Style)
+    // MARK: - Left Sidebar (Svaram Unified Design System Style)
     private var sidebarView: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Top Brand Header: [App Icon] + Svaram Wordmark
@@ -86,7 +89,7 @@ public struct HubWindowView: View {
 
                 Text("Svaram")
                     .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundStyle(EloquentTheme.textPrimary)
+                    .foregroundStyle(SvaramTheme.textPrimary)
             }
             .padding(.horizontal, 22)
             .padding(.top, 24)
@@ -102,12 +105,12 @@ public struct HubWindowView: View {
                         HStack(spacing: 14) {
                             Image(systemName: tab.icon)
                                 .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? EloquentTheme.sidebarActiveText : EloquentTheme.sidebarInactiveText)
+                                .foregroundStyle(isSelected ? SvaramTheme.sidebarActiveText : SvaramTheme.sidebarInactiveText)
                                 .frame(width: 20)
 
                             Text(tab.rawValue)
                                 .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? EloquentTheme.sidebarActiveText : EloquentTheme.sidebarInactiveText)
+                                .foregroundStyle(isSelected ? SvaramTheme.sidebarActiveText : SvaramTheme.sidebarInactiveText)
 
                             Spacer()
 
@@ -121,7 +124,7 @@ public struct HubWindowView: View {
                         .frame(height: 44)
                         .background(
                             Capsule()
-                                .fill(isSelected ? EloquentTheme.sidebarActivePill : Color.clear)
+                                .fill(isSelected ? SvaramTheme.sidebarActivePill : Color.clear)
                         )
                     }
                     .buttonStyle(.plain)
@@ -202,33 +205,33 @@ public struct HubWindowView: View {
 
                     Text("Today's Speech")
                         .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
 
                     Spacer()
 
                     Text("Today • \(curr.symbol)")
                         .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .foregroundStyle(SvaramTheme.textSecondary)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1.5)
-                        .background(EloquentTheme.canvasBg, in: Capsule())
+                        .background(SvaramTheme.canvasBg, in: Capsule())
                 }
 
                 // Cost Hero & Speech Duration
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(usage.formattedCost(currency: curr, usdToInrRate: rate))
                         .font(.system(size: 19, weight: .bold, design: .rounded))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
 
                     Text("est.")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .foregroundStyle(SvaramTheme.textSecondary)
 
                     Spacer()
 
                     Text(usage.formattedDuration)
                         .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(EloquentTheme.googleBlue)
+                        .foregroundStyle(SvaramTheme.accentBlue)
                 }
 
                 // Words Spoken & Speaking Pace (WPM)
@@ -236,10 +239,10 @@ public struct HubWindowView: View {
                     HStack(spacing: 3.5) {
                         Image(systemName: "text.quote")
                             .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.googleBlue)
+                            .foregroundStyle(SvaramTheme.accentBlue)
                         Text(usage.formattedWords)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(SvaramTheme.textPrimary)
                     }
 
                     Spacer()
@@ -261,11 +264,11 @@ public struct HubWindowView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(EloquentTheme.canvasBg.opacity(0.85))
+                    .fill(SvaramTheme.canvasBg.opacity(0.85))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(EloquentTheme.pillBorder.opacity(0.7), lineWidth: 0.9)
+                    .strokeBorder(SvaramTheme.pillBorder.opacity(0.7), lineWidth: 0.9)
             )
         }
         .buttonStyle(.plain)
@@ -281,45 +284,45 @@ public struct HubWindowView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "mic.fill")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(EloquentTheme.googleBlue)
+                        .foregroundStyle(SvaramTheme.accentBlue)
 
                     Text("Quick Dictation")
                         .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
 
                     Spacer()
 
                     Image(systemName: "gearshape")
                         .font(.system(size: 10))
-                        .foregroundStyle(EloquentTheme.textSecondary.opacity(0.6))
+                        .foregroundStyle(SvaramTheme.textSecondary.opacity(0.6))
                 }
 
                 HStack(spacing: 5) {
                     Text("Press")
                         .font(.system(size: 11))
-                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .foregroundStyle(SvaramTheme.textSecondary)
 
                     Text(appState.selectedHotkey.displayName)
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 5))
+                        .background(SvaramTheme.canvasBg, in: RoundedRectangle(cornerRadius: 5))
 
                     Text("to speak")
                         .font(.system(size: 11))
-                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .foregroundStyle(SvaramTheme.textSecondary)
                 }
             }
             .padding(11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(EloquentTheme.canvasBg.opacity(0.85))
+                    .fill(SvaramTheme.canvasBg.opacity(0.85))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(EloquentTheme.pillBorder.opacity(0.7), lineWidth: 0.9)
+                    .strokeBorder(SvaramTheme.pillBorder.opacity(0.7), lineWidth: 0.9)
             )
         }
         .buttonStyle(.plain)
@@ -334,13 +337,13 @@ public struct HubWindowView: View {
             }
         }
         .padding(3)
-        .background(EloquentTheme.canvasBg, in: Capsule())
+        .background(SvaramTheme.canvasBg, in: Capsule())
     }
 
     private func currencyButton(_ curr: UsageCurrency) -> some View {
         let isSel = (appState.selectedCurrency == curr)
         let fontWeight: Font.Weight = isSel ? .bold : .medium
-        let fgColor = isSel ? Color.white : EloquentTheme.textPrimary
+        let fgColor = isSel ? Color.white : SvaramTheme.textPrimary
         let bgColor = isSel ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.clear
 
         return Button {
@@ -375,7 +378,7 @@ public struct HubWindowView: View {
         }
     }
 
-    // MARK: - 1. History Tab (Exact Google AI Edge Eloquent Layout)
+    // MARK: - 1. History Tab (Exact Svaram Unified Design System Layout)
     private var historyTabView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -383,7 +386,7 @@ public struct HubWindowView: View {
                 HStack {
                     Text("Dictation History")
                         .font(.system(size: 28, weight: .regular))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
                     Spacer()
 
                     if audioService.isRecording {
@@ -399,7 +402,7 @@ public struct HubWindowView: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
-                                .background(Capsule().fill(EloquentTheme.googleBlue))
+                                .background(Capsule().fill(SvaramTheme.accentBlue))
                             }
                             .buttonStyle(.plain)
 
@@ -411,27 +414,27 @@ public struct HubWindowView: View {
                                     Text("Close")
                                         .font(.system(size: 12.5, weight: .semibold))
                                 }
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 8)
                                 .background(Capsule().fill(Color.white))
-                                .overlay(Capsule().strokeBorder(EloquentTheme.pillBorder, lineWidth: 1))
+                                .overlay(Capsule().strokeBorder(SvaramTheme.pillBorder, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
 
-                // Pill Search Bar (Matches Eloquent screenshot)
+                // Svaram Pill Search Bar
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
 
                     TextField("Search for a previous dictation...", text: $appState.historySearchQuery)
                         .textFieldStyle(.plain)
                         .font(.system(size: 14.5))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
 
                     if !appState.historySearchQuery.isEmpty {
                         Button {
@@ -439,7 +442,7 @@ public struct HubWindowView: View {
                         } label: {
                             Image(systemName: "xmark")
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                         }
                         .buttonStyle(.plain)
                     }
@@ -457,13 +460,13 @@ public struct HubWindowView: View {
                     VStack(spacing: 12) {
                         Image(systemName: "waveform.and.mic")
                             .font(.system(size: 40))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
                         Text("No dictations found")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(SvaramTheme.textPrimary)
                         Text("Press \(appState.selectedHotkey.displayName) anywhere on your Mac to record your voice and paste directly into your active text box.")
                             .font(.system(size: 13.5))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 60)
@@ -472,11 +475,11 @@ public struct HubWindowView: View {
                         VStack(alignment: .leading, spacing: 14) {
                             Text(section.dateHeader)
                                 .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                                 .padding(.top, 4)
 
                             ForEach(section.items) { record in
-                                EloquentHistoryCard(
+                                SvaramHistoryCard(
                                     record: record,
                                     currency: appState.selectedCurrency,
                                     usdToInrRate: appState.usdToInrRate,
@@ -506,7 +509,7 @@ public struct HubWindowView: View {
             VStack(alignment: .leading, spacing: 22) {
                 Text("Record & Structure")
                     .font(.system(size: 28, weight: .regular))
-                    .foregroundStyle(EloquentTheme.textPrimary)
+                    .foregroundStyle(SvaramTheme.textPrimary)
 
                 // Main Recording Studio Card
                 VStack(spacing: 18) {
@@ -514,14 +517,14 @@ public struct HubWindowView: View {
                     HStack {
                         HStack(spacing: 6) {
                             Image(systemName: "keyboard")
-                                .foregroundStyle(EloquentTheme.googleBlue)
+                                .foregroundStyle(SvaramTheme.accentBlue)
                             Text("Shortcut: \(appState.selectedHotkey.displayName)")
                                 .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(EloquentTheme.badgeCardBg, in: Capsule())
+                        .background(SvaramTheme.badgeCardBg, in: Capsule())
 
                         Spacer()
 
@@ -535,10 +538,10 @@ public struct HubWindowView: View {
                                     Text("Close")
                                         .font(.system(size: 12, weight: .semibold))
                                 }
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background(EloquentTheme.canvasBg, in: Capsule())
+                                .background(SvaramTheme.canvasBg, in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }
@@ -554,14 +557,14 @@ public struct HubWindowView: View {
                                     .fill(
                                         audioService.isRecording
                                             ? Color.red.opacity(0.14)
-                                            : EloquentTheme.sidebarActivePill.opacity(0.65)
+                                            : SvaramTheme.sidebarActivePill.opacity(0.65)
                                     )
                                     .frame(width: 92, height: 92)
 
                                 Circle()
-                                    .fill(audioService.isRecording ? Color.red : EloquentTheme.googleBlue)
+                                    .fill(audioService.isRecording ? Color.red : SvaramTheme.accentBlue)
                                     .frame(width: 68, height: 68)
-                                    .shadow(color: (audioService.isRecording ? Color.red : EloquentTheme.googleBlue).opacity(0.3), radius: 10, x: 0, y: 4)
+                                    .shadow(color: (audioService.isRecording ? Color.red : SvaramTheme.accentBlue).opacity(0.3), radius: 10, x: 0, y: 4)
 
                                 Image(systemName: audioService.isRecording ? "stop.fill" : "mic.fill")
                                     .font(.system(size: 26, weight: .semibold))
@@ -574,7 +577,7 @@ public struct HubWindowView: View {
                             HStack(alignment: .center, spacing: 4) {
                                 ForEach(Array(audioService.waveformLevels.enumerated()), id: \.offset) { _, lvl in
                                     RoundedRectangle(cornerRadius: 2)
-                                        .fill(EloquentTheme.googleBlue)
+                                        .fill(SvaramTheme.accentBlue)
                                         .frame(width: 4, height: max(6, lvl * 34))
                                 }
                             }
@@ -592,7 +595,7 @@ public struct HubWindowView: View {
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 16)
                                     .padding(.vertical, 8)
-                                    .background(Capsule().fill(EloquentTheme.googleBlue))
+                                    .background(Capsule().fill(SvaramTheme.accentBlue))
                                 }
                                 .buttonStyle(.plain)
 
@@ -604,32 +607,32 @@ public struct HubWindowView: View {
                                         Text("Close / Cancel")
                                             .font(.system(size: 13, weight: .semibold))
                                     }
-                                    .foregroundStyle(EloquentTheme.textPrimary)
+                                    .foregroundStyle(SvaramTheme.textPrimary)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
-                                    .background(Capsule().fill(EloquentTheme.canvasBg))
+                                    .background(Capsule().fill(SvaramTheme.canvasBg))
                                 }
                                 .buttonStyle(.plain)
                             }
                         } else {
                             Text("Press \(appState.selectedHotkey.displayName) anywhere on your Mac, or click the mic above")
                                 .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
 
                             Text("Your spoken words are structured and automatically pasted into your active text box.")
                                 .font(.system(size: 12.5))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                         }
                     }
                     .padding(.vertical, 8)
 
                     Divider()
 
-                    // Default Style Selector Pills (Same Eloquent Pill Style)
+                    // Default Style Selector Pills (Svaram Pill Style)
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Default Output Style When You Speak:")
                             .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -644,7 +647,7 @@ public struct HubWindowView: View {
                                             Text(mode.title)
                                                 .font(.system(size: 13, weight: .medium))
                                         }
-                                        .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                        .foregroundStyle(isSelected ? Color.white : SvaramTheme.textPrimary)
                                         .padding(.horizontal, 16)
                                         .padding(.vertical, 7)
                                         .background(
@@ -653,7 +656,7 @@ public struct HubWindowView: View {
                                         )
                                         .overlay(
                                             Capsule()
-                                                .strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                                .strokeBorder(isSelected ? Color.clear : SvaramTheme.pillBorder, lineWidth: 1)
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -663,7 +666,7 @@ public struct HubWindowView: View {
 
                         Text(appState.selectedMode.summary)
                             .font(.system(size: 12.5))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -675,7 +678,7 @@ public struct HubWindowView: View {
                     HStack {
                         Text("Or Type / Paste Rough Thoughts to Structure")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(SvaramTheme.textPrimary)
                         Spacer()
                         Button {
                             appState.createCardFromQuickText()
@@ -703,7 +706,7 @@ public struct HubWindowView: View {
                         .textFieldStyle(.plain)
                         .font(.system(size: 14))
                         .padding(12)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+                        .background(SvaramTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
                         .onSubmit {
                             appState.createCardFromQuickText()
                         }
@@ -716,9 +719,9 @@ public struct HubWindowView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Latest Dictation")
                             .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(SvaramTheme.textPrimary)
 
-                        EloquentHistoryCard(
+                        SvaramHistoryCard(
                             record: latest,
                             currency: appState.selectedCurrency,
                             usdToInrRate: appState.usdToInrRate,
@@ -746,22 +749,22 @@ public struct HubWindowView: View {
             VStack(alignment: .leading, spacing: 22) {
                 Text("Dictionaries")
                     .font(.system(size: 28, weight: .regular))
-                    .foregroundStyle(EloquentTheme.textPrimary)
+                    .foregroundStyle(SvaramTheme.textPrimary)
 
                 Text("Add names, technical terms, project codenames, and domain vocabulary so Svaram always spells them accurately.")
                     .font(.system(size: 14))
-                    .foregroundStyle(EloquentTheme.textSecondary)
+                    .foregroundStyle(SvaramTheme.textSecondary)
 
                 // Add Word Bar
                 HStack(spacing: 12) {
                     Image(systemName: "plus.circle.fill")
                         .font(.system(size: 16))
-                        .foregroundStyle(EloquentTheme.googleBlue)
+                        .foregroundStyle(SvaramTheme.accentBlue)
 
                     TextField("Add a custom word, name, or technical term...", text: $appState.newDictionaryWord)
                         .textFieldStyle(.plain)
                         .font(.system(size: 14.5))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
                         .onSubmit {
                             addDictionaryWord()
                         }
@@ -788,14 +791,14 @@ public struct HubWindowView: View {
                         HStack {
                             Text(term)
                                 .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                             Spacer()
                             Button {
                                 appState.removeDictionaryTerm(term)
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.system(size: 14))
-                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                    .foregroundStyle(SvaramTheme.textSecondary)
                             }
                             .buttonStyle(.plain)
                         }
@@ -830,23 +833,23 @@ public struct HubWindowView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Settings")
                         .font(.system(size: 28, weight: .regular))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
 
                 // 1. Gemini API Key Card
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
                         Text("Gemini API Key (No Login Required)")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(SvaramTheme.textPrimary)
                         Spacer()
                         Link("Get API Key from Google AI Studio ↗", destination: URL(string: "https://aistudio.google.com/app/apikey")!)
                             .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.googleBlue)
+                            .foregroundStyle(SvaramTheme.accentBlue)
                     }
 
                     Text("Your API key is stored locally on your MacBook and connects directly to Google's Gemini API.")
                         .font(.system(size: 13))
-                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .foregroundStyle(SvaramTheme.textSecondary)
 
                     if appState.isApiKeySaved {
                         HStack(spacing: 12) {
@@ -857,10 +860,10 @@ public struct HubWindowView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("API Key Saved & Active")
                                     .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(EloquentTheme.textPrimary)
+                                    .foregroundStyle(SvaramTheme.textPrimary)
                                 Text("••••••••••••••••••••••••••••••••")
                                     .font(.system(size: 12, design: .monospaced))
-                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                    .foregroundStyle(SvaramTheme.textSecondary)
                             }
 
                             Spacer()
@@ -874,16 +877,16 @@ public struct HubWindowView: View {
                                     Text("Replace Key")
                                         .font(.system(size: 12.5, weight: .semibold))
                                 }
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                                 .padding(.horizontal, 14)
                                 .frame(height: 36)
-                                .background(EloquentTheme.canvasBg, in: Capsule())
+                                .background(SvaramTheme.canvasBg, in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+                        .background(SvaramTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
                     } else {
                         HStack(spacing: 10) {
                             SecureField("Paste AIzaSy... Gemini API key", text: $appState.apiKey)
@@ -891,7 +894,7 @@ public struct HubWindowView: View {
                                 .font(.system(size: 13.5, design: .monospaced))
                                 .padding(.horizontal, 14)
                                 .frame(height: 40)
-                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+                                .background(SvaramTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
 
                             Button {
                                 pasteApiKeyFromClipboard()
@@ -902,10 +905,10 @@ public struct HubWindowView: View {
                                     Text("Paste")
                                         .font(.system(size: 12.5, weight: .semibold))
                                 }
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                                 .padding(.horizontal, 12)
                                 .frame(height: 40)
-                                .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+                                .background(SvaramTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
                             }
                             .buttonStyle(.plain)
                             .help("Paste API Key from Clipboard (⌘V)")
@@ -935,7 +938,7 @@ public struct HubWindowView: View {
                     case .verifying:
                         Text("Verifying API key with Google Gemini API...")
                             .font(.system(size: 12.5))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
                     case .valid(let count):
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")
@@ -962,10 +965,10 @@ public struct HubWindowView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("AI Engine")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(SvaramTheme.textPrimary)
                         Text("Instant speech transcription and intelligent contextual formatting")
                             .font(.system(size: 12.5))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
                     }
 
                     HStack(spacing: 12) {
@@ -982,16 +985,16 @@ public struct HubWindowView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Speech & Smart Polishing")
                                     .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(EloquentTheme.textSecondary)
+                                    .foregroundStyle(SvaramTheme.textSecondary)
                                 Text("Gemini 3.5 Flash-Lite")
                                     .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(EloquentTheme.textPrimary)
+                                    .foregroundStyle(SvaramTheme.textPrimary)
                             }
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 11))
+                        .background(SvaramTheme.canvasBg, in: RoundedRectangle(cornerRadius: 11))
                     }
                 }
                 .padding(20)
@@ -1003,10 +1006,10 @@ public struct HubWindowView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Usage & Cost Estimator")
                                 .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                             Text("Estimated dictation usage and speech metrics")
                                 .font(.system(size: 12.5))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                         }
                         Spacer()
 
@@ -1037,7 +1040,7 @@ public struct HubWindowView: View {
                         HStack(spacing: 6) {
                             Text(String(format: "1 USD ≈ ₹%.2f INR", appState.usdToInrRate))
                                 .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
 
                             Button {
                                 appState.refreshExchangeRate(force: true)
@@ -1049,7 +1052,7 @@ public struct HubWindowView: View {
                                 } else {
                                     Image(systemName: "arrow.triangle.2.circlepath")
                                         .font(.system(size: 10))
-                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                        .foregroundStyle(SvaramTheme.textSecondary)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -1059,7 +1062,7 @@ public struct HubWindowView: View {
                             if let status = appState.exchangeRateFetchStatus {
                                 Text("• \(status)")
                                     .font(.system(size: 10.5))
-                                    .foregroundStyle(EloquentTheme.textSecondary.opacity(0.8))
+                                    .foregroundStyle(SvaramTheme.textSecondary.opacity(0.8))
                             }
 
                             Spacer()
@@ -1078,62 +1081,62 @@ public struct HubWindowView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Today (\(curr.code))")
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                             Text(today.formattedCost(currency: curr, usdToInrRate: rate))
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                             Text("\(today.formattedDuration) • \(today.sessionCount) sessions today")
                                 .font(.system(size: 11))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+                        .background(SvaramTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
 
                         // Card 2: All-Time Cost
                         VStack(alignment: .leading, spacing: 4) {
                             Text("All-Time Total (\(curr.code))")
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                             Text(tot.formattedCost(currency: curr, usdToInrRate: rate))
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                             Text("\(tot.formattedDuration) • \(tot.sessionCount) sessions")
                                 .font(.system(size: 11))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+                        .background(SvaramTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
 
                         // Card 3: Words Spoken & Pace
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Words Spoken & Pace")
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                             Text(tot.formattedWords)
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                             Text("\(tot.formattedWPM) pace • \(tot.sessionCount) sessions")
                                 .font(.system(size: 11))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                         }
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
+                        .background(SvaramTheme.canvasBg, in: RoundedRectangle(cornerRadius: 12))
                     }
 
                     Divider()
-                        .foregroundStyle(EloquentTheme.pillBorder.opacity(0.5))
+                        .foregroundStyle(SvaramTheme.pillBorder.opacity(0.5))
 
                     Toggle(isOn: $appState.showDailyStatistics) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Show Today's Usage in Sidebar")
                                 .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                             Text("Display live speech duration and cost in the sidebar. When turned off, shows your active shortcut key indicator instead.")
                                 .font(.system(size: 11.5))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                         }
                     }
                     .toggleStyle(.switch)
@@ -1147,17 +1150,17 @@ public struct HubWindowView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Output Formatting & Style Presets")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(SvaramTheme.textPrimary)
                         Text("Choose your default dictation mode and customize how Svaram formats speech for each style.")
                             .font(.system(size: 13))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
                     }
 
                     // A. Default Dictation Mode Pills
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Default Dictation Mode")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(SvaramTheme.textPrimary)
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -1174,14 +1177,14 @@ public struct HubWindowView: View {
                                             Text(mode.title)
                                                 .font(.system(size: 13, weight: .medium))
                                         }
-                                        .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                        .foregroundStyle(isSelected ? Color.white : SvaramTheme.textPrimary)
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 7)
                                         .background(
                                             Capsule().fill(isSelected ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.white)
                                         )
                                         .overlay(
-                                            Capsule().strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                            Capsule().strokeBorder(isSelected ? Color.clear : SvaramTheme.pillBorder, lineWidth: 1)
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -1191,7 +1194,7 @@ public struct HubWindowView: View {
 
                         Text(appState.selectedMode.summary)
                             .font(.system(size: 12.5))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
                     }
 
                     Divider()
@@ -1200,7 +1203,7 @@ public struct HubWindowView: View {
                     if appState.selectedMode == .direct {
                         DirectTranscriptCardView()
                     } else if appState.selectedMode == .smartContextual {
-                        SmartContextualGuidelinesCardView(appState: appState)
+                        SmartContextualGuidelinesCardView()
                     } else {
                         // Active Style Summary Card for Rewrite Modes
                         let activePresets = ModeStylePreset.presets(for: appState.selectedMode)
@@ -1211,34 +1214,34 @@ public struct HubWindowView: View {
                             HStack(alignment: .top, spacing: 12) {
                                 Image(systemName: appState.selectedMode.iconName)
                                     .font(.system(size: 16))
-                                    .foregroundStyle(EloquentTheme.googleBlue)
+                                    .foregroundStyle(SvaramTheme.accentBlue)
                                     .padding(.top, 2)
 
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 8) {
                                         Text(activePreset?.title ?? "Standard")
                                             .font(.system(size: 13.5, weight: .semibold))
-                                            .foregroundStyle(EloquentTheme.textPrimary)
+                                            .foregroundStyle(SvaramTheme.textPrimary)
 
                                         if let badge = activePreset?.badge, !badge.isEmpty {
                                             Text(badge)
                                                 .font(.system(size: 10.5, weight: .semibold))
-                                                .foregroundStyle(EloquentTheme.sidebarActiveText)
+                                                .foregroundStyle(SvaramTheme.sidebarActiveText)
                                                 .padding(.horizontal, 7)
                                                 .padding(.vertical, 2)
-                                                .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                                                .background(SvaramTheme.sidebarActivePill, in: Capsule())
                                         }
                                     }
 
                                     Text(activePreset?.subtitle ?? "")
                                         .font(.system(size: 12))
-                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                        .foregroundStyle(SvaramTheme.textSecondary)
                                         .lineLimit(2)
 
                                     if let preview = activePreset?.previewExample, !preview.isEmpty {
                                         Text("Preview: \(preview)")
                                             .font(.system(size: 11, design: .monospaced))
-                                            .foregroundStyle(EloquentTheme.textSecondary)
+                                            .foregroundStyle(SvaramTheme.textSecondary)
                                             .lineLimit(1)
                                             .padding(.top, 2)
                                     }
@@ -1260,10 +1263,10 @@ public struct HubWindowView: View {
                                                 .font(.system(size: 10, weight: .bold))
                                                 .rotationEffect(.degrees(appState.isStylePresetsExpanded ? 180 : 0))
                                         }
-                                        .foregroundStyle(EloquentTheme.googleBlue)
+                                        .foregroundStyle(SvaramTheme.accentBlue)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 5)
-                                        .background(EloquentTheme.googleBlue.opacity(0.09), in: Capsule())
+                                        .background(SvaramTheme.accentBlue.opacity(0.09), in: Capsule())
                                     }
                                     .buttonStyle(.plain)
 
@@ -1283,11 +1286,11 @@ public struct HubWindowView: View {
                                             Text(appState.isPromptEditorExpanded ? "Hide Editor" : "Edit")
                                                 .font(.system(size: 12, weight: .semibold))
                                         }
-                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                        .foregroundStyle(SvaramTheme.textPrimary)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 5)
-                                        .background(EloquentTheme.canvasBg, in: Capsule())
-                                        .overlay(Capsule().strokeBorder(EloquentTheme.pillBorder, lineWidth: 0.8))
+                                        .background(SvaramTheme.canvasBg, in: Capsule())
+                                        .overlay(Capsule().strokeBorder(SvaramTheme.pillBorder, lineWidth: 0.8))
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -1295,11 +1298,11 @@ public struct HubWindowView: View {
                             .padding(12)
                             .background(
                                 RoundedRectangle(cornerRadius: 12)
-                                    .fill(EloquentTheme.badgeCardBg.opacity(0.6))
+                                    .fill(SvaramTheme.badgeCardBg.opacity(0.6))
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 12)
-                                    .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
+                                    .strokeBorder(SvaramTheme.badgeCardStroke, lineWidth: 1)
                             )
 
                             // Collapsible Section 1: Style Presets for Active Mode
@@ -1308,11 +1311,11 @@ public struct HubWindowView: View {
                                     HStack {
                                         Text("\(appState.selectedMode.title) Style Options")
                                             .font(.system(size: 12.5, weight: .semibold))
-                                            .foregroundStyle(EloquentTheme.textPrimary)
+                                            .foregroundStyle(SvaramTheme.textPrimary)
                                         Spacer()
                                         Text("Select a formatting style for '\(appState.selectedMode.title)'")
                                             .font(.system(size: 11.5))
-                                            .foregroundStyle(EloquentTheme.textSecondary)
+                                            .foregroundStyle(SvaramTheme.textSecondary)
                                     }
                                     .padding(.top, 4)
 
@@ -1327,40 +1330,40 @@ public struct HubWindowView: View {
                                             HStack(alignment: .top, spacing: 12) {
                                                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
                                                     .font(.system(size: 15))
-                                                    .foregroundStyle(isSelected ? EloquentTheme.googleBlue : EloquentTheme.textSecondary)
+                                                    .foregroundStyle(isSelected ? SvaramTheme.accentBlue : SvaramTheme.textSecondary)
                                                     .padding(.top, 2)
 
                                                 VStack(alignment: .leading, spacing: 2) {
                                                     HStack(spacing: 8) {
                                                         Text(preset.title)
                                                             .font(.system(size: 13, weight: .semibold))
-                                                            .foregroundStyle(EloquentTheme.textPrimary)
+                                                            .foregroundStyle(SvaramTheme.textPrimary)
                                                         Text(preset.badge)
                                                             .font(.system(size: 10.5, weight: .semibold))
-                                                            .foregroundStyle(EloquentTheme.sidebarActiveText)
+                                                            .foregroundStyle(SvaramTheme.sidebarActiveText)
                                                             .padding(.horizontal, 7)
                                                             .padding(.vertical, 1.5)
-                                                            .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                                                            .background(SvaramTheme.sidebarActivePill, in: Capsule())
                                                     }
                                                     Text(preset.subtitle)
                                                         .font(.system(size: 12))
-                                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                                        .foregroundStyle(SvaramTheme.textSecondary)
                                                 }
                                                 Spacer()
 
                                                 if !isSelected {
                                                     Text("Select")
                                                         .font(.system(size: 11.5, weight: .semibold))
-                                                        .foregroundStyle(EloquentTheme.googleBlue)
+                                                        .foregroundStyle(SvaramTheme.accentBlue)
                                                         .padding(.horizontal, 9)
                                                         .padding(.vertical, 3.5)
-                                                        .background(EloquentTheme.googleBlue.opacity(0.08), in: Capsule())
+                                                        .background(SvaramTheme.accentBlue.opacity(0.08), in: Capsule())
                                                 }
                                             }
                                             .padding(10)
                                             .background(
                                                 RoundedRectangle(cornerRadius: 10)
-                                                    .fill(isSelected ? EloquentTheme.badgeCardBg : EloquentTheme.canvasBg.opacity(0.65))
+                                                    .fill(isSelected ? SvaramTheme.badgeCardBg : SvaramTheme.canvasBg.opacity(0.65))
                                             )
                                         }
                                         .buttonStyle(.plain)
@@ -1376,11 +1379,11 @@ public struct HubWindowView: View {
                                     HStack {
                                         Text("Customize Prompt Instructions (\(appState.selectedMode.title))")
                                             .font(.system(size: 12.5, weight: .semibold))
-                                            .foregroundStyle(EloquentTheme.textPrimary)
+                                            .foregroundStyle(SvaramTheme.textPrimary)
                                         Spacer()
                                         Text("Controls Gemini system prompt for '\(appState.selectedMode.title)'")
                                             .font(.system(size: 11.5))
-                                            .foregroundStyle(EloquentTheme.textSecondary)
+                                            .foregroundStyle(SvaramTheme.textSecondary)
                                     }
                                     .padding(.top, 6)
 
@@ -1389,7 +1392,7 @@ public struct HubWindowView: View {
                                         .frame(minHeight: 110, maxHeight: 150)
                                         .padding(8)
                                         .scrollContentBackground(.hidden)
-                                        .background(EloquentTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
+                                        .background(SvaramTheme.canvasBg, in: RoundedRectangle(cornerRadius: 10))
 
                                     HStack(spacing: 10) {
                                         Button {
@@ -1416,10 +1419,10 @@ public struct HubWindowView: View {
                                         } label: {
                                             Text("Reset to Default")
                                                 .font(.system(size: 12, weight: .semibold))
-                                                .foregroundStyle(EloquentTheme.textPrimary)
+                                                .foregroundStyle(SvaramTheme.textPrimary)
                                                 .padding(.horizontal, 12)
                                                 .frame(height: 30)
-                                                .background(EloquentTheme.canvasBg, in: Capsule())
+                                                .background(SvaramTheme.canvasBg, in: Capsule())
                                         }
                                         .buttonStyle(.plain)
 
@@ -1432,7 +1435,7 @@ public struct HubWindowView: View {
                                         } label: {
                                             Text("Close")
                                                 .font(.system(size: 12, weight: .medium))
-                                                .foregroundStyle(EloquentTheme.textSecondary)
+                                                .foregroundStyle(SvaramTheme.textSecondary)
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -1457,10 +1460,10 @@ public struct HubWindowView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Hands-Free Shortcut & macOS Integration")
                                 .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                             Text("Press hotkey once to speak hands-free, press again when done to format and paste")
                                 .font(.system(size: 12.5))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                         }
                         Spacer()
 
@@ -1476,10 +1479,10 @@ public struct HubWindowView: View {
                                     .font(.system(size: 10, weight: .bold))
                                     .rotationEffect(.degrees(appState.isShortcutSettingsExpanded ? 180 : 0))
                             }
-                            .foregroundStyle(EloquentTheme.googleBlue)
+                            .foregroundStyle(SvaramTheme.accentBlue)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(EloquentTheme.googleBlue.opacity(0.09), in: Capsule())
+                            .background(SvaramTheme.accentBlue.opacity(0.09), in: Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -1493,14 +1496,14 @@ public struct HubWindowView: View {
                             } label: {
                                 Text(hk.displayName)
                                     .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                    .foregroundStyle(isSelected ? Color.white : SvaramTheme.textPrimary)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 7)
                                     .background(
                                         Capsule().fill(isSelected ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.white)
                                     )
                                     .overlay(
-                                        Capsule().strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                        Capsule().strokeBorder(isSelected ? Color.clear : SvaramTheme.pillBorder, lineWidth: 1)
                                     )
                             }
                             .buttonStyle(.plain)
@@ -1509,7 +1512,7 @@ public struct HubWindowView: View {
 
                     Text(appState.selectedHotkey == .rightOption ? "Right Option (⌥ Right) is dedicated to Svaram. Left Option (⌥ Left) remains 100% free for symbols, text navigation, and system shortcuts." : (appState.selectedHotkey == .leftOption ? "Left Option (⌥ Left) is dedicated to Svaram. Right Option (⌥ Right) remains 100% free." : "Fn / Globe key (🌐) is dedicated to Svaram."))
                         .font(.system(size: 12))
-                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .foregroundStyle(SvaramTheme.textSecondary)
 
                     // B. Compact Status & Fast Preview Strip (Always visible)
                     HStack(spacing: 12) {
@@ -1520,7 +1523,7 @@ public struct HubWindowView: View {
                                 .frame(width: 7, height: 7)
                             Text(audioService.micPermissionGranted ? "Mic Ready" : "Mic Needed")
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                             if !audioService.micPermissionGranted {
                                 Button("Grant") {
                                     Task { _ = await audioService.requestMicrophonePermission() }
@@ -1531,7 +1534,7 @@ public struct HubWindowView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(EloquentTheme.canvasBg, in: Capsule())
+                        .background(SvaramTheme.canvasBg, in: Capsule())
 
                         // Accessibility Status
                         HStack(spacing: 5) {
@@ -1540,7 +1543,7 @@ public struct HubWindowView: View {
                                 .frame(width: 7, height: 7)
                             Text(accessibilityBridge.isAccessibilityTrusted ? "Direct Paste Ready" : "Accessibility Needed")
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                             if !accessibilityBridge.isAccessibilityTrusted {
                                 Button("Authorize") {
                                     accessibilityBridge.promptForAccessibilityPermission()
@@ -1551,7 +1554,7 @@ public struct HubWindowView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
-                        .background(EloquentTheme.canvasBg, in: Capsule())
+                        .background(SvaramTheme.canvasBg, in: Capsule())
 
                         Spacer()
 
@@ -1564,10 +1567,10 @@ public struct HubWindowView: View {
                                 Text("Preview Pill (5s)")
                                     .font(.system(size: 11.5, weight: .semibold))
                             }
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(SvaramTheme.textPrimary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .background(EloquentTheme.canvasBg, in: Capsule())
+                            .background(SvaramTheme.canvasBg, in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .help("Displays the floating pill on your screen for 5 seconds so you can see where it appears")
@@ -1582,8 +1585,6 @@ public struct HubWindowView: View {
                                 Toggle("Auto-paste structured output into active window (⌘V)", isOn: $appState.autoPasteIntoActiveApp)
                                 Toggle("Restore previous clipboard contents after auto-pasting", isOn: $appState.restoreClipboardAfterPaste)
                                 Toggle("Show non-activating floating pill at bottom of screen", isOn: $appState.showFloatingPill)
-                                Toggle("Ground prompts in active window title & cursor selection", isOn: $appState.includeCursorContext)
-                                Toggle("Dynamic agent role & persona (\"Work as...\")", isOn: $appState.enableDynamicPersona)
                             }
                             .font(.system(size: 13))
 
@@ -1593,7 +1594,7 @@ public struct HubWindowView: View {
                                 HStack {
                                     Text("macOS System Permissions & Diagnostics")
                                         .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(EloquentTheme.textPrimary)
+                                        .foregroundStyle(SvaramTheme.textPrimary)
                                     Spacer()
                                     Button {
                                         accessibilityBridge.refreshTrustStatus()
@@ -1627,7 +1628,7 @@ public struct HubWindowView: View {
                                 if !accessibilityBridge.isAccessibilityTrusted {
                                     Text("Why toggle alone can fail after a rebuild: macOS System Settings sends code_requirement=<xpc_null> when toggling an existing row, keeping the old binary hash in TCC.db. Click 'Reset & Re-Authorize TCC' above once to bind to Svaram's stable designated requirement.")
                                         .font(.system(size: 11.5))
-                                        .foregroundStyle(EloquentTheme.textSecondary)
+                                        .foregroundStyle(SvaramTheme.textSecondary)
                                 }
                             }
                         }
@@ -1648,10 +1649,10 @@ public struct HubWindowView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("History Auto-Cleanup & Expiration")
                                 .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(EloquentTheme.textPrimary)
+                                .foregroundStyle(SvaramTheme.textPrimary)
                             Text("Choose how long recorded prompts stay in your history before being automatically deleted to keep memory usage light.")
                                 .font(.system(size: 13))
-                                .foregroundStyle(EloquentTheme.textSecondary)
+                                .foregroundStyle(SvaramTheme.textSecondary)
                         }
                         Spacer()
                         if !appState.history.isEmpty {
@@ -1667,7 +1668,7 @@ public struct HubWindowView: View {
                                 .foregroundStyle(.red)
                                 .padding(.horizontal, 14)
                                 .frame(height: 34)
-                                .background(EloquentTheme.canvasBg, in: Capsule())
+                                .background(SvaramTheme.canvasBg, in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }
@@ -1685,14 +1686,14 @@ public struct HubWindowView: View {
                                     Text(option.displayName)
                                         .font(.system(size: 13, weight: .medium))
                                 }
-                                .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                .foregroundStyle(isSelected ? Color.white : SvaramTheme.textPrimary)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 7.5)
                                 .background(
                                     Capsule().fill(isSelected ? Color(red: 0.07, green: 0.07, blue: 0.07) : Color.white)
                                 )
                                 .overlay(
-                                    Capsule().strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                    Capsule().strokeBorder(isSelected ? Color.clear : SvaramTheme.pillBorder, lineWidth: 1)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -1701,7 +1702,7 @@ public struct HubWindowView: View {
 
                     Text(appState.historyRetention.summaryDescription)
                         .font(.system(size: 12.5))
-                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .foregroundStyle(SvaramTheme.textSecondary)
                 }
                 .padding(22)
                 .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -1747,11 +1748,11 @@ public struct HubWindowView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("How Svaram Works")
                         .font(.system(size: 28, weight: .regular))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
 
                     Text("Turn your natural spoken thoughts into clear, structured prompts or polished writing anywhere on your Mac.")
                         .font(.system(size: 14))
-                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .foregroundStyle(SvaramTheme.textSecondary)
                 }
 
                 guideCard(
@@ -1767,7 +1768,7 @@ public struct HubWindowView: View {
                     body: """
                     Svaram reads your active app, focused window title, document name, and cursor selection (automatically skipping password fields) so your speech turns into the highest-leverage format for what you're actually doing:
 
-                    • AI Coding Agents & IDEs (Antigravity, Cursor, Xcode, VS Code, Warp, Terminal): Adapts structure dynamically to your intent rather than forcing one rigid template—Clean Questions stay concise, short commands become sharp Agent Directives, bug reports become Debug Briefs, audits become Code Reviews, and multi-step builds become full Agent Specs. When you say "work as this user" or tackle complex tasks, Svaram synthesizes a grounded **Role:** Work as ... perspective and resolves self-corrections cleanly.
+                    • AI Coding Agents & IDEs (Antigravity, Cursor, Xcode, VS Code, Warp, Terminal): Adapts structure dynamically to your intent and complexity—Clean Questions and short Agent Directives stay fast and headerless, routine bug fixes omit role boilerplate, and deep architectural specs or explicit "work as..." requests selectively invoke grounded Role: framing.
 
                     • Messaging & Chat (Slack, Teams, WhatsApp, Messages): Natural, conversational team messages with stutters, fillers, and markdown headers stripped while preserving technical symbol casing.
 
@@ -1833,27 +1834,27 @@ public struct HubWindowView: View {
             HStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(EloquentTheme.textPrimary)
+                    .foregroundStyle(SvaramTheme.textPrimary)
 
                 Text(title)
                     .font(.system(size: 15.5, weight: .bold))
-                    .foregroundStyle(EloquentTheme.textPrimary)
+                    .foregroundStyle(SvaramTheme.textPrimary)
 
                 Spacer()
 
                 if let highlight = highlight {
                     Text(highlight)
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(EloquentTheme.sidebarActiveText)
+                        .foregroundStyle(SvaramTheme.sidebarActiveText)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 3)
-                        .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                        .background(SvaramTheme.sidebarActivePill, in: Capsule())
                 }
             }
 
             Text(body)
                 .font(.system(size: 13.5))
-                .foregroundStyle(EloquentTheme.textSecondary)
+                .foregroundStyle(SvaramTheme.textSecondary)
                 .lineSpacing(3.5)
         }
         .padding(20)
@@ -1888,44 +1889,42 @@ private struct DirectTranscriptCardView: View {
             HStack(spacing: 8) {
                 Image(systemName: "waveform")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(EloquentTheme.googleBlue)
+                    .foregroundStyle(SvaramTheme.accentBlue)
 
                 Text("Direct Verbatim Transcription")
                     .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(EloquentTheme.textPrimary)
+                    .foregroundStyle(SvaramTheme.textPrimary)
 
                 Spacer()
 
                 Text("Fastest")
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(EloquentTheme.sidebarActiveText)
+                    .foregroundStyle(SvaramTheme.sidebarActiveText)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                    .background(SvaramTheme.sidebarActivePill, in: Capsule())
             }
 
             Text("Transcribes your speech exactly as spoken with zero modifications or formatting adjustments for maximum speed.")
                 .font(.system(size: 12))
-                .foregroundStyle(EloquentTheme.textSecondary)
+                .foregroundStyle(SvaramTheme.textSecondary)
                 .lineSpacing(2)
         }
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(EloquentTheme.badgeCardBg.opacity(0.6))
+                .fill(SvaramTheme.badgeCardBg.opacity(0.6))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
+                .strokeBorder(SvaramTheme.badgeCardStroke, lineWidth: 1)
         )
     }
 }
 
 private struct SmartContextualGuidelinesCardView: View {
-    @ObservedObject var appState: AppState
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 14, weight: .semibold))
@@ -1933,66 +1932,37 @@ private struct SmartContextualGuidelinesCardView: View {
 
                 Text("Smart Contextual Prompt Architecture")
                     .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(EloquentTheme.textPrimary)
+                    .foregroundStyle(SvaramTheme.textPrimary)
 
                 Spacer()
 
                 Text("Intent-Adaptive")
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(EloquentTheme.sidebarActiveText)
+                    .foregroundStyle(SvaramTheme.sidebarActiveText)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(EloquentTheme.sidebarActivePill, in: Capsule())
+                    .background(SvaramTheme.sidebarActivePill, in: Capsule())
             }
 
-            Text("Shapes each dictation from your active app, window title, selection, and intent—routing between Clean Questions, Agent Directives, Debug Briefs, Code Reviews, Agent Specs, Chat, and Emails.")
+            Text("Automatically understands your target app, window title, cursor selection, and spoken intent to shape paste-ready output across questions, agent directives, debug briefs, code reviews, specs, chat, and email. Password fields stay excluded.")
                 .font(.system(size: 12))
-                .foregroundStyle(EloquentTheme.textSecondary)
+                .foregroundStyle(SvaramTheme.textSecondary)
                 .lineSpacing(2)
-
-            Divider()
-                .foregroundStyle(EloquentTheme.badgeCardStroke)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle(isOn: $appState.enableDynamicPersona) {
-                    VStack(alignment: .leading, spacing: 1.5) {
-                        Text("Dynamic agent role & persona (\"Work as...\")")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(EloquentTheme.textPrimary)
-                        Text("Adopts spoken perspectives (e.g. \"work as this user\") or synthesizes a domain specialist stance for complex tasks.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-                    }
-                }
-                .toggleStyle(.switch)
-
-                Toggle(isOn: $appState.includeCursorContext) {
-                    VStack(alignment: .leading, spacing: 1.5) {
-                        Text("Ground prompts in window title & cursor selection")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(EloquentTheme.textPrimary)
-                        Text("Resolves \"this file\" / \"this error\" and symbol casing while automatically excluding password fields.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(EloquentTheme.textSecondary)
-                    }
-                }
-                .toggleStyle(.switch)
-            }
         }
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(EloquentTheme.badgeCardBg.opacity(0.6))
+                .fill(SvaramTheme.badgeCardBg.opacity(0.6))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(EloquentTheme.badgeCardStroke, lineWidth: 1)
+                .strokeBorder(SvaramTheme.badgeCardStroke, lineWidth: 1)
         )
     }
 }
 
-// MARK: - Google AI Edge Eloquent Dictation Card Component (Matches Screenshot Pixel-for-Pixel)
-private struct EloquentHistoryCard: View {
+// MARK: - Svaram Unified Design System Dictation Card Component
+private struct SvaramHistoryCard: View {
     let record: DictationRecord
     let currency: UsageCurrency
     let usdToInrRate: Double
@@ -2012,12 +1982,12 @@ private struct EloquentHistoryCard: View {
                 HStack(spacing: 8) {
                     Text(record.formattedTimeAndDuration)
                         .font(.system(size: 12.5, weight: .regular))
-                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .foregroundStyle(SvaramTheme.textSecondary)
 
                     if record.wordCount > 0 {
                         Text("• \(record.wordCount) words")
                             .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
 
                         if record.wordsPerMinute > 0 {
                             Text("(\(record.wordsPerMinute) WPM)")
@@ -2029,20 +1999,20 @@ private struct EloquentHistoryCard: View {
                     if !record.targetAppName.isEmpty {
                         Text("• \(record.targetAppName)")
                             .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
                     }
 
                     // Dynamic Session Billing & Token Consumption Badge
                     Text("• \(record.formattedCost(currency: currency, usdToInrRate: usdToInrRate))")
                         .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(EloquentTheme.textPrimary)
+                        .foregroundStyle(SvaramTheme.textPrimary)
                         .help("Dynamic Billing: \(record.formattedCost(currency: currency, usdToInrRate: usdToInrRate)) • \(record.formattedTokens) total • Token-based calculation from exact speech volume and words generated.")
 
                     if record.latencyMs > 0 {
                         let sec = Double(record.latencyMs) / 1000.0
                         Text("• \(String(format: "%.1fs", sec))")
                             .font(.system(size: 11.5, weight: .regular, design: .rounded))
-                            .foregroundStyle(EloquentTheme.textSecondary)
+                            .foregroundStyle(SvaramTheme.textSecondary)
                             .help("Response Latency: \(record.latencyMs)ms from audio stop to text generation")
                     }
                 }
@@ -2054,7 +2024,7 @@ private struct EloquentHistoryCard: View {
                         HStack(spacing: 4) {
                             Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
                                 .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(isCopied ? Color.green : EloquentTheme.textPrimary)
+                                .foregroundStyle(isCopied ? Color.green : SvaramTheme.textPrimary)
                             if isCopied {
                                 Text("Copied")
                                     .font(.system(size: 11, weight: .semibold))
@@ -2068,7 +2038,7 @@ private struct EloquentHistoryCard: View {
                     Button(action: onReRecord) {
                         Image(systemName: isEnhancing ? "waveform" : "mic.badge.plus")
                             .font(.system(size: 14.5, weight: .medium))
-                            .foregroundStyle(isEnhancing ? EloquentTheme.googleBlue : EloquentTheme.textPrimary)
+                            .foregroundStyle(isEnhancing ? SvaramTheme.accentBlue : SvaramTheme.textPrimary)
                     }
                     .buttonStyle(.plain)
                     .help(isEnhancing ? "Stop recording and enhance prompt" : "Enhance prompt with voice")
@@ -2076,7 +2046,7 @@ private struct EloquentHistoryCard: View {
                     Button(action: onDelete) {
                         Image(systemName: "trash")
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(EloquentTheme.textPrimary)
+                            .foregroundStyle(SvaramTheme.textPrimary)
                     }
                     .buttonStyle(.plain)
                     .help("Delete dictation")
@@ -2089,7 +2059,7 @@ private struct EloquentHistoryCard: View {
                     ProgressView().controlSize(.small)
                     Text("Enhancing prompt with Gemini...")
                         .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(EloquentTheme.textSecondary)
+                        .foregroundStyle(SvaramTheme.textSecondary)
                 }
                 .padding(.vertical, 8)
             } else if isEnhancing {
@@ -2099,13 +2069,13 @@ private struct EloquentHistoryCard: View {
                         .frame(width: 8, height: 8)
                     Text("Listening... speak additional instructions or context to enhance this prompt")
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(EloquentTheme.googleBlue)
+                        .foregroundStyle(SvaramTheme.accentBlue)
                 }
                 .padding(.vertical, 6)
             } else {
                 Text(record.displayedText)
                     .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(EloquentTheme.textPrimary)
+                    .foregroundStyle(SvaramTheme.textPrimary)
                     .lineSpacing(4)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -2116,7 +2086,7 @@ private struct EloquentHistoryCard: View {
                 Text(record.isShowingOriginal ? "Hide original" : "See original")
                     .font(.system(size: 12.5, weight: .regular))
                     .underline()
-                    .foregroundStyle(EloquentTheme.textPrimary)
+                    .foregroundStyle(SvaramTheme.textPrimary)
             }
             .buttonStyle(.plain)
 
@@ -2131,7 +2101,7 @@ private struct EloquentHistoryCard: View {
                         } label: {
                             Text(mode.title)
                                 .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(isSelected ? Color.white : EloquentTheme.textPrimary)
+                                .foregroundStyle(isSelected ? Color.white : SvaramTheme.textPrimary)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 6.5)
                                 .background(
@@ -2140,7 +2110,7 @@ private struct EloquentHistoryCard: View {
                                 )
                                 .overlay(
                                     Capsule()
-                                        .strokeBorder(isSelected ? Color.clear : EloquentTheme.pillBorder, lineWidth: 1)
+                                        .strokeBorder(isSelected ? Color.clear : SvaramTheme.pillBorder, lineWidth: 1)
                                 )
                         }
                         .buttonStyle(.plain)
@@ -2156,36 +2126,25 @@ private struct EloquentHistoryCard: View {
     }
 }
 
-// MARK: - 4-Color Google Eloquent Sparkle Diamond Icon
-private struct EloquentSparkleLogo: View {
+// MARK: - Svaram 5-Bar Resonant Waveform Brand Logo
+private struct SvaramWaveformLogo: View {
     var body: some View {
-        Canvas { context, size in
-            let w = size.width
-            let h = size.height
-            let cx = w / 2
-            let cy = h / 2
-
-            var path = Path()
-            path.move(to: CGPoint(x: cx, y: 0))
-            path.addQuadCurve(to: CGPoint(x: w, y: cy), control: CGPoint(x: cx + w * 0.12, y: cy - h * 0.12))
-            path.addQuadCurve(to: CGPoint(x: cx, y: h), control: CGPoint(x: cx + w * 0.12, y: cy + h * 0.12))
-            path.addQuadCurve(to: CGPoint(x: 0, y: cy), control: CGPoint(x: cx - w * 0.12, y: cy + h * 0.12))
-            path.addQuadCurve(to: CGPoint(x: cx, y: 0), control: CGPoint(x: cx - w * 0.12, y: cy - h * 0.12))
-            path.closeSubpath()
-
-            context.fill(
-                path,
-                with: .linearGradient(
-                    Gradient(colors: [
-                        Color(red: 0.26, green: 0.52, blue: 0.96), // Google Blue
-                        Color(red: 0.92, green: 0.26, blue: 0.21), // Google Red
-                        Color(red: 0.98, green: 0.74, blue: 0.02), // Google Yellow
-                        Color(red: 0.20, green: 0.66, blue: 0.33)  // Google Green
-                    ]),
-                    startPoint: CGPoint(x: 0, y: 0),
-                    endPoint: CGPoint(x: w, y: h)
-                )
-            )
+        HStack(spacing: 2) {
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Color.white.opacity(0.85))
+                .frame(width: 2.2, height: 9)
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Color.white.opacity(0.95))
+                .frame(width: 2.2, height: 15)
+            RoundedRectangle(cornerRadius: 1)
+                .fill(SvaramTheme.accentAmber)
+                .frame(width: 2.2, height: 18)
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Color.white.opacity(0.95))
+                .frame(width: 2.2, height: 12)
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Color.white.opacity(0.85))
+                .frame(width: 2.2, height: 7)
         }
     }
 }

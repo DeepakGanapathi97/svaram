@@ -1,7 +1,7 @@
 # macOS / Swift Package Manager / Xcode
 .build/
 .swiftpm/
-*.app/
+/*.app/
 DerivedData/
 *.xcodeproj/
 *.xcworkspace/
@@ -31,3 +31,11 @@ local.properties
 dist/
 renders/
 videos/
+
+# Temporary web & backend scratch
+web/
+supabase/.temp/
+node_modules/
+.vercel/
+.next/
+

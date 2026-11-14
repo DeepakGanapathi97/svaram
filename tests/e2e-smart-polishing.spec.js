@@ -238,15 +238,15 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
     expect(parsed.actionTag).toBe('Clean Question');
     expect(parsed.displayStatus).toBe('⚡ Antigravity • Clean Question');
     expect(parsed.transformedText).toBe('Is this Gemini API key active and ready for streaming?');
-    expect(parsed.transformedText).not.toContain('**Context');
-    expect(parsed.transformedText).not.toContain('**Requirements');
+    expect(parsed.transformedText).not.toContain('Context & Goal');
+    expect(parsed.transformedText).not.toContain('**');
   });
 
   test('3. Context-Preserving Engine keeps full details for 1-minute speech in Antigravity', async () => {
     const oneMinuteDictationOutput = `[DECISION: Structured Prompt]
-**Context & Goal:** We are preparing to transition our application development into a major second phase, which represents a significant shift from everything we have built so far. Before moving forward, we need to thoroughly test the app end-to-end using the Playwright skill to guarantee absolute stability across all features. Once testing is complete, we need to merge our current feature branch into main and address our branching setup so it serves as a clean copy of main.
+Context & Goal: We are preparing to transition our application development into a major second phase, which represents a significant shift from everything we have built so far. Before moving forward, we need to thoroughly test the app end-to-end using the Playwright skill to guarantee absolute stability across all features. Once testing is complete, we need to merge our current feature branch into main and address our branching setup so it serves as a clean copy of main.
 
-**Requirements & Details:**
+Requirements & Details:
 - End-to-End Testing: Execute comprehensive end-to-end tests using the Playwright skill.
 - Branch Management & Merging: Merge the current feature branch into main.
 - Pre-Merge Branch Cleanup: Review and resolve the confusing pre-merge branch as a clean copy of main.
@@ -257,11 +257,12 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
     expect(parsed.actionTag).toBe('Structured Prompt');
     expect(parsed.displayStatus).toBe('✨ Antigravity • Structured Prompt');
     
-    // Invariant: Full context is strictly preserved, not compressed into brief lossy bullets
-    expect(parsed.transformedText).toContain('**Context & Goal:**');
+    // Invariant: Full context is strictly preserved, not compressed into brief lossy bullets, with zero markdown stars
+    expect(parsed.transformedText).toContain('Context & Goal:');
     expect(parsed.transformedText).toContain('major second phase, which represents a significant shift');
-    expect(parsed.transformedText).toContain('**Requirements & Details:**');
+    expect(parsed.transformedText).toContain('Requirements & Details:');
     expect(parsed.transformedText).toContain('Pre-Merge Branch Cleanup');
+    expect(parsed.transformedText).not.toContain('**');
     expect(parsed.transformedText.length).toBeGreaterThan(300);
   });
 
@@ -271,7 +272,8 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
 
     expect(parsed.actionTag).toBe('Chat Message');
     expect(parsed.displayStatus).toBe('💬 Slack • Chat Message');
-    expect(parsed.transformedText).not.toContain('**Context');
+    expect(parsed.transformedText).not.toContain('Context & Goal');
+    expect(parsed.transformedText).not.toContain('**');
     expect(parsed.transformedText).toContain('Everything compiles cleanly');
   });
 
@@ -321,7 +323,7 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
           hasEditPromptButton: false,
           badge: 'Intent-Adaptive',
           isAutonomous: true,
-          toggleSwitches: ['enableDynamicPersona', 'includeCursorContext']
+          toggleSwitches: []
         };
       } else {
         return {
@@ -340,7 +342,8 @@ test.describe('Svaram E2E Smart Contextual Polishing Pipeline', () => {
     expect(smartProps.hasChangeStyleButton).toBe(false);
     expect(smartProps.hasEditPromptButton).toBe(false);
     expect(smartProps.badge).toBe('Intent-Adaptive');
-    expect(smartProps.toggleSwitches).toHaveLength(2);
+    expect(smartProps.isAutonomous).toBe(true);
+    expect(smartProps.toggleSwitches).toHaveLength(0);
 
     const polishProps = getCardPropertiesForMode('polish');
     expect(polishProps.hasChangeStyleButton).toBe(true);
@@ -397,15 +400,16 @@ Yesterday I was checking the database queries, and they were taking too long to 
 
     // C. Coding / Task Intent inside an unrecognised app
     const taskDictation = `[DECISION: Structured Prompt]
-**Context & Goal:** We need to implement connection pooling for our Postgres database.
+Context & Goal: We need to implement connection pooling for our Postgres database.
 
-**Requirements & Details:**
+Requirements & Details:
 - Configure maximum connections to 20.
 - Set idle timeout to 30 seconds.`;
     const parsedTask = parseDecisionAndText(taskDictation, 'Google Chrome', 'raw');
     expect(parsedTask.actionTag).toBe('Structured Prompt');
     expect(parsedTask.displayStatus).toBe('✨ Google Chrome • Structured Prompt');
-    expect(parsedTask.transformedText).toContain('**Context & Goal:**');
+    expect(parsedTask.transformedText).toContain('Context & Goal:');
+    expect(parsedTask.transformedText).not.toContain('**');
     expect(parsedTask.transformedText).not.toContain('[DECISION:');
   });
 
@@ -415,35 +419,40 @@ Yesterday I was checking the database queries, and they were taking too long to 
     expect(parsedDirective.actionTag).toBe('Agent Directive');
     expect(parsedDirective.displayStatus).toBe('⚡ Antigravity • Agent Directive');
     expect(parsedDirective.displayStatus).not.toContain('Pasted!');
-    expect(parsedDirective.transformedText).not.toContain('**Context & Goal:**');
+    expect(parsedDirective.transformedText).not.toContain('Context & Goal:');
+    expect(parsedDirective.transformedText).not.toContain('**');
 
-    const debugRaw = `[DECISION: Debug Brief]\n**Role:** Work as a Senior Swift macOS Engineer.\n\n**Symptom & Grounded Context:** Agent Directive contains substring "direct".\n\n**Verification:** Run swift run SvaramUnitTests.`;
+    const debugRaw = `[DECISION: Debug Brief]\nSymptom: Agent Directive contains substring "direct".\n\nConstraints: Isolate Agent Directive from Direct verbatim status routing.\n\nVerification: Run swift run SvaramUnitTests.`;
     const parsedDebug = parseDecisionAndText(debugRaw, 'Antigravity', 'raw');
     expect(parsedDebug.actionTag).toBe('Debug Brief');
     expect(parsedDebug.displayStatus).toBe('✨ Antigravity • Debug Brief');
-    expect(parsedDebug.transformedText).toContain('**Symptom & Grounded Context:**');
-    expect(parsedDebug.transformedText).not.toContain('**Context & Goal:**');
+    expect(parsedDebug.transformedText).toContain('Symptom:');
+    expect(parsedDebug.transformedText).not.toContain('Role:');
+    expect(parsedDebug.transformedText).not.toContain('Context & Goal:');
+    expect(parsedDebug.transformedText).not.toContain('**');
 
-    const reviewRaw = `[DECISION: Code Review]\n**Role:** Work as a Staff Security Reviewer.\n\n**Review Scope & Context:** Audit XML escaping in SmartPromptBuilder.swift.`;
+    const reviewRaw = `[DECISION: Code Review]\nRole: Work as a Staff Security Reviewer.\n\nReview Scope & Context: Audit XML escaping in SmartPromptBuilder.swift.`;
     const parsedReview = parseDecisionAndText(reviewRaw, 'Cursor', 'raw');
     expect(parsedReview.actionTag).toBe('Code Review');
     expect(parsedReview.displayStatus).toBe('✨ Cursor • Code Review');
+    expect(parsedReview.transformedText).not.toContain('**');
   });
 
   test('11. Dynamic "Work as this user" persona framing and clean self-correction resolution', async () => {
     const personaSpec = `[DECISION: Agent Spec]
-**Role:** Work as Priya (Product Manager focused on mobile activation and checkout conversion).
+Role: Work as Priya (Product Manager focused on mobile activation and checkout conversion).
 
-**Objective:** Redesign mobile checkout onboarding using GraphQL instead of REST.
+Objective: Redesign mobile checkout onboarding using GraphQL instead of REST.
 
-**Requirements & Constraints:**
+Requirements & Constraints:
 - Do NOT break existing Guest Checkout flow.
 
-**Verification:** Validate end-to-end conversion funnel events.`;
+Verification: Validate end-to-end conversion funnel events.`;
     const parsedPersona = parseDecisionAndText(personaSpec, 'Antigravity', 'raw');
     expect(parsedPersona.actionTag).toBe('Agent Spec');
     expect(parsedPersona.displayStatus).toBe('✨ Antigravity • Agent Spec');
-    expect(parsedPersona.transformedText).toContain('**Role:** Work as Priya');
+    expect(parsedPersona.transformedText).toContain('Role: Work as Priya');
+    expect(parsedPersona.transformedText).not.toContain('**');
     expect(parsedPersona.transformedText).not.toContain('wait no REST');
   });
 
@@ -454,6 +463,28 @@ Yesterday I was checking the database queries, and they were taking too long to 
     expect(effectiveCategory('com.google.Chrome', 'Google Chrome', '#eng-alerts | Acme Slack')).toBe('Messaging / Chat');
     expect(effectiveCategory('company.thebrowser.Browser', 'Arc', 'Release Checklist - Notion')).toBe('Notes / Docs');
     expect(effectiveCategory('com.google.Chrome', 'Google Chrome', 'New Tab')).toBe('General');
+  });
+
+  test('13. Selective Dynamic Context & Role Routing omits Role on simple queries and invokes it on explicit or deep engineering tasks', async () => {
+    function classifyRolePolicy(query, category) {
+      const lower = query.toLowerCase();
+      const explicitRole = /\b(work|act|review|reply|write|think)\s+as\s+(this user|the \w+|a (?!list|summary|bullet|email|message)\w+|security|staff|principal|senior)/i.test(query);
+      const deepEngineering = /\b(architecture|threat model|security audit|multi[- ]tenant|zero[- ]trust|distributed|concurrency|key rotation|rls|acceptance criteria)\b/i.test(lower)
+        && query.trim().split(/\s+/).length >= 10;
+      if (explicitRole) return 'requiredExplicit';
+      if ((category === 'AI Assistant' || category === 'Code / IDE') && deepEngineering) return 'selective';
+      return 'omit';
+    }
+
+    // Simple question, routine fix, and Slack chat omit Role:
+    expect(classifyRolePolicy('Where is calculateCost located?', 'Code / IDE')).toBe('omit');
+    expect(classifyRolePolicy('Fix the bug where Agent Directive shows Pasted, run tests after', 'AI Assistant')).toBe('omit');
+    expect(classifyRolePolicy('Hey team the macOS build is green let us ship at 4pm', 'Messaging / Chat')).toBe('omit');
+    expect(classifyRolePolicy('Make sure it works as expected after the test run', 'Code / IDE')).toBe('omit');
+
+    // Explicit persona request & deep multi-system security architecture invoke Role framing autonomously
+    expect(classifyRolePolicy('Work as this user and redesign mobile checkout onboarding', 'AI Assistant')).toBe('requiredExplicit');
+    expect(classifyRolePolicy('Design a zero-trust multi-tenant PostgreSQL RLS and key rotation architecture across Swift client and Edge Functions', 'AI Assistant')).toBe('selective');
   });
 
 });

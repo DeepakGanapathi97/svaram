@@ -20,32 +20,41 @@ Every build must satisfy strict response time, processing speed, and accuracy th
 
 ---
 
-## 2. Standard 4-Tier Test Execution Protocol
+## 2. Standard 5-Tier Test & Pre-Push Parity Protocol
 
-Before building and deploying any release, run the following automated test suites in order:
+Before committing, building, or pushing any change to remote, run the complete pre-push verification script (`./scripts/verify_pre_push.sh`, also enforced automatically by `.git/hooks/pre-push`), or execute the 5 tiers individually:
 
-### Tier 1: Native macOS Core Unit & Stress Tests (52 Suites)
-Validates model invariants, hotkey separation, currency conversion, dictionary sanitization, JSON/RIFF recovery guards, AX context redaction & UTF-16 balanced windowing, XML prompt-injection defense, state machines, `MockGeminiURLProtocol` service integration, and 1,500-record storage stress checks (`SvaramCore` + `SvaramUnitTests`).
+### Tier 1: Native macOS Core Unit & Stress Tests (54 Suites)
+Validates model invariants, hotkey separation, currency conversion, dictionary sanitization, JSON/RIFF recovery guards, AX context redaction & UTF-16 balanced windowing, XML prompt-injection defense, zero unauthorized markdown star enforcement, selective context/role routing, state machines, `MockGeminiURLProtocol` service integration, and 1,500-record storage stress checks (`SvaramCore` + `SvaramUnitTests`).
 ```bash
 swift run SvaramUnitTests
 ```
-*Expected Result:* All `52` suites pass with zero failures.
+*Expected Result:* All `54` suites pass with zero failures.
 
-### Tier 2: Real-Time Latency & Sequence Benchmarks (17 E2E Specs)
-Validates cross-app & browser sub-surface context detection (Antigravity, Cursor, Slack, Mail, Chrome Gmail/GitHub PRs), intent diversity (`Agent Directive`, `Debug Brief`, `Code Review`, `Agent Spec`), dynamic personas (`Work as...`), live speech dynamics, and token accumulation against Gemini 3.5 Flash-Lite rates.
+### Tier 2: Real-Time Latency & Sequence Benchmarks (18 E2E Specs)
+Validates cross-app & browser sub-surface context detection (Antigravity, Cursor, Slack, Mail, Chrome Gmail/GitHub PRs), intent diversity (`Agent Directive`, `Debug Brief`, `Code Review`, `Agent Spec`), selective dynamic role framing (`Work as...` only when explicitly requested or deep specialist engineering warrants it), live speech dynamics, and token accumulation against Gemini 3.5 Flash-Lite rates.
 ```bash
 node tests/e2e-sequence-tests.spec.js && node tests/e2e-smart-polishing.spec.js
 ```
-*Expected Result:* `17 passed, 0 failed` (`5` sequence + `12` smart polishing)
+*Expected Result:* `18 passed, 0 failed` (`5` sequence + `13` smart polishing)
 
-### Tier 3: Android Release Unit Tests
-Validates Android AIDL IPC bridge, audio recording buffers, and preference encryption.
+### Tier 3: Baseline Latency & Prompt-Size Parity Gate (Every Push)
+Compiles both the previous pushed/committed baseline (`origin/main` or `HEAD~1`) in a clean temporary worktree and the current tree in `-c release`, running `scripts/parity_benchmark.swift` side-by-side across all modes and surfaces:
+```bash
+./scripts/verify_pre_push.sh
+```
+- **Prompt Prefill Size:** Verifies Direct mode stays compact (`<= prev * 1.15 + 120` chars) and Smart Contextual / Named modes stay free of accidental prompt bloat.
+- **Per-Feature Pipeline Latency:** Fails automatically if any local parsing/sanitization, VAD/audio, prompt-building, mocked Gemini pipeline, or isolated 200-record `AppState` search path regresses beyond tolerance compared to the previous version.
+- **Optional Live Gemini API SLAs:** When `GEMINI_API_KEY` (or `LIVE_BENCH=1`) is set, executes `scripts/run_latency_benchmark.swift` and enforces the Tier 1 live SLA targets (`Direct <= 1600ms`, `Smart Contextual <= 3500ms`, `Structured Prompt <= 4500ms`).
+
+### Tier 4: Android Release Unit Tests (When Android Changes)
+Validates Android AIDL IPC bridge, audio recording buffers, and preference encryption (`AGENTS.md` scopes routine validation to macOS unless Android/Windows is explicitly requested).
 ```bash
 cd Android && ./gradlew testReleaseUnitTest --quiet && cd ..
 ```
 *Expected Result:* Gradle build successful with 0 failures.
 
-### Tier 4: Sanitization & Cleanliness Gate
+### Tier 5: Sanitization & Cleanliness Gate
 Ensures no competitor names, test scraps, or orphaned binaries exist in production sources, scripts, or JS test specs.
 ```bash
 git grep -iE "wispr|whisper flow" -- macos/Sources tests scripts
@@ -53,7 +62,7 @@ git grep -iE "wispr|whisper flow" -- macos/Sources tests scripts
 *Expected Result:* Exit code 1 (0 matches found).
 
 > [!NOTE]
-> `macos/Tests/SvaramTests/main.swift` contains intentional negative test vectors asserting competitor names are stripped from default dictionaries; keep Tier 4 scoped to `-- macos/Sources tests scripts`.
+> `macos/Tests/SvaramTests/main.swift` contains intentional negative test vectors asserting competitor names are stripped from default dictionaries; keep Tier 5 scoped to `-- macos/Sources tests scripts`.
 
 ---
 

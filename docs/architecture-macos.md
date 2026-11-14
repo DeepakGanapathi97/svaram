@@ -74,7 +74,7 @@ flowchart TB
 - Displays symmetric controls in hands-free mode (`Done Speaking` checkmark, live waveform bars, `Cancel` X button).
 
 ### 3.4 Context Capture & Cascading Paste (`AccessibilityBridge`)
-- Inspects `NSWorkspace.shared.frontmostApplication` and `AXUIElement` focus attributes (`AXManualAccessibility` enabled for Electron/Chromium apps) to classify foreground apps (and browser tab window titles) into `AI Assistant`, `Code / IDE`, `Email`, `Messaging / Chat`, `Notes / Docs`, or `General`, read sanitized window/document metadata and UTF-16 cursor-balanced text (`extractBalancedSurroundingText`), and exclude `AXSecureTextField` inputs. Can be toggled globally via `AppState.includeCursorContext`.
+- Inspects `NSWorkspace.shared.frontmostApplication` and `AXUIElement` focus attributes (`AXManualAccessibility` enabled for Electron/Chromium apps) to classify foreground apps (and browser tab window titles) into `AI Assistant`, `Code / IDE`, `Email`, `Messaging / Chat`, `Notes / Docs`, or `General`, read sanitized window/document metadata and UTF-16 cursor-balanced text (`extractBalancedSurroundingText`), and automatically exclude `AXSecureTextField` inputs.
 - On paste (`pasteText(_:restoreClipboard:preserveTargetApp:)`):
   1. Snapshots general pasteboard items/changeCount.
   2. Writes output string and reactivates the target PID.
@@ -87,10 +87,16 @@ flowchart TB
 ### 3.5 Single-Pass Gemini Client & Prompt Contract (`GeminiService` + `SmartPromptBuilder`)
 - Pre-warms TLS/HTTP/2 socket with `HEAD` while the user speaks (`prewarmConnection(apiKey:)`).
 - Locks macOS inference to `gemini-3.5-flash-lite` (`defaultMaxOutputTokens = 8192`, `thinkingLevel: "minimal"`, with automatic retry omitting `thinkingConfig` if an API endpoint returns HTTP `400`).
-- Supports all **8 `OutputMode` modes**: `Smart Contextual`, `Direct Transcript`, `Structured Prompt`, `Polish`, `Key points`, `Formal`, `Short`, and `Long`, with XML-escaped `<target_context trust="untrusted_reference_data">`, `<source_text>`, and `<input_text>` delimiters plus toggleable dynamic `"Work as..."` persona framing (`AppState.enableDynamicPersona`).
+- Supports all **8 `OutputMode` modes**: `Smart Contextual`, `Direct Transcript`, `Structured Prompt`, `Polish`, `Key points`, `Formal`, `Short`, and `Long`, with autonomous surface-scoped dynamic context routing (`PromptSurfaceRoute`, `RoleFramingPolicy`, `ConversionTechnique`), XML-escaped `<target_context trust="untrusted_reference_data">`, `<source_text>`, and `<input_text>` delimiters, and selective `"Work as..."` persona gating that omits role boilerplate on simple/conversational tasks.
 - Expects strict JSON `{"original_transcript","decision","formatted_text"}` for non-direct modes, paired with multi-intent routing (`Clean Question`, `Agent Directive`, `Debug Brief`, `Code Review`, `Agent Spec`, `Architecture Plan`, `Structured Prompt`, `Chat Message`, `Executive Email`, `Structured Notes`, `Polished Speech`), truncated-JSON field extraction (`extractJSONStringField`), and `[SILENT]` normalization so raw JSON keys never leak to the cursor.
 
 ### 3.6 Persistence & Test Isolation (`AppState` + `KeychainHelper`)
 - **API Key:** Stored exclusively in macOS Keychain under service `com.deepakganapathi.svaram` (`kSecClassGenericPassword`).
 - **Local JSON & Preferences:** `history.json` (max 200 items, auto-purged by retention window `1h` / `24h` / `7d` / `30d`) and `usage.json` (max 1,000 events) written serially via `storageQueue` inside `~/Library/Application Support/Svaram/`, alongside `svara.*` keys in `UserDefaults`.
 - **Dependency Injection for Testing:** `SvaramMain.runUIValidation()` and `SvaramUnitTests` inject isolated `UserDefaults`, temporary storage directories, `useKeychain: false`, `enableSystemMonitors: false`, and `MockGeminiURLProtocol` `URLSession` instances so automated runs never touch live user preferences or Keychain items.
+
+### 3.7 Unified Design System & Hub Window Architecture (SwiftUI)
+- **Svaram Unified Design System (UDS):** Establishes the canonical Svaram design system (`docs/svaram-unified-design-system.md`). The brand anchor is the obsidian squircle with a 5-bar audio waveform and central resonant warm amber bar (`#F2A649`).
+- **Two-Column Hub Architecture (`HubWindowView`):** Implements a fixed `248pt` sidebar alongside a rounded content canvas (`radius 20pt`, inset `12pt`) spanning five primary workspaces: `Record Studio`, `History Vault`, `Vocabulary Dictionaries`, `System Settings`, and `How It Works Guide`.
+- **History Card Component (`SvaramHistoryCard`):** Standardizes metadata display (timestamp, duration, word count, WPM badge, active app, dynamic token cost, and latency badge), animated copy feedback, inline "See original" comparison, and an 8-mode horizontal pill selector carousel.
+- **Automated Visual Validation:** Thirteen reference PNG snapshots (`macos/ui/01` through `12b`) run through `SvaramMain.runUIValidation()` to gate UI regressions offscreen in isolated ephemeral storage without modifying user defaults.

@@ -5,7 +5,6 @@ cd "$(dirname "$0")"
 
 APP_NAME="Svaram"
 BUNDLE_ID="com.deepakganapathi.svaram"
-LEGACY_BUNDLE_ID="com.deepakganapathi.svara"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
@@ -25,23 +24,17 @@ stop_old_instances() {
     for app_proc in "Svaram" "Svara"; do
         if pgrep -x "$app_proc" >/dev/null 2>&1; then
             echo "==> Silently stopping running ${app_proc} instance..."
-            osascript -e "tell application \"${app_proc}\" to quit" >/dev/null 2>&1 || true
+            pkill -TERM -x "$app_proc" >/dev/null 2>&1 || true
             local i=0
             while pgrep -x "$app_proc" >/dev/null 2>&1 && [ "$i" -lt 15 ]; do
                 sleep 0.2
                 i=$((i + 1))
             done
             if pgrep -x "$app_proc" >/dev/null 2>&1; then
-                pkill -x "$app_proc" >/dev/null 2>&1 || true
-                sleep 0.3
-            fi
-            if pgrep -x "$app_proc" >/dev/null 2>&1; then
                 pkill -9 -x "$app_proc" >/dev/null 2>&1 || true
             fi
         fi
     done
-    osascript -e "tell application id \"${BUNDLE_ID}\" to quit" >/dev/null 2>&1 || true
-    osascript -e "tell application id \"${LEGACY_BUNDLE_ID}\" to quit" >/dev/null 2>&1 || true
 }
 
 unregister_and_remove_bundle() {
