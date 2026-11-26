@@ -57,8 +57,8 @@ public struct HowItWorksTabView: View {
 
                 guideCard(
                     icon: .bolt,
-                    title: "4. Single-Pass Engine (Gemini 3.5 Flash-Lite)",
-                    body: "Transcription and contextual formatting execute together inside a single multimodal Gemini call, eliminating multi-model waterfall hops while keeping battery use near zero on your Mac.",
+                    title: "4. Single-Pass Voice Engine",
+                    body: "Transcription and contextual formatting execute together in one cloud pass, eliminating multi-step delays while keeping battery use near zero on your Mac.",
                     badge: "Single-Pass"
                 )
 
@@ -71,8 +71,8 @@ public struct HowItWorksTabView: View {
 
                 guideCard(
                     icon: .book,
-                    title: "6. Vocabulary & Token Billing Telemetry",
-                    body: "Canonical product and code terms (\(AppState.defaultDictionaryTerms.joined(separator: ", "))) live in Vocabulary so Gemini spells proper nouns accurately. Monitor live cost in INR or USD alongside words per minute from Preferences or the top bar.",
+                    title: "6. Vocabulary & Usage Telemetry",
+                    body: "Canonical product and code terms (\(AppState.defaultDictionaryTerms.joined(separator: ", "))) live in Vocabulary so Svaram spells proper nouns accurately. Monitor live usage and pace in Words Per Minute from Preferences or the top bar.",
                     badge: "Transparent"
                 )
             }

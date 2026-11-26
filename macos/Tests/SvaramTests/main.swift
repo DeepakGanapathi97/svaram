@@ -4782,7 +4782,47 @@ runMainActorAsync {
 }
 print("  ✓ Smart custom forwarding, streamlined prefill budgets & reset-to-default verified.")
 
-print("\n🎉 All 61 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
+print("  [62/62] Testing Business Cloud Service Copy & Connection Check Workflow (TCK-915)...")
+runMainActorAsync {
+    let userFacingStrings = [
+        AppState.cloudServiceTitle,
+        AppState.cloudServiceSubtitle,
+        AppState.cloudServiceStatusLabel,
+        AppState.cloudConnectionButtonTitle,
+        AppState.cloudConnectionReadyMessage,
+        GeminiServiceError.missingApiKey.localizedDescription,
+        GeminiServiceError.apiError(503, "Service busy").localizedDescription,
+        GeminiServiceError.emptyModelOutput.localizedDescription
+    ]
+    let forbiddenJargon = ["proxy", "byok", "gemini", "models available", "optional key", "api key"]
+    for text in userFacingStrings {
+        assertTrue(!text.isEmpty, "User-facing cloud copy must not be empty")
+        for term in forbiddenJargon {
+            assertTrue(
+                !text.localizedCaseInsensitiveContains(term),
+                "Consumer UI copy '\(text)' must omit internal/developer term '\(term)'"
+            )
+        }
+    }
+    assertEqual(AppState.cloudConnectionButtonTitle, "Check Connection")
+    assertEqual(AppState.cloudConnectionReadyMessage, "All good. Connected and ready to dictate.")
+
+    try await withIsolatedAppState(geminiService: makeMockGeminiService()) { state, _, _ in
+        MockGeminiURLProtocol.reset(contentType: "application/json; charset=utf-8") { _ in
+            let json = #"{"models":[{"name":"models/gemini-3.5-flash-lite"}]}"#
+            return (200, Data(json.utf8))
+        }
+        state.checkCloudConnection()
+        await waitUntil {
+            if case .valid = state.apiKeyVerificationState { return true }
+            return false
+        }
+        assertTrue(!state.isApiKeySaved, "checkCloudConnection must use managed cloud routing without setting BYOK state")
+    }
+}
+print("  ✓ Business cloud copy & checkCloudConnection verified.")
+
+print("\n🎉 All 62 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
 
 
 

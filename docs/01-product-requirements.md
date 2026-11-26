@@ -57,7 +57,7 @@ Svaram is a native, hands-free voice-to-structured-text and prompt engineering w
 1. **Record Studio:** Live recording button, hotkey status badge, Quick Compose text field (clean rough notes without voice), and latest dictation card.
 2. **History Vault:** Searchable timeline of past dictations, word counts, speaking pace (WPM), dynamic billing costs, latency metrics, copy button, "See original" comparison, and 8-mode re-style pills.
 3. **Personal Dictionaries:** Custom term repository for technical names, colleagues, company jargon, and acronyms injected into Gemini prompts.
-4. **Settings:** API key management (remote Vercel serverless proxy default or optional BYOK local override), model selector lock, prompt structure presets, custom instruction editor, hotkey assignment, auto-paste toggle, clipboard restore toggle, floating pill visibility toggle, and history retention schedules (1h, 24h, 7d, 30d).
+4. **Preferences:** `Svaram Cloud Service` connectivity verification (`Check Connection`, active out of the box without user API key setup or exposed model labels), `Output Modes & Prompt Style` (8 mode pills + inline style presets + collapsible `Customize Prompt Instructions` editor with `Reset to Default`), hotkey assignment, auto-paste toggle, clipboard restore toggle, floating pill visibility toggle, and history retention schedules (1h, 24h, 7d, 30d).
 5. **How It Works:** Built-in illustrated user onboarding guide detailing shortcuts, privacy rules, and mode guidelines.
 
 ---

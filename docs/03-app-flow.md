@@ -138,13 +138,12 @@ The Hub window is organized into 5 primary tabs accessible via the 248pt left si
   - Term Chips: Display seeded and user terms with one-click `✕` deletion.
   - Seeded Baseline: Ships with default terms (`Svaram`, `Gemini 3.5 Flash-Lite`, `SwiftUI`, `Hinglish`, `prepone`, `crore`, `lakh`).
 
-### 3.4 Settings Tab
-- **Sections (Collapsible Accordions):**
-  1. `API Key Configuration`: Out-of-the-box active state backed by Svaram Vercel Serverless Edge Proxy (no key entry required); optional BYOK input field with password masking, `Save & Verify` button, and visual shield verification indicator (`Verified & Encrypted in Keychain`).
-  2. `Style Presets`: Radio selector cards for all 8 modes with live template previews.
-  3. `Prompt Editor`: Editable draft instructions per mode with `Save Custom Instructions` and `Reset to Default`.
-  4. `Shortcuts & Diagnostics`: Hotkey selector (`Right Option`, `Left Option`, `Fn/Globe`), `Auto-Paste` toggle, `Restore Clipboard` toggle, `Show Floating Pill` toggle, and one-click `Reset & Re-Authorize Accessibility` button.
-  5. `History Retention`: 4-option radio selector (`30 Days`, `7 Days`, `24 Hours`, `1 Hour`).
+### 3.4 Preferences Tab
+- **Cards:**
+  1. `Svaram Cloud Service`: Out-of-the-box active state (`Cloud Service Active`, `Single-Pass` pill) with `Check Connection` connectivity verification (`"All good. Connected and ready to dictate."`); omits developer BYOK fields, proxy terminology, and model names from consumer UI.
+  2. `Output Modes & Prompt Style`: Always-visible 8 mode pills + inline style preset chips (`Reset to Default` and collapsible `Customize Prompt Instructions` editor underneath).
+  3. `Hands-Free Shortcut & macOS Integration`: Hotkey selector (`Right Option`, `Left Option`, `Fn/Globe`), `Auto-Paste` toggle, `Restore Clipboard` toggle, `Show Floating Pill` toggle, `Preview Pill`, and `TCC Options`.
+  4. `History Auto-Cleanup & Expiration`: 4-option selector (`30 Days`, `7 Days`, `24 Hours`, `1 Hour`).
 
 ### 3.5 How It Works Tab
 - **Actions:** Interactive card carousel explaining hands-free hotkeys, smart context grounding, privacy guarantees, and custom prompt templates.

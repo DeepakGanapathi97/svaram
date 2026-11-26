@@ -70,7 +70,7 @@ public struct VocabularyTabView: View {
                         Text("No custom terms added")
                             .font(SvaramFonts.sans(14, weight: .semibold))
                             .foregroundStyle(SvaramTokens.textPrimary)
-                        Text("Add project codenames or technical identifiers above to bias Gemini speech recognition.")
+                        Text("Add project codenames or technical identifiers above to improve speech recognition accuracy.")
                             .font(SvaramFonts.sans(12, weight: .regular))
                             .foregroundStyle(SvaramTokens.textSecondary)
                     }

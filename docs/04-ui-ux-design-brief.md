@@ -91,8 +91,7 @@ The `360x58` panel (`112+ x 34` compact `.fixedSize()` capsule inside `StatusPil
 5. **Error State:** Red alert cue (`#F87171`) with secret-redacted plain-English explanation auto-resetting after 3.0s.
 
 ### 5.4 Preferences Card States (`TCK-207`, `TCK-914`)
-1. **Out-of-the-Box Cloud Proxy:** Displays green `Svaram Edge Proxy Active` + `Gemini 3.5 Flash-Lite` badge with empty-key `Test Proxy` connectivity check (`verifyBackendConnectivity()`).
-2. **Optional Keychain BYOK Override:** Compact `SecureField`, `Paste`, and `Save & Verify` control storing an optional key in macOS Keychain with `Use Proxy / Edit` switcher.
+1. **`Svaram Cloud Service` Card (`TCK-915`):** Displays `"Ready out of the box with secure, low-latency voice processing."`, green `Cloud Service Active` dot, `Single-Pass` badge, `Check Connection` pill button (`appState.checkCloudConnection()` -> `verifyBackendConnectivity()`), and `"All good. Connected and ready to dictate."` feedback (omitting BYOK key fields, `Get Optional Key`, proxy jargon, and model names from consumer UI).
 3. **Inline Output Modes, Presets & Below-Mode Collapsible Editor:** `Output Modes & Prompt Style` keeps all 8 mode pills (`Direct Transcript` .. `Long`), active Studio badge (`Set as Active Mode` / `• Active in Studio`), mode overview, and inline Style Preset pills (`SvaramWrapLayout`, zero dropdowns) always visible for instant switching; below the mode overview sits the collapsible `Customize Prompt Instructions` disclosure bar (`appState.isPromptEditorExpanded == false` by default) revealing the `TextEditor`, `EXPECTED OUTPUT SHAPE`, live char/word count, `Reset to Default`, and `Save Format`.
 
 ### 5.5 Design System Reference Links & Upstream Resources

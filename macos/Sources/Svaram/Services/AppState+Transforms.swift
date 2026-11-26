@@ -297,6 +297,19 @@ extension AppState {
         }
     }
 
+    // MARK: - Business Cloud Service Connection Copy & Check (TCK-915)
+    public static let cloudServiceTitle = "Svaram Cloud Service"
+    public static let cloudServiceSubtitle = "Ready out of the box with secure, low-latency voice processing."
+    public static let cloudServiceStatusLabel = "Cloud Service Active"
+    public static let cloudConnectionButtonTitle = "Check Connection"
+    public static let cloudConnectionReadyMessage = "All good. Connected and ready to dictate."
+
+    /// Checks Svaram's managed cloud connectivity using zero-key routing.
+    public func checkCloudConnection() {
+        replaceApiKey()
+        verifyAndSaveApiKey()
+    }
+
     // MARK: - API Key & Edge Proxy Verification
     public func verifyAndSaveApiKey() {
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)

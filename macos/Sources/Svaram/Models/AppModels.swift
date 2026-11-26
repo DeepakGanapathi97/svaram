@@ -363,7 +363,7 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
                     id: "verbatim",
                     title: "Direct Verbatim (Opt-out of Polishing)",
                     badge: "0 Rewrite Tokens",
-                    subtitle: "Direct output straight from Gemini 3.5 Flash-Lite with zero LLM rewriting. Maximum speed, lowest latency, zero rewrite tokens.",
+                    subtitle: "Direct speech capture with zero LLM rewriting. Maximum speed, lowest latency, zero rewrite tokens.",
                     previewExample: "I'm just testing how fast this transcription and the Gemini 3.5 Flash-Lite version is.",
                     systemInstruction: OutputMode.direct.defaultSystemInstruction
                 )

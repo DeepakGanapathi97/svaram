@@ -12,13 +12,13 @@ public enum GeminiServiceError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .missingApiKey:
-            return "Please enter and save your Gemini API Key in Settings."
+            return "Cloud service configuration unavailable. Check your connection in Preferences."
         case .emptyAudio:
             return "No audio was captured. Press your shortcut key to speak."
         case .apiError(let status, let message):
-            return "Gemini API Error (\(status)): \(message)"
+            return "Service error (\(status)): \(message)"
         case .emptyModelOutput:
-            return "Gemini returned an empty response. Try speaking clearly or checking your microphone."
+            return "Didn't catch that. Try speaking clearly or checking your microphone."
         }
     }
 }
@@ -167,7 +167,7 @@ public actor GeminiService {
         }
 
         if !(200...299).contains(http.statusCode) {
-            let errText = extractErrorMessage(from: data) ?? "Backend proxy error"
+            let errText = extractErrorMessage(from: data) ?? "Cloud service error"
             throw GeminiServiceError.apiError(http.statusCode, errText)
         }
 

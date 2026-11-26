@@ -51,7 +51,7 @@ public struct StudioTabView: View {
 
                 Spacer()
 
-                Text("GEMINI 3.5 FLASH-LITE")
+                Text("SINGLE-PASS ENGINE")
                     .font(SvaramFonts.mono(10.5, weight: .medium))
                     .foregroundStyle(SvaramTokens.textOnObsidianMuted)
             }
@@ -353,7 +353,7 @@ public struct StudioTabView: View {
                             HStack(spacing: 10) {
                                 ProgressView()
                                     .controlSize(.small)
-                                Text("Processing with Gemini 3.5 Flash-Lite...")
+                                Text("Formatting speech...")
                                     .font(SvaramFonts.sans(13, weight: .medium))
                                     .foregroundStyle(SvaramTokens.textSecondary)
                             }

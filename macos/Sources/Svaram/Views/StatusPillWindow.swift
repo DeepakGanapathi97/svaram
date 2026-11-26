@@ -247,7 +247,7 @@ public struct StatusPillView: View {
                 SvaramIcon(.alert, size: 12, lineWidth: 2.0)
                     .foregroundStyle(SvaramTokens.statusErrorBright)
 
-                Text(cleanStatusLabel(msg.isEmpty ? "Set Gemini API Key" : msg))
+                Text(cleanStatusLabel(msg.isEmpty ? "Connection unavailable" : msg))
                     .font(SvaramFonts.sans(11.5, weight: .medium))
                     .foregroundStyle(Color(red: 0.99, green: 0.72, blue: 0.72))
                     .lineLimit(1)

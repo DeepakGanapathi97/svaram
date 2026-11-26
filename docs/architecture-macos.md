@@ -89,7 +89,7 @@ flowchart TB
 ### 3.6 Persistence, Modular Stores & Test Isolation (`AppState` + `Stores/` + `KeychainHelper`)
 - **API Credentials:** Zero-key Vercel Edge Proxy (`svaram-admin-console.vercel.app/api/v1/gemini`) by default; optional BYOK keys reside exclusively in macOS Keychain under service `com.deepakganapathi.svaram`.
 - **Modular Stores:** Extracted `DictionaryStore`, `HistoryStore`, `SettingsStore`, `UsageStore`, plus `AppState+VoiceSession`, `AppState+Transforms`, and `AppState+UsageAndSettings`. `DictationRecord` persists `actionTag`, `targetBundleId`, `targetAppCategory`, `windowTitle`, and `documentName` with backward-compatible `Codable` decoding and computes `wordsPerMinute` from `originalTranscript`.
-- **Dependency Injection for Testing:** `SvaramMain.runUIValidation()` and `SvaramUnitTests` (`61` suites) inject isolated `UserDefaults`, temporary storage directories, `useKeychain: false`, `enableSystemMonitors: false`, and `MockGeminiURLProtocol` `URLSession` instances.
+- **Dependency Injection for Testing:** `SvaramMain.runUIValidation()` and `SvaramUnitTests` (`62` suites) inject isolated `UserDefaults`, temporary storage directories, `useKeychain: false`, `enableSystemMonitors: false`, and `MockGeminiURLProtocol` `URLSession` instances.
 
 ### 3.7 Warm Stone Light V4 & Cross-Platform Asset Pipeline (`design/` + SwiftUI)
 - **Single-Source Asset Pipeline (`design/`):** `design/tokens.json` (v3.0.0), `31` stroke SVG icons under `design/icons/`, and `7` bundled static `.ttf` fonts (`Plus Jakarta Sans` + `JetBrains Mono`) compile via `scripts/design/build.mjs` into `Views/Theme/SvaramTokens.swift` and `SvaramIcons.swift`, packaged into `Contents/Resources/Fonts/` via `Package.swift` + `build_app.sh`.

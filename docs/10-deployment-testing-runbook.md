@@ -7,12 +7,12 @@
 ## 1. Local Automated Testing Protocols
 
 ### 1.1 macOS Unit & Stress Test Suites
-Run the full `61`-suite automated battery from the workspace root:
+Run the full `62`-suite automated battery from the workspace root:
 
 ```bash
 swift run SvaramUnitTests
 ```
-- **Execution Target:** `61` suites passing, `0` failures, `0` regressions.
+- **Execution Target:** `62` suites passing, `0` failures, `0` regressions.
 - **Safety Invariant:** All runs inject mock protocols and isolated storage directories. Never touches live user defaults or macOS Keychain.
 
 ### 1.2 Node E2E & Design Token Checks
@@ -52,7 +52,7 @@ Before pushing any commit to `origin/main`, the automated pre-push gate (`./scri
 
 ```mermaid
 flowchart LR
-    S1["1. Unit Tests<br/>(61 Suites)"] --> S2["2. E2E Specs<br/>(Sequence & Polish)"]
+    S1["1. Unit Tests<br/>(62 Suites)"] --> S2["2. E2E Specs<br/>(Sequence & Polish)"]
     S2 --> S3["3. Competitor Scrub<br/>(Zero competitor grep)"]
     S3 --> S4["4. UI Validation<br/>(--validate-ui)"]
     S4 --> S5["5. Parity Benchmark<br/>(scripts/parity_benchmark.swift)"]
@@ -122,7 +122,7 @@ bunx vercel deploy --prod
 
 Before tagging and publishing a GitHub Release:
 
-- [ ] All `61` unit and stress test suites pass on macOS (`swift run SvaramUnitTests`).
+- [ ] All `62` unit and stress test suites pass on macOS (`swift run SvaramUnitTests`).
 - [ ] `node scripts/design/build.mjs --check` exits `0` (31 icons + design tokens match across SwiftUI, WPF XAML, and Android Compose).
 - [ ] Android lint and unit tests pass (`./gradlew testReleaseUnitTest`, when modifying `Android/`).
 - [ ] Pre-push parity benchmark confirms zero token size or latency regressions against prior release.

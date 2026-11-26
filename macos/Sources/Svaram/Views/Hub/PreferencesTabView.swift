@@ -74,173 +74,77 @@ public struct PreferencesTabView: View {
         }
     }
 
-    // MARK: - Left Top: Compact Gemini Engine & API Routing (Managed Edge Proxy + Optional BYOK)
+    // MARK: - Left Top: Compact Svaram Cloud Service Card
     private var apiKeyAndEngineCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 1.5) {
-                    Text("Gemini Engine & API Routing")
-                        .font(SvaramFonts.sans(13, weight: .bold))
-                        .foregroundStyle(SvaramTokens.textPrimary)
-                    Text("Works out of the box via Svaram Edge Proxy, or set an optional Keychain BYOK key.")
-                        .font(SvaramFonts.sans(11, weight: .regular))
-                        .foregroundStyle(SvaramTokens.textSecondary)
-                }
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(AppState.cloudServiceTitle)
+                    .font(SvaramFonts.sans(13, weight: .bold))
+                    .foregroundStyle(SvaramTokens.textPrimary)
+                Text(AppState.cloudServiceSubtitle)
+                    .font(SvaramFonts.sans(11, weight: .regular))
+                    .foregroundStyle(SvaramTokens.textSecondary)
+            }
+
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(SvaramTokens.statusSuccess)
+                    .frame(width: 6.5, height: 6.5)
+
+                Text(AppState.cloudServiceStatusLabel)
+                    .font(SvaramFonts.sans(11.5, weight: .semibold))
+                    .foregroundStyle(SvaramTokens.textPrimary)
+
+                Text("Single-Pass")
+                    .font(SvaramFonts.sans(10, weight: .semibold))
+                    .foregroundStyle(SvaramTokens.accentAmberInk)
+                    .padding(.horizontal, 7.5)
+                    .padding(.vertical, 2.5)
+                    .background(Capsule().fill(SvaramTokens.accentAmberWash))
+
                 Spacer()
-                Link("Get Optional Key ↗", destination: URL(string: "https://aistudio.google.com/app/apikey")!)
-                    .font(SvaramFonts.sans(11, weight: .semibold))
-                    .foregroundStyle(SvaramTokens.accentPrimary)
-            }
 
-            if appState.isApiKeySaved {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(SvaramTokens.statusSuccess)
-                        .frame(width: 6.5, height: 6.5)
-
-                    Text("BYOK Key Saved & Active")
-                        .font(SvaramFonts.sans(11.5, weight: .semibold))
-                        .foregroundStyle(SvaramTokens.textPrimary)
-
-                    Text("••••••••••••••••")
-                        .font(SvaramFonts.mono(10.5, weight: .regular))
-                        .foregroundStyle(SvaramTokens.textMuted)
-                        .lineLimit(1)
-
-                    Spacer()
-
-                    Text("Gemini 3.5 Flash-Lite")
-                        .font(SvaramFonts.sans(10.5, weight: .semibold))
-                        .foregroundStyle(SvaramTokens.accentAmberInk)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(SvaramTokens.accentAmberWash))
-
-                    Button {
-                        appState.replaceApiKey()
-                    } label: {
-                        Text("Use Proxy / Edit")
+                Button {
+                    appState.checkCloudConnection()
+                } label: {
+                    HStack(spacing: 5) {
+                        if appState.apiKeyVerificationState == .verifying {
+                            ProgressView()
+                                .controlSize(.small)
+                                .scaleEffect(0.68)
+                        }
+                        Text(AppState.cloudConnectionButtonTitle)
                             .font(SvaramFonts.sans(11, weight: .semibold))
-                            .foregroundStyle(SvaramTokens.textPrimary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4.5)
-                            .background(Capsule().fill(SvaramTokens.bgSurface))
-                            .overlay(Capsule().strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .foregroundStyle(SvaramTokens.bgSurface)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .background(Capsule().fill(SvaramTokens.textPrimary))
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(SvaramTokens.bgSurfaceSubtle)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
-                )
-            } else {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(SvaramTokens.statusSuccess)
-                        .frame(width: 6.5, height: 6.5)
-
-                    Text("Svaram Edge Proxy Active")
-                        .font(SvaramFonts.sans(11.5, weight: .semibold))
-                        .foregroundStyle(SvaramTokens.textPrimary)
-
-                    Spacer()
-
-                    Text("Gemini 3.5 Flash-Lite")
-                        .font(SvaramFonts.sans(10.5, weight: .semibold))
-                        .foregroundStyle(SvaramTokens.accentAmberInk)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(SvaramTokens.accentAmberWash))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(SvaramTokens.bgSurfaceSubtle)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
-                )
-
-                HStack(spacing: 6) {
-                    SecureField("Optional BYOK AIzaSy... key (stored in Keychain)", text: $appState.apiKey)
-                        .textFieldStyle(.plain)
-                        .font(SvaramFonts.mono(11.5, weight: .regular))
-                        .padding(.horizontal, 10)
-                        .frame(height: 33)
-                        .background(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(SvaramTokens.bgSurfaceSubtle)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
-                        )
-
-                    Button {
-                        pasteApiKeyFromClipboard()
-                    } label: {
-                        HStack(spacing: 4) {
-                            SvaramIcon(.clipboard, size: 12, lineWidth: 1.85)
-                            Text("Paste")
-                                .font(SvaramFonts.sans(11, weight: .medium))
-                        }
-                        .foregroundStyle(SvaramTokens.textPrimary)
-                        .padding(.horizontal, 9)
-                        .frame(height: 33)
-                        .background(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(SvaramTokens.bgSurfaceSubtle)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    let hasDraftKey = !appState.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    Button {
-                        appState.verifyAndSaveApiKey()
-                    } label: {
-                        HStack(spacing: 4) {
-                            if appState.apiKeyVerificationState == .verifying {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .scaleEffect(0.7)
-                            }
-                            Text(hasDraftKey ? "Save & Verify" : "Test Proxy")
-                                .font(SvaramFonts.sans(11, weight: .semibold))
-                        }
-                        .foregroundStyle(SvaramTokens.bgSurface)
-                        .padding(.horizontal, 12)
-                        .frame(height: 33)
-                        .background(Capsule().fill(SvaramTokens.textPrimary))
-                    }
-                    .buttonStyle(.plain)
-                }
+                .buttonStyle(.plain)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(SvaramTokens.bgSurfaceSubtle)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+            )
 
             switch appState.apiKeyVerificationState {
             case .idle:
                 EmptyView()
             case .verifying:
-                Text("Checking Gemini connectivity...")
+                Text("Checking service connection...")
                     .font(SvaramFonts.sans(11, weight: .regular))
                     .foregroundStyle(SvaramTokens.textSecondary)
-            case .valid(let count):
+            case .valid:
                 HStack(spacing: 6) {
                     SvaramIcon(.check, size: 11.5, lineWidth: 2.2)
-                    Text(appState.isApiKeySaved
-                         ? "BYOK key verified (\(count) models available)."
-                         : "Managed Edge Proxy ready (\(count) models available).")
+                    Text(AppState.cloudConnectionReadyMessage)
                         .font(SvaramFonts.sans(11, weight: .semibold))
                 }
                 .foregroundStyle(SvaramTokens.statusSuccess)
@@ -471,7 +375,7 @@ public struct PreferencesTabView: View {
                             .font(SvaramFonts.sans(12, weight: .semibold))
                             .foregroundStyle(SvaramTokens.textPrimary)
 
-                        Text("Direct Transcript streams raw spoken speech directly from Gemini 3.5 Flash-Lite at temperature 0.0 without prompt rewriting, role injection, or formatting passes.")
+                        Text("Direct Transcript captures raw spoken speech at zero rewriting overhead for maximum speed and lowest latency.")
                             .font(SvaramFonts.sans(12, weight: .regular))
                             .foregroundStyle(SvaramTokens.textSecondary)
                             .lineSpacing(3)
@@ -611,7 +515,7 @@ public struct PreferencesTabView: View {
 
                     HStack(spacing: 6) {
                         let regionPrefix = UsageCurrency.isDeviceInIndia ? "Auto-Detected: India (en_IN) · " : ""
-                        Text(curr == .inr ? "\(regionPrefix)1 USD ≈ ₹\(String(format: "%.2f", rate)) INR" : "Estimated Gemini 3.5 Flash-Lite telemetry")
+                        Text(curr == .inr ? "\(regionPrefix)1 USD ≈ ₹\(String(format: "%.2f", rate)) INR" : "Estimated usage & pace telemetry")
                             .font(SvaramFonts.sans(11, weight: .regular))
                             .foregroundStyle(SvaramTokens.textSecondary)
 
@@ -995,16 +899,6 @@ public struct PreferencesTabView: View {
             return String(title[..<idx]).trimmingCharacters(in: .whitespaces)
         }
         return title
-    }
-
-    private func pasteApiKeyFromClipboard() {
-        if let str = NSPasteboard.general.string(forType: .string) {
-            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                appState.apiKey = trimmed
-                appState.verifyAndSaveApiKey()
-            }
-        }
     }
 }
 

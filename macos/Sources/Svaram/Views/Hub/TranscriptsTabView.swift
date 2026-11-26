@@ -270,7 +270,7 @@ public struct TranscriptsTabView: View {
                             HStack(spacing: 10) {
                                 ProgressView()
                                     .controlSize(.small)
-                                Text("Rewriting with Gemini 3.5 Flash-Lite...")
+                                Text("Rewriting transcript...")
                                     .font(SvaramFonts.sans(13, weight: .medium))
                                     .foregroundStyle(SvaramTokens.textSecondary)
                             }
