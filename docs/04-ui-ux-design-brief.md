@@ -84,7 +84,7 @@ Svaram bundles `7` static SIL OFL 1.1 TrueType fonts (`PlusJakartaSans` Regular/
 
 ### 5.3 Floating Pill Component States & Fallback Visuals
 The `360x58` panel (`112+ x 34` compact `.fixedSize()` capsule inside `StatusPillWindow.swift`) forces `.preferredColorScheme(.dark)` for dark-surface controls and renders 5 discrete visual states with `.fixedSize(horizontal: true, vertical: false)` `11.5pt` labels and `20x20` action buttons:
-1. **Listening State:** Left `20x20` `Cancel` (`×`) button, centered audio detection indicator (`6pt` status dot + 6-bar `AcousticLiveBarsView` at `2.6pt` width, `2.8pt` spacing, `16pt` max height with bar index `4` in `#F59E0B` Amber), and right `20x20` `Done` (`✓`) amber button inside concentric `7pt` capsule padding.
+1. **Listening State:** Left `20x20` high-contrast `Cancel` (`×`) button (`#F3F4F6` `9.5pt` icon on `#363A4A` fill with subtle white rim), centered audio detection indicator (`6pt` status dot + 6-bar `AcousticLiveBarsView` at `2.6pt` width, `2.8pt` spacing, `16pt` max height with bar index `4` in `#F59E0B` Amber), and right `20x20` `Done` (`✓`) amber button inside concentric `7pt` capsule padding.
 2. **Processing State:** Scaled (`0.68x`) white `ProgressView()` spinner with cleaned semantic status label.
 3. **Completed State:** Green checkmark (`#34D399`) auto-fading after 1.2s.
 4. **Warning / No-Speech & Clipboard Fallback State:** Amber waveform cue (`#FBBF24`) when silent audio ends after >0.8s (`"Didn't catch that"`, resetting after `1.8s`).

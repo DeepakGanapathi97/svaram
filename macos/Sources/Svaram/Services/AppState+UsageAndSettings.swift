@@ -122,6 +122,14 @@ extension AppState {
         )
     }
 
+    public func combinedModePresetTitle(for mode: OutputMode, concise: Bool = false) -> String {
+        ModeStylePreset.combinedDisplayTitle(
+            modeLabel: concise ? mode.shortLabel : mode.title,
+            modeFullTitle: mode.title,
+            presetTitle: activePreset(for: mode)?.title
+        )
+    }
+
     public func setPreset(_ presetId: String, for mode: OutputMode) {
         selectedModePresets[mode.rawValue] = presetId
         if mode == .structuredPrompt, let p = PromptStructurePreset(rawValue: presetId) {

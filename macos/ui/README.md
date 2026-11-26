@@ -35,7 +35,7 @@ The floating capsule renders centered above the macOS Dock (`+34pt` above visibl
 
 | # | Screen File | HUD State | Description |
 |---|---|---|---|
-| **10** | `10_floating_pill_listening.png` | **Listening (Hands-Free)** | Obsidian capsule (`#12141A`) showing left `Cancel` (`✕`) button, centered amber status dot + 6-bar `AcousticLiveBarsView` (index-4 Amber bar) in the middle, and right amber `Done` (`✓`) button inside symmetric `7pt` concentric caps. |
+| **10** | `10_floating_pill_listening.png` | **Listening (Hands-Free)** | Obsidian capsule (`#12141A`) showing left high-contrast `Cancel` (`✕`, `#F3F4F6` on `#363A4A` with white rim), centered amber status dot + 6-bar `AcousticLiveBarsView` (index-4 Amber bar) in the middle, and right amber `Done` (`✓`) button inside symmetric `7pt` concentric caps. |
 | **11** | `11_floating_pill_processing.png` | **Processing** | Dark-appearance `ProgressView` spinner alongside cleaned mode-aware status text (`.fixedSize`). |
 | **12** | `12_floating_pill_completed.png` | **Completed / Pasted** | Green checkmark and completion text (or amber `"Didn't catch that"` cue on silent recordings) before auto-dismissing back to `.resting`. |
 

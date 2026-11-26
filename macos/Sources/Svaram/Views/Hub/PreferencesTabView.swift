@@ -272,8 +272,7 @@ public struct PreferencesTabView: View {
         let isEditingStudioActive = (mode == appState.selectedMode)
         let isModified = (appState.selectedPresetId(for: mode) == "custom_template")
         let draftWords = appState.draftInstructionText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
-        let summaryBadge = activePreset.map { "\(mode.shortLabel) · \($0.title.components(separatedBy: "(").first?.trimmingCharacters(in: .whitespaces) ?? "")" }
-            ?? mode.shortLabel
+        let summaryBadge = appState.combinedModePresetTitle(for: mode, concise: true)
 
         return VStack(alignment: .leading, spacing: appState.isPromptEditorExpanded ? 12 : 0) {
             Button {

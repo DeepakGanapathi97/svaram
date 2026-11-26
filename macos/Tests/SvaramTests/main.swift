@@ -4680,7 +4680,52 @@ runMainActorAsync {
 }
 print("  ✓ Floating pill symmetric element order & panel constants verified.")
 
-print("\n🎉 All 59 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
+print("  [60/60] Testing Mode+Preset Header Deduplication & Pill Close Visibility Contract (TCK-913)...")
+runMainActorAsync {
+    assertEqual(
+        ModeStylePreset.combinedDisplayTitle(
+            modeLabel: OutputMode.smartContextual.title,
+            modeFullTitle: OutputMode.smartContextual.title,
+            presetTitle: ModeStylePreset.presets(for: .smartContextual).first?.title
+        ),
+        "Smart Contextual",
+        "Must not duplicate 'Smart Contextual · Smart Contextual' in Transcripts header"
+    )
+    assertEqual(
+        ModeStylePreset.combinedDisplayTitle(
+            modeLabel: OutputMode.smartContextual.shortLabel,
+            modeFullTitle: OutputMode.smartContextual.title,
+            presetTitle: ModeStylePreset.presets(for: .smartContextual).first?.title
+        ),
+        "Smart Contextual",
+        "Preferences concise summary must collapse duplicate Smart · Smart Contextual cleanly to Smart Contextual"
+    )
+    assertEqual(
+        ModeStylePreset.combinedDisplayTitle(
+            modeLabel: OutputMode.structuredPrompt.shortLabel,
+            modeFullTitle: OutputMode.structuredPrompt.title,
+            presetTitle: PromptStructurePreset.standardSpec.title
+        ),
+        "Prompt · Adaptive Spec"
+    )
+    assertEqual(
+        ModeStylePreset.combinedDisplayTitle(
+            modeLabel: OutputMode.direct.title,
+            modeFullTitle: OutputMode.direct.title,
+            presetTitle: ModeStylePreset.presets(for: .direct).first?.title
+        ),
+        "Direct Transcript · Direct Verbatim"
+    )
+    assertEqual(StatusPillView.closeIconSize, CGFloat(9.5), "Close icon size must match Done checkmark prominence (9.5pt)")
+    try await withIsolatedAppState(geminiService: makeMockGeminiService()) { isolatedAppState, _, _ in
+        assertEqual(isolatedAppState.combinedModePresetTitle(for: .smartContextual), "Smart Contextual")
+        assertEqual(isolatedAppState.combinedModePresetTitle(for: .smartContextual, concise: true), "Smart Contextual")
+        assertEqual(isolatedAppState.combinedModePresetTitle(for: .structuredPrompt), "Structured Prompt · Adaptive Spec")
+    }
+}
+print("  ✓ Mode+Preset deduplication & pill close visibility contract verified.")
+
+print("\n🎉 All 60 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
 
 
 

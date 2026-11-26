@@ -110,6 +110,10 @@ public struct StatusPillView: View {
         .doneRight
     ]
 
+    public static let closeIconSize: CGFloat = 9.5
+    private static let doneIconSize: CGFloat = 9.5
+    private static let actionButtonSize: CGFloat = 20
+
     @ObservedObject var appState: AppState
     @ObservedObject var audioService: AudioCaptureService
 
@@ -293,9 +297,9 @@ public struct StatusPillView: View {
         Button {
             appState.finishVoiceSession()
         } label: {
-            SvaramIcon(.check, size: 9.5, lineWidth: 2.3)
+            SvaramIcon(.check, size: Self.doneIconSize, lineWidth: 2.3)
                 .foregroundStyle(SvaramTokens.textOnAccent)
-                .frame(width: 20, height: 20)
+                .frame(width: Self.actionButtonSize, height: Self.actionButtonSize)
                 .background(Circle().fill(SvaramTokens.accentAmber))
         }
         .buttonStyle(.plain)
@@ -306,10 +310,17 @@ public struct StatusPillView: View {
         Button {
             appState.cancelVoiceSession()
         } label: {
-            SvaramIcon(.close, size: 8.5, lineWidth: 2.1)
-                .foregroundStyle(SvaramTokens.textOnObsidianMuted)
-                .frame(width: 20, height: 20)
-                .background(Circle().fill(SvaramTokens.bgObsidianControl))
+            SvaramIcon(.close, size: Self.closeIconSize, lineWidth: 2.35)
+                .foregroundStyle(SvaramTokens.textOnObsidian)
+                .frame(width: Self.actionButtonSize, height: Self.actionButtonSize)
+                .background(
+                    Circle()
+                        .fill(SvaramTokens.borderObsidianStrong)
+                )
+                .overlay(
+                    Circle()
+                        .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.9)
+                )
         }
         .buttonStyle(.plain)
         .help("Cancel recording (Esc)")

@@ -64,7 +64,7 @@ flowchart TD
 
 ### 3.4 Pre-Push Latency Parity Gate
 - Before running `git push` on Svaram, the pre-push script (`./scripts/verify_pre_push.sh`) must pass:
-  1. `swift run SvaramUnitTests` (100% passing across all 59 suites).
+  1. `swift run SvaramUnitTests` (100% passing across all 60 suites).
   2. Node E2E sequence tests (`e2e-sequence-tests.spec.js`, `e2e-smart-polishing.spec.js`).
   3. Legacy and competitor scrubbing grep (verifying zero code matches for legacy prototype or competitor names).
   4. Offscreen UI snapshot validation (`swift run Svaram --validate-ui`).

@@ -186,9 +186,6 @@ public struct TranscriptsTabView: View {
                 let isTransforming = appState.isTransformingRecord(record.id)
                 let isEnhancing = (appState.enhancingRecordId == record.id)
                 let isCopied = (appState.copiedRecordId == record.id)
-                let presetTitle = appState.activePreset(for: record.activeMode)?.title
-                    .components(separatedBy: "(").first?
-                    .trimmingCharacters(in: .whitespaces) ?? ""
 
                 // Detail Header
                 HStack(alignment: .center, spacing: 12) {
@@ -199,7 +196,7 @@ public struct TranscriptsTabView: View {
                             .foregroundStyle(SvaramTokens.textMuted)
                             .lineLimit(1)
 
-                        Text(presetTitle.isEmpty ? record.activeMode.title : "\(record.activeMode.title) · \(presetTitle)")
+                        Text(appState.combinedModePresetTitle(for: record.activeMode))
                             .font(SvaramFonts.sans(17, weight: .bold))
                             .foregroundStyle(SvaramTokens.textPrimary)
                     }

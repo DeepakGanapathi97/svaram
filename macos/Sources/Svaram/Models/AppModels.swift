@@ -355,6 +355,27 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable {
     public let previewExample: String
     public let systemInstruction: String
 
+    /// Formats a non-redundant `mode · preset` display string, omitting duplicate
+    /// preset labels that mirror the mode title (such as `"Smart Contextual"`).
+    public static func combinedDisplayTitle(
+        modeLabel: String,
+        modeFullTitle: String,
+        presetTitle: String?
+    ) -> String {
+        let cleanPreset = presetTitle?
+            .components(separatedBy: "(").first?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if cleanPreset.isEmpty {
+            return modeLabel
+        }
+        if cleanPreset.caseInsensitiveCompare(modeLabel) == .orderedSame
+            || cleanPreset.caseInsensitiveCompare(modeFullTitle) == .orderedSame
+        {
+            return modeFullTitle
+        }
+        return "\(modeLabel) · \(cleanPreset)"
+    }
+
     public static func isBuiltInSystemInstruction(_ instruction: String, for mode: OutputMode) -> Bool {
         let trimmed = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return true }
