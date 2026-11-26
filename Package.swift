@@ -13,6 +13,9 @@ let package = Package(
         .target(
             name: "SvaramCore",
             path: "macos/Sources/Svaram",
+            resources: [
+                .copy("Resources")
+            ],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),

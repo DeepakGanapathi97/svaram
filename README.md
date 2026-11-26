@@ -142,7 +142,7 @@ Add names, brands, project terms, and abbreviations to your **Personal Dictionar
 Tailor Svaram to your workflow:
 - **API Routing (Zero-Key Default or Optional BYOK):** Out of the box, macOS routes requests cleanly through Svaram's Managed Edge Proxy with a one-click **Test Connection** check. Prefer your own quota? Expand the optional **API Key Override (BYOK)** card, paste your Google Gemini key, and click **Save & Verify** to store it in encrypted macOS Keychain (`com.deepakganapathi.svaram`) (or Android `EncryptedSharedPreferences`).
 - **AI Engine & Cost Telemetry:** macOS uses a fixed single-pass **Gemini 3.5 Flash-Lite** (`gemini-3.5-flash-lite`) pipeline for predictable latency and low cost, with live words-per-minute (WPM) and USD/INR cost tracking (auto-detects INR in India with live ExchangeRate-API / ECB rates). Android also lets you inspect or pick verified Gemini models.
-- **Appearance & Design System:** Automatically adapts to your macOS Light or Dark appearance using `SvaramTokens` generated from `design/tokens.json`.
+- **Appearance & Design System:** Warm Stone Light (`#F5F4F0`) Hub paired with an obsidian acoustic capture deck and floating pill (`#12141A`) powered by `SvaramTokens` and `31` vector icons generated from `design/`.
 - **Output Formatting & Prompt Editor:** Choose your default mode, switch formatting presets (including **Custom Prompt Structure**), or customize instructions per mode.
 - **Shortcut Key & Permissions (macOS):** Pick **`Right Option` (`⌥ Right`, default)**, **`Left Option` (`⌥ Left`)**, or **`Fn / Globe` (`🌐`)**, configure **Auto-Paste**, **Restore Clipboard**, and **Floating Pill**, and verify Microphone / Accessibility permissions (including one-click **Reset & Re-Authorize TCC** after local rebuilds).
 - **History Auto-Cleanup:** Automatically expire saved history after **30 Days**, **7 Days**, **24 Hours**, or **1 Hour**.
@@ -161,7 +161,7 @@ A built-in, plain-English quick guide inside the app so you can verify shortcuts
 ```bash
 git clone https://github.com/DeepakGanapathi97/svaram.git
 cd svaram
-node scripts/tokens/build.mjs --check
+node scripts/design/build.mjs --check
 swift run SvaramUnitTests
 chmod +x build_app.sh
 ./build_app.sh

@@ -132,6 +132,8 @@ public final class AppState: ObservableObject {
     @Published public var fetchedRemoteModels: [String] = []
     @Published public var isApiKeySaved: Bool = false
     @Published public var isByokKeyOverrideExpanded: Bool = false
+    @Published public var activePresetPopoverMode: OutputMode? = nil
+    @Published public var selectedTranscriptRecordId: UUID? = nil
     @Published public var newDictionaryWord: String = ""
     @Published public var editingMode: OutputMode = .structuredPrompt
     @Published public var draftInstructionText: String = ""

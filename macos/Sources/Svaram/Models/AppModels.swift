@@ -29,7 +29,7 @@ public struct GeminiModelInfo: Identifiable, Codable, Hashable {
     }
 }
 
-// MARK: - Output / Transform Modes (Svaram Unified Design System)
+// MARK: - Output / Transform Modes (Svaram Output Mode Matrix)
 public enum OutputMode: String, CaseIterable, Codable, Identifiable, Sendable {
     case direct = "direct"
     case smartContextual = "smart_contextual"
@@ -830,7 +830,7 @@ public struct ActiveAppContext: Codable, Equatable {
     }
 }
 
-// MARK: - Dictation History Record (Svaram Unified Design System)
+// MARK: - Dictation History Record (Svaram Transcript Card Model)
 public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
     public let id: UUID
     public let timestamp: Date
@@ -1032,7 +1032,7 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-// MARK: - Sidebar Navigation Tabs (Svaram Unified Design System)
+// MARK: - Top Bar & Navigation Tabs
 public enum HubTab: String, CaseIterable, Identifiable {
     case record = "Record"
     case history = "History"
@@ -1042,6 +1042,16 @@ public enum HubTab: String, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
+    public var topBarTitle: String {
+        switch self {
+        case .record: return "Studio"
+        case .history: return "Transcripts"
+        case .dictionaries: return "Vocabulary"
+        case .settings: return "Preferences"
+        case .howItWorks: return "How It Works"
+        }
+    }
+
     public var icon: String {
         switch self {
         case .record: return "mic"
@@ -1049,6 +1059,35 @@ public enum HubTab: String, CaseIterable, Identifiable {
         case .dictionaries: return "book"
         case .settings: return "gearshape"
         case .howItWorks: return "questionmark.circle"
+        }
+    }
+
+    public var svaramIconName: String {
+        switch self {
+        case .record: return "mic"
+        case .history: return "history"
+        case .dictionaries: return "book"
+        case .settings: return "sliders"
+        case .howItWorks: return "help"
+        }
+    }
+}
+
+public extension OutputMode {
+    var hasSubPresets: Bool {
+        ModeStylePreset.presets(for: self).count > 1
+    }
+
+    var svaramIconName: String {
+        switch self {
+        case .direct: return "waveform"
+        case .smartContextual: return "compass"
+        case .structuredPrompt: return "terminal"
+        case .polish: return "feather"
+        case .keyPoints: return "list"
+        case .formal: return "briefcase"
+        case .short: return "compress"
+        case .long: return "expand"
         }
     }
 }

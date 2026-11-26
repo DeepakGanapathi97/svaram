@@ -7,10 +7,9 @@
 ## 1. Design Philosophy & Creative Direction
 
 Svaram's visual language is engineered around **Acoustic Focus & Low-Cognitive Load**:
-- **Calm, Distraction-Free Surfaces:** The interface steps out of the way when the user is creating. Neutral surfaces with high semantic contrast preserve readability across both Light and Dark macOS appearances.
-- **Acoustic Resonance Motif:** Audio feedback is visually grounded in organic sound frequencies. Svaram's primary brand accent is **Resonant Warm Amber** (`#F2A649`), evoking warmth, human speech resonance, and intelligent transformation.
-- **Native Symbiosis:** macOS integrates natively with Apple's Light and Dark system appearances (`NSVisualEffectView` + adaptive `SvaramTokens` dynamic `NSColor`) without forced `.preferredColorScheme(.light)` overrides or `.white`/`.aqua` window locks.
-- **Open-Source Freedom:** Eliminates all legacy prototype artifacts, multi-color diamond sparkles, and hand-traced icon clones in favor of permissively licensed open standards.
+- **Warm Stone Light Hub & Obsidian Capture:** Pairs the calm Warm Stone canvas (`#F5F4F0`) and crisp white inspector cards (`#FFFFFF`) with an always-obsidian acoustic deck (`#12141A`) and Resonant Amber (`#D97706` / `#F59E0B`) waveform highlights.
+- **Single-Source Asset Pipeline:** `design/tokens.json` (v3.0.0), `31` stroke SVG masters under `design/icons/`, and `7` bundled static `.ttf` weights (`Plus Jakarta Sans` + `JetBrains Mono`, SIL OFL 1.1) compile deterministically via `node scripts/design/build.mjs` into SwiftUI, WPF XAML, and Android Compose primitives (see [docs/design-system-cross-platform.md](design-system-cross-platform.md)).
+- **Zero-Wrapper Native Performance:** macOS renders pure SwiftUI 6 & AppKit (`1180x780`, min `960x660`) without browser runtimes or third-party SwiftPM dependencies.
 
 ---
 
@@ -24,8 +23,8 @@ Svaram's visual language is engineered around **Acoustic Focus & Low-Cognitive L
     - Bars 2 & 4: Mid amplitude bars (95% opacity `#FFFFFF`, height 14pt and 12pt).
     - Bar 3 (Center Resonance): Svaram Resonant Amber (`#F2A649`), height 18pt, width 2.2pt.
 - **Eliminated Proprietary Motifs:**
-  - Eliminated legacy 4-color sparkle diamond logo in favor of Svaram canonical 5-bar waveform logo (`SvaramWaveformLogo`).
-  - Eliminated legacy diamond gradient (`#4285F4`, `#EA4335`, `#FBBC05`, `#34A853`) in favor of Svaram Amber Resonance (`#F2A649` to `#A85A12`).
+  - Eliminated legacy 4-color sparkle diamond logo in favor of Svaram canonical 5-bar waveform brand mark (`SvaramBrandMark`).
+  - Eliminated legacy diamond gradient (`#4285F4`, `#EA4335`, `#FBBC05`, `#34A853`) in favor of Svaram Amber Resonance (`#FBBF24`, `#F59E0B`, `#D97706`).
 
 ---
 
@@ -59,60 +58,42 @@ Svaram implements a unified dual-surface token palette (`design/tokens.json`) gu
 
 ## 4. Typography Hierarchy
 
-Svaram uses clean native system typefaces on macOS (`SF Pro` system sans for UI copy, New York / system editorial serif selectively for hero display titles, and `SF Mono` tabular monospace for timestamps, metrics, and hotkey badges) alongside `Geist`, `Instrument Serif`, and `Geist Mono` tokens defined in `design/tokens.json` (`2.0.0`):
+Svaram bundles `7` static SIL OFL 1.1 TrueType fonts (`PlusJakartaSans` Regular/Medium/SemiBold/Bold and `JetBrainsMono` Regular/Medium/SemiBold) registered at startup via `SvaramFonts.registerBundledFonts()` from `Contents/Resources/Fonts/`:
 
-1. **System Sans / `Geist` (UI Copy, Forms & Buttons):**
-   - High-legibility sans designed for technical tools and code editors.
-   - Scale:
-     - `Caption`: 11pt / 14pt leading (Regular/Medium)
-     - `Body Small`: 12.5pt / 16pt leading (Regular/Medium)
-     - `Body Regular`: 13.5pt / 18pt leading (Regular/Medium)
-     - `Body Strong`: 14.5pt / 20pt leading (SemiBold)
-     - `Section Title`: 16pt / 22pt leading (SemiBold)
-     - `Page Header`: 22pt / 28pt leading (Bold)
-2. **System Serif / `Instrument Serif` (Editorial Brand Wordmark & Display Headers):**
-   - High-character editorial serif used selectively for hero onboarding and section headers.
-3. **System Monospace / `Geist Mono` (Code, Hotkeys & Numerical Metrics):**
-   - Tabular monospace used for timestamps (`00:14.2`), WPM pace (`142 WPM`), pricing (`₹0.042`), and hotkey badges (`⌥ Right`).
+1. **`Plus Jakarta Sans` (UI Copy, Forms & Mode Matrix):**
+   - High-legibility geometric sans with clean tabular metrics fallback.
+2. **`JetBrains Mono` (Metadata, Code Spans, Hotkeys & Cost Figures):**
+   - Crisp tabular monospace for timestamps, WPM pace (`150 WPM`), currency (`₹0.22`), and hotkey chips (`⌥ Right`).
 
 ---
 
 ## 5. Component Library & Layout Standards
 
-### 5.1 Open-Source Component Foundations
-- **macOS:** Native SwiftUI 6 modular architecture (`Views/Theme/SvaramTokens.swift` generated deterministically from `design/tokens.json` via `scripts/tokens/build.mjs`, `Views/Theme/SvaramTheme.swift`, `Views/Components/{MarkdownText,FlowLayout,SvaramWaveformLogo,DirectAndSmartCards,SvaramHistoryCard}.swift`, `Views/Hub/HubSidebarView.swift`, and `Views/Hub/Tabs/*.swift`) paired with `StatusPillWindow` (`NSPanel`). Zero third-party SwiftPM dependencies.
-- **Rich Markdown Rendering (`MarkdownText.swift`):** Renders inline formatting (`**bold**`, `*italic*`, `` `code` ``) and structured bullet/numbered lists natively inside `SvaramHistoryCard` and `LatestDictationCard`.
-- **Windows *(Removed via TCK-909)*:** Previously `.NET 10` WPF + `WPF UI`; removed from `main`.
-- **Iconography:** Semantic macOS SF Symbols aligned 1:1 with Lucide vector semantics (`lucide.dev`, MIT License).
+### 5.1 Single-Source Component Foundations
+- **macOS:** Native SwiftUI 6 V4 Warm Stone Light views (`Views/Hub/TopCommandBarView.swift`, `StudioTabView.swift`, `TranscriptsTabView.swift`, `VocabularyTabView.swift`, `PreferencesTabView.swift`, `HowItWorksTabView.swift`, `Views/Components/{MarkdownTextView,SvaramBrandMark,SvaramModeControls}.swift`, `Views/Theme/{SvaramTokens,SvaramIcons}.swift`) compiled deterministically via `scripts/design/build.mjs`. Zero third-party SwiftPM dependencies.
+- **Rich Markdown Rendering (`MarkdownTextView.swift`):** Renders uppercase section headers (`SECTION LABEL:`), dot bullets, bold/italic/code spans cleanly inside `StudioTabView` and `TranscriptsTabView`.
+- **Windows *(Removed via TCK-909)*:** Active `.NET 10` WPF source was removed from `main`; future parity blueprint (`design/generated/windows/*.xaml`) is preserved in [docs/design-system-cross-platform.md](design-system-cross-platform.md).
+- **Iconography:** `31` custom `24x24` (`1.85px` stroke) Bezier SVG icons in `design/icons/*.svg`, compiled to `SvaramIcons.swift`.
 
 ### 5.2 Layout Grids & Spacing
-- Standard 8pt modular grid:
-  - `space-3xs`: 2pt
-  - `space-2xs`: 4pt
-  - `space-xs`: 8pt
-  - `space-sm`: 12pt
-  - `space-md`: 16pt
-  - `space-lg`: 24pt
-  - `space-xl`: 32pt
 - Radii:
-  - `radius-control`: 8pt
-  - `radius-card`: 14pt
-  - `radius-sheet`: 20pt
-  - `radius-pill`: 999pt (capsule)
+  - `cardRadius`: 16pt
+  - `controlRadius`: 12pt
+  - `compactRadius`: 8pt
+  - `pill`: 999pt
 
 ### 5.3 Floating Pill Component States & Fallback Visuals
-The `400x72` floating pill (`StatusPillWindow.swift` / `SvaramPillOverlay`) implements 5 discrete visual states with fixed-width `.fixedSize(horizontal: true, vertical: false)` status labels to prevent truncation:
-1. **Listening State:** Live audio bars dynamically rendered from calibrated RMS volume. Center resonance bars rendered in Resonant Amber (`#F2A649`).
-2. **Processing State:** Indeterminate spinner ring with semantic context label (e.g. `Formatting for VS Code...`).
-3. **Completed State:** Solid context confirmation pill with green/amber icon cue auto-fading after 1.2s.
-4. **Warning / No-Speech & Clipboard Fallback State:** Transition to Amber Warning cue (`#E8C15A`) when silent audio ends after >0.8s (`"Didn't catch that"`, resetting after `1.8s`) or when auto-paste falls back to clipboard (`"Copied to clipboard"`).
-5. **Error State:** Coral error indicator (`#F07E70`) with secret-redacted plain-English explanation auto-resetting after 3.0s.
+The `400x80` panel (`230+ x 50` capsule inside `StatusPillWindow.swift`) forces `.preferredColorScheme(.dark)` for dark-surface controls and renders 5 discrete visual states with `.fixedSize(horizontal: true, vertical: false)` labels:
+1. **Listening State:** 6-bar `AcousticLiveBarsView` metering live mic RMS with bar index `4` in `#F59E0B` Amber.
+2. **Processing State:** White `ProgressView()` spinner with cleaned semantic status label.
+3. **Completed State:** Green checkmark (`#34D399`) auto-fading after 1.2s.
+4. **Warning / No-Speech & Clipboard Fallback State:** Amber waveform cue (`#FBBF24`) when silent audio ends after >0.8s (`"Didn't catch that"`, resetting after `1.8s`).
+5. **Error State:** Red alert cue (`#F87171`) with secret-redacted plain-English explanation auto-resetting after 3.0s.
 
-### 5.4 Settings Credential Card States
-1. **Out-of-the-Box Cloud Proxy:** Visual badge indicates active zero-configuration cloud inference (`Managed Edge Proxy Active`) requiring zero manual key entry, with a `Test Connection` check routed to `verifyBackendConnectivity()`.
-2. **BYOK Personal Override (Expandable Disclosure):** Provides `SecureField` with paste helper and `Save & Verify` button. Upon verification, displays emerald shield badge (`API Key Saved & Active`) with masked bullet indicator and option to revert to Managed Proxy.
+### 5.4 Preferences Routing Card States (`TCK-207`)
+1. **Out-of-the-Box Cloud Proxy:** Displays green `Svaram Edge Proxy Active` + `Gemini 3.5 Flash-Lite` badge with empty-key `Test Proxy` connectivity check (`verifyBackendConnectivity()`).
+2. **Optional Keychain BYOK Override:** Compact `SecureField`, `Paste`, and `Save & Verify` control storing an optional key in macOS Keychain with `Use Proxy / Edit` switcher.
 
 ### 5.5 Design System Reference Links & Upstream Resources
-- Svaram Unified Design System Spec: [docs/svaram-unified-design-system.md](svaram-unified-design-system.md)
-- Canonical Token Spec & Exporter: `design/tokens.json`, `scripts/tokens/build.mjs`
-- Lucide Icon System: [lucide.dev](https://lucide.dev)
+- Cross-Platform Asset Spec: [docs/design-system-cross-platform.md](design-system-cross-platform.md)
+- Canonical Spec & Exporter: `design/tokens.json` (v3.0.0), `scripts/design/build.mjs`

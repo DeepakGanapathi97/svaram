@@ -12,45 +12,44 @@ All `13` PNG renders (`01`–`12`, including `04b`) are captured inside an isola
 
 ## Screen Catalog
 
-### 1. Main Hub Window (`1040 × 700` min `980 × 660`)
+### 1. Main Hub Window (`1180 × 780` min `960 × 660`, Warm Stone Light)
 
 | # | Screen File | Tab / View | Description |
 |---|---|---|---|
-| **01** | `01_record_tab.png` | **Record** | Active shortcut indicator (`Right Option`), central mic trigger with waveform visualizer, Quick Compose rough-note formatter, style pills, and latest dictation card (original vs. formatted comparison + one-click copy/re-style). Bottom-left sidebar displays today's live speech stats card (`Today's Speech`) or shortcut footer when stats are toggled off. |
-| **02** | `02_history_tab.png` | **History** | Searchable daily-grouped timeline showing timestamps, duration (`mm:ss`), WPM badge, words spoken, output mode badge, quick re-formatting mode pills, `See original` toggle, `Enhance`, `Copy`, and deletion confirmation. |
-| **03** | `03_dictionaries_tab.png` | **Dictionaries** | Personal phonetic vocabulary manager (`Personal Dictionary`) with quick-add input and removable term chips injected into Gemini system instructions. |
-| **04** | `04_settings_compact_default.png` | **Settings (Default / Polish Mode)** | Clean default settings view with collapsible drawers collapsed (`Style Presets` / `Customize Prompt` / `Diagnostics & Toggles`), Managed Edge Proxy connectivity status + optional Keychain BYOK override, Usage & Cost Estimator (`₹ INR` / `$ USD`), Default Output Style pills (8 modes), Shortcut selector (`Right Option`, `Left Option`, `Fn / Globe`), and History Auto-Cleanup (`30 Days`, `7 Days`, `24 Hours`, `1 Hour`). |
-| **04b** | `04b_settings_direct_verbatim_mode.png` | **Settings (Direct Transcript)** | Settings view when `Direct Transcript` is selected—displays the non-collapsing verbatim info card (`0` rewrite formatting overhead) with style preset and prompt editor drawers hidden. |
-| **05** | `05_settings_model_selector_expanded.png` | **Settings (AI Engine)** | Fixed single-model AI Engine section showing `Gemini 3.5 Flash-Lite` (`Speech & Smart Polishing (24 kbps ADTS AAC + SSE Streaming)`). |
-| **06** | `06_settings_style_presets_expanded.png` | **Settings (Style Presets)** | Expanded `Style Presets` drawer displaying mode-specific formatting variants (`Standard Spec`, `Direct Prompt`, `Role • Task`, `Full Engineering Spec`, etc.). |
-| **07** | `07_settings_prompt_editor_expanded.png` | **Settings (Prompt Editor)** | Monospace inline editor allowing custom system instructions per rewrite mode (`Save Format` / `Reset to Default`). |
-| **08** | `08_settings_shortcuts_and_diagnostics_expanded.png` | **Settings (Shortcuts & Diagnostics)** | Hands-free toggle shortcut pills (`Right Option`, `Left Option`, `Fn / Globe`), `Preview Pill (5s)`, `Accessibility` / `Post Events` / `Microphone` status pills, Auto-Paste & Restore Clipboard toggles, and `Reset & Re-Authorize TCC` recovery button. |
-| **09** | `09_how_it_works_tab.png` | **How It Works** | Built-in plain-English quick guide explaining hands-free dictation, all 8 modes, Personal Dictionary tips, Managed Edge Proxy & optional BYOK privacy. |
+| **01** | `01_record_tab.png` | **Studio (`StudioTabView`)** | Top Command Bar (`Studio`, `Transcripts`, `Vocabulary`, `Preferences`, shortcut chip, live INR/WPM meter, `?`), obsidian `Acoustic Capture` bay with 8 resting/live waveform dots, `2x4` `Output Mode Matrix` with preset popovers, Quick Compose bar, and `Latest Output` (`MarkdownTextView`) + `ORIGINAL SPOKEN WORDS`. |
+| **02** | `02_history_tab.png` | **Transcripts (`TranscriptsTabView`)** | Master-Detail split (`340pt` date-grouped list with search on left, full transcript inspector with `Copy`, `Re-dictate`, `Delete`, `Focus raw verbatim`, and bottom 8-mode rewrite chips on right). |
+| **03** | `03_dictionaries_tab.png` | **Vocabulary (`VocabularyTabView`)** | Capsule add bar (`+`) and divided card of phonetic terms (`Hinglish`, `prepone`, `crore`, `lakh`, etc.) injected into Gemini prompts. |
+| **04** | `04_settings_compact_default.png` | **Preferences (`PreferencesTabView`)** | Two-column Warm Stone settings grid: left compact `Gemini Engine & API Routing` (`Svaram Edge Proxy Active` + optional Keychain BYOK override) above expanded 8-mode `Customize Prompt Instructions`, right `Usage & Cost Estimator`, `Hands-Free Shortcut & macOS Integration`, and `History Auto-Cleanup`. |
+| **04b** | `04b_settings_direct_verbatim_mode.png` | **Preferences (Direct Verbatim)** | Same compact layout reflecting verbatim capture (`Direct Transcript`) mode selection. |
+| **05** | `05_settings_model_selector_expanded.png` | **Preferences (Engine Lock)** | Confirms single-pass `Gemini 3.5 Flash-Lite` badge and active proxy/BYOK routing status. |
+| **06** | `06_settings_style_presets_expanded.png` | **Preferences (Style Presets)** | Shows active style preset selector inside `Customize Prompt Instructions`. |
+| **07** | `07_settings_prompt_editor_expanded.png` | **Preferences (Prompt Editor)** | Shows live character/word counter, `Reset to Default`, `Save Instructions`, and `EXPECTED OUTPUT SHAPE`. |
+| **08** | `08_settings_shortcuts_and_diagnostics_expanded.png` | **Preferences (Shortcut & TCC)** | Trigger Key dropdown, Mic/Accessibility status badges, `Preview Pill`, `TCC Options` menu, and integration switches. |
+| **09** | `09_how_it_works_tab.png` | **How It Works (`HowItWorksTabView`)** | Six Warm Stone guide cards with `SvaramIcon` vector badges and `Back to Studio` button. |
 
 ---
 
-### 2. Non-Activating Floating HUD Status Pill (`400 × 72`, `NSPanel`)
+### 2. Non-Activating Floating HUD Status Pill (`400 × 80` Panel / `230+ × 50` Capsule, `NSPanel`)
 
-The floating capsule renders centered above the macOS Dock (`+44pt` above visible bottom) using `_setPreventsActivation:YES` so it never steals focus from the user's active cursor.
+The floating capsule renders centered above the macOS Dock (`+40pt` above visible bottom) using `_setPreventsActivation:YES` so it never steals focus from the user's active cursor.
 
 | # | Screen File | HUD State | Description |
 |---|---|---|---|
-| **10** | `10_floating_pill_listening.png` | **Listening (Hands-Free)** | Symmetric obsidian capsule (`#15121FEB`) showing left `Done Speaking` checkmark button, 14-bar live reactive acoustic waveform with Resonant Amber center bars (`#F2A649`), and right `Cancel` (`✕`) button. Press the shortcut once to start, speak freely, and press again (or `Esc` to cancel) when done. |
-| **11** | `11_floating_pill_processing.png` | **Processing** | Dynamic mode-aware status text (e.g., *"Polishing text"*, *"Formatting for <AppName>"*, *"Structuring prompt"*, *"Transcribing speech"*). |
-| **12** | `12_floating_pill_completed.png` | **Completed / Pasted** | Emerald checkmark and completion confirmation (*"Polished & Pasted"*, *"Smart adapted & pasted!"*, *"Transcript copied!"*) before auto-dismissing back to `.resting`. |
+| **10** | `10_floating_pill_listening.png` | **Listening (Hands-Free)** | Obsidian capsule (`#12141A`) showing amber status dot, 6-bar `AcousticLiveBarsView` (index-4 Amber bar), amber `Done` (`✓`) button, and `Cancel` (`✕`) button. |
+| **11** | `11_floating_pill_processing.png` | **Processing** | Dark-appearance `ProgressView` spinner alongside cleaned mode-aware status text (`.fixedSize`). |
+| **12** | `12_floating_pill_completed.png` | **Completed / Pasted** | Green checkmark and completion text (or amber `"Didn't catch that"` cue on silent recordings) before auto-dismissing back to `.resting`. |
 
 ---
 
-## Visual Design Tokens (Svaram Unified Design System v2.0.0)
+## Visual Design Tokens (Warm Stone Light + Obsidian V4)
 
-Generated from `design/tokens.json` via `node scripts/tokens/build.mjs` into `macos/Sources/Svaram/Views/Theme/SvaramTokens.swift` and consumed by `SvaramTheme` (`SvaramTheme.swift`):
+Generated from `design/tokens.json` (v3.0.0) and `31` SVG icons via `node scripts/design/build.mjs` into `macos/Sources/Svaram/Views/Theme/SvaramTokens.swift` and `SvaramIcons.swift`:
 
-| Role | Dark Token (`darkAqua`) | Light Token (`aqua`) | Usage |
-|---|---|---|---|
-| Window Canvas | `#0E0C17` (`bgCanvas`) | `#F8F9FC` (`bgCanvas`) | Outer Hub background and detail surface |
-| Card / Sidebar Surface | `#15121F` (`bgSurface`) | `#FFFFFF` (`bgSurface`) | Sidebar, settings cards, history cards (`MarkdownText`) |
-| Raised Control / Pill | `#1D1A29` (`bgSurfaceRaised`) | `#F0F2F6` (`bgSurfaceRaised`) | Text fields, inactive chips, metric tiles |
-| Accent Primary | `#F2A649` (`accentPrimary`) | `#A85A12` (`accentPrimary`) | Primary CTAs, active sidebar tab, active pills |
-| Accent On-Fill | `#110E1A` (`accentOnFill`) | `#FFFFFF` (`accentOnFill`) | High-contrast label text/icons on primary fill |
-| Text Primary / Muted | `#F2F0F5` / `#A49FAF` | `#1A1824` / `#736F82` | Headings, body copy, metadata |
-| Floating HUD Pill | `#15121FEB` (`pillBg`) | `#15121FEB` (`pillBg`) | High-contrast bottom capsule across desktop themes |
+| Role | Token Value | Usage |
+|---|---|---|
+| Window Canvas | `#F5F4F0` (`bgCanvas`) | Warm Stone hub canvas backdrop |
+| Card / Command Bar | `#FFFFFF` (`bgSurface`) | Top command bar, cards, transcript inspector |
+| Inset / Quote Surface | `#FAF9F6` (`bgSurfaceSubtle`) | Search bar, raw transcript box, inactive tiles |
+| Obsidian Capture / Pill | `#12141A` (`bgObsidian`) | Acoustic Capture bay and Floating Status Pill |
+| Accent Amber | `#D97706` / `#F59E0B` | Primary CTAs, active tabs, waveform highlight bar |
+| Text Primary / Muted | `#14161D` / `#787D8A` | Charcoal headings and tabular metadata |

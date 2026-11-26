@@ -34,14 +34,14 @@ flowchart TD
         JSON["design/tokens.json<br/>(Colors, Spacing, Typography, Radii, Shadows, Motion)"]
     end
 
-    subgraph COMPILERS["2. Build-Time Token Exporter"]
-        SWIFT_GEN["scripts/tokens/build.mjs<br/>SvaramTokens.swift"]
+    subgraph COMPILERS["2. Build-Time Asset & Token Exporter"]
+        SWIFT_GEN["scripts/design/build.mjs<br/>SvaramTokens.swift + SvaramIcons.swift"]
     end
 
     subgraph PLATFORMS["3. Native Active Runtime"]
         subgraph MACOS["macOS Target (Active)"]
-            SWIFTUI["Native SwiftUI 6 & AppKit (Adaptive Light/Dark)<br/>Zero 3rd-party SwiftPM bloat"]
-            SF_LUCIDE["Unified Vector Symbols + MarkdownText<br/>Modular Stores/ & Views/Hub/"]
+            SWIFTUI["Native SwiftUI 6 & AppKit (Warm Stone Light + Obsidian)<br/>Zero 3rd-party SwiftPM bloat"]
+            SF_LUCIDE["31 Stroke SVGs + MarkdownTextView<br/>Modular Stores/ & Views/Hub/"]
         end
     end
 
@@ -158,8 +158,8 @@ Both macOS and Windows implementations enforce an identical two-column split:
    - macOS: Integrated transparent AppKit toolbar with standard macOS window buttons.
    - Windows: Clean custom caption bar utilizing `WPF UI` title bar controls, respecting Windows 11 Snap Layouts and minimizing into the system tray.
 
-### 4.2 Standardized Dictation History Card
-Standardizes on the unified `SvaramHistoryCard`:
+### 4.2 Standardized Dictation Inspector (`TranscriptsTabView`)
+Standardizes on the Master-Detail inspector (`TranscriptsTabView`) with `MarkdownTextView`:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────┐
@@ -245,24 +245,24 @@ To eliminate the 40+ raw SF Symbols SVG approximations in Windows, both platform
 
 ## 6. Implementation Architecture & Code Alignment
 
-### 6.1 Token Exporter Pipeline (`design/tokens.json`)
-The design tokens compile deterministically via `scripts/tokens/build.mjs`:
-- Outputs `macos/Sources/Svaram/Views/Theme/SvaramTokens.swift`: Generates adaptive type-safe SwiftUI `Color` (`NSColor` light/dark providers) and spacing/typography structures under `SvaramTokens`.
-- Verified automatically via `node scripts/tokens/build.mjs --check`.
+### 6.1 Single-Source Asset Exporter (`design/`)
+The design tokens and 31 SVG icon masters compile deterministically via `scripts/design/build.mjs`:
+- Outputs `macos/Sources/Svaram/Views/Theme/SvaramTokens.swift` and `SvaramIcons.swift`, plus Windows XAML (`design/generated/windows/*`) and Android Compose (`design/generated/android/*`) targets.
+- Verified automatically via `node scripts/design/build.mjs --check`.
 
 ### 6.2 Codebase Refactoring Tasks (Completed)
 
 ```mermaid
 flowchart LR
-    P1["Phase 1: Design Tokens & Exporter (build.mjs)"] --> P2["Phase 2: macOS Theme + MarkdownText + Light/Dark"]
-    P2 --> P3["Phase 3: Hub & Store Modularization"]
+    P1["Phase 1: Design Tokens & Icons Exporter (scripts/design/build.mjs)"] --> P2["Phase 2: Warm Stone Light V4 Hub + MarkdownTextView"]
+    P2 --> P3["Phase 3: Stores/ & AppState+*.swift Modularization"]
     P3 --> P4["Phase 4: Automated UI Snapshot Validation (13 PNGs)"]
     P4 --> P5["Phase 5: Windows Removal (TCK-909) & Doc Sync"]
 ```
 
 1. **Modularize `macos/Sources/Svaram`:**
-   - Split monolithic state and UI into `Stores/` (`DictionaryStore`, `HistoryStore`, `SettingsStore`, `UsageStore`), `Services/AppState+*.swift`, `Views/Theme/` (`SvaramTokens.swift`, `SvaramTheme.swift`), `Views/Components/` (`MarkdownText`, `FlowLayout`, `SvaramWaveformLogo`, `DirectAndSmartCards`, `SvaramHistoryCard`), and `Views/Hub/` (`HubSidebarView`, `HubWindowView`, and `Tabs/*`).
-   - Removed forced `.preferredColorScheme(.light)` and `.white`/`.aqua` window locks for native macOS Light/Dark parity.
+   - Split monolithic state and UI into `Stores/` (`DictionaryStore`, `HistoryStore`, `SettingsStore`, `UsageStore`), `Services/AppState+*.swift`, `Views/Theme/` (`SvaramTokens.swift`, `SvaramIcons.swift`), `Views/Components/` (`MarkdownTextView`, `SvaramBrandMark`, `SvaramModeControls`), and `Views/Hub/` (`TopCommandBarView`, `HubWindowView`, `StudioTabView`, `TranscriptsTabView`, `VocabularyTabView`, `PreferencesTabView`, `HowItWorksTabView`).
+   - Adopted Warm Stone Light (`#F5F4F0`) for the Hub alongside always-obsidian `#12141A` capture/pill surfaces (`StatusPillWindow`) and bundled `Plus Jakarta Sans` + `JetBrains Mono` fonts.
 2. **Validate Headless UI Snapshots:**
    - macOS: `swift run Svaram --validate-ui` generates `13` updated UDS v2.0.0 PNG baselines in `macos/ui/`.
 

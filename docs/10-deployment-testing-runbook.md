@@ -21,7 +21,7 @@ Verify prompt formatting, sequence integrity against Gemini endpoints, and UDS t
 ```bash
 node tests/e2e-sequence-tests.spec.js
 node tests/e2e-smart-polishing.spec.js
-node scripts/tokens/build.mjs --check
+node scripts/design/build.mjs --check
 ```
 - **Requirements:** Node.js 18+, valid test API key configured via environment variable `GEMINI_API_KEY` (when running live prompt checks).
 
@@ -123,7 +123,7 @@ bunx vercel deploy --prod
 Before tagging and publishing a GitHub Release:
 
 - [ ] All `58` unit and stress test suites pass on macOS (`swift run SvaramUnitTests`).
-- [ ] `node scripts/tokens/build.mjs --check` exits `0` (UDS tokens in sync with `design/tokens.json`).
+- [ ] `node scripts/design/build.mjs --check` exits `0` (31 icons + design tokens match across SwiftUI, WPF XAML, and Android Compose).
 - [ ] Android lint and unit tests pass (`./gradlew testReleaseUnitTest`, when modifying `Android/`).
 - [ ] Pre-push parity benchmark confirms zero token size or latency regressions against prior release.
 - [ ] No hardcoded secrets, test keys, or proprietary terms present in git diff.
