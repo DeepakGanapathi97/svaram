@@ -147,7 +147,7 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable, Sendable {
             return """
             You are Svaram's Smart Contextual speech recognition and adaptive context-routing architect.
             Listen through the full recording, resolve spoken self-corrections, choose the leanest effective conversion technique (Clean Question, Agent Directive, Debug Brief, Code Review, Agent Spec, Chat Message, Executive Email, Structured Notes, or Polished Speech), and apply a Role: header ONLY when explicitly requested ("work as...", "act as...", "review as...") or genuinely warranted by deep domain-specialist / multi-system engineering.
-            Return ONLY JSON with keys "original_transcript", "decision", and "formatted_text".
+            Return ONLY JSON with keys "decision", "original_transcript", and "formatted_text".
             """
 
         case .direct:
@@ -719,13 +719,23 @@ public struct ActiveAppContext: Codable, Equatable {
         )
     }
 
+    private static let codeExtensionRegex = try? NSRegularExpression(
+        pattern: "\\.(?:swift|tsx?|py|go|rs)(?![a-z])",
+        options: []
+    )
+
     public var isBrowserApp: Bool {
         let lower = (bundleId + " " + appName).lowercased()
         let browsers = [
-            "chrome", "safari", "arc", "firefox", "microsoft edge", "edgemac",
-            "brave", "opera", "orion", "vivaldi", "sigmaos", "dia", "comet"
+            "chrome", "safari", "firefox", "microsoft edge", "edgemac",
+            "brave", "opera", "orion", "vivaldi", "sigmaos", "comet",
+            "company.thebrowser"
         ]
-        return browsers.contains { lower.contains($0) }
+        if browsers.contains(where: { lower.contains($0) }) {
+            return true
+        }
+        let tokens = Set(lower.split { !($0.isLetter || $0.isNumber) }.map(String.init))
+        return tokens.contains("arc") || tokens.contains("dia")
     }
 
     public var effectiveCategory: String {
@@ -747,14 +757,15 @@ public struct ActiveAppContext: Codable, Equatable {
             || surfaceSignal.contains("v0.dev") {
             return "AI Assistant"
         }
+        let hasCodeExtension = Self.codeExtensionRegex.map { regex in
+            let ns = surfaceSignal as NSString
+            return regex.firstMatch(in: surfaceSignal, options: [], range: NSRange(location: 0, length: ns.length)) != nil
+        } ?? false
         if surfaceSignal.contains("github") || surfaceSignal.contains("gitlab")
             || surfaceSignal.contains("bitbucket") || surfaceSignal.contains("pull request")
             || surfaceSignal.contains("merge request") || surfaceSignal.contains("stack overflow")
             || surfaceSignal.contains("localhost") || surfaceSignal.contains("127.0.0.1")
-            || surfaceSignal.contains("vscode") || surfaceSignal.contains(".swift")
-            || surfaceSignal.contains(".tsx") || surfaceSignal.contains(".ts ")
-            || surfaceSignal.contains(".py") || surfaceSignal.contains(".go")
-            || surfaceSignal.contains(".rs") {
+            || surfaceSignal.contains("vscode") || hasCodeExtension {
             return "Code / IDE"
         }
         if surfaceSignal.contains("slack") || surfaceSignal.contains("discord")
@@ -763,6 +774,8 @@ public struct ActiveAppContext: Codable, Equatable {
             return "Messaging / Chat"
         }
         if surfaceSignal.contains("notion") || surfaceSignal.contains("google docs")
+            || surfaceSignal.contains("docs.google.") || surfaceSignal.contains("sheets.google.")
+            || surfaceSignal.contains("slides.google.") || surfaceSignal.contains("drive.google.")
             || surfaceSignal.contains("confluence") || surfaceSignal.contains("linear")
             || surfaceSignal.contains("jira") || surfaceSignal.contains("obsidian")
             || surfaceSignal.contains("figma") {
@@ -825,6 +838,11 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
     public var activeMode: OutputMode
     public let modelId: String
     public let targetAppName: String
+    public var actionTag: String?
+    public var targetBundleId: String
+    public var targetAppCategory: String
+    public var windowTitle: String
+    public var documentName: String
     public var originalTranscript: String
     public var variants: [String: String]
     public var isShowingOriginal: Bool
@@ -832,6 +850,51 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
     public var promptTokens: Int?
     public var candidateTokens: Int?
     public var estimatedCostUSD: Double?
+
+    public enum CodingKeys: String, CodingKey {
+        case id, timestamp, durationSeconds, activeMode, modelId, targetAppName
+        case actionTag, targetBundleId, targetAppCategory, windowTitle, documentName
+        case originalTranscript, variants, isShowingOriginal, latencyMs
+        case promptTokens, candidateTokens, estimatedCostUSD
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(UUID.self, forKey: .id)
+        self.timestamp = try c.decode(Date.self, forKey: .timestamp)
+        self.durationSeconds = try c.decode(Double.self, forKey: .durationSeconds)
+        self.activeMode = try c.decode(OutputMode.self, forKey: .activeMode)
+        self.modelId = try c.decode(String.self, forKey: .modelId)
+        self.targetAppName = try c.decode(String.self, forKey: .targetAppName)
+        self.actionTag = try c.decodeIfPresent(String.self, forKey: .actionTag)
+        self.targetBundleId = try c.decodeIfPresent(String.self, forKey: .targetBundleId) ?? ""
+        self.targetAppCategory = try c.decodeIfPresent(String.self, forKey: .targetAppCategory) ?? ""
+        self.windowTitle = try c.decodeIfPresent(String.self, forKey: .windowTitle) ?? ""
+        self.documentName = try c.decodeIfPresent(String.self, forKey: .documentName) ?? ""
+        self.originalTranscript = try c.decode(String.self, forKey: .originalTranscript)
+        self.variants = try c.decode([String: String].self, forKey: .variants)
+        self.isShowingOriginal = try c.decode(Bool.self, forKey: .isShowingOriginal)
+        self.latencyMs = try c.decode(Int.self, forKey: .latencyMs)
+        self.promptTokens = try c.decodeIfPresent(Int.self, forKey: .promptTokens)
+        self.candidateTokens = try c.decodeIfPresent(Int.self, forKey: .candidateTokens)
+        self.estimatedCostUSD = try c.decodeIfPresent(Double.self, forKey: .estimatedCostUSD)
+    }
+
+    public var targetAppContext: ActiveAppContext {
+        if targetAppName.isEmpty && targetBundleId.isEmpty && windowTitle.isEmpty && documentName.isEmpty {
+            return .empty
+        }
+        let resolvedCategory = targetAppCategory.isEmpty
+            ? ActiveAppContext.categorize(bundleId: targetBundleId, appName: targetAppName)
+            : targetAppCategory
+        return ActiveAppContext(
+            appName: targetAppName,
+            bundleId: targetBundleId,
+            category: resolvedCategory,
+            windowTitle: windowTitle,
+            documentName: documentName
+        )
+    }
 
     public var effectiveCostUSD: Double {
         if let cost = estimatedCostUSD, cost > 0 {
@@ -900,10 +963,15 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
         displayedText.split { $0.isWhitespace || $0.isNewline }.count
     }
 
+    public var spokenWordCount: Int {
+        originalTranscript.split { $0.isWhitespace || $0.isNewline }.count
+    }
+
     public var wordsPerMinute: Int {
-        guard durationSeconds >= 1.0, wordCount > 0 else { return 0 }
+        let count = spokenWordCount
+        guard durationSeconds >= 1.0, count > 0 else { return 0 }
         let minutes = durationSeconds / 60.0
-        return max(1, Int(round(Double(wordCount) / minutes)))
+        return max(1, Int(round(Double(count) / minutes)))
     }
 
     public var formattedTimeAndDuration: String {
@@ -930,6 +998,11 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
         activeMode: OutputMode,
         modelId: String,
         targetAppName: String,
+        actionTag: String? = nil,
+        targetBundleId: String = "",
+        targetAppCategory: String = "",
+        windowTitle: String = "",
+        documentName: String = "",
         originalTranscript: String,
         structuredOutput: String,
         isShowingOriginal: Bool = false,
@@ -944,6 +1017,11 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
         self.activeMode = activeMode
         self.modelId = modelId
         self.targetAppName = targetAppName
+        self.actionTag = actionTag
+        self.targetBundleId = targetBundleId
+        self.targetAppCategory = targetAppCategory
+        self.windowTitle = windowTitle
+        self.documentName = documentName
         self.originalTranscript = originalTranscript.isEmpty ? structuredOutput : originalTranscript
         self.variants = [activeMode.rawValue: structuredOutput]
         self.isShowingOriginal = isShowingOriginal

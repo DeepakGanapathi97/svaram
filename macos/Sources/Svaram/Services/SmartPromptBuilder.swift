@@ -200,9 +200,8 @@ public enum SmartPromptBuilder {
         options: []
     )
     private static let sanitizeArtifactRegexes: [NSRegularExpression] = [
-        #"(?m)^Line\s*\d+\s*:\s*\[(ORIGINAL|DECISION):.*?\]\s*$"#,
-        #"(?m)^\[(ORIGINAL|DECISION):.*?\]\s*$"#,
-        #"(?m)^Line\s*\d+\+?\s*:\s*"#
+        #"(?m)^Line\s*\d+\+?\s*:\s*\[(ORIGINAL|DECISION):.*?\]\s*$"#,
+        #"(?m)^\[(ORIGINAL|DECISION):.*?\]\s*$"#
     ].compactMap { try? NSRegularExpression(pattern: $0, options: []) }
 
     // MARK: - Selective Context & Role Routing Analysis
@@ -826,7 +825,11 @@ public enum SmartPromptBuilder {
             return buildResult(original: finalOriginal, structured: finalStructured, tag: recovered.decision, appName: appName)
         }
 
-        // Branch 2: Freeform / Tagged Text Parser with aggressive sanitization
+        // Branch 2: Direct verbatim bypass, otherwise Freeform / Tagged Text Parser
+        if fallbackMode == .direct {
+            return buildResult(original: trimmed, structured: trimmed, tag: fallbackMode.title, appName: appName)
+        }
+
         var originalTranscript = ""
         var actionTag = fallbackMode.title
         var contentLines: [String] = []
@@ -1048,10 +1051,12 @@ public enum SmartPromptBuilder {
 
     private static func isTemplatePlaceholder(_ line: String) -> Bool {
         let lower = line.lowercased()
-        if lower.hasPrefix("line 1:") || lower.hasPrefix("line 2:") || lower.hasPrefix("line 3:") || lower.hasPrefix("line 3+:") {
-            return true
+        let templatePrefixes = ["line 1:", "line 2:", "line 3:", "line 3+:"]
+        guard templatePrefixes.contains(where: { lower.hasPrefix($0) }) else {
+            return false
         }
-        return false
+        // Only strip explicit template scaffolding placeholders, never ordinary user "Line N: ..." prose
+        return lower.contains("[original:") || lower.contains("[decision:") || lower.contains("[structured") || lower.contains("[verbatim")
     }
 
     public static func shouldAllowMarkdownStars(

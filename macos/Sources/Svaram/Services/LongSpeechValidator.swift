@@ -28,11 +28,12 @@ public enum LongSpeechValidator {
         log("==> Starting Svaram 3-Minute & 5-Minute Speech Validation Suite...")
         log("==================================================================")
 
-        guard let apiKey = KeychainHelper.loadApiKey(), !apiKey.isEmpty else {
-            log("❌ Error: No Gemini API Key found in Keychain.")
-            exit(1)
+        let apiKey = KeychainHelper.loadApiKey() ?? ""
+        if apiKey.isEmpty {
+            log("✓ Routing via Svaram Vercel Serverless Cloud Proxy (Zero-Key).")
+        } else {
+            log("✓ Loaded Gemini API Key from Keychain (BYOK).")
         }
-        log("✓ Loaded Gemini API Key from Keychain.")
 
         let file3min = "/tmp/speech_3min.wav"
         let file5min = "/tmp/speech_5min.wav"
@@ -51,10 +52,13 @@ public enum LongSpeechValidator {
                 log("------------------------------------------------------------------")
                 let wavData3 = try Data(contentsOf: URL(fileURLWithPath: file3min))
                 let paddedData3 = AudioCaptureService.appendTrailingSilence(to: wavData3, seconds: 0.8)
+                let audioData3 = AudioCaptureService.compressPCMToAACADTS(wavData: paddedData3) ?? paddedData3
+                let mimeType3 = (audioData3.count < paddedData3.count) ? "audio/aac" : "audio/wav"
                 let startClock1 = Date()
 
                 let result3Direct = try await GeminiService.shared.processAudio(
-                    wavData: paddedData3,
+                    audioData: audioData3,
+                    mimeType: mimeType3,
                     apiKey: apiKey,
                     modelId: GeminiService.transcriptionModelId,
                     mode: .direct,
@@ -88,7 +92,8 @@ public enum LongSpeechValidator {
                 log("------------------------------------------------------------------")
                 let startClock2 = Date()
                 let result3Smart = try await GeminiService.shared.processAudio(
-                    wavData: paddedData3,
+                    audioData: audioData3,
+                    mimeType: mimeType3,
                     apiKey: apiKey,
                     modelId: GeminiService.transcriptionModelId,
                     mode: .smartContextual,
@@ -111,10 +116,13 @@ public enum LongSpeechValidator {
                 log("------------------------------------------------------------------")
                 let wavData5 = try Data(contentsOf: URL(fileURLWithPath: file5min))
                 let paddedData5 = AudioCaptureService.appendTrailingSilence(to: wavData5, seconds: 0.8)
+                let audioData5 = AudioCaptureService.compressPCMToAACADTS(wavData: paddedData5) ?? paddedData5
+                let mimeType5 = (audioData5.count < paddedData5.count) ? "audio/aac" : "audio/wav"
                 let startClock3 = Date()
 
                 let result5Direct = try await GeminiService.shared.processAudio(
-                    wavData: paddedData5,
+                    audioData: audioData5,
+                    mimeType: mimeType5,
                     apiKey: apiKey,
                     modelId: GeminiService.transcriptionModelId,
                     mode: .direct,
@@ -148,7 +156,8 @@ public enum LongSpeechValidator {
                 log("------------------------------------------------------------------")
                 let startClock4 = Date()
                 let result5Smart = try await GeminiService.shared.processAudio(
-                    wavData: paddedData5,
+                    audioData: audioData5,
+                    mimeType: mimeType5,
                     apiKey: apiKey,
                     modelId: GeminiService.transcriptionModelId,
                     mode: .smartContextual,

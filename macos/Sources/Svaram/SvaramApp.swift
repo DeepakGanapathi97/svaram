@@ -292,8 +292,7 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         window.title = ""
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = .white
-        window.appearance = NSAppearance(named: .aqua)
+        window.backgroundColor = NSColor.windowBackgroundColor
         window.contentViewController = hostingController
         window.center()
         window.isReleasedWhenClosed = false

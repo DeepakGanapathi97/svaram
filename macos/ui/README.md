@@ -19,39 +19,38 @@ All `13` PNG renders (`01`–`12`, including `04b`) are captured inside an isola
 | **01** | `01_record_tab.png` | **Record** | Active shortcut indicator (`Right Option`), central mic trigger with waveform visualizer, Quick Compose rough-note formatter, style pills, and latest dictation card (original vs. formatted comparison + one-click copy/re-style). Bottom-left sidebar displays today's live speech stats card (`Today's Speech`) or shortcut footer when stats are toggled off. |
 | **02** | `02_history_tab.png` | **History** | Searchable daily-grouped timeline showing timestamps, duration (`mm:ss`), WPM badge, words spoken, output mode badge, quick re-formatting mode pills, `See original` toggle, `Enhance`, `Copy`, and deletion confirmation. |
 | **03** | `03_dictionaries_tab.png` | **Dictionaries** | Personal phonetic vocabulary manager (`Personal Dictionary`) with quick-add input and removable term chips injected into Gemini system instructions. |
-| **04** | `04_settings_compact_default.png` | **Settings (Default / Polish Mode)** | Clean default settings view with collapsible drawers collapsed (`Change Style` / `Edit` / `More Options`), API Key input + Verify (`Keychain`), Usage & Cost Estimator (`₹ INR` / `$ USD`), Default Dictation Mode pills (8 modes), Shortcut selector (`Right Option`, `Left Option`, `Fn / Globe`), and History Auto-Cleanup (`30 Days`, `7 Days`, `24 Hours`, `1 Hour`). |
+| **04** | `04_settings_compact_default.png` | **Settings (Default / Polish Mode)** | Clean default settings view with collapsible drawers collapsed (`Style Presets` / `Customize Prompt` / `Diagnostics & Toggles`), Managed Edge Proxy connectivity status + optional Keychain BYOK override, Usage & Cost Estimator (`₹ INR` / `$ USD`), Default Output Style pills (8 modes), Shortcut selector (`Right Option`, `Left Option`, `Fn / Globe`), and History Auto-Cleanup (`30 Days`, `7 Days`, `24 Hours`, `1 Hour`). |
 | **04b** | `04b_settings_direct_verbatim_mode.png` | **Settings (Direct Transcript)** | Settings view when `Direct Transcript` is selected—displays the non-collapsing verbatim info card (`0` rewrite formatting overhead) with style preset and prompt editor drawers hidden. |
-| **05** | `05_settings_model_selector_expanded.png` | **Settings (AI Engine)** | Fixed single-model AI Engine section showing `Gemini 3.5 Flash-Lite` (`Active`, single-pass transcription & contextual formatting, zero cluttered model switcher dropdowns). |
-| **06** | `06_settings_style_presets_expanded.png` | **Settings (Style Presets)** | Expanded `Change Style` drawer displaying mode-specific formatting variants (`Standard Spec`, `Direct Prompt`, `Role • Task`, `Full Engineering Spec`, etc.). |
+| **05** | `05_settings_model_selector_expanded.png` | **Settings (AI Engine)** | Fixed single-model AI Engine section showing `Gemini 3.5 Flash-Lite` (`Speech & Smart Polishing (24 kbps ADTS AAC + SSE Streaming)`). |
+| **06** | `06_settings_style_presets_expanded.png` | **Settings (Style Presets)** | Expanded `Style Presets` drawer displaying mode-specific formatting variants (`Standard Spec`, `Direct Prompt`, `Role • Task`, `Full Engineering Spec`, etc.). |
 | **07** | `07_settings_prompt_editor_expanded.png` | **Settings (Prompt Editor)** | Monospace inline editor allowing custom system instructions per rewrite mode (`Save Format` / `Reset to Default`). |
-| **08** | `08_settings_shortcuts_and_diagnostics_expanded.png` | **Settings (Shortcuts & Diagnostics)** | Hands-free toggle shortcut pills (`Right Option`, `Left Option`, `Fn / Globe`), `Mic Ready` / `Direct Paste Ready` status chips, `Preview Pill (5s)`, Auto-Paste & Restore Clipboard toggles, and `Reset & Re-Authorize TCC` recovery button. |
-| **09** | `09_how_it_works_tab.png` | **How It Works** | Built-in plain-English quick guide explaining 3-second hands-free dictation, all 8 modes, Personal Dictionary tips, and direct BYOK privacy. |
+| **08** | `08_settings_shortcuts_and_diagnostics_expanded.png` | **Settings (Shortcuts & Diagnostics)** | Hands-free toggle shortcut pills (`Right Option`, `Left Option`, `Fn / Globe`), `Preview Pill (5s)`, `Accessibility` / `Post Events` / `Microphone` status pills, Auto-Paste & Restore Clipboard toggles, and `Reset & Re-Authorize TCC` recovery button. |
+| **09** | `09_how_it_works_tab.png` | **How It Works** | Built-in plain-English quick guide explaining hands-free dictation, all 8 modes, Personal Dictionary tips, Managed Edge Proxy & optional BYOK privacy. |
 
 ---
 
-### 2. Non-Activating Floating HUD Status Pill (`360 × 72`, `NSPanel`)
+### 2. Non-Activating Floating HUD Status Pill (`400 × 72`, `NSPanel`)
 
 The floating capsule renders centered above the macOS Dock (`+44pt` above visible bottom) using `_setPreventsActivation:YES` so it never steals focus from the user's active cursor.
 
 | # | Screen File | HUD State | Description |
 |---|---|---|---|
-| **10** | `10_floating_pill_listening.png` | **Listening (Hands-Free)** | Symmetric obsidian capsule showing left `Done Speaking` checkmark button, 14-bar live reactive acoustic waveform, active mode label, and right `Cancel` (`✕`) button. Press the shortcut once to start, speak freely, and press again (or `Esc` to cancel) when done. |
-| **11** | `11_floating_pill_processing.png` | **Processing** | Animated spinner and dynamic mode-aware status text (e.g., *"Polishing text"*, *"Formatting for <AppName>"*, *"Structuring prompt"*, *"Transcribing speech"*). |
-| **12** | `12_floating_pill_completed.png` | **Completed / Pasted** | Green checkmark and completion confirmation (*"Polished & pasted!"*, *"Smart adapted & pasted!"*, *"Transcript copied!"*) before auto-dismissing back to `.resting`. |
+| **10** | `10_floating_pill_listening.png` | **Listening (Hands-Free)** | Symmetric obsidian capsule (`#15121FEB`) showing left `Done Speaking` checkmark button, 14-bar live reactive acoustic waveform with Resonant Amber center bars (`#F2A649`), and right `Cancel` (`✕`) button. Press the shortcut once to start, speak freely, and press again (or `Esc` to cancel) when done. |
+| **11** | `11_floating_pill_processing.png` | **Processing** | Dynamic mode-aware status text (e.g., *"Polishing text"*, *"Formatting for <AppName>"*, *"Structuring prompt"*, *"Transcribing speech"*). |
+| **12** | `12_floating_pill_completed.png` | **Completed / Pasted** | Emerald checkmark and completion confirmation (*"Polished & Pasted"*, *"Smart adapted & pasted!"*, *"Transcript copied!"*) before auto-dismissing back to `.resting`. |
 
 ---
 
-## Visual Design Tokens (Svaram Unified Design System Light Theme)
+## Visual Design Tokens (Svaram Unified Design System v2.0.0)
 
-Derived from `SvaramTheme` in `macos/Sources/Svaram/Views/HubWindowView.swift`:
+Generated from `design/tokens.json` via `node scripts/tokens/build.mjs` into `macos/Sources/Svaram/Views/Theme/SvaramTokens.swift` and consumed by `SvaramTheme` (`SvaramTheme.swift`):
 
-| Role | Color / Spec | Usage |
-|---|---|---|
-| Window Background | `#FFFFFF` (`windowWhite`) | Outer Hub frame and sidebar |
-| Content Canvas | `#F3F5F9` (`canvasBg`) | Rounded (`24pt`) main scroll surface |
-| Sidebar Active Pill | `#C2E7FF` / Text `#001D35` | Selected navigation tab capsule |
-| Accent Primary | `#0B57D0` (`accentBlue`) | Primary action pills and icons |
-| Text Primary / Secondary | `#1F1F1F` / `#747775` | Headings, body copy, metadata |
-| Badge / Context Card | `#EDF2FA` fill, `#D3E3FD` stroke | Shortcut chips and mode callout cards |
-| Pill Border | `#C4C7C5` (`pillBorder`) | Unselected capsule borders |
-| Floating HUD Pill | Dark translucent `#141417` (`96%` opacity) | Non-activating bottom capsule |
+| Role | Dark Token (`darkAqua`) | Light Token (`aqua`) | Usage |
+|---|---|---|---|
+| Window Canvas | `#0E0C17` (`bgCanvas`) | `#F8F9FC` (`bgCanvas`) | Outer Hub background and detail surface |
+| Card / Sidebar Surface | `#15121F` (`bgSurface`) | `#FFFFFF` (`bgSurface`) | Sidebar, settings cards, history cards (`MarkdownText`) |
+| Raised Control / Pill | `#1D1A29` (`bgSurfaceRaised`) | `#F0F2F6` (`bgSurfaceRaised`) | Text fields, inactive chips, metric tiles |
+| Accent Primary | `#F2A649` (`accentPrimary`) | `#A85A12` (`accentPrimary`) | Primary CTAs, active sidebar tab, active pills |
+| Accent On-Fill | `#110E1A` (`accentOnFill`) | `#FFFFFF` (`accentOnFill`) | High-contrast label text/icons on primary fill |
+| Text Primary / Muted | `#F2F0F5` / `#A49FAF` | `#1A1824` / `#736F82` | Headings, body copy, metadata |
+| Floating HUD Pill | `#15121FEB` (`pillBg`) | `#15121FEB` (`pillBg`) | High-contrast bottom capsule across desktop themes |

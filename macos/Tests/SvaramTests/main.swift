@@ -2740,11 +2740,12 @@ runMainActorAsync {
         reuseStorageDir: storageDir,
         cleanup: false
     ) { state, defaults, _ in
-        // BUG-01: Must purge svara.skipPolishing and default to Smart Contextual
+        // BUG-01: Must purge legacy toggles and default to Smart Contextual
         assertTrue(defaults.object(forKey: "svara.skipPolishing") == nil, "BUG-01: skipPolishing must be removed")
+        assertTrue(defaults.object(forKey: "svara.isSmartContextualPolishingEnabled") == nil, "Legacy isSmartContextualPolishingEnabled toggle must be purged")
+        assertTrue(defaults.object(forKey: "svara.useCustomModelId") == nil, "Legacy useCustomModelId toggle must be purged")
         assertTrue(defaults.object(forKey: "svara.apiKey") == nil, "Legacy plaintext svara.apiKey must be scrubbed")
         assertEqual(state.selectedMode, .smartContextual)
-        assertTrue(state.isSmartContextualPolishingEnabled)
         assertEqual(state.editingMode, .smartContextual)
         assertEqual(state.effectiveModelId, "gemini-3.5-flash-lite")
         assertEqual(state.hotkeyService.selectedHotkey, .rightOption)
@@ -2756,7 +2757,6 @@ runMainActorAsync {
             state.selectedMode = mode
             assertEqual(state.editingMode, mode, "BUG-03: editingMode must sync with selectedMode")
             assertEqual(state.draftInstructionText, state.instruction(for: mode))
-            assertEqual(state.isSmartContextualPolishingEnabled, mode == .smartContextual)
             if mode == .direct || mode == .smartContextual {
                 assertTrue(!state.isStylePresetsExpanded)
                 assertTrue(!state.isPromptEditorExpanded)
@@ -2872,16 +2872,29 @@ runMainActorAsync {
         stateReloaded.prependHistory(rec)
         assertEqual(stateReloaded.history.count, 1)
 
-        // Missing API key guard
+        // Zero-Key Vercel Edge Proxy fallback when local BYOK key is absent (TCK-207)
         stateReloaded.replaceApiKey()
-        stateReloaded.selectOrGenerateVariant(for: rec.id, mode: .formal)
-        assertEqual(stateReloaded.history[0].activeMode, .smartContextual, "BUG-04: Must not switch activeMode without API key")
-        assertEqual(stateReloaded.transformingRecordIds.count, 0)
-        if case .error(let msg) = stateReloaded.pillState {
-            assertTrue(msg.contains("Gemini API Key"))
-        } else {
-            assertTrue(false, "Expected .error pillState on missing key variant request")
+        MockGeminiURLProtocol.reset { req in
+            assertTrue(req.url?.absoluteString.contains("svaram-admin-console.vercel.app/api/v1/gemini") == true)
+            assertTrue(req.value(forHTTPHeaderField: "x-goog-api-key") == nil)
+            return (200, makeGeminiCandidateJSON(text: "Proxy Formal Output."))
         }
+        stateReloaded.selectOrGenerateVariant(for: rec.id, mode: .formal)
+        await waitUntil { !stateReloaded.isTransformingRecord(rec.id) }
+        assertEqual(stateReloaded.history[0].activeMode, .formal, "TCK-207: Zero-key variant must route through Vercel Edge Proxy")
+        assertEqual(stateReloaded.history[0].displayedText, "Proxy Formal Output.")
+        assertTrue(!stateReloaded.isApiKeySaved)
+
+        // Reset variants and verify empty-key connectivity check keeps isApiKeySaved == false
+        stateReloaded.history[0].variants.removeValue(forKey: OutputMode.formal.rawValue)
+        stateReloaded.history[0].activeMode = .smartContextual
+        MockGeminiURLProtocol.reset { _ in
+            let body = try! JSONSerialization.data(withJSONObject: ["models": [["name": "models/gemini-3.5-flash-lite"]]])
+            return (200, body)
+        }
+        stateReloaded.verifyAndSaveApiKey()
+        await waitUntil { stateReloaded.apiKeyVerificationState == .valid(1) }
+        assertTrue(!stateReloaded.isApiKeySaved, "Zero-key connectivity verification must keep BYOK isApiKeySaved == false")
 
         // Direct switch needs no API key
         stateReloaded.selectOrGenerateVariant(for: rec.id, mode: .direct)
@@ -4400,7 +4413,263 @@ assertEqual(escapedRecovered.structuredOutput, "Real output line 1\nReal output 
 
 print("  ✓ Concurrency guards, Option+Cmd chord, selective 400 retry & envelope recovery verified.")
 
-print("\n🎉 All 56 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
+// Test 57: Vercel Serverless Proxy Centralized API Key Routing & Retained BYOK Parity (TCK-207)
+print("  [57/57] Testing Vercel serverless proxy centralized routing & retained BYOK parity (TCK-207)...")
+runMainActorAsync {
+    let service = makeMockGeminiService()
+    assertEqual(GeminiService.defaultBackendBaseURL.absoluteString, "https://svaram-admin-console.vercel.app/api/v1/gemini")
+
+    // 1. Zero-Key Default: Dispatches to Vercel Serverless Proxy with server-side key injection
+    MockGeminiURLProtocol.reset(contentType: "text/event-stream; charset=utf-8") { req in
+        return (200, makeGeminiSSEData(
+            chunks: [
+                (text: #"{"decision":"Code Review","original_transcript":"check null pointer","formatted_text":"Ensure pointer is not null before dereferencing."}"#, includeThought: false)
+            ],
+            promptTokens: 110,
+            candidateTokens: 35,
+            thoughtsTokens: 0
+        ))
+    }
+
+    let zeroKeyAudio = Data(repeating: 1, count: 2048)
+    let res = try await service.processAudio(
+        wavData: zeroKeyAudio,
+        apiKey: "",
+        mode: .smartContextual,
+        appContext: ActiveAppContext(appName: "Xcode", bundleId: "com.apple.dt.Xcode", windowTitle: "Xcode", documentName: "main.swift"),
+        dictionaryTerms: ["Svaram"]
+    )
+    assertEqual(res.originalTranscript, "check null pointer")
+    assertEqual(res.actionTag, "Code Review")
+    assertEqual(res.structuredOutput, "Ensure pointer is not null before dereferencing.")
+
+    let reqZero = MockGeminiURLProtocol.recordedRequests().first
+    assertTrue(reqZero?.url.contains("svaram-admin-console.vercel.app/api/v1/gemini/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse") == true, "Zero-key request must route through Vercel serverless proxy")
+    assertTrue(reqZero?.headers["x-goog-api-key"] == nil, "Zero-key request must not send local API key")
+    assertEqual(reqZero?.headers["User-Agent"], "Svaram/1.2.1 (macOS; arm64)")
+
+    // 2. Retained BYOK Override: Dispatches directly to Google AI Studio with client-provided key
+    MockGeminiURLProtocol.reset(contentType: "text/event-stream; charset=utf-8") { req in
+        return (200, makeGeminiSSEData(
+            chunks: [
+                (text: #"{"decision":"Standard Polish","original_transcript":"custom key speech","formatted_text":"Custom key formatted text."}"#, includeThought: false)
+            ],
+            promptTokens: 95,
+            candidateTokens: 28,
+            thoughtsTokens: 0
+        ))
+    }
+
+    let byokRes = try await service.processAudio(
+        wavData: zeroKeyAudio,
+        apiKey: "AIzaCustomBYOKKey999",
+        mode: .smartContextual,
+        appContext: ActiveAppContext(appName: "Mail", bundleId: "com.apple.mail", windowTitle: "Mail", documentName: "Inbox"),
+        dictionaryTerms: []
+    )
+    assertEqual(byokRes.originalTranscript, "custom key speech")
+    assertEqual(byokRes.structuredOutput, "Custom key formatted text.")
+
+    let reqByok = MockGeminiURLProtocol.recordedRequests().first
+    assertTrue(reqByok?.url.contains("generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse") == true, "BYOK request must route to Google Gemini directly")
+    assertEqual(reqByok?.headers["x-goog-api-key"], "AIzaCustomBYOKKey999", "BYOK request must pass client API key")
+
+    // 3. Prewarm Socket Routing: Routes to Vercel when apiKey is empty
+    MockGeminiURLProtocol.reset { req in
+        return (200, Data())
+    }
+    await service.prewarmConnection(apiKey: "")
+    await waitUntil { !MockGeminiURLProtocol.recordedRequests().isEmpty }
+    let reqPrewarm = MockGeminiURLProtocol.recordedRequests().first
+    assertTrue(reqPrewarm?.url.contains("svaram-admin-console.vercel.app/api/v1/gemini/models?pageSize=1") == true, "Zero-key prewarm must target Vercel backend")
+    assertEqual(reqPrewarm?.method, "HEAD")
+}
+print("  ✓ Vercel serverless proxy centralized routing & retained BYOK parity verified.")
+
+// Test 58: Pipeline Hardening, Context Routing, Direct Bypass & Zero-Key AppState Proxy (TCK-901..TCK-906)
+print("  [58/58] Testing pipeline temperature, secret redaction, browser/Docs routing, WPM, Direct bypass & zero-key AppState...")
+runMainActorAsync {
+    // 1. GeminiService temperature routing & secret redaction (TCK-901)
+    let gemini = makeMockGeminiService()
+    MockGeminiURLProtocol.reset(contentType: "text/event-stream; charset=utf-8") { _ in
+        return (200, makeGeminiSSEData(
+            chunks: [(text: "direct spoken words", includeThought: false)],
+            promptTokens: 80,
+            candidateTokens: 12,
+            thoughtsTokens: 0
+        ))
+    }
+    let testAudio = Data(repeating: 1, count: 2048)
+    _ = try await gemini.processAudio(
+        wavData: testAudio,
+        apiKey: "",
+        mode: .direct,
+        appContext: ActiveAppContext(appName: "Notes", bundleId: "com.apple.Notes"),
+        dictionaryTerms: []
+    )
+    let directReq = MockGeminiURLProtocol.recordedRequests().first
+    let directTemp = (directReq?.bodyJSON?["generationConfig"] as? [String: Any])?["temperature"] as? Double
+    assertEqual(directTemp, 0.0, "TCK-901: Direct mode must send temperature 0.0")
+
+    MockGeminiURLProtocol.reset(contentType: "text/event-stream; charset=utf-8") { _ in
+        return (200, makeGeminiSSEData(
+            chunks: [(text: #"{"decision":"Polish","original_transcript":"hello world","formatted_text":"Hello, world."}"#, includeThought: false)],
+            promptTokens: 80,
+            candidateTokens: 20,
+            thoughtsTokens: 0
+        ))
+    }
+    _ = try await gemini.processAudio(
+        wavData: testAudio,
+        apiKey: "",
+        mode: .smartContextual,
+        appContext: ActiveAppContext(appName: "Notes", bundleId: "com.apple.Notes"),
+        dictionaryTerms: []
+    )
+    let smartReq = MockGeminiURLProtocol.recordedRequests().first
+    let smartTemp = (smartReq?.bodyJSON?["generationConfig"] as? [String: Any])?["temperature"] as? Double
+    assertEqual(smartTemp, 0.2, "TCK-901: Smart Contextual mode must send temperature 0.2")
+
+    MockGeminiURLProtocol.reset { _ in
+        let errJson = #"{"error":{"message":"API key invalid for ?key=AIzaSyLeakySecret999 and AIzaSySecondLeak888"}}"#
+        return (400, Data(errJson.utf8))
+    }
+    do {
+        _ = try await gemini.transformText(sourceText: "hello", apiKey: "AIzaSyLeakySecret999", targetMode: .polish, dictionaryTerms: [])
+        assertTrue(false, "Expected 400 error from mock")
+    } catch {
+        let desc = error.localizedDescription
+        assertTrue(!desc.contains("AIzaSyLeakySecret999"), "TCK-901: Must redact AIza API key in error output")
+        assertTrue(!desc.contains("AIzaSySecondLeak888"), "TCK-901: Must redact secondary AIza API key in error output")
+    }
+
+    // 2. Context routing & OutputMode key order & originalTranscript WPM (TCK-902)
+    let obsidianCtx = ActiveAppContext(appName: "Obsidian", bundleId: "md.obsidian", category: "Notes / Docs", windowTitle: "Architecture Notes - Obsidian")
+    assertTrue(!obsidianCtx.isBrowserApp, "TCK-902: Obsidian must not falsely match 'dia' browser token")
+
+    let diaCtx = ActiveAppContext(appName: "Dia", bundleId: "company.thebrowser.dia", category: "General", windowTitle: "New Tab")
+    assertTrue(diaCtx.isBrowserApp, "TCK-902: Real Dia browser must still match isBrowserApp")
+
+    let googleDocsCtx = ActiveAppContext(
+        appName: "Safari",
+        bundleId: "com.apple.Safari",
+        category: "General",
+        windowTitle: "Q4 Architecture - Google Docs",
+        documentName: "https://docs.google.com/document/d/123"
+    )
+    assertEqual(googleDocsCtx.effectiveCategory, "Notes / Docs", "TCK-902: docs.google.com must not match .go as Code / IDE")
+
+    let smartInst = OutputMode.smartContextual.defaultSystemInstruction
+    if let decRange = smartInst.range(of: "\"decision\""),
+       let origRange = smartInst.range(of: "\"original_transcript\"") {
+        assertTrue(decRange.lowerBound < origRange.lowerBound, "TCK-902: decision key must precede original_transcript")
+    } else {
+        assertTrue(false, "Expected decision and original_transcript keys in smartContextual instruction")
+    }
+
+    let wpmRec = DictationRecord(
+        durationSeconds: 30.0,
+        activeMode: .short,
+        modelId: GeminiService.transcriptionModelId,
+        targetAppName: "Slack",
+        originalTranscript: "one two three four five six seven eight nine ten",
+        structuredOutput: "One two.",
+        latencyMs: 250
+    )
+    assertEqual(wpmRec.wordsPerMinute, 20, "TCK-902: WPM must be computed from spoken originalTranscript, not shortened variant")
+
+    // 3. SmartPromptBuilder .direct bypass & Line N preservation (TCK-903)
+    let directLiteral = "Line 1: configure port\n[DECISION: Keep]\nORIGINAL: keep this"
+    let directParsed = SmartPromptBuilder.parseResponse(rawText: directLiteral, appName: "Terminal", fallbackMode: .direct)
+    assertEqual(directParsed.structuredOutput, directLiteral, "TCK-903: Direct mode must bypass Branch 2 tag and Line stripping")
+
+    let userProseLines = "Line 1: Deploy build\nLine 2: Verify smoke test"
+    let proseParsed = SmartPromptBuilder.parseResponse(rawText: userProseLines, appName: "Notes", fallbackMode: .polish)
+    assertEqual(proseParsed.structuredOutput, userProseLines, "TCK-903: Polish mode must preserve user 'Line 1:' prose")
+
+    // 4. AppState zero-key Edge Proxy workflow + Indian English anchors (TCK-906)
+    try await withIsolatedAppState(geminiService: makeMockGeminiService()) { state, _, _ in
+        assertTrue(state.dictionaryTerms.contains("Hinglish"), "TCK-906: Default dictionary must include Hinglish anchor")
+        state.replaceApiKey()
+        MockGeminiURLProtocol.reset(contentType: "text/event-stream; charset=utf-8") { _ in
+            return (200, makeGeminiSSEData(
+                chunks: [(text: #"{"decision":"Standard Polish","original_transcript":"ship release notes","formatted_text":"Ship release notes."}"#, includeThought: false)],
+                promptTokens: 60,
+                candidateTokens: 15,
+                thoughtsTokens: 0
+            ))
+        }
+        state.selectedMode = .polish
+        state.quickComposeText = "ship release notes"
+        state.createCardFromQuickText()
+        await waitUntil { !state.isQuickTransforming }
+        assertEqual(state.history.first?.displayedText, "Ship release notes.", "TCK-906: Quick compose must work without local API key via Edge Proxy")
+
+        // 5. Re-styling preserves full targetAppContext (windowTitle + documentName + bundleId)
+        let richRecord = DictationRecord(
+            durationSeconds: 12.0,
+            activeMode: .smartContextual,
+            modelId: GeminiService.transcriptionModelId,
+            targetAppName: "Safari",
+            actionTag: "Notes",
+            targetBundleId: "com.apple.Safari",
+            targetAppCategory: "Notes / Docs",
+            windowTitle: "Q4 Architecture - Google Docs",
+            documentName: "https://docs.google.com/document/d/abc",
+            originalTranscript: "add caching layer",
+            structuredOutput: "Add a caching layer.",
+            latencyMs: 210
+        )
+        state.prependHistory(richRecord)
+        MockGeminiURLProtocol.reset(contentType: "text/event-stream; charset=utf-8") { _ in
+            return (200, makeGeminiSSEData(
+                chunks: [(text: #"{"decision":"Structured Notes","original_transcript":"add caching layer","formatted_text":"- Add caching layer"}"#, includeThought: false)],
+                promptTokens: 50,
+                candidateTokens: 14,
+                thoughtsTokens: 0
+            ))
+        }
+        state.selectOrGenerateVariant(for: richRecord.id, mode: .keyPoints)
+        await waitUntil { !state.isTransformingRecord(richRecord.id) }
+        let restyleReq = MockGeminiURLProtocol.recordedRequests().first
+        let restyleSystemPrompt = ((restyleReq?.bodyJSON?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+        assertTrue(restyleSystemPrompt.contains("Q4 Architecture - Google Docs"), "TCK-902: Re-style must preserve windowTitle in prompt context")
+    }
+
+    // 6. DictationRecord Codable backward compatibility & full metadata persistence (TCK-902)
+    let legacyJSON = #"{"id":"00000000-0000-0000-0000-000000000001","timestamp":0,"durationSeconds":4.0,"activeMode":"polish","modelId":"gemini-3.5-flash-lite","targetAppName":"Notes","originalTranscript":"test words","variants":{"polish":"Test words."},"isShowingOriginal":false,"latencyMs":120}"#
+    let decodedLegacy = try JSONDecoder().decode(DictationRecord.self, from: Data(legacyJSON.utf8))
+    assertEqual(decodedLegacy.targetBundleId, "")
+    assertEqual(decodedLegacy.actionTag, nil)
+
+    // 7. AccessibilityBridge multi-type PasteboardItemSnapshot roundtrip on isolated pasteboard (TCK-905)
+    let isolatedPB = NSPasteboard(name: NSPasteboard.Name("com.deepakganapathi.svaram.test.\(UUID().uuidString)"))
+    defer { isolatedPB.releaseGlobally() }
+    let pbItem = NSPasteboardItem()
+    let customData = Data([0xDE, 0xAD, 0xBE, 0xEF])
+    let rtfType = NSPasteboard.PasteboardType("com.svaram.test.custom")
+    pbItem.setString("rich text backup", forType: .string)
+    pbItem.setData(customData, forType: rtfType)
+    isolatedPB.clearContents()
+    isolatedPB.writeObjects([pbItem])
+    let snapshot = AccessibilityBridge.capturePasteboardSnapshot(from: isolatedPB)
+    isolatedPB.clearContents()
+    isolatedPB.setString("temporary dictated paste", forType: .string)
+    AccessibilityBridge.restorePasteboardSnapshot(snapshot, to: isolatedPB)
+    assertEqual(isolatedPB.string(forType: .string), "rich text backup")
+    assertEqual(isolatedPB.data(forType: rtfType), customData)
+
+    // 8. AudioCaptureService idle device disconnect & VAD quiet speech tolerance (TCK-904)
+    let audioSvc = AudioCaptureService(checkPermissions: false)
+    var interruptedCount = 0
+    audioSvc.onRecordingInterrupted = { interruptedCount += 1 }
+    audioSvc.handleDeviceDisconnected(nil)
+    assertEqual(interruptedCount, 0, "Disconnect when not recording must not fire spurious interruption callback")
+}
+print("  ✓ Pipeline hardening, context routing, Direct bypass & zero-key AppState verified.")
+
+print("\n🎉 All 58 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
+
 
 
 

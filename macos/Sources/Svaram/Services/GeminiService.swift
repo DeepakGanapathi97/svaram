@@ -70,6 +70,18 @@ public actor GeminiService {
         "propertyOrdering": ["decision", "original_transcript", "formatted_text"]
     ]
 
+    public static let defaultBackendBaseURL = URL(string: "https://svaram-admin-console.vercel.app/api/v1/gemini")!
+    public static var backendBaseURL: URL {
+        if let envUrl = ProcessInfo.processInfo.environment["SVARAM_BACKEND_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !envUrl.isEmpty {
+            let clean = envUrl.hasSuffix("/") ? String(envUrl.dropLast()) : envUrl
+            if let url = URL(string: clean) {
+                return url
+            }
+        }
+        return defaultBackendBaseURL
+    }
+
     private let session: URLSession
 
     public init(session: URLSession? = nil) {
@@ -88,12 +100,22 @@ public actor GeminiService {
     }
 
     /// Pre-warms the HTTP/2 TLS socket connection while the user is actively speaking for zero DNS/TLS connection latency.
-    public func prewarmConnection(apiKey: String) {
+    public func prewarmConnection(apiKey: String = "") {
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1") else { return }
-        var request = URLRequest(url: url)
+        let url: URL
+        var request: URLRequest
+        if !trimmed.isEmpty {
+            guard let directUrl = URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1") else { return }
+            url = directUrl
+            request = URLRequest(url: url)
+            request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
+        } else {
+            guard let proxyUrl = URL(string: "\(Self.backendBaseURL.absoluteString)/models?pageSize=1") else { return }
+            url = proxyUrl
+            request = URLRequest(url: url)
+            request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
+        }
         request.httpMethod = "HEAD"
-        request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
         session.dataTask(with: request).resume()
     }
 
@@ -132,11 +154,43 @@ public actor GeminiService {
         return names
     }
 
+    /// Verifies connectivity to the Vercel backend proxy and remote models without requiring a local key.
+    public func verifyBackendConnectivity() async throws -> [String] {
+        let url = URL(string: "\(Self.backendBaseURL.absoluteString)/models?pageSize=100")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw GeminiServiceError.apiError(0, "Invalid network response")
+        }
+
+        if !(200...299).contains(http.statusCode) {
+            let errText = extractErrorMessage(from: data) ?? "Backend proxy error"
+            throw GeminiServiceError.apiError(http.statusCode, errText)
+        }
+
+        struct ModelsResponse: Decodable {
+            struct ModelEntry: Decodable {
+                let name: String
+            }
+            let models: [ModelEntry]?
+        }
+
+        let decoded = try? JSONDecoder().decode(ModelsResponse.self, from: data)
+        let names = (decoded?.models ?? []).map { entry in
+            entry.name.replacingOccurrences(of: "models/", with: "")
+        }.filter { $0.contains("flash") || $0.contains("gemini") }
+
+        return names.isEmpty ? ["gemini-3.5-flash-lite"] : names
+    }
+
     // MARK: - Process Voice Audio (Single-Pass Pipeline)
     /// Backward-compatible entry point for uncompressed 16 kHz PCM WAV buffers.
     public func processAudio(
         wavData: Data,
-        apiKey: String,
+        apiKey: String = "",
         modelId: String = defaultModelId,
         mode: OutputMode,
         skipPolishing: Bool = false,
@@ -169,7 +223,7 @@ public actor GeminiService {
         audioData: Data,
         mimeType: String = "audio/wav",
         audioDurationSeconds: Double? = nil,
-        apiKey: String,
+        apiKey: String = "",
         modelId: String = defaultModelId,
         mode: OutputMode,
         skipPolishing: Bool = false,
@@ -181,9 +235,6 @@ public actor GeminiService {
         onStatusUpdate: ((String) -> Void)? = nil
     ) async throws -> (originalTranscript: String, structuredOutput: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedKey.isEmpty else {
-            throw GeminiServiceError.missingApiKey
-        }
         let normalizedMime = mimeType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "audio/wav" : mimeType.trimmingCharacters(in: .whitespacesAndNewlines)
         let minByteCount = (normalizedMime == "audio/wav") ? 1024 : 64
         guard audioData.count > minByteCount else {
@@ -230,6 +281,7 @@ public actor GeminiService {
             userText: userInstruction,
             responseMimeType: isSmartOrStyled ? "application/json" : nil,
             responseSchema: isSmartOrStyled ? Self.envelopeResponseSchema : nil,
+            temperature: isSmartOrStyled ? 0.2 : 0.0,
             disableThinking: true,
             onStreamDecision: isSmartOrStyled ? { tag in
                 onStatusUpdate?("\(appName) • \(tag)")
@@ -262,7 +314,7 @@ public actor GeminiService {
     // MARK: - Smart Contextual Polishing for Existing Text (History Re-styling)
     public func smartTransformText(
         sourceText: String,
-        apiKey: String,
+        apiKey: String = "",
         modelId: String = defaultModelId,
         appContext: ActiveAppContext,
         dictionaryTerms: [String],
@@ -270,9 +322,6 @@ public actor GeminiService {
         enableDynamicPersona: Bool = true
     ) async throws -> (transformedText: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedKey.isEmpty else {
-            throw GeminiServiceError.missingApiKey
-        }
 
         let appName = appContext.appName.isEmpty ? "Active App" : appContext.appName
         let systemInstruction = SmartPromptBuilder.buildSystemInstruction(
@@ -304,6 +353,7 @@ public actor GeminiService {
             userText: wrappedSource,
             responseMimeType: "application/json",
             responseSchema: Self.envelopeResponseSchema,
+            temperature: 0.2,
             disableThinking: true
         )
 
@@ -437,7 +487,7 @@ public actor GeminiService {
     // MARK: - Transform Existing Text (Named Style Presets)
     public func transformText(
         sourceText: String,
-        apiKey: String,
+        apiKey: String = "",
         modelId: String = defaultModelId,
         targetMode: OutputMode,
         customSystemInstruction: String = "",
@@ -451,9 +501,6 @@ public actor GeminiService {
         }
 
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedKey.isEmpty else {
-            throw GeminiServiceError.missingApiKey
-        }
 
         let systemInstruction = Self.buildTextTransformSystemInstruction(
             targetMode: targetMode,
@@ -482,6 +529,7 @@ public actor GeminiService {
             systemInstruction: systemInstruction,
             base64Audio: nil,
             userText: prompt,
+            temperature: targetMode == .direct ? 0.0 : 0.2,
             disableThinking: true
         )
 
@@ -508,16 +556,29 @@ public actor GeminiService {
         userText: String,
         responseMimeType: String? = nil,
         responseSchema: [String: Any]? = nil,
+        temperature: Double? = nil,
         disableThinking: Bool = false,
         onStreamDecision: ((String) -> Void)? = nil
     ) async throws -> (text: String, usage: GeminiUsageMetadata?) {
         let encodedModel = modelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? modelId
-        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):streamGenerateContent?alt=sse")!
-        var request = URLRequest(url: url)
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let url: URL
+        var request: URLRequest
+
+        if !trimmedKey.isEmpty {
+            // Retained BYOK code path: Direct Google endpoint with client key
+            url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):streamGenerateContent?alt=sse")!
+            request = URLRequest(url: url)
+            request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
+        } else {
+            // Phase 1 Default: Centralized Vercel proxy injecting server-side GEMINI_API_KEY
+            url = URL(string: "\(Self.backendBaseURL.absoluteString)/models/\(encodedModel):streamGenerateContent?alt=sse")!
+            request = URLRequest(url: url)
+            request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
+        }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
 
         var userParts: [[String: Any]] = []
         if let audioB64 = base64Audio {
@@ -533,6 +594,9 @@ public actor GeminiService {
         var genConfig: [String: Any] = [
             "maxOutputTokens": Self.defaultMaxOutputTokens
         ]
+        if let temperature = temperature {
+            genConfig["temperature"] = temperature
+        }
         if let mime = responseMimeType {
             genConfig["responseMimeType"] = mime
         }
@@ -637,6 +701,7 @@ public actor GeminiService {
                     userText: userText,
                     responseMimeType: responseMimeType,
                     responseSchema: mentionsSchema ? nil : responseSchema,
+                    temperature: temperature,
                     disableThinking: mentionsThinking ? false : disableThinking,
                     onStreamDecision: onStreamDecision
                 )
@@ -748,15 +813,47 @@ public actor GeminiService {
         return nil
     }
 
+    private static let keyQuerySecretRegex = try? NSRegularExpression(
+        pattern: "([?&]key=)[^&\\s\"']+",
+        options: [.caseInsensitive]
+    )
+    private static let googleApiKeyRegex = try? NSRegularExpression(
+        pattern: "AIza[0-9A-Za-z\\-_]{8,}",
+        options: []
+    )
+
+    nonisolated public static func redactSecrets(_ raw: String) -> String {
+        var result = raw
+        if let regex = keyQuerySecretRegex {
+            let ns = result as NSString
+            result = regex.stringByReplacingMatches(
+                in: result,
+                options: [],
+                range: NSRange(location: 0, length: ns.length),
+                withTemplate: "$1[REDACTED]"
+            )
+        }
+        if let regex = googleApiKeyRegex {
+            let ns = result as NSString
+            result = regex.stringByReplacingMatches(
+                in: result,
+                options: [],
+                range: NSRange(location: 0, length: ns.length),
+                withTemplate: "[REDACTED_API_KEY]"
+            )
+        }
+        return result
+    }
+
     private func extractErrorMessage(from data: Data) -> String? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return String(data: data, encoding: .utf8)
+            return String(data: data, encoding: .utf8).map { Self.redactSecrets($0) }
         }
         if let err = json["error"] as? [String: Any], let msg = err["message"] as? String {
-            return msg
+            return Self.redactSecrets(msg)
         }
         if let msg = json["message"] as? String {
-            return msg
+            return Self.redactSecrets(msg)
         }
         return nil
     }

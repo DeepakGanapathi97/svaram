@@ -41,10 +41,15 @@ public final class AudioCaptureService: NSObject, ObservableObject {
     private var totalSpeechFrames: Int = 0
     private var maxPeakPower: Float = -160.0
     private var maxAveragePower: Float = -160.0
+    private lazy var cachedStartSound: NSSound? = NSSound(named: "Tink")
+    private lazy var cachedCompletionSound: NSSound? = NSSound(named: "Tink")
+    private lazy var cachedAbortSound: NSSound? = NSSound(named: "Pop")
+    nonisolated(unsafe) private var disconnectObserver: NSObjectProtocol?
 
     public override init() {
         super.init()
         refreshPermissionStatus()
+        installDeviceDisconnectObserver()
     }
 
     public init(checkPermissions: Bool) {
@@ -52,6 +57,35 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         if checkPermissions {
             refreshPermissionStatus()
         }
+        installDeviceDisconnectObserver()
+    }
+
+    deinit {
+        if let observer = disconnectObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    private func installDeviceDisconnectObserver() {
+        disconnectObserver = NotificationCenter.default.addObserver(
+            forName: AVCaptureDevice.wasDisconnectedNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let device = notification.object as? AVCaptureDevice
+            Task { @MainActor [weak self] in
+                self?.handleDeviceDisconnected(device)
+            }
+        }
+    }
+
+    public func handleDeviceDisconnected(_ device: AVCaptureDevice? = nil) {
+        if let device, !device.hasMediaType(.audio) {
+            return
+        }
+        guard isRecording else { return }
+        cancelRecording(playAbortSound: false)
+        onRecordingInterrupted?()
     }
 
     public func refreshPermissionStatus() {
@@ -71,15 +105,24 @@ public final class AudioCaptureService: NSObject, ObservableObject {
     }
 
     public func playStartSound() {
-        NSSound(named: "Tink")?.play()
+        let sound = cachedStartSound ?? NSSound(named: "Tink")
+        sound?.volume = 0.45
+        sound?.stop()
+        sound?.play()
     }
 
     public func playCompletionSound() {
-        NSSound(named: "Tink")?.play()
+        let sound = cachedCompletionSound ?? NSSound(named: "Tink")
+        sound?.volume = 0.65
+        sound?.stop()
+        sound?.play()
     }
 
     public func playAbortSound() {
-        NSSound(named: "Pop")?.play()
+        let sound = cachedAbortSound ?? NSSound(named: "Pop")
+        sound?.volume = 0.65
+        sound?.stop()
+        sound?.play()
     }
 
     public func startRecording() throws {
@@ -101,7 +144,20 @@ public final class AudioCaptureService: NSObject, ObservableObject {
 
         let recorder = try AVAudioRecorder(url: fileURL, settings: settings)
         recorder.isMeteringEnabled = true
-        guard recorder.prepareToRecord(), recorder.record() else {
+        guard recorder.prepareToRecord() else {
+            try? FileManager.default.removeItem(at: fileURL)
+            self.currentFileURL = nil
+            throw NSError(
+                domain: "AudioCaptureService",
+                code: -1,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to prepare microphone capture. Check Microphone permissions in System Settings."]
+            )
+        }
+
+        // Play start chime before activating recorder so start cue does not lead PCM capture
+        playStartSound()
+
+        guard recorder.record() else {
             try? FileManager.default.removeItem(at: fileURL)
             self.currentFileURL = nil
             throw NSError(
@@ -120,8 +176,6 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         self.totalSpeechFrames = 0
         self.maxPeakPower = -160.0
         self.maxAveragePower = -160.0
-
-        playStartSound()
 
         self.meterTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -540,8 +594,10 @@ public final class AudioCaptureService: NSObject, ObservableObject {
         if peakPower > maxPeakPower { maxPeakPower = peakPower }
 
         // Speech detection heuristics:
-        // Ambient room noise is typically < -42 dB avgPower. Human speech reliably exceeds -36 dB avg or -24 dB peak.
-        let isVoiced = avgPower > -36.0 || peakPower > -24.0
+        // Skip first ~220ms start-chime transient so speaker bleed never falsely trips speech detection.
+        // Calibrated at -42 dB avg / -28 dB peak so softer voices & distant built-in mics register cleanly.
+        let pastChimeTransient = recordingDuration >= 0.22
+        let isVoiced = pastChimeTransient && (avgPower > -42.0 || peakPower > -28.0)
         if isVoiced {
             consecutiveSpeechFrames += 1
             if consecutiveSpeechFrames >= 3 {

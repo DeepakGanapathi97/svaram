@@ -172,14 +172,60 @@ public final class AccessibilityBridge: ObservableObject {
         }
     }
 
-    private var isTextFieldFocusedInSvaram: Bool {
+    public struct PasteboardItemSnapshot: Sendable, Equatable {
+        public let typesData: [NSPasteboard.PasteboardType: Data]
+        public init(typesData: [NSPasteboard.PasteboardType: Data]) {
+            self.typesData = typesData
+        }
+    }
+
+    public var isTextFieldFocusedInSvaram: Bool {
         guard NSApp?.isActive == true, let keyWindow = NSApp?.keyWindow else { return false }
         return keyWindow.firstResponder is NSTextView
     }
 
+    nonisolated private static func applyAXTimeout(_ element: AXUIElement, seconds: Float = 0.25) {
+        AXUIElementSetMessagingTimeout(element, seconds)
+    }
+
     @inline(__always)
     private func applyAXTimeout(_ element: AXUIElement, seconds: Float = 0.25) {
-        AXUIElementSetMessagingTimeout(element, seconds)
+        Self.applyAXTimeout(element, seconds: seconds)
+    }
+
+    nonisolated public static func capturePasteboardSnapshot(from pasteboard: NSPasteboard) -> [PasteboardItemSnapshot] {
+        guard let items = pasteboard.pasteboardItems else { return [] }
+        return items.compactMap { item in
+            var map: [NSPasteboard.PasteboardType: Data] = [:]
+            for pbType in item.types {
+                if let data = item.data(forType: pbType) {
+                    map[pbType] = data
+                }
+            }
+            return map.isEmpty ? nil : PasteboardItemSnapshot(typesData: map)
+        }
+    }
+
+    nonisolated public static func restorePasteboardSnapshot(
+        _ snapshot: [PasteboardItemSnapshot],
+        to pasteboard: NSPasteboard
+    ) {
+        guard !snapshot.isEmpty else { return }
+        pasteboard.clearContents()
+        let items: [NSPasteboardItem] = snapshot.map { entry in
+            let item = NSPasteboardItem()
+            for (pbType, data) in entry.typesData {
+                item.setData(data, forType: pbType)
+            }
+            return item
+        }
+        pasteboard.writeObjects(items)
+    }
+
+    public func writeTextToClipboard(_ text: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
     }
 
     // MARK: - Pure Context Sanitization & Extraction Helpers (Testable without AX permissions)
@@ -281,7 +327,10 @@ public final class AccessibilityBridge: ObservableObject {
         }
     }
 
-    private func extractFocusedWindowMetadata(appElement: AXUIElement, focusedElement: AXUIElement?) -> (title: String, document: String) {
+    nonisolated private static func extractFocusedWindowMetadata(
+        appElement: AXUIElement,
+        focusedElement: AXUIElement?
+    ) -> (title: String, document: String) {
         var windowEl: AXUIElement?
         var winRef: CFTypeRef?
 
@@ -305,7 +354,7 @@ public final class AccessibilityBridge: ObservableObject {
         }
 
         guard let win = windowEl else { return ("", "") }
-        applyAXTimeout(win)
+        Self.applyAXTimeout(win)
 
         var titleRef: CFTypeRef?
         var rawTitle: String? = nil
@@ -329,12 +378,188 @@ public final class AccessibilityBridge: ObservableObject {
         )
     }
 
+    private struct AXCapturePayload: @unchecked Sendable {
+        let focusedElement: AXUIElement?
+        let windowTitle: String
+        let documentName: String
+        let selectedText: String
+        let surroundingText: String
+        let isSecureField: Bool
+    }
+
+    nonisolated private static func performAXCapture(pid: pid_t) -> AXCapturePayload {
+        let appElement = AXUIElementCreateApplication(pid)
+        Self.applyAXTimeout(appElement)
+        // Enable AXManualAccessibility for Electron / Chromium apps (VS Code, Cursor, Chrome)
+        AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        // Brief settle on background worker thread so newly-enabled Chromium AX trees populate
+        Thread.sleep(forTimeInterval: 0.015)
+
+        var focusedElement: AXUIElement?
+
+        let systemWide = AXUIElementCreateSystemWide()
+        Self.applyAXTimeout(systemWide)
+        var sysFocusedValue: CFTypeRef?
+        if AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &sysFocusedValue) == .success,
+           let sysObj = sysFocusedValue {
+            let candidate = sysObj as! AXUIElement
+            Self.applyAXTimeout(candidate)
+            var elemPID: pid_t = 0
+            if AXUIElementGetPid(candidate, &elemPID) == .success, elemPID == pid {
+                focusedElement = candidate
+            }
+        }
+
+        if focusedElement == nil {
+            var appFocusedValue: CFTypeRef?
+            if AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &appFocusedValue) == .success,
+               let appObj = appFocusedValue {
+                let candidate = (appObj as! AXUIElement)
+                Self.applyAXTimeout(candidate)
+                focusedElement = candidate
+            }
+        }
+
+        let windowMeta = Self.extractFocusedWindowMetadata(appElement: appElement, focusedElement: focusedElement)
+        var selectedText = ""
+        var surroundingText = ""
+        var isSecureField = false
+
+        if let focusedEl = focusedElement {
+            Self.applyAXTimeout(focusedEl)
+
+            var subroleRef: CFTypeRef?
+            AXUIElementCopyAttributeValue(focusedEl, kAXSubroleAttribute as CFString, &subroleRef)
+            var roleRef: CFTypeRef?
+            AXUIElementCopyAttributeValue(focusedEl, kAXRoleAttribute as CFString, &roleRef)
+            isSecureField = Self.isSecureSubrole(subroleRef as? String, role: roleRef as? String)
+
+            if !isSecureField {
+                var selRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(focusedEl, kAXSelectedTextAttribute as CFString, &selRef) == .success,
+                   let selStr = selRef as? String {
+                    selectedText = Self.capSelectedText(selStr)
+                }
+
+                var selectedLocationUTF16: Int? = nil
+                var selectedLengthUTF16: Int? = nil
+                var rangeRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(focusedEl, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
+                   let rangeObj = rangeRef,
+                   CFGetTypeID(rangeObj) == AXValueGetTypeID() {
+                    var cfRange = CFRange(location: 0, length: 0)
+                    if AXValueGetValue(rangeObj as! AXValue, .cfRange, &cfRange), cfRange.location >= 0 {
+                        selectedLocationUTF16 = cfRange.location
+                        selectedLengthUTF16 = max(0, cfRange.length)
+                    }
+                }
+
+                var valRef: CFTypeRef?
+                if AXUIElementCopyAttributeValue(focusedEl, kAXValueAttribute as CFString, &valRef) == .success,
+                   let valStr = valRef as? String {
+                    surroundingText = Self.extractBalancedSurroundingText(
+                        valStr,
+                        selectedLocationUTF16: selectedLocationUTF16,
+                        selectedLengthUTF16: selectedLengthUTF16
+                    )
+                }
+            }
+        }
+
+        return AXCapturePayload(
+            focusedElement: focusedElement,
+            windowTitle: windowMeta.title,
+            documentName: windowMeta.document,
+            selectedText: selectedText,
+            surroundingText: surroundingText,
+            isSecureField: isSecureField
+        )
+    }
+
     // MARK: - Store Focused App & Element
     public func captureContext() -> ActiveAppContext {
         refreshTrustStatus()
         savedFocusedElement = nil
         savedTargetPID = 0
 
+        let target = resolveFrontmostTargetApp()
+        savedTargetPID = target.pid
+        let category = ActiveAppContext.categorize(bundleId: target.bundleId, appName: target.appName)
+
+        let context = ActiveAppContext(
+            appName: target.appName,
+            bundleId: target.bundleId,
+            category: category,
+            processIdentifier: target.pid
+        )
+        if !isIgnoredTarget(bundleId: target.bundleId, appName: target.appName, pid: target.pid) {
+            self.lastTargetApp = context
+        }
+        return context
+    }
+
+    /// Captures full AX window, document, selection, and surrounding cursor buffer off MainActor with a bounded timeout budget.
+    public func captureContextAsync(budgetMs: Int = 180) async -> ActiveAppContext {
+        refreshTrustStatus()
+        savedFocusedElement = nil
+
+        let target = resolveFrontmostTargetApp()
+        savedTargetPID = target.pid
+        let category = ActiveAppContext.categorize(bundleId: target.bundleId, appName: target.appName)
+
+        guard isAccessibilityTrusted && target.pid > 0 else {
+            let baseline = ActiveAppContext(
+                appName: target.appName,
+                bundleId: target.bundleId,
+                category: category,
+                processIdentifier: target.pid
+            )
+            if !isIgnoredTarget(bundleId: target.bundleId, appName: target.appName, pid: target.pid) {
+                self.lastTargetApp = baseline
+            }
+            return baseline
+        }
+
+        let targetPID = target.pid
+        let payload: AXCapturePayload? = await withTaskGroup(of: AXCapturePayload?.self) { group in
+            group.addTask {
+                await Task.detached(priority: .userInitiated) {
+                    Self.performAXCapture(pid: targetPID)
+                }.value
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(max(50, budgetMs)) * 1_000_000)
+                return nil
+            }
+            if let first = await group.next() {
+                group.cancelAll()
+                return first
+            }
+            return nil
+        }
+
+        if let element = payload?.focusedElement {
+            self.savedFocusedElement = element
+        }
+
+        let context = ActiveAppContext(
+            appName: target.appName,
+            bundleId: target.bundleId,
+            category: category,
+            windowTitle: payload?.windowTitle ?? "",
+            documentName: payload?.documentName ?? "",
+            selectedText: payload?.selectedText ?? "",
+            surroundingText: payload?.surroundingText ?? "",
+            isSecureField: payload?.isSecureField ?? false,
+            processIdentifier: target.pid
+        )
+        if !isIgnoredTarget(bundleId: target.bundleId, appName: target.appName, pid: target.pid) {
+            self.lastTargetApp = context
+        }
+        return context
+    }
+
+    private func resolveFrontmostTargetApp() -> (appName: String, bundleId: String, pid: pid_t) {
         let myPID = ProcessInfo.processInfo.processIdentifier
         var targetApp = NSWorkspace.shared.frontmostApplication
 
@@ -350,113 +575,11 @@ public final class AccessibilityBridge: ObservableObject {
             }
         }
 
-        let appName = targetApp?.localizedName ?? lastTargetApp.appName
-        let bundleId = targetApp?.bundleIdentifier ?? lastTargetApp.bundleId
-        let pid = targetApp?.processIdentifier ?? lastTargetApp.processIdentifier
-        let category = ActiveAppContext.categorize(bundleId: bundleId, appName: appName)
-        self.savedTargetPID = pid
-
-        var windowTitle = ""
-        var documentName = ""
-        var selectedText = ""
-        var surroundingText = ""
-        var isSecureField = false
-
-        if isAccessibilityTrusted && pid > 0 {
-            let appElement = AXUIElementCreateApplication(pid)
-            applyAXTimeout(appElement)
-            // Enable AXManualAccessibility for Electron / Chromium apps (Antigravity, VS Code, Cursor, Chrome)
-            AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-
-            var focusedElement: AXUIElement?
-
-            // 1. Try system-wide focused element first
-            let systemWide = AXUIElementCreateSystemWide()
-            applyAXTimeout(systemWide)
-            var sysFocusedValue: CFTypeRef?
-            if AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &sysFocusedValue) == .success,
-               let sysObj = sysFocusedValue {
-                let candidate = sysObj as! AXUIElement
-                applyAXTimeout(candidate)
-                var elemPID: pid_t = 0
-                if AXUIElementGetPid(candidate, &elemPID) == .success, elemPID == pid {
-                    focusedElement = candidate
-                }
-            }
-
-            // 2. Fallback to application-level kAXFocusedUIElementAttribute
-            if focusedElement == nil {
-                var appFocusedValue: CFTypeRef?
-                if AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &appFocusedValue) == .success,
-                   let appObj = appFocusedValue {
-                    let candidate = (appObj as! AXUIElement)
-                    applyAXTimeout(candidate)
-                    focusedElement = candidate
-                }
-            }
-
-            let windowMeta = extractFocusedWindowMetadata(appElement: appElement, focusedElement: focusedElement)
-            windowTitle = windowMeta.title
-            documentName = windowMeta.document
-
-            if let focusedEl = focusedElement {
-                applyAXTimeout(focusedEl)
-                self.savedFocusedElement = focusedEl
-
-                var subroleRef: CFTypeRef?
-                AXUIElementCopyAttributeValue(focusedEl, kAXSubroleAttribute as CFString, &subroleRef)
-                var roleRef: CFTypeRef?
-                AXUIElementCopyAttributeValue(focusedEl, kAXRoleAttribute as CFString, &roleRef)
-                isSecureField = Self.isSecureSubrole(subroleRef as? String, role: roleRef as? String)
-
-                if !isSecureField {
-                    var selRef: CFTypeRef?
-                    if AXUIElementCopyAttributeValue(focusedEl, kAXSelectedTextAttribute as CFString, &selRef) == .success,
-                       let selStr = selRef as? String {
-                        selectedText = Self.capSelectedText(selStr)
-                    }
-
-                    var selectedLocationUTF16: Int? = nil
-                    var selectedLengthUTF16: Int? = nil
-                    var rangeRef: CFTypeRef?
-                    if AXUIElementCopyAttributeValue(focusedEl, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
-                       let rangeObj = rangeRef,
-                       CFGetTypeID(rangeObj) == AXValueGetTypeID() {
-                        var cfRange = CFRange(location: 0, length: 0)
-                        if AXValueGetValue(rangeObj as! AXValue, .cfRange, &cfRange), cfRange.location >= 0 {
-                            selectedLocationUTF16 = cfRange.location
-                            selectedLengthUTF16 = max(0, cfRange.length)
-                        }
-                    }
-
-                    var valRef: CFTypeRef?
-                    if AXUIElementCopyAttributeValue(focusedEl, kAXValueAttribute as CFString, &valRef) == .success,
-                       let valStr = valRef as? String {
-                        surroundingText = Self.extractBalancedSurroundingText(
-                            valStr,
-                            selectedLocationUTF16: selectedLocationUTF16,
-                            selectedLengthUTF16: selectedLengthUTF16
-                        )
-                    }
-                }
-            }
-        }
-
-        let context = ActiveAppContext(
-            appName: appName,
-            bundleId: bundleId,
-            category: category,
-            windowTitle: windowTitle,
-            documentName: documentName,
-            selectedText: selectedText,
-            surroundingText: surroundingText,
-            isSecureField: isSecureField,
-            processIdentifier: pid
+        return (
+            appName: targetApp?.localizedName ?? lastTargetApp.appName,
+            bundleId: targetApp?.bundleIdentifier ?? lastTargetApp.bundleId,
+            pid: targetApp?.processIdentifier ?? lastTargetApp.processIdentifier
         )
-        if !isIgnoredTarget(bundleId: bundleId, appName: appName, pid: pid) {
-            self.lastTargetApp = context
-        }
-        return context
     }
 
     // MARK: - Detect Virtual KeyCode for 'v' (Cached & recomputed on keyboard input source change)
@@ -536,7 +659,7 @@ public final class AccessibilityBridge: ObservableObject {
         refreshTrustStatus()
 
         let pasteboard = NSPasteboard.general
-        let previousClipboard = pasteboard.string(forType: .string)
+        let previousSnapshot = Self.capturePasteboardSnapshot(from: pasteboard)
         let previousChangeCount = pasteboard.changeCount
 
         // 1. Write structured text to NSPasteboard.general and verify changeCount immediately
@@ -560,7 +683,7 @@ public final class AccessibilityBridge: ObservableObject {
             lastPasteDiagnostic = "Pasted into Svaram text field"
             scheduleClipboardRestoreIfNeeded(
                 restoreClipboard: restoreClipboard,
-                previousClipboard: previousClipboard,
+                previousSnapshot: previousSnapshot,
                 writtenChangeCount: writtenChangeCount
             )
             return true
@@ -687,7 +810,7 @@ public final class AccessibilityBridge: ObservableObject {
         // 7. Restore clipboard asynchronously after 500ms if enabled so UI completion returns immediately
         scheduleClipboardRestoreIfNeeded(
             restoreClipboard: restoreClipboard,
-            previousClipboard: previousClipboard,
+            previousSnapshot: previousSnapshot,
             writtenChangeCount: writtenChangeCount
         )
 
@@ -696,17 +819,16 @@ public final class AccessibilityBridge: ObservableObject {
 
     private func scheduleClipboardRestoreIfNeeded(
         restoreClipboard: Bool,
-        previousClipboard: String?,
+        previousSnapshot: [PasteboardItemSnapshot],
         writtenChangeCount: Int
     ) {
-        guard restoreClipboard, let prev = previousClipboard else { return }
+        guard restoreClipboard, !previousSnapshot.isEmpty else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 500_000_000)
             let pb = NSPasteboard.general
             // Only restore if the user has not subsequently copied something else
             guard pb.changeCount == writtenChangeCount else { return }
-            pb.clearContents()
-            pb.setString(prev, forType: .string)
+            Self.restorePasteboardSnapshot(previousSnapshot, to: pb)
         }
     }
 }

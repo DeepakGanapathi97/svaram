@@ -43,7 +43,7 @@ public final class StatusPillWindowController {
     }
 
     private func setupPanel() {
-        let width: CGFloat = 360
+        let width: CGFloat = 400
         let height: CGFloat = 72
         let rect = NSRect(x: 0, y: 0, width: width, height: height)
 
@@ -79,7 +79,7 @@ public final class StatusPillWindowController {
 
     public func reposition() {
         guard let panel = panel else { return }
-        positionAtBottomCenter(panel: panel, width: 360, height: 72)
+        positionAtBottomCenter(panel: panel, width: 400, height: 72)
     }
 
     private func positionAtBottomCenter(panel: NSPanel, width: CGFloat, height: CGFloat) {
@@ -115,7 +115,7 @@ public struct StatusPillView: View {
                     .padding(.vertical, 8)
                     .background(
                         Capsule()
-                            .fill(Color(red: 0.08, green: 0.08, blue: 0.09).opacity(0.96))
+                            .fill(SvaramTheme.pillBg)
                             .background(
                                 Capsule()
                                     .fill(.ultraThinMaterial)
@@ -143,7 +143,7 @@ public struct StatusPillView: View {
             )
         case .listeningPTT, .listeningLocked:
             return LinearGradient(
-                colors: [Color.white.opacity(0.26), Color.white.opacity(0.08)],
+                colors: [SvaramTheme.accentAmber.opacity(0.45), Color.white.opacity(0.10)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -155,13 +155,15 @@ public struct StatusPillView: View {
             )
         case .completed:
             return LinearGradient(
-                colors: [Color(red: 0.22, green: 0.82, blue: 0.44).opacity(0.75), Color.white.opacity(0.12)],
+                colors: [SvaramTheme.statusSuccess.opacity(0.75), Color.white.opacity(0.12)],
                 startPoint: .leading,
                 endPoint: .trailing
             )
-        case .error:
+        case .error(let msg):
+            let isNoSpeech = msg.contains("Didn't catch") || msg.contains("No speech")
+            let tint = isNoSpeech ? SvaramTheme.statusWarning : SvaramTheme.statusError
             return LinearGradient(
-                colors: [Color(red: 1.0, green: 0.35, blue: 0.25).opacity(0.8), Color.white.opacity(0.12)],
+                colors: [tint.opacity(0.8), Color.white.opacity(0.12)],
                 startPoint: .leading,
                 endPoint: .trailing
             )
@@ -180,38 +182,42 @@ public struct StatusPillView: View {
         case .processing(let msg):
             HStack(spacing: 8) {
                 Text(cleanPreciseData(msg.isEmpty ? appState.selectedMode.processingStatusText : msg))
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(SvaramTheme.fontSans(size: 13, weight: .semibold))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 closeButton
             }
 
         case .completed(let msg):
             HStack(spacing: 8) {
-                let isNoSpeech = msg.contains("No speech") || msg.contains("Too short")
+                let isNoSpeech = msg.contains("No speech") || msg.contains("Too short") || msg.contains("Didn't catch")
                 Image(systemName: isNoSpeech ? "waveform.badge.exclamationmark" : "checkmark.circle.fill")
-                    .foregroundStyle(isNoSpeech ? Color(red: 0.92, green: 0.68, blue: 0.32) : Color(red: 0.22, green: 0.82, blue: 0.44))
+                    .foregroundStyle(isNoSpeech ? SvaramTheme.statusWarning : SvaramTheme.statusSuccess)
                     .font(.system(size: 15))
 
                 Text(cleanPreciseData(msg.isEmpty ? appState.selectedMode.completedStatusText : msg))
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(SvaramTheme.fontSans(size: 13, weight: .semibold))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 closeButton
             }
 
         case .error(let msg):
+            let isNoSpeech = msg.contains("Didn't catch") || msg.contains("No speech")
             HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(Color(red: 1.0, green: 0.38, blue: 0.28))
+                Image(systemName: isNoSpeech ? "waveform.badge.exclamationmark" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(isNoSpeech ? SvaramTheme.statusWarning : SvaramTheme.statusError)
                     .font(.system(size: 15))
 
-                Text(cleanPreciseData(msg.isEmpty ? "Set Gemini API Key" : msg))
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                Text(cleanPreciseData(msg.isEmpty ? "Couldn't finish" : msg))
+                    .font(SvaramTheme.fontSans(size: 13, weight: .semibold))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 closeButton
             }
@@ -248,11 +254,11 @@ public struct StatusPillView: View {
             .buttonStyle(.plain)
             .help("Finish speaking and paste")
 
-            // Center: Live Audio Waveform Bars (Crisp Pure White)
+            // Center: 14 Live Audio Waveform Bars (center Resonant Amber bar per UDS)
             HStack(alignment: .center, spacing: 2.5) {
-                ForEach(Array(audioService.waveformLevels.enumerated()), id: \.offset) { _, level in
+                ForEach(Array(audioService.waveformLevels.prefix(14).enumerated()), id: \.offset) { idx, level in
                     RoundedRectangle(cornerRadius: 1.5)
-                        .fill(Color.white)
+                        .fill(idx == 6 || idx == 7 ? SvaramTheme.accentAmber : Color.white.opacity(0.92))
                         .frame(width: 3, height: max(4, level * 20))
                         .animation(.linear(duration: 0.04), value: level)
                 }
