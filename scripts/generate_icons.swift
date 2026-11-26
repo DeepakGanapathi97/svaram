@@ -304,16 +304,7 @@ if let data = pngData(from: master1024, pixelSize: 1024) {
     try data.write(to: URL(fileURLWithPath: "\(root)/assets/icons/svara-icon-1024.png"))
 }
 
-// 2. Create Windows multi-resolution Svaram.ico
-let winAssetsDir = "\(root)/windows/Svaram.Windows/Assets"
-let sharedWinIconDir = "\(root)/assets/icons/windows"
-try? fm.createDirectory(atPath: winAssetsDir, withIntermediateDirectories: true)
-try? fm.createDirectory(atPath: sharedWinIconDir, withIntermediateDirectories: true)
-let icoData = createIcoData(sizes: [16, 24, 32, 48, 64, 128, 256])
-try icoData.write(to: URL(fileURLWithPath: "\(winAssetsDir)/Svaram.ico"))
-try icoData.write(to: URL(fileURLWithPath: "\(winAssetsDir)/Svara.ico"))
-try icoData.write(to: URL(fileURLWithPath: "\(sharedWinIconDir)/Svaram.ico"))
-try icoData.write(to: URL(fileURLWithPath: "\(sharedWinIconDir)/Svara.ico"))
+// Windows target removed (TCK-909); generate macOS and Android icons only.
 
 // 3. Create Android mipmap launcher icons + Play Store 512x512 icon
 let androidSpecs: [(String, Int)] = [
