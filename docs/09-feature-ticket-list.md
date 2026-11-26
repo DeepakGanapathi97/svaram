@@ -1,6 +1,6 @@
 # Svaram Feature Ticket List & Implementation Backlog
 **Granular Feature Breakdown, Engineering Tasks & Verification Status**  
-*Document ID: DOC-TASK-09 • Version: 2.0.0 • Target: `main` Branch (macOS, Windows, Android)*
+*Document ID: DOC-TASK-09 • Version: 2.1.0 • Target: `main` Branch (macOS active; Web Edge Proxy active; Android paused)*
 
 ---
 
@@ -12,14 +12,15 @@
 ├───────┬──────────────────────────────────────────┬──────────────┬───────────┤
 │ Epic  │ Title                                    │ Platform     │ Status    │
 ├───────┼──────────────────────────────────────────┼──────────────┼───────────┤
-│ EPC-1 │ Audio Capture & Signal Processing        │ All          │ Complete  │
-│ EPC-2 │ Single-Pass Multimodal Gemini Pipeline   │ All          │ Complete  │
-│ EPC-3 │ Hands-Free Modifier Hotkeys & Focus      │ macOS / Win  │ Complete  │
-│ EPC-4 │ Context Awareness & Secure Injection     │ All          │ Complete  │
-│ EPC-5 │ Svaram Unified Design System (UDS)       │ All          │ In-Flight │
-│ EPC-6 │ Local Data Persistence & Privacy         │ All          │ Complete  │
-│ EPC-7 │ Continuous Verification & Latency Parity │ macOS / Win  │ Complete  │
-│ EPC-8 │ Cross-Platform Hardening & Telemetry     │ All          │ Complete  │
+│ EPC-1 │ Audio Capture & Signal Processing        │ macOS / Andr │ Complete  │
+│ EPC-2 │ Single-Pass Multimodal Gemini Pipeline   │ macOS / Web  │ Complete  │
+│ EPC-3 │ Hands-Free Modifier Hotkeys & Focus      │ macOS        │ Complete  │
+│ EPC-4 │ Context Awareness & Secure Injection     │ macOS        │ Complete  │
+│ EPC-5 │ Svaram Unified Design System (UDS)       │ macOS / Web  │ Complete  │
+│ EPC-6 │ Local Data Persistence & Privacy         │ macOS        │ Complete  │
+│ EPC-7 │ Continuous Verification & Latency Parity │ macOS        │ Complete  │
+│ EPC-8 │ Cross-Platform Hardening & Telemetry     │ Android      │ Complete  │
+│ EPC-9 │ macOS Pipeline Hardening & Architecture  │ macOS        │ Complete  │
 └───────┴──────────────────────────────────────────┴──────────────┴───────────┘
 ```
 
@@ -44,6 +45,8 @@
 - [x] **TCK-204 (All):** Implement truncated-JSON field recovery parser (`extractJSONStringField`).
 - [x] **TCK-205 (All):** Add automatic HTTP 400 retry omitting `responseSchema` on regional endpoint failures.
 - [x] **TCK-206 (All):** Implement zero-rewrite Direct Transcript mode with 0 rewrite tokens consumed.
+- [x] **TCK-207 (macOS / Web):** Route macOS Gemini inference through Vercel serverless environment variables (`GEMINI_API_KEY`), removing local key storage requirement while retaining BYOK override in Keychain. (Size Tier: Standard; Platforms: macOS, Web; Status: Complete)
+
 
 ### Epic 3: Hands-Free Modifier Hotkeys & Focus Preservation
 - [x] **TCK-301 (macOS):** Implement `NSEvent` global monitor for `Right Option` (61), `Left Option` (58), and `Fn/Globe` (63).
@@ -80,7 +83,7 @@
 - [x] **TCK-605 (All):** History auto-purge retention logic (1h, 24h, 7d, 30d).
 
 ### Epic 7: Continuous Verification & Latency Parity
-- [x] **TCK-701 (Testing):** Build 56 unit and real-module stress test suites (`swift run SvaramUnitTests`).
+- [x] **TCK-701 (Testing):** Build 58 unit and real-module stress test suites (`swift run SvaramUnitTests`).
 - [x] **TCK-702 (Testing):** Maintain Playwright E2E sequence and smart contextual polishing test specs.
 - [x] **TCK-703 (Testing):** Build pre-push verification script (`scripts/verify_pre_push.sh`) gating on latency parity and clean snapshots.
 - [x] **TCK-704 (Build):** Enforce clean latest-build-only rule in `build_app.sh` (terminates old process, cleans dist clutter, signs canonical `/Applications/Svaram.app`).
@@ -91,5 +94,16 @@
 - [x] **TCK-803 (Android):** Add `PARTIAL_WAKE_LOCK` (capped at 60s timeout) and `WAKE_LOCK` permission in `AndroidManifest.xml` and `SvaramOverlayService.kt`.
 - [x] **TCK-804 (Android):** Fix silent clipboard data loss: fallback to `ClipboardManager.setPrimaryClip` when accessibility text replacement fails, with Toast notification.
 - [x] **TCK-805 (Windows):** Implement latency telemetry breakdown contract in `DictationRecord` (`AudioRecordMs`, `ApiTotalMs`, `TextInsertionMs`, `TotalTurnaroundMs`, `InsertionMethod`).
-- [x] **TCK-806 (Windows):** Implement target injection fallback toast (`Copied to clipboard (paste blocked)`) when `SendInput` is blocked by elevated UIPI windows.
-- [x] **TCK-807 (Windows):** WASAPI device invalidation recovery (`AUDCLNT_E_DEVICE_INVALIDATED` COM exception handling).
+- [x] **TCK-806 (Windows, Archived):** Implement target injection fallback toast (`Copied to clipboard (paste blocked)`) when `SendInput` is blocked by elevated UIPI windows.
+- [x] **TCK-807 (Windows, Archived):** WASAPI device invalidation recovery (`AUDCLNT_E_DEVICE_INVALIDATED` COM exception handling).
+
+### Epic 9: macOS Pipeline Hardening, Zero-Key Proxy Completion, UDS & Modularization
+- [x] **TCK-901 (macOS):** Fix Gemini inference temperature control (`0.0` Direct, `0.2` Smart/Transform, preserved on HTTP 400 retry) and redact `AIza...` / `?key=` API secrets in `extractErrorMessage`. (Size Tier: Small)
+- [x] **TCK-902 (macOS):** Fix `ActiveAppContext.isBrowserApp` (`Obsidian` substring false positive), `effectiveCategory` (`.go` false positive on `docs.google.com` / `*.google.com`), `OutputMode.smartContextual` JSON key ordering, and `DictationRecord` context metadata + `originalTranscript`-based WPM calculation. (Size Tier: Standard)
+- [x] **TCK-903 (macOS):** Bypass Branch 2 stripping in `SmartPromptBuilder.parseResponse` when `fallbackMode == .direct` and narrow `isTemplatePlaceholder`/`sanitizeArtifactRegexes` to stop deleting genuine `"Line N: ..."` user prose. (Size Tier: Small)
+- [x] **TCK-904 (macOS):** Fix `AudioCaptureService` `"Tink"` start-chime recording bleed, add `AVCaptureDevice.wasDisconnectedNotification` / route-change interruption hook, calibrate VAD thresholds (`-42 dB` / `-28 dB`), and surface `"Didn't catch that"` feedback. (Size Tier: Standard)
+- [x] **TCK-905 (macOS):** Offload `AccessibilityBridge` AX context reads from `@MainActor` with bounded timeout, upgrade clipboard save/restore to full multi-type `NSPasteboardItem` snapshots, and fix Svaram self-paste routing. (Size Tier: Standard)
+- [x] **TCK-906 (macOS / Web):** Complete `TCK-207` `AppState` & `SettingsTab` zero-key Vercel Edge Proxy UX (remove empty-key hard blocks, wire connectivity check, remove dead legacy toggles, add Indian English/Hinglish dictionary anchors). (Size Tier: Standard)
+- [x] **TCK-907 (macOS / Tokens):** Add `scripts/tokens/build.mjs` generator from `design/tokens.json` v2.0.0 to `SvaramTokens.swift`, migrate `SvaramTheme` / `StatusPillWindow` / `SvaramApp` / `HubWindowView` to adaptive dark/light UDS tokens, and render History cards via `MarkdownText`. (Size Tier: Large)
+- [x] **TCK-908 (macOS):** Modularize `AppState.swift` into focused `Stores/` (`DictionaryStore`, `HistoryStore`, `SettingsStore`, `UsageStore`) and split `HubWindowView.swift` into `Hub/` & `Tabs/` (<600 lines per file) while preserving `SvaramCore` parity benchmark symbols. (Size Tier: Large)
+- [x] **TCK-909 (Repo Cleanup):** Remove Windows codebase (`Windows/`, `.github/workflows/windows.yml`, Windows asset generation) from `main` while keeping `Android/` paused and untouched. (Size Tier: Small)

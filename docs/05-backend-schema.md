@@ -1,25 +1,26 @@
 # Svaram Backend Schema Document
 **Local Persistence, Data Models & Serialization Standards**  
-*Document ID: DOC-DATA-05 • Version: 2.0.0 • Target: `main` Branch (macOS, Windows, Android)*
+*Document ID: DOC-DATA-05 • Version: 2.0.0 • Target: `main` Branch (macOS Active, Web Edge Proxy Active, Android Paused; Windows Removed via TCK-909)*
 
 ---
 
 ## 1. Storage Architecture & Persistence Principles
 
 To protect user privacy and deliver instant offline retrieval, Svaram on the `main` branch operates as a **zero-cloud-retention, client-side-first** application:
-1. **Zero Unstructured Models:** All entities are strongly typed (`Sendable` Swift structs, C# records, Kotlin data classes).
+1. **Zero Unstructured Models:** All entities are strongly typed (`Sendable` Swift structs, Kotlin data classes).
 2. **Atomic Serialized Writes:** File persistence executes via temporary file write (`.tmp`) followed by atomic rename on a dedicated background I/O queue (`storageQueue`) to guarantee zero file corruption during unexpected power cuts or reboots.
-3. **Hardware Key Encryption:** API keys are never stored in plaintext JSON; they are secured in platform credential vaults (macOS Keychain, Windows DPAPI, Android Keystore).
+3. **Hardware Key Encryption:** Optional BYOK API keys are never stored in plaintext JSON; they are secured in platform credential vaults (macOS Keychain, Android Keystore).
 4. **Auto-Purge Retention Windows:** Recording history is strictly bounded (max 200 items) and automatically expires records based on user preference (`1 Hour`, `24 Hours`, `7 Days`, `30 Days`).
 
 ---
 
-## 2. Local JSON Schemas (macOS & Windows)
+## 2. Local JSON Schemas (macOS `DictationRecord` & Telemetry)
 
 ### 2.1 Dictation History Record (`history.json`)
 Location:
 - macOS: `~/Library/Application Support/Svaram/history.json`
-- Windows: `%LocalAppData%\Svaram\history.json`
+
+*(Note: Swift `DictationRecord` uses camelCase `CodingKeys` on disk: `id`, `timestamp`, `durationSeconds`, `activeMode`, `modelId`, `targetAppName`, `actionTag`, `targetBundleId`, `targetAppCategory`, `windowTitle`, `documentName`, `originalTranscript`, `variants`, `isShowingOriginal`, `latencyMs`, `promptTokens`, `candidateTokens`, `estimatedCostUSD`, with backward-compatible `init(from:)` decoding via `decodeIfPresent`.)*
 
 ```json
 {
@@ -78,14 +79,34 @@ Location:
         ],
         "description": "The active output mode used for formatting."
       },
+      "action_tag": {
+        "type": ["string", "null"],
+        "description": "Smart Contextual action label (`actionTag`), e.g. 'Agent Directive', 'Debug Brief', 'Executive Email'."
+      },
       "target_app_name": {
         "type": "string",
-        "description": "Name of the foreground app (e.g., 'VS Code', 'Chrome', 'Slack')."
+        "description": "Name of the foreground app (`targetAppName`, e.g., 'VS Code', 'Chrome', 'Slack')."
+      },
+      "target_bundle_id": {
+        "type": "string",
+        "description": "Bundle identifier of the target app (`targetBundleId`, e.g., 'com.microsoft.VSCode') for context reuse across Enhance/re-style."
+      },
+      "target_app_category": {
+        "type": "string",
+        "description": "Resolved app category (`targetAppCategory`, e.g., 'Code / IDE', 'Notes / Docs')."
+      },
+      "window_title": {
+        "type": "string",
+        "description": "Captured window title (`windowTitle`) preserved for Enhance and re-style transforms."
+      },
+      "document_name": {
+        "type": "string",
+        "description": "Sanitized URL or document name (`documentName`) with query strings stripped."
       },
       "word_count": {
         "type": "integer",
         "minimum": 0,
-        "description": "Total word count of the formatted text."
+        "description": "Total word count of the formatted text (`wordCount`), whereas `wordsPerMinute` uses `spokenWordCount` from `originalTranscript`."
       },
       "words_per_minute": {
         "type": "integer",
@@ -155,7 +176,6 @@ Location:
 ### 2.2 Telemetry & Usage Log (`usage.json`)
 Location:
 - macOS: `~/Library/Application Support/Svaram/usage.json`
-- Windows: `%LocalAppData%\Svaram\usage.json`
 
 ```json
 {
@@ -202,7 +222,7 @@ Location:
 
 ## 3. Configuration & Preferences Schema
 
-Settings are stored via native OS preference engines (`UserDefaults` on macOS, registry / JSON on Windows, `SharedPreferences` on Android):
+Settings are stored via native OS preference engines (`UserDefaults` on macOS, `SharedPreferences` on Android):
 
 | Key | Type | Default | Allowed Values / Purpose |
 | :--- | :--- | :--- | :--- |
@@ -242,3 +262,29 @@ CREATE TABLE IF NOT EXISTS dictionary_terms (
     added_at INTEGER NOT NULL
 );
 ```
+
+---
+
+## 5. Serverless Cloud Proxy Edge Schema (Vercel)
+
+For Phase 1 centralized routing without local user key requirements, Svaram deploys an Edge Runtime Next.js 14 proxy at `svaram-admin-console.vercel.app`:
+
+### 5.1 Environment Configuration Schema
+| Variable | Scope | Purpose |
+| :--- | :--- | :--- |
+| `GEMINI_API_KEY` | Vercel Project Encrypted Environment | Server-side Gemini API key injected into upstream Google Gemini calls. Never exposed to clients. |
+| `SVARAM_BACKEND_URL` | Client Environment (Optional Override) | Base URL override for testing custom edge proxy endpoints (default: `https://svaram-admin-console.vercel.app/api/v1/gemini`). |
+
+### 5.2 Edge Proxy Route Contracts
+1. **Health Check (`GET /api/v1/gemini/health`):**
+   - Returns: `{"status": "ok", "timestamp": "...", "upstream": "https://generativelanguage.googleapis.com"}` (HTTP 200).
+   - Used for zero-latency socket prewarming and health monitoring.
+2. **Models List (`GET /api/v1/gemini/models`):**
+   - Proxies Google's model catalog while injecting `GEMINI_API_KEY`.
+   - Used for backend connectivity validation.
+3. **Catch-All Transparent Stream Proxy (`ALL /api/v1/gemini/[...path]`):**
+   - Strips Next.js route query parameters (e.g. `path`).
+   - Forwards headers and JSON payload to `https://generativelanguage.googleapis.com/v1beta/${cleanPath}${queryString}`.
+   - Injects `x-goog-api-key: process.env.GEMINI_API_KEY`.
+   - Streams `text/event-stream` SSE chunks back without buffering or storing.
+

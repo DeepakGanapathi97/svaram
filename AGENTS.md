@@ -14,7 +14,7 @@ Every time the latest macOS application is built locally (`./build_app.sh` or ma
 
 ## 2. Platform & Testing Safety Rules
 
-1. Focus validation and builds on **macOS** unless Android or Windows is explicitly requested.
+1. Focus validation and builds on **macOS** (Windows client and workflow removed via `TCK-909`; Android remains paused in `Android/` unless explicitly requested).
 2. Keep automated tests (`swift run SvaramUnitTests`, `swift run Svaram --validate-ui`, Node E2E specs) completely isolated using injected `UserDefaults`, temporary storage directories, `enableSystemMonitors: false`, `useKeychain: false`, and mock `URLSession` handlers so live user settings, history, and Keychain items are never modified.
 3. Keep `macos/ui/*.png` snapshots clean in git after inspecting `--validate-ui` output unless intentionally updating visual baselines.
 
@@ -48,7 +48,7 @@ The Antigravity agent operating in this repository must strictly adhere to the E
 
 2. **Mandatory Step 0: Research & Reuse First:**
    - Before implementing any detected feature, execute `gh search repos` and `gh search code` to inspect existing patterns.
-   - Lock into existing frameworks defined in [docs/02-technical-requirements.md](file:///Users/deepakganapathi/Projects/svaram/docs/02-technical-requirements.md) (SwiftUI 6, .NET 10 WPF + `WPF UI`, Jetpack Compose, single-pass `gemini-3.5-flash-lite`). Zero unauthorized frameworks or package bloat.
+   - Lock into existing frameworks defined in [docs/02-technical-requirements.md](file:///Users/deepakganapathi/Projects/svaram/docs/02-technical-requirements.md) (SwiftUI 6, Next.js 14 Edge Proxy on Vercel, Jetpack Compose [paused], single-pass `gemini-3.5-flash-lite`). Zero unauthorized frameworks or package bloat.
 
 3. **Gated Execution Pipeline:**
    - **Gate 1 (Plan Approval):** Deliver the implementation task list and architectural impact before writing production code.

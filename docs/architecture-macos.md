@@ -7,8 +7,8 @@ Svaram is a native macOS voice dictation, prompt structuring, and contextual tex
 Rather than wrapping Electron or loading multi-gigabyte local models into unified memory, Svaram runs directly against native macOS APIs:
 - **Zero-Hold Global Hotkey Monitoring (`NSEvent`):** Listens for bare modifier transitions on `Right Option` (`keyCode 61`), `Left Option` (`keyCode 58`), or `Fn / Globe` (`keyCode 63`) in hands-free toggle mode with `Escape` cancellation and Option-chord protection.
 - **Non-Activating Floating Pill (`NSPanel`):** A native AppKit panel with `.nonactivatingPanel` and `_setPreventsActivation:YES` displays live waveform bars, processing status, and completion cues without stealing focus from the user's cursor.
-- **Accessibility Context & Direct Insertion (`AXUIElement` + `CGEvent`):** Reads active application identity, window title, sanitized document path, selected text, and UTF-16 cursor-balanced surrounding characters (`<= 1200` UTF-16 code units, excluding `AXSecureTextField` password inputs), infers browser tab sub-surfaces (`Gmail`, `GitHub PR`, `AI Web Chats`, `Slack`, `Notion`), and inserts text via pasteboard snapshot + synthesized `Cmd+V` (`CGEventPost`), `AXSelectedText`, or `.cghidEventTap` fallback.
-- **Single-Pass Multimodal AI Pipeline (`gemini-3.5-flash-lite`):** Sends 16 kHz mono PCM WAV audio and active app metadata directly to Google Gemini `gemini-3.5-flash-lite` (`thinkingLevel: "minimal"`, HTTP/2 pre-warmed socket) in one round-trip.
+- **Accessibility Context & Direct Insertion (`AXUIElement` + `CGEvent`):** Offloads `AXManualAccessibility` activation, `0.25s` messaging timeout, and focus queries off `@MainActor` via `captureContextAsync(budgetMs: 180)`. Excludes `AXSecureTextField` password inputs, strips URL query parameters, uses boundary-safe browser/extension classification (`Obsidian` != browser, `docs.google.com` != `.go`), and inserts text via multi-type `PasteboardItemSnapshot` backup/restore + synthesized `Cmd+V` (`CGEventPost`), `AXSelectedText`, or `.cghidEventTap` fallback.
+- **Single-Pass Multimodal AI Pipeline (`gemini-3.5-flash-lite`):** Compresses 16 kHz mono PCM WAV into 24 kbps ADTS AAC in RAM (`compressPCMToAACADTS`), streams via `:streamGenerateContent?alt=sse` (`temperature: 0.0` Direct / `0.2` Smart & Styled), and routes zero-key traffic through `https://svaram-admin-console.vercel.app/api/v1/gemini` with optional Keychain BYOK override.
 
 ---
 
@@ -64,39 +64,34 @@ flowchart TB
   4. Pressing another key within `0.8s` while physically holding Option—or combining with `Cmd` / `Ctrl`—aborts recording so OS shortcuts (`Option+Backspace`, `Option+Arrow`, etc.) continue working normally.
 
 ### 3.2 Audio Capture, RIFF Parsing & VAD (`AudioCaptureService`)
-- Records `16 kHz`, 16-bit mono Linear PCM `.wav` files via `AVAudioRecorder` with 30 Hz live waveform metering.
-- **4-Second Silence Timeout:** Tracks consecutive/total metering frames above `-50 dB`; triggers `onSilenceTimeout` if `>= 4.0s` elapse with zero detected speech.
-- **Safe RIFF Chunk Walking & Padding (`findDataChunk`, `appendTrailingSilence`):** Walks RIFF/WAVE subchunks sequentially (avoiding false byte matches inside metadata chunks like `LIST`, handling odd chunk padding, and using `loadUnaligned` loads) to trim/measure raw PCM samples and append `0.25s` (`4,000` frames) trailing silence so final syllables are never clipped.
-- **PCM Energy Gate:** Verifies captured samples exceed `RMS > 350` and `peak > 1200` over at least three `50ms` windows before making a Gemini API request.
+- Records `16 kHz`, 16-bit mono Linear PCM `.wav` files via `AVAudioRecorder`, prepares the recorder and plays the subtle `"Tink"` chime (`volume = 0.45`) before `recorder.record()`, and applies a `0.22s` VAD chime-transient blanking gate so speaker bleed neither leaks ahead of speech nor falsifies speech detection.
+- **VAD & Hardware Interruption Guard:** Calibrated to `-42 dB` avg / `-28 dB` peak (plus raw PCM `RMS > 350`, `peak > 1200`), observes `AVCaptureDevice.wasDisconnectedNotification` to abort cleanly if the active mic disconnects, and displays `"Didn't catch that"` on empty >0.8s sessions or 4.0s timeouts.
+- **Safe RIFF Chunk Walking & Padding (`findDataChunk`, `appendTrailingSilence`, `compressPCMToAACADTS`):** Walks RIFF/WAVE subchunks sequentially, appends `0.25s` (`4,000` frames) trailing silence, and compresses to `24 kbps` ADTS AAC in RAM (~9-10x smaller payload).
 
 ### 3.3 Non-Activating Status Pill (`StatusPillWindow`)
 - Uses `NSPanel` with `[.borderless, .nonactivatingPanel]` at `.statusBar` level (`collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`) and invokes `_setPreventsActivation:YES` so overlay updates never defocus active cursors in IDE, chat, or browser windows.
-- Displays symmetric controls in hands-free mode (`Done Speaking` checkmark, live waveform bars, `Cancel` X button).
+- Displays symmetric controls in hands-free mode on the `#15121FEB` UDS capsule (`Done Speaking` checkmark, 14 live bars with Resonant Amber `#F2A649` center highlight, `Cancel` X button, amber `"Didn't catch that"` cue, and fixed-size status labels).
 
 ### 3.4 Context Capture & Cascading Paste (`AccessibilityBridge`)
-- Inspects `NSWorkspace.shared.frontmostApplication` and `AXUIElement` focus attributes (`AXManualAccessibility` enabled for Electron/Chromium apps) to classify foreground apps (and browser tab window titles) into `AI Assistant`, `Code / IDE`, `Email`, `Messaging / Chat`, `Notes / Docs`, or `General`, read sanitized window/document metadata and UTF-16 cursor-balanced text (`extractBalancedSurroundingText`), and automatically exclude `AXSecureTextField` inputs.
+- Inspects `NSWorkspace.shared.frontmostApplication` and captures `AXUIElement` focus attributes off `@MainActor` inside a `180ms` task-group budget (`AXManualAccessibility` enabled with a `15ms` Chromium settle window and `0.25s` AX messaging timeout) while classifying browsers and file extensions accurately.
 - On paste (`pasteText(_:restoreClipboard:preserveTargetApp:)`):
-  1. Snapshots general pasteboard items/changeCount.
-  2. Writes output string and reactivates the target PID.
+  1. Snapshots every `NSPasteboardItem` and data type via `PasteboardItemSnapshot` (non-string data preserved).
+  2. Writes output string, supports focused Svaram editors on Record/Settings while protecting History search, and reactivates external target PIDs.
   3. Translates virtual `'v'` key via `UCKeyTranslate` and posts `Cmd+V` through `CGEventPost` (`cgSessionEventTap`).
   4. Verifies focus/AX state with fallbacks to direct `AXSelectedText` assignment and `.cghidEventTap`.
-  5. Schedules optional clipboard restoration after paste settles.
-- **TCC Stale Cache Recovery:** Includes `resetAndReauthorizeAccessibility()` (`tccutil reset Accessibility com.deepakganapathi.svaram`) so ad-hoc signed rebuilds bind cleanly to the designated requirement without requiring manual System Settings deletion.
-- **Clean Latest-Build Deployment (`build_app.sh`):** Compiling a release build silently stops any running old `Svaram` / `Svara` instance, clears previous duplicate `.app` bundles and stale `dist/` archives (`*.dmg`, `*.zip`, `SHA256SUMS.txt` unless `KEEP_DIST=1`), installs one canonical `/Applications/Svaram.app`, signs it with `macos/Svaram.entitlements`, and launches the updated build.
+  5. Restores the multi-type pasteboard snapshot asynchronously after 500ms only if `changeCount` matches.
 
 ### 3.5 Single-Pass Gemini Client & Prompt Contract (`GeminiService` + `SmartPromptBuilder`)
 - Pre-warms TLS/HTTP/2 socket with `HEAD` while the user speaks (`prewarmConnection(apiKey:)`).
-- Locks macOS inference to `gemini-3.5-flash-lite` (`defaultMaxOutputTokens = 8192`, `thinkingLevel: "minimal"`, with automatic retry omitting `thinkingConfig` if an API endpoint returns HTTP `400`).
-- Supports all **8 `OutputMode` modes**: `Smart Contextual`, `Direct Transcript`, `Structured Prompt`, `Polish`, `Key points`, `Formal`, `Short`, and `Long`, with autonomous surface-scoped dynamic context routing (`PromptSurfaceRoute`, `RoleFramingPolicy`, `ConversionTechnique`), XML-escaped `<target_context trust="untrusted_reference_data">`, `<source_text>`, and `<input_text>` delimiters, and selective `"Work as..."` persona gating that omits role boilerplate on simple/conversational tasks.
-- Expects strict JSON `{"original_transcript","decision","formatted_text"}` for non-direct modes, paired with multi-intent routing (`Clean Question`, `Agent Directive`, `Debug Brief`, `Code Review`, `Agent Spec`, `Architecture Plan`, `Structured Prompt`, `Chat Message`, `Executive Email`, `Structured Notes`, `Polished Speech`), truncated-JSON field extraction (`extractJSONStringField`), and `[SILENT]` normalization so raw JSON keys never leak to the cursor.
+- Locks macOS inference to `gemini-3.5-flash-lite` (`defaultMaxOutputTokens = 8192`, `thinkingLevel: "minimal"`, `temperature: 0.0` Direct / `0.2` Smart & Styled, with selective HTTP `400` retry preserving `temperature` and redacting `AIza...` / `?key=` secrets in error output).
+- Bypasses Branch 2 tag/line stripping for `.direct` mode and preserves user `"Line N: ..."` prose while still stripping bracketed scaffolding artifacts.
 
-### 3.6 Persistence & Test Isolation (`AppState` + `KeychainHelper`)
-- **API Key:** Stored exclusively in macOS Keychain under service `com.deepakganapathi.svaram` (`kSecClassGenericPassword`).
-- **Local JSON & Preferences:** `history.json` (max 200 items, auto-purged by retention window `1h` / `24h` / `7d` / `30d`) and `usage.json` (max 1,000 events) written serially via `storageQueue` inside `~/Library/Application Support/Svaram/`, alongside `svara.*` keys in `UserDefaults`.
-- **Dependency Injection for Testing:** `SvaramMain.runUIValidation()` and `SvaramUnitTests` inject isolated `UserDefaults`, temporary storage directories, `useKeychain: false`, `enableSystemMonitors: false`, and `MockGeminiURLProtocol` `URLSession` instances so automated runs never touch live user preferences or Keychain items.
+### 3.6 Persistence, Modular Stores & Test Isolation (`AppState` + `Stores/` + `KeychainHelper`)
+- **API Credentials:** Zero-key Vercel Edge Proxy (`svaram-admin-console.vercel.app/api/v1/gemini`) by default; optional BYOK keys reside exclusively in macOS Keychain under service `com.deepakganapathi.svaram`.
+- **Modular Stores:** Extracted `DictionaryStore`, `HistoryStore`, `SettingsStore`, `UsageStore`, plus `AppState+VoiceSession`, `AppState+Transforms`, and `AppState+UsageAndSettings`. `DictationRecord` persists `actionTag`, `targetBundleId`, `targetAppCategory`, `windowTitle`, and `documentName` with backward-compatible `Codable` decoding and computes `wordsPerMinute` from `originalTranscript`.
+- **Dependency Injection for Testing:** `SvaramMain.runUIValidation()` and `SvaramUnitTests` (`58` suites) inject isolated `UserDefaults`, temporary storage directories, `useKeychain: false`, `enableSystemMonitors: false`, and `MockGeminiURLProtocol` `URLSession` instances.
 
 ### 3.7 Unified Design System & Hub Window Architecture (SwiftUI)
-- **Svaram Unified Design System (UDS):** Establishes the canonical Svaram design system (`docs/svaram-unified-design-system.md`). The brand anchor is the obsidian squircle with a 5-bar audio waveform and central resonant warm amber bar (`#F2A649`).
-- **Two-Column Hub Architecture (`HubWindowView`):** Implements a fixed `248pt` sidebar alongside a rounded content canvas (`radius 20pt`, inset `12pt`) spanning five primary workspaces: `Record Studio`, `History Vault`, `Vocabulary Dictionaries`, `System Settings`, and `How It Works Guide`.
-- **History Card Component (`SvaramHistoryCard`):** Standardizes metadata display (timestamp, duration, word count, WPM badge, active app, dynamic token cost, and latency badge), animated copy feedback, inline "See original" comparison, and an 8-mode horizontal pill selector carousel.
-- **Automated Visual Validation:** Thirteen reference PNG snapshots (`macos/ui/01` through `12b`) run through `SvaramMain.runUIValidation()` to gate UI regressions offscreen in isolated ephemeral storage without modifying user defaults.
+- **Svaram Unified Design System (UDS v2.0.0):** Generated from `design/tokens.json` via `scripts/tokens/build.mjs` into `SvaramTokens.swift` and `SvaramTheme.swift`, supporting native Light (`#F8F9FC` / `#A85A12`) and Dark (`#0E0C17` / `#F2A649`) appearances automatically.
+- **Modular Hub Views (`Views/Hub/` & `Views/Components/`):** `HubWindowView`, `HubSidebarView`, `RecordTabView`, `HistoryTabView`, `DictionariesTabView`, `SettingsTabView`, `SettingsModeSectionView`, `HowItWorksTabView`, `SvaramHistoryCard` (rendering via `MarkdownText`), `DirectAndSmartCards`, `FlowLayout`, and `SvaramWaveformLogo`.
+- **Automated Visual Validation:** Thirteen reference PNG snapshots (`macos/ui/01` through `12`, including `04b`) run through `SvaramMain.runUIValidation()` to gate UI regressions offscreen in isolated ephemeral storage without modifying user defaults.

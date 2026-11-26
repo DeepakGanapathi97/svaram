@@ -1,63 +1,48 @@
 # Svaram Deployment & Testing Runbook
 **Automated Test Battery, Build Packaging, Pre-Push Parity & Production Release SOP**  
-*Document ID: DOC-RUN-10 • Version: 2.0.0 • Target: `main` Branch (macOS, Windows, Android)*
+*Document ID: DOC-RUN-10 • Version: 2.0.0 • Target: `main` Branch (macOS Active, Web Edge Proxy Active, Android Paused; Windows Removed via TCK-909)*
 
 ---
 
 ## 1. Local Automated Testing Protocols
 
 ### 1.1 macOS Unit & Stress Test Suites
-Run the full 56-suite automated battery from the workspace root:
+Run the full `58`-suite automated battery from the workspace root:
 
 ```bash
 swift run SvaramUnitTests
 ```
-- **Execution Target:** 56 suites passing, 0 failures, 0 regressions.
+- **Execution Target:** `58` suites passing, `0` failures, `0` regressions.
 - **Safety Invariant:** All runs inject mock protocols and isolated storage directories. Never touches live user defaults or macOS Keychain.
 
-### 1.2 Playwright & Node E2E Test Suites
-Verify prompt formatting and sequence integrity against real Gemini endpoints:
+### 1.2 Node E2E & Design Token Checks
+Verify prompt formatting, sequence integrity against Gemini endpoints, and UDS token generation determinism:
 
 ```bash
 node tests/e2e-sequence-tests.spec.js
 node tests/e2e-smart-polishing.spec.js
+node scripts/tokens/build.mjs --check
 ```
-- **Requirements:** Node.js 18+, valid test API key configured via environment variable `GEMINI_API_KEY`.
+- **Requirements:** Node.js 18+, valid test API key configured via environment variable `GEMINI_API_KEY` (when running live prompt checks).
 
-### 1.3 Windows Unit & Platform Tests (PowerShell / macOS)
-Execute on a development host:
+### 1.3 Windows Unit & Platform Tests *(Retired via TCK-909)*
+- Windows `.NET 10` source and CI workflow (`.github/workflows/windows.yml`) were removed from `main` under `TCK-909`.
 
-```powershell
-# Core MVVM & prompt tests (runs on macOS or Windows)
-dotnet test Windows/tests/Svaram.Core.Tests/Svaram.Core.Tests.csproj -c Release
-
-# Native Win32 Platform tests (requires Windows host)
-dotnet test Windows/tests/Svaram.Platform.Tests/Svaram.Platform.Tests.csproj -c Release
-```
-- **Expected Baselines:** 28/28 passing in `Svaram.Core.Tests`, 7/7 passing in `Svaram.Platform.Tests`.
-
-### 1.4 Android Unit Tests (Gradle)
+### 1.4 Android Unit Tests (Gradle — Paused at `v1.1.0`)
 Execute Android JVM unit tests verifying audio encoding and mode contracts:
 
 ```bash
-cd android && ./gradlew testDebugUnitTest
+cd Android && ./gradlew testDebugUnitTest
 ```
 - **Expected Baselines:** All unit tests (`AacEncoderTest`, `OutputModeTest`, `WavEncoderTest`) passing 100% green.
 
 ### 1.5 Headless UI Snapshot Validation (`--validate-ui`)
-Verify visual layout across all screens offscreen without modifying live user settings:
+Verify visual layout across all `13` screens/states offscreen without modifying live user settings:
 
-- **macOS:**
-  ```bash
-  swift run Svaram --validate-ui
-  ```
-  Renders snapshots into temporary storage; restores unmodified `macos/ui/*.png` baseline files upon completion.
-- **Windows:**
-  ```powershell
-  $out = Join-Path $env:TEMP "svaram-win-ui"
-  Windows\src\Svaram.App\bin\Release\net10.0-windows\Svaram.exe --validate-ui $out
-  Get-ChildItem $out -Filter *.png | Format-Table Name, Length
-  ```
+```bash
+swift run Svaram --validate-ui
+```
+Renders snapshots into `macos/ui/` (`01` through `13`). After manual visual inspection, keep `macos/ui/*.png` clean unless intentionally updating visual baselines.
 
 ---
 
@@ -67,7 +52,7 @@ Before pushing any commit to `origin/main`, the automated pre-push gate (`./scri
 
 ```mermaid
 flowchart LR
-    S1["1. Unit Tests<br/>(56 Suites)"] --> S2["2. E2E Specs<br/>(Sequence & Polish)"]
+    S1["1. Unit Tests<br/>(58 Suites)"] --> S2["2. E2E Specs<br/>(Sequence & Polish)"]
     S2 --> S3["3. Competitor Scrub<br/>(Zero competitor grep)"]
     S3 --> S4["4. UI Validation<br/>(--validate-ui)"]
     S4 --> S5["5. Parity Benchmark<br/>(scripts/parity_benchmark.swift)"]
@@ -105,15 +90,10 @@ chmod +x ./build_app.sh
 4. **Code Signing:** Signs with designated requirement identifier `com.deepakganapathi.svaram` and entitlements `macos/Svaram.entitlements`.
 5. **Immediate Launch:** Starts the canonical `/Applications/Svaram.app` instance so the tested build runs live on the developer's desktop.
 
-### 3.2 Windows MSIX & Portable ZIP Packaging
-Execute on a Windows build host with Windows SDK installed:
+### 3.2 Windows Packaging *(Retired via TCK-909)*
+- Windows MSIX/ZIP builds were removed from `main` alongside `Windows/` and `.github/workflows/windows.yml`.
 
-```powershell
-pwsh Windows/packaging/build-msix.ps1 -Runtime win-x64 -Configuration Release
-```
-- Outputs signed MSIX bundle (`Svaram-v1.2.1-win-x64.msix`) and standalone portable ZIP package (`Svaram-v1.2.1-win-x64.zip`) under `Windows/dist/`.
-
-### 3.3 Android APK Packaging
+### 3.3 Android APK Packaging *(Paused at `v1.1.0`)*
 Execute from repository root:
 
 ```bash
@@ -122,15 +102,29 @@ cd Android
 ```
 - Outputs release APK at `Android/app/build/outputs/apk/release/app-release.apk`.
 
+### 3.4 Vercel Serverless Edge Proxy Deployment
+Execute from repository root:
+
+```bash
+bunx vercel deploy --prod
+```
+- **Target Project:** `svaram-admin-console` (`web/svaram`)
+- **Required Remote Secret:** `GEMINI_API_KEY` (configured in Vercel project environment variables)
+- **Live Health & Route Verification:**
+  ```bash
+  curl -s https://svaram-admin-console.vercel.app/api/v1/gemini/health
+  curl -s https://svaram-admin-console.vercel.app/api/v1/gemini/models
+  ```
+
 ---
 
 ## 4. Production Release Checklist
 
 Before tagging and publishing a GitHub Release:
 
-- [ ] All 56 unit and stress test suites pass on macOS (`swift run SvaramUnitTests`).
-- [ ] Windows test suite passes 100% green (`dotnet test Windows/Svaram.slnx -c Release`).
-- [ ] Android lint and unit tests pass (`./gradlew testReleaseUnitTest`).
+- [ ] All `58` unit and stress test suites pass on macOS (`swift run SvaramUnitTests`).
+- [ ] `node scripts/tokens/build.mjs --check` exits `0` (UDS tokens in sync with `design/tokens.json`).
+- [ ] Android lint and unit tests pass (`./gradlew testReleaseUnitTest`, when modifying `Android/`).
 - [ ] Pre-push parity benchmark confirms zero token size or latency regressions against prior release.
 - [ ] No hardcoded secrets, test keys, or proprietary terms present in git diff.
 - [ ] Second Brain documentation notes (`wiki/`) and `log.md` updated in place.

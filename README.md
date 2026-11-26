@@ -9,7 +9,7 @@
 Svaram turns your everyday speech into clean, polished writing or structured prompts—and places it directly into whatever app you are using.
 
 [![Platforms](https://img.shields.io/badge/Available%20on-macOS%20%E2%80%A2%20Android-18181B?style=flat-square)](#downloads--installation)
-[![Zero Subscription](https://img.shields.io/badge/Pricing-Bring%20Your%20Own%20Key-F59E0B?style=flat-square)](#why-svaram)
+[![Zero Config](https://img.shields.io/badge/Setup-Zero%20Config%20Edge%20Proxy%20%E2%80%A2%20Optional%20BYOK-F59E0B?style=flat-square)](#why-svaram)
 
 [Downloads](#downloads--installation) • [How It Works](#how-it-works-in-3-seconds) • [What Svaram Does](#what-svaram-does-to-your-voice) • [App Tour](#inside-the-app) • [FAQ](#frequently-asked-questions)
 
@@ -24,7 +24,7 @@ You speak **3× faster** than you type—but raw voice dictation usually leaves 
 **Svaram fixes that.** Instead of just transcribing words, Svaram understands the active app context, cleans up your speech into the exact style you need, and places the finished text right where your cursor is waiting.
 
 - **Works Everywhere You Type:** Emails, Slack, Notion, Google Docs, Word, ChatGPT, Claude, Antigravity, Cursor, or any text box on your computer or phone.
-- **No Monthly Subscription:** Connect your own Google Gemini API key (BYOK)—no Svaram account or recurring subscription required.
+- **Zero-Key Setup or Bring Your Own Key:** Works out of the box via Svaram's stateless Vercel Serverless Edge Proxy (`svaram-admin-console.vercel.app/api/v1/gemini`), or plug in your own Google Gemini API key (BYOK) in Settings for direct TLS 1.3 requests.
 - **Stays Out of Your Way:** A compact floating capsule appears centered near the bottom of your screen while you speak, then dismisses cleanly once your text is pasted.
 
 ---
@@ -140,8 +140,9 @@ Add names, brands, project terms, and abbreviations to your **Personal Dictionar
 
 ### 4. Settings
 Tailor Svaram to your workflow:
-- **API Key:** Paste your Google Gemini API key and click **Save & Verify**. On macOS it is saved in encrypted macOS Keychain (`com.deepakganapathi.svaram`), and on Android in `EncryptedSharedPreferences` backed by Android Keystore.
+- **API Routing (Zero-Key Default or Optional BYOK):** Out of the box, macOS routes requests cleanly through Svaram's Managed Edge Proxy with a one-click **Test Connection** check. Prefer your own quota? Expand the optional **API Key Override (BYOK)** card, paste your Google Gemini key, and click **Save & Verify** to store it in encrypted macOS Keychain (`com.deepakganapathi.svaram`) (or Android `EncryptedSharedPreferences`).
 - **AI Engine & Cost Telemetry:** macOS uses a fixed single-pass **Gemini 3.5 Flash-Lite** (`gemini-3.5-flash-lite`) pipeline for predictable latency and low cost, with live words-per-minute (WPM) and USD/INR cost tracking (auto-detects INR in India with live ExchangeRate-API / ECB rates). Android also lets you inspect or pick verified Gemini models.
+- **Appearance & Design System:** Automatically adapts to your macOS Light or Dark appearance using `SvaramTokens` generated from `design/tokens.json`.
 - **Output Formatting & Prompt Editor:** Choose your default mode, switch formatting presets (including **Custom Prompt Structure**), or customize instructions per mode.
 - **Shortcut Key & Permissions (macOS):** Pick **`Right Option` (`⌥ Right`, default)**, **`Left Option` (`⌥ Left`)**, or **`Fn / Globe` (`🌐`)**, configure **Auto-Paste**, **Restore Clipboard**, and **Floating Pill**, and verify Microphone / Accessibility permissions (including one-click **Reset & Re-Authorize TCC** after local rebuilds).
 - **History Auto-Cleanup:** Automatically expire saved history after **30 Days**, **7 Days**, **24 Hours**, or **1 Hour**.
@@ -154,17 +155,18 @@ A built-in, plain-English quick guide inside the app so you can verify shortcuts
 ## Building from Source
 
 ### Prerequisites
-- **macOS:** Xcode Command Line Tools (`xcode-select --install`), Swift 6, macOS 14+ Sonoma or Sequoia.
+- **macOS:** Xcode Command Line Tools (`xcode-select --install`), Swift 6, macOS 14+ Sonoma or Sequoia, Node.js 18+ (for token checks & E2E scripts).
 
 ### macOS Build & Test
 ```bash
 git clone https://github.com/DeepakGanapathi97/svaram.git
 cd svaram
+node scripts/tokens/build.mjs --check
 swift run SvaramUnitTests
 chmod +x build_app.sh
 ./build_app.sh
-open /Applications/Svaram.app
 ```
+(`./build_app.sh` builds, signs, installs, and launches `/Applications/Svaram.app`.)
 
 For Android builds (`Android/`, JDK 17 + Android SDK 35) and detailed architecture/testing SOPs, see [`docs/`](docs/).
 
@@ -181,7 +183,7 @@ No. Svaram is strictly a <strong>voice-to-text and prompt formatting tool</stron
 <details>
 <summary><strong>Where is my data stored?</strong></summary>
 <br />
-Your settings, personal dictionary, and recording history stay on your own device—never on a third-party Svaram server. Spoken audio is sent directly over HTTPS TLS from your device to Google's official Gemini API using your own API key. With <strong>History Auto-Cleanup</strong>, macOS can automatically erase history after 30 days, 7 days, 24 hours, or 1 hour.
+Your settings, personal dictionary, and recording history stay on your own device—never in a Svaram database. Spoken audio is sent over HTTPS TLS either through Svaram's stateless Vercel Serverless Edge Proxy (zero retention) or directly to Google's official Gemini API when using a personal BYOK key. With <strong>History Auto-Cleanup</strong>, macOS can automatically erase history after 30 days, 7 days, 24 hours, or 1 hour.
 </details>
 
 <details>

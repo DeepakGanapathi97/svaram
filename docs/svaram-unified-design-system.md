@@ -1,6 +1,6 @@
 # Svaram Unified Design System (UDS) & Cross-Platform Specification
 **Lead Product Designer & Cross-Platform Architect Specification**  
-*Document Version: 2.0.0 • Target Platforms: macOS (SwiftUI/AppKit) & Windows (.NET 10 WPF/Win32) • Status: Active*
+*Document Version: 2.0.0 • Target Platforms: macOS (SwiftUI 6 / AppKit) — Active • Windows (.NET 10 WPF) — Removed from `main` via TCK-909*
 
 ---
 
@@ -34,36 +34,29 @@ flowchart TD
         JSON["design/tokens.json<br/>(Colors, Spacing, Typography, Radii, Shadows, Motion)"]
     end
 
-    subgraph COMPILERS["2. Build-Time Token Exporters"]
-        SWIFT_GEN["Token Exporter<br/>SvaramTokens.swift"]
-        XAML_GEN["Token Exporter<br/>SvaramTokens.xaml"]
+    subgraph COMPILERS["2. Build-Time Token Exporter"]
+        SWIFT_GEN["scripts/tokens/build.mjs<br/>SvaramTokens.swift"]
     end
 
-    subgraph PLATFORMS["3. Native Target Runtimes"]
-        subgraph MACOS["macOS Target"]
-            SWIFTUI["Native SwiftUI 6 & AppKit<br/>Zero 3rd-party SwiftPM bloat"]
-            SF_LUCIDE["Unified SVG / Vector Icons<br/>Lucide Standardized Mappings"]
-        end
-
-        subgraph WIN["Windows Target"]
-            WPFUI["WPF UI (lepoco/wpfui)<br/>Lightweight 2MB NuGet • Fluent 2 • MIT"]
-            LUCIDE_XAML["Standardized Lucide Vector Geometries<br/>24x24 viewBox • Crisp High-DPI Paths"]
+    subgraph PLATFORMS["3. Native Active Runtime"]
+        subgraph MACOS["macOS Target (Active)"]
+            SWIFTUI["Native SwiftUI 6 & AppKit (Adaptive Light/Dark)<br/>Zero 3rd-party SwiftPM bloat"]
+            SF_LUCIDE["Unified Vector Symbols + MarkdownText<br/>Modular Stores/ & Views/Hub/"]
         end
     end
 
     JSON --> SWIFT_GEN --> SWIFTUI
-    JSON --> XAML_GEN --> WPFUI
 ```
 
 ### 2.1 Component Library Rationale
 
-| Dimension | macOS Implementation | Windows Implementation | Cross-Platform Guarantee |
+| Dimension | macOS Implementation (Active) | Windows Target *(Removed via TCK-909)* | Guarantee |
 | :--- | :--- | :--- | :--- |
-| **Framework** | Native SwiftUI 6 + AppKit | .NET 10 WPF + `WPF UI` (`lepoco/wpfui`) | 60+ FPS hardware-accelerated rendering with native accessibility trees (`AXUIElement` / `UIAutomation`). |
-| **Installer Footprint** | 0 KB additional package size (Apple system frameworks). | Single lightweight NuGet package (`WPF-UI` ~2 MB); zero npm, Node, or WebView2 runtime downloads. | Native self-contained single-file or MSIX/DMG distribution. |
-| **Window & Backdrop** | `NSVisualEffectView` (.underWindowBackground / .sidebar). | `WPF UI` Backdrop (`MicaAlt` on Win11, clean Acrylic/Canvas on Win10). | True desktop operating system harmony without imitation layers. |
-| **Iconography** | Vector Lucide SVGs & Semantic System Mappings. | Normalized Lucide 24x24 XAML `Geometry` paths. | Identical icon shapes, stroke widths (2px), and optical visual weights. |
-| **Typography** | `Geist` (UI), `Instrument Serif` (Display), `Geist Mono`. | `Geist` (UI), `Instrument Serif` (Display), `Cascadia / Geist Mono`. | Bundled offline under SIL Open Font License 1.1; identical typographic scales. |
+| **Framework** | Native SwiftUI 6 + AppKit | Retired from `main` | 60+ FPS hardware-accelerated rendering with native accessibility trees (`AXUIElement`). |
+| **Installer Footprint** | 0 KB additional package size (Apple system frameworks). | — | Standalone DMG / `.app` distribution. |
+| **Window & Backdrop** | `NSVisualEffectView` + adaptive Light/Dark `NSColor` (`SvaramTokens`). | — | True macOS appearance harmony with no forced light-mode lock. |
+| **Iconography** | Semantic SF Symbols aligned 1:1 with Lucide geometry. | — | Crisp optical weights and vector scaling. |
+| **Typography** | Native system UI sans (`SF Pro`), editorial serif display, tabular monospace, plus `Geist` / `Instrument Serif` / `Geist Mono` tokens in `design/tokens.json`. | — | Clean legibility and tabular numerical metrics. |
 
 ---
 
@@ -203,14 +196,13 @@ The floating pill is the heart of hands-free dictation, requiring zero focus the
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │  (✓ Done)      ||||||||||||||||||||||||||||      (✕ Cancel)          │
-│                [14-Bar Dynamic Live Waveform]                        │
+│                [Center Amber Waveform Bars]                          │
 └──────────────────────────────────────────────────────────────────────┘
-                  ▲ Svaram Non-Activating Pill (360 x 72 DIP)
+                 ▲ Svaram Non-Activating Pill (400 x 72 pt)
 ```
 
 - **Windowing Guarantees:**
-  - macOS: `NSPanel` with `[.borderless, .nonactivatingPanel]`, `.statusBar` level, and `_setPreventsActivation:YES`.
-  - Windows: Win32 extended style `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST`, positioned `44 DIP` above the primary/foreground display taskbar via `GetDpiForMonitor`.
+  - macOS: `400x72` `NSPanel` with `[.borderless, .nonactivatingPanel]`, `.statusBar` level, and `_setPreventsActivation:YES`; status labels enforce `.fixedSize(horizontal: true, vertical: false)`.
 - **States & Visual Contracts:**
   1. **Idle / Resting:** Hidden on desktop; compact sleep state.
   2. **Listening (PTT & Locked Toggle):**
@@ -255,44 +247,34 @@ To eliminate the 40+ raw SF Symbols SVG approximations in Windows, both platform
 
 ### 6.1 Token Exporter Pipeline (`design/tokens.json`)
 The design tokens compile deterministically via `scripts/tokens/build.mjs`:
-- Outputs `macos/Sources/Svaram/Theme/SvaramTokens.swift`: Generates type-safe SwiftUI `Color` and `Font` structures under namespace `SvaramTokens`.
-- Outputs `Windows/src/Svaram.App/Theme/SvaramTokens.xaml`: Generates standard WPF `ResourceDictionary` containing `SolidColorBrush`, `Color`, and `ControlTemplate` keys.
+- Outputs `macos/Sources/Svaram/Views/Theme/SvaramTokens.swift`: Generates adaptive type-safe SwiftUI `Color` (`NSColor` light/dark providers) and spacing/typography structures under `SvaramTokens`.
+- Verified automatically via `node scripts/tokens/build.mjs --check`.
 
-### 6.2 Codebase Refactoring Tasks (Phase Plan)
+### 6.2 Codebase Refactoring Tasks (Completed)
 
 ```mermaid
 flowchart LR
-    P1["Phase 1: Design System & Tokens Spec"] --> P2["Phase 2: Windows WPF UI Migration"]
-    P2 --> P3["Phase 3: macOS SwiftUI Theme Alignment"]
-    P3 --> P4["Phase 4: Automated UI Snapshot Validation"]
-    P4 --> P5["Phase 5: Release Verification & Documentation Sync"]
+    P1["Phase 1: Design Tokens & Exporter (build.mjs)"] --> P2["Phase 2: macOS Theme + MarkdownText + Light/Dark"]
+    P2 --> P3["Phase 3: Hub & Store Modularization"]
+    P3 --> P4["Phase 4: Automated UI Snapshot Validation (13 PNGs)"]
+    P4 --> P5["Phase 5: Windows Removal (TCK-909) & Doc Sync"]
 ```
 
-1. **Step 1: Replace legacy theme dictionary in Windows with `SvaramTheme.xaml`:**
-   - Migrated resources to `Theme/SvaramTheme.xaml`.
-   - Replaced legacy prototype diamond brushes and geometries with canonical Svaram 5-bar waveform mark (`GeometrySvaramWaveform` & `SvaramAmberResonanceGradientBrush`).
-   - Refactored legacy mode pill styles to `SvaramPillButtonStyle`.
-   - Refactored legacy toggle switch styles to `SvaramToggleSwitchStyle`.
-   - Replaced legacy blue brush tokens across all XAML views with `SvaramAccentBlueBrush`.
-2. **Step 2: Clean `HubWindowView.swift` in macOS:**
-   - Standardized `enum SvaramTheme` (pointing directly to unified tokens).
-   - Removed legacy sparkle logo canvas and introduced `SvaramWaveformLogo`.
-   - Renamed history card view to `SvaramHistoryCard`.
-   - Removed all legacy theme backwards-compatibility aliases.
-   - Updated all UI references to "Svaram Unified Design System".
-3. **Step 3: Validate Headless UI Snapshots:**
-   - macOS: Verify `swift run Svaram --validate-ui` generates clean PNG baselines in `macos/ui/`.
-   - Windows: Verify `Svaram.exe --validate-ui` produces matching 15 PNG snapshots without clipping or baseline misalignment.
+1. **Modularize `macos/Sources/Svaram`:**
+   - Split monolithic state and UI into `Stores/` (`DictionaryStore`, `HistoryStore`, `SettingsStore`, `UsageStore`), `Services/AppState+*.swift`, `Views/Theme/` (`SvaramTokens.swift`, `SvaramTheme.swift`), `Views/Components/` (`MarkdownText`, `FlowLayout`, `SvaramWaveformLogo`, `DirectAndSmartCards`, `SvaramHistoryCard`), and `Views/Hub/` (`HubSidebarView`, `HubWindowView`, and `Tabs/*`).
+   - Removed forced `.preferredColorScheme(.light)` and `.white`/`.aqua` window locks for native macOS Light/Dark parity.
+2. **Validate Headless UI Snapshots:**
+   - macOS: `swift run Svaram --validate-ui` generates `13` updated UDS v2.0.0 PNG baselines in `macos/ui/`.
 
 ---
 
 ## 7. Accessibility & Compliance Verification
 
 - **Contrast Ratios:** Every text token tested against its backing surface passes WCAG 2.2 AA (>= 4.5:1 for normal copy, >= 3.0:1 for large display titles and icons).
-- **Reduced Motion Support:** Respects `prefers-reduced-motion` on macOS and `SystemParameters.ClientAreaAnimation` on Windows, collapsing waveform bar animations to gentle opacity fades when enabled.
+- **Reduced Motion Support:** Respects `prefers-reduced-motion` on macOS, collapsing waveform bar animations to gentle opacity fades when enabled.
 - **Focus Indicators:** High-visibility 2pt outer focus ring in Svaram Amber (`#F2A649`) on keyboard tab navigation.
-- **Audio & Haptic Redundancy:** Subtle sound cues (`Tink` on macOS, bundled clean `.wav` on Windows) accompany all state transitions for eyes-free dictation confidence.
+- **Audio & Haptic Redundancy:** Prewarmed capture stream before cached `NSSound` start cue (`volume = 0.45`) plus `0.22s` VAD blanking gate accompany state transitions for eyes-free dictation confidence.
 
 ---
 
-*This specification is the canonical UI/UX design and architectural contract for Svaram across macOS and Windows.*
+*This specification is the canonical UI/UX design and architectural contract for Svaram (`macOS` active; Windows removed from `main` via `TCK-909`).*

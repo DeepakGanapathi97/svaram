@@ -1,15 +1,17 @@
 # Svaram Security & Access Document
 **Credential Boundaries, Input Redaction, Privacy Architecture & Failure Protocols**  
-*Document ID: DOC-SEC-07 • Version: 2.0.0 • Target: `main` Branch (macOS, Windows, Android)*
+*Document ID: DOC-SEC-07 • Version: 2.0.0 • Target: `main` Branch (macOS Active, Web Edge Proxy Active, Android Paused; Windows Removed via TCK-909)*
 
 ---
 
 ## 1. Security Philosophy & Privacy Guarantees
 
 Svaram enforces strict **local-first privacy and user credential sovereignty**:
-- **Zero Third-Party Middlemen:** All network calls for speech transcription connect directly from the user's computer or smartphone to Google Gemini over TLS 1.3. No Svaram proxy or telemetry server intercepts the stream.
-- **Hardware-Isolated Secrets:** BYOK API keys reside exclusively in native operating system cryptographic vaults.
+- **Zero Client Secret Exposure:** The default macOS client distribution requires zero local API key entry. Serverless inference routes through Svaram's Vercel Edge Proxy (`svaram-admin-console.vercel.app`), which injects the `GEMINI_API_KEY` server-side on Vercel's Edge Runtime. No shared API key is ever embedded or hardcoded in client application bundles.
+- **Zero Cloud Retention on Edge Proxy:** The Vercel Serverless Edge Proxy operates as a stateless streaming tunnel (`export const runtime = 'edge'`). It retains 0 audio buffers, logs 0 transcripts, and performs 0 database writes for Phase 1 streaming inference.
+- **Hardware-Isolated Secrets for BYOK:** When users configure a personal Gemini key (retained BYOK override), it resides exclusively in native operating system cryptographic vaults (macOS Keychain, Android Keystore) and connects directly to Google Gemini over TLS 1.3, completely bypassing the Vercel proxy.
 - **Strict Boundary Redaction:** The operating system accessibility layer actively excludes password fields and sensitive query parameters before any context buffer reaches memory.
+- **Phase 1 Constraints:** Admin console integration and user authentication/authorization are deferred for Phase 1; all incoming client requests are served directly by the Edge Proxy without billing or auth gates.
 
 ---
 
@@ -17,12 +19,13 @@ Svaram enforces strict **local-first privacy and user credential sovereignty**:
 
 | Platform | Cryptographic Vault Engine | Storage Location | Key Identifier / Service |
 | :--- | :--- | :--- | :--- |
-| **macOS** | Apple Keychain Services (`kSecClassGenericPassword`) | macOS System Keychain (Encrypted) | Service: `com.deepakganapathi.svaram`, Account: `GeminiAPIKey` |
-| **Windows** | Windows DPAPI (`DataProtectionScope.CurrentUser`) | `%LocalAppData%\Svaram\secrets\gemini_api_key.dpapi` | Protected under Windows User Master Key |
-| **Android** | Android Keystore + `EncryptedSharedPreferences` | `/data/data/com.deepakganapathi.svaram/shared_prefs/` | AES-256-GCM hardware-backed master key |
+| **macOS** *(Active)* | Apple Keychain Services (`kSecClassGenericPassword`) | macOS System Keychain (Encrypted) | Service: `com.deepakganapathi.svaram`, Account: `GeminiAPIKey` |
+| **Android** *(Paused)* | Android Keystore + `EncryptedSharedPreferences` | `/data/data/com.deepakganapathi.svaram/shared_prefs/` | AES-256-GCM hardware-backed master key |
 
-### Key Redaction Guarantee (`RedactSecrets`)
-All logging facilities, error popups, and debug telemetry run through secret scrubbers that mask strings matching `AIza[0-9A-Za-z-_]{35}` or `?key=[^&]+` to prevent accidental credential leakage in crash dumps or UI alert cards.
+*(Note: Windows DPAPI storage was retired alongside the Windows client under `TCK-909`.)*
+
+### Key Redaction Guarantee (`GeminiService.redactSecrets(_:)`)
+All network error extraction paths (`extractErrorMessage(from:)`, localized error strings, debug telemetry) run through secret scrubbers that mask strings matching `AIza[0-9A-Za-z-_]{20,}` as `[REDACTED_API_KEY]` and `?key=[^&\s"']+` as `?key=[REDACTED]` to prevent accidental credential leakage in UI alert cards or logs.
 
 ---
 
@@ -30,8 +33,7 @@ All logging facilities, error popups, and debug telemetry run through secret scr
 
 ### 3.1 Secure Input Field Filtering (Passwords & Sensitive Inputs)
 Before reading focused window text, Svaram's accessibility bridges inspect the element role:
-- **macOS (`AccessibilityBridge.swift`):** Checks `kAXRoleAttribute` and `kAXSubroleAttribute`. If the element is `AXSecureTextField` (password field), cursor buffers (`selectedText`, `surroundingText`) are forced to empty strings.
-- **Windows (`UiaContextReader.cs`):** Inspects COM `IUIAutomationElement` properties `IsPasswordPropertyId` and `ES_PASSWORD`. Returns immediately with zero text if password flags are active.
+- **macOS (`AccessibilityBridge.swift`):** Checks `kAXRoleAttribute` and `kAXSubroleAttribute` on a detached background worker (`captureContextAsync(budgetMs: 180)`). If the element is `AXSecureTextField` (password field), cursor buffers (`selectedText`, `surroundingText`) are forced to empty strings.
 - **Android (`SvaramAccessibilityService.kt`):** Inspects `AccessibilityNodeInfo.isPassword` and `inputType` matching `TYPE_TEXT_VARIATION_PASSWORD`. Skips buffer extraction completely.
 
 ### 3.2 URL Query String Sanitization (`sanitizeDocumentName`)
@@ -52,22 +54,18 @@ The Gemini system prompt instructs the model to treat anything inside `<target_c
 
 ---
 
-## 4. Clipboard Transaction & UIPI Elevation Safety
+## 4. Clipboard Preservation & Fallback Safety
 
-### 4.1 Non-Destructive Private Clipboard Transactions
-When auto-pasting into Windows applications:
-1. Svaram registers Windows private format flags:
-   - `ExcludeClipboardContentFromMonitorProcessing` (stops third-party clipboard monitors from logging the secret text).
-   - `CanIncludeInClipboardHistory = 0` (prevents dictation text from showing up in `Win+V` history).
-   - `CanUploadToCloudClipboard = 0` (blocks cloud sync to other Windows devices).
-2. The system clipboard is backed up before paste.
-3. Formatted text is inserted via `SendInput Ctrl+V`.
-4. After 500ms, Svaram checks the sequence number; if unchanged by the user, the previous clipboard content is cleanly restored.
+### 4.1 Multi-Type Pasteboard Snapshot Preservation (macOS)
+When auto-pasting on macOS via `AccessibilityBridge.swift`:
+1. Before modifying the clipboard, `capturePasteboardSnapshot(from:)` snapshots every item and every pasteboard representation (`NSPasteboardItem` + flavor `Data` via `PasteboardItemSnapshot`), preserving rich text, images, and custom types rather than plain strings alone.
+2. `writeTextToClipboard(_:)` writes the formatted output and records `writtenChangeCount`.
+3. Synthetic `Cmd+V` is posted via `CGEventPost`.
+4. After the configured restore delay, `restorePasteboardSnapshot(_:to:)` verifies `pasteboard.changeCount == writtenChangeCount` before restoring all snapshotted representations so newer user copies are never overwritten.
 
-### 4.2 Windows UIPI Elevation Guard (`ForegroundGuard`)
-If the active foreground process is running with Administrator / Elevated privileges and Svaram is running unelevated, Windows User Interface Privilege Isolation (UIPI) blocks synthetic `SendInput`. Rather than failing silently, Svaram detects the elevation boundary, leaves the text safely on the clipboard, and flashes a gentle toast: *"Copied to clipboard (Admin window requires Ctrl+V)"*.
+*(Windows UIPI / private clipboard format sections were retired with the Windows client removal under `TCK-909`.)*
 
-### 4.3 Android Clipboard Safety & Fallback Guarantee
+### 4.2 Android Clipboard Safety & Fallback Guarantee
 When accessibility-based text replacement is blocked by custom web views, games, or non-standard UI toolkits on Android, Svaram immediately falls back to writing the full formatted text directly to Android's primary clipboard using `ClipboardManager.setPrimaryClip`. This guarantees that user dictation is never dropped or silently lost, and a clear toast is displayed informing the user.
 
 ---

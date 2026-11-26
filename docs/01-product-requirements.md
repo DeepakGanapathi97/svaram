@@ -1,13 +1,13 @@
 # Svaram Product Requirements Document (PRD)
 **Product Requirements Document • Canonical Specification for Svaram Desktop & Mobile**  
-*Document ID: DOC-PRD-01 • Version: 2.0.0 • Target: `main` Branch (macOS, Windows, Android)*
+*Document ID: DOC-PRD-01 • Version: 2.0.0 • Target: `main` Branch (macOS Active, Web Edge Proxy Active, Android Paused; Windows Removed via TCK-909)*
 
 ---
 
 ## 1. Executive Summary & Purpose
 
 ### 1.1 What Svaram Is
-Svaram is a native, hands-free voice-to-structured-text and prompt engineering workstation for macOS, Windows, and Android. Svaram listens when you speak, understands the context of the application you are currently typing in, dynamically structures and formats your thoughts in a single round-trip AI pass, and pastes the polished result directly into your active text cursor without stealing focus.
+Svaram is a native, hands-free voice-to-structured-text and prompt engineering workstation focused on macOS (with an Android client paused at `v1.1.0`, and Windows retired from `main` under `TCK-909`). Svaram listens when you speak, understands the context of the application you are currently typing in, dynamically structures and formats your thoughts in a single round-trip AI pass, and pastes the polished result directly into your active text cursor without stealing focus.
 
 ### 1.2 Who It Is For
 1. **Software Engineers & Technical Leads:** Dictating architecture plans, debugging briefs, pull request reviews, git commit messages, and agent specs directly into VS Code, Cursor, terminal emulators, and GitHub.
@@ -24,10 +24,10 @@ Svaram is a native, hands-free voice-to-structured-text and prompt engineering w
 
 ## 2. Core Value Propositions & Product Pillars
 
-1. **Zero-Focus-Theft Floating Capture:** Svaram floats as a non-activating status capsule (`WS_EX_NOACTIVATE` on Windows, `_setPreventsActivation:YES` on macOS, system overlay on Android). You never lose cursor placement in your IDE, terminal, or browser.
-2. **Hands-Free Tap-to-Talk Ergonomics:** A single tap of your modifier hotkey (`Right Option` on Mac, `Right Alt` on Windows) initiates hands-free listening. You speak for seconds or minutes, and a second tap submits. No physical holding is required.
+1. **Zero-Focus-Theft Floating Capture:** Svaram floats as a non-activating status capsule (`_setPreventsActivation:YES` on macOS, system overlay on Android). You never lose cursor placement in your IDE, terminal, or browser.
+2. **Hands-Free Tap-to-Talk Ergonomics:** A single tap of your modifier hotkey (`Right Option`, `Left Option`, or `Fn / Globe` on Mac) initiates hands-free listening. You speak for seconds or minutes, and a second tap submits. No physical holding is required.
 3. **Single-Pass Multimodal AI Pipeline:** Audio PCM and target app context are dispatched simultaneously to Google Gemini `gemini-3.5-flash-lite`, delivering combined transcription, context grounding, and structured transformation in under 1.2 seconds.
-4. **Bring Your Own Key (BYOK) Privacy:** Svaram connects directly from your device to Google Gemini over encrypted TLS. Zero third-party Svaram intermediary servers receive your audio or text.
+4. **Zero-Configuration Serverless Proxy with Retained BYOK Privacy:** By default out of the box, Svaram connects transparently through Svaram's centralized Vercel Serverless Edge Proxy (`svaram-admin-console.vercel.app/api/v1/gemini`) with the remote `GEMINI_API_KEY` injected server-side—requiring zero manual API key setup for new users. Alternatively, users may supply their personal Google Gemini key in Settings (retained BYOK override), which connects directly from their device to Google Gemini over TLS 1.3 without touching any intermediary.
 5. **Contextual Awareness & Secure Redaction:** Svaram inspects the active app title and surrounding cursor text to ground its output, while strictly ignoring password fields (`AXSecureTextField`, `IsPassword`) and stripping URL queries.
 
 ---
@@ -57,7 +57,7 @@ Svaram is a native, hands-free voice-to-structured-text and prompt engineering w
 1. **Record Studio:** Live recording button, hotkey status badge, Quick Compose text field (clean rough notes without voice), and latest dictation card.
 2. **History Vault:** Searchable timeline of past dictations, word counts, speaking pace (WPM), dynamic billing costs, latency metrics, copy button, "See original" comparison, and 8-mode re-style pills.
 3. **Personal Dictionaries:** Custom term repository for technical names, colleagues, company jargon, and acronyms injected into Gemini prompts.
-4. **Settings:** API key management, model selector lock, prompt structure presets, custom instruction editor, hotkey assignment, auto-paste toggle, clipboard restore toggle, floating pill visibility toggle, and history retention schedules (1h, 24h, 7d, 30d).
+4. **Settings:** API key management (remote Vercel serverless proxy default or optional BYOK local override), model selector lock, prompt structure presets, custom instruction editor, hotkey assignment, auto-paste toggle, clipboard restore toggle, floating pill visibility toggle, and history retention schedules (1h, 24h, 7d, 30d).
 5. **How It Works:** Built-in illustrated user onboarding guide detailing shortcuts, privacy rules, and mode guidelines.
 
 ---
@@ -67,8 +67,8 @@ Svaram is a native, hands-free voice-to-structured-text and prompt engineering w
 | Platform | Minimum OS | Architecture | Primary Windowing / Framework | Packaging |
 | :--- | :--- | :--- | :--- | :--- |
 | **macOS** | macOS 14.0 (Sonoma) | Apple Silicon (arm64) | Swift 6 / SwiftUI / AppKit (`NSPanel`) | DMG / Portable ZIP (`/Applications/Svaram.app`) |
-| **Windows** | Windows 10 (1809+) & Windows 11 | x64 / ARM64 | .NET 10 LTS / WPF (`lepoco/wpfui` / Win32) | MSIX / Portable ZIP (`%LocalAppData%\Programs\Svaram`) |
-| **Android** | Android 13+ (API 33+) | arm64-v8a / armeabi-v7a | Kotlin / Jetpack Compose (`SYSTEM_ALERT_WINDOW`) | Standalone APK |
+| **Android** *(Paused)* | Android 13+ (API 33+) | arm64-v8a / armeabi-v7a | Kotlin / Jetpack Compose (`SYSTEM_ALERT_WINDOW`) | Standalone APK (`v1.1.0`) |
+| **Windows** *(Removed via TCK-909)* | Retired from `main` | — | — | Archived in Git history |
 
 ---
 
@@ -83,18 +83,20 @@ Svaram is a native, hands-free voice-to-structured-text and prompt engineering w
 
 ## 6. Cross-Platform Parity Matrix & SLA Benchmarks
 
-### 6.1 P0 Parity Matrix
+### 6.1 Cross-Platform Capability Matrix
 
-| Capability | macOS (`main`) | Windows (`net10.0-windows`) | Android (`API 33+`) | Parity Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **Audio Capture** | `AVAudioEngine` (16kHz mono) | WASAPI Loopback/Capture (16kHz mono) | `AudioRecord` (16kHz mono, `THREAD_PRIORITY_URGENT_AUDIO`) | **P0 Parity Verified** |
-| **Audio Compression** | In-RAM ADTS AAC-LC (24 kbps) | In-RAM Ogg Opus (24 kbps) + WAV fallback | In-RAM ADTS AAC-LC (`MediaCodec` 24 kbps) | **P0 Parity Verified** (Payloads < 80 KB) |
-| **Lifecycle Protection** | Background daemon / AppKit panel | System tray + MTA background thread | Foreground Service + `PARTIAL_WAKE_LOCK` (60s cap) | **P0 Parity Verified** |
-| **App Context Detection** | macOS Accessibility API (`AXUIElement`) | Windows UI Automation (`IUIAutomation`) | Android Accessibility Service (`AccessibilityNodeInfo`) | **P0 Parity Verified** |
-| **AI Engine Pipeline** | Gemini 3.5 Flash-Lite (Single-Pass) | Gemini 3.5 Flash-Lite (Single-Pass) | Gemini 3.5 Flash-Lite (Single-Pass) | **P0 Parity Verified** (Identical Prompts) |
-| **Text Insertion** | Accessibility AX / synthetic keystroke | UI Automation / `SendInput` (Ctrl+V) | `AccessibilityNodeInfo.ACTION_SET_TEXT` | **P0 Parity Verified** |
-| **Failure Fallback** | Clipboard copy with user notification | Private Clipboard Transaction with UIPI check | `ClipboardManager.setPrimaryClip` with Toast | **P0 Parity Verified** (Zero Text Loss) |
-| **Telemetry Tracking** | Latency breakdown & token counters | Latency breakdown (`DictationRecord`) & tokens | Latency breakdown & token metrics | **P0 Parity Verified** |
+| Capability | macOS (`main` — Active) | Android (`API 33+` — Paused) | Status |
+| :--- | :--- | :--- | :--- |
+| **Audio Capture** | `AVAudioRecorder` (16kHz mono PCM WAV) | `AudioRecord` (16kHz mono, `THREAD_PRIORITY_URGENT_AUDIO`) | **Verified (macOS Active)** |
+| **Audio Compression** | In-RAM ADTS AAC-LC (24 kbps) | In-RAM ADTS AAC-LC (`MediaCodec` 24 kbps) | **Verified** (Payloads < 80 KB) |
+| **Lifecycle Protection** | Background daemon / AppKit panel | Foreground Service + `PARTIAL_WAKE_LOCK` (60s cap) | **Verified** |
+| **App Context Detection** | Detached `AXUIElement` capture (`180ms` budget) | Android Accessibility Service (`AccessibilityNodeInfo`) | **Verified** |
+| **AI Engine Pipeline** | Gemini 3.5 Flash-Lite (Single-Pass, `0.0`/`0.2` temp) | Gemini 3.5 Flash-Lite (Single-Pass) | **Verified** |
+| **Text Insertion** | Accessibility AX / synthetic Cmd+V + `PasteboardItemSnapshot` | `AccessibilityNodeInfo.ACTION_SET_TEXT` | **Verified** |
+| **Failure Fallback** | Clipboard copy with multi-type snapshot restore & notice | `ClipboardManager.setPrimaryClip` with Toast | **Verified** (Zero Text Loss) |
+| **Telemetry Tracking** | Latency breakdown & token counters (`DictationRecord`) | Latency breakdown & token metrics | **Verified** |
+
+*(Note: Windows `.NET 10` / WPF target was removed from `main` per `TCK-909`.)*
 
 ### 6.2 Service Level Agreement (SLA) Targets
 

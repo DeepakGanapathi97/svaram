@@ -1,15 +1,15 @@
 # Svaram UI/UX Design Brief
 **Visual Design Guidelines, Design System Architecture & Layout Specifications**  
-*Document ID: DOC-DSGN-04 • Version: 2.0.0 • Target: `main` Branch (macOS, Windows, Android)*
+*Document ID: DOC-DSGN-04 • Version: 2.0.0 • Target: `main` Branch (macOS Active, Android Paused; Windows Removed via TCK-909)*
 
 ---
 
 ## 1. Design Philosophy & Creative Direction
 
 Svaram's visual language is engineered around **Acoustic Focus & Low-Cognitive Load**:
-- **Calm, Distraction-Free Surfaces:** The interface steps out of the way when the user is creating. Neutral surfaces with high semantic contrast ensure readability in high-density development environments.
+- **Calm, Distraction-Free Surfaces:** The interface steps out of the way when the user is creating. Neutral surfaces with high semantic contrast preserve readability across both Light and Dark macOS appearances.
 - **Acoustic Resonance Motif:** Audio feedback is visually grounded in organic sound frequencies. Svaram's primary brand accent is **Resonant Warm Amber** (`#F2A649`), evoking warmth, human speech resonance, and intelligent transformation.
-- **Native Symbiosis:** Desktop interfaces blend naturally into macOS and Windows 11/10 without artificial web wrappers or faux mobile ports.
+- **Native Symbiosis:** macOS integrates natively with Apple's Light and Dark system appearances (`NSVisualEffectView` + adaptive `SvaramTokens` dynamic `NSColor`) without forced `.preferredColorScheme(.light)` overrides or `.white`/`.aqua` window locks.
 - **Open-Source Freedom:** Eliminates all legacy prototype artifacts, multi-color diamond sparkles, and hand-traced icon clones in favor of permissively licensed open standards.
 
 ---
@@ -57,12 +57,12 @@ Svaram implements a unified dual-surface token palette (`design/tokens.json`) gu
 
 ---
 
-## 4. Typography Hierarchy (SIL OFL 1.1)
+## 4. Typography Hierarchy
 
-All typefaces are bundled offline under the **SIL Open Font License 1.1** without network font loading:
+Svaram uses clean native system typefaces on macOS (`SF Pro` system sans for UI copy, New York / system editorial serif selectively for hero display titles, and `SF Mono` tabular monospace for timestamps, metrics, and hotkey badges) alongside `Geist`, `Instrument Serif`, and `Geist Mono` tokens defined in `design/tokens.json` (`2.0.0`):
 
-1. **`Geist` (UI Copy, Forms & Buttons):**
-   - Geometric sans designed by Vercel for technical tools and code editors.
+1. **System Sans / `Geist` (UI Copy, Forms & Buttons):**
+   - High-legibility sans designed for technical tools and code editors.
    - Scale:
      - `Caption`: 11pt / 14pt leading (Regular/Medium)
      - `Body Small`: 12.5pt / 16pt leading (Regular/Medium)
@@ -70,19 +70,20 @@ All typefaces are bundled offline under the **SIL Open Font License 1.1** withou
      - `Body Strong`: 14.5pt / 20pt leading (SemiBold)
      - `Section Title`: 16pt / 22pt leading (SemiBold)
      - `Page Header`: 22pt / 28pt leading (Bold)
-2. **`Instrument Serif` (Editorial Brand Wordmark & Display Headers):**
-   - High-character serif used selectively for the Svaram wordmark (`size: 24pt`) and hero onboarding statements.
-3. **`Geist Mono` / `Cascadia Mono` (Code, Hotkeys & Numerical Metrics):**
-   - Tabular monospace used for timestamps (`00:14.2`), WPM pace (`142 WPM`), pricing (`₹0.042`), and hotkey badges (`⌥ Option`, `Right Alt`).
+2. **System Serif / `Instrument Serif` (Editorial Brand Wordmark & Display Headers):**
+   - High-character editorial serif used selectively for hero onboarding and section headers.
+3. **System Monospace / `Geist Mono` (Code, Hotkeys & Numerical Metrics):**
+   - Tabular monospace used for timestamps (`00:14.2`), WPM pace (`142 WPM`), pricing (`₹0.042`), and hotkey badges (`⌥ Right`).
 
 ---
 
 ## 5. Component Library & Layout Standards
 
 ### 5.1 Open-Source Component Foundations
-- **macOS:** Native SwiftUI 6 views (`SvaramHistoryCard`, `NonActivatingStatusPanel`) styled via `SvaramTokens.swift`. Zero 3rd-party SwiftPM dependencies.
-- **Windows:** Native .NET 10 WPF integrated with **`WPF UI`** (`lepoco/wpfui`, MIT License). Provides native Windows 11 Fluent 2 controls, native progress rings, modern toggle switches, and Mica backdrops without installer bloat.
-- **Iconography:** Standardized on **`Lucide Icons`** (MIT License, 24x24 viewBox, 2.0px stroke). Clean geometric paths replacing the 40+ raw SF Symbol clone paths on Windows and mapped 1:1 on macOS.
+- **macOS:** Native SwiftUI 6 modular architecture (`Views/Theme/SvaramTokens.swift` generated deterministically from `design/tokens.json` via `scripts/tokens/build.mjs`, `Views/Theme/SvaramTheme.swift`, `Views/Components/{MarkdownText,FlowLayout,SvaramWaveformLogo,DirectAndSmartCards,SvaramHistoryCard}.swift`, `Views/Hub/HubSidebarView.swift`, and `Views/Hub/Tabs/*.swift`) paired with `StatusPillWindow` (`NSPanel`). Zero third-party SwiftPM dependencies.
+- **Rich Markdown Rendering (`MarkdownText.swift`):** Renders inline formatting (`**bold**`, `*italic*`, `` `code` ``) and structured bullet/numbered lists natively inside `SvaramHistoryCard` and `LatestDictationCard`.
+- **Windows *(Removed via TCK-909)*:** Previously `.NET 10` WPF + `WPF UI`; removed from `main`.
+- **Iconography:** Semantic macOS SF Symbols aligned 1:1 with Lucide vector semantics (`lucide.dev`, MIT License).
 
 ### 5.2 Layout Grids & Spacing
 - Standard 8pt modular grid:
@@ -100,16 +101,18 @@ All typefaces are bundled offline under the **SIL Open Font License 1.1** withou
   - `radius-pill`: 999pt (capsule)
 
 ### 5.3 Floating Pill Component States & Fallback Visuals
-The floating pill (`SvaramFloatingPillView` / `PillWindow.xaml` / `SvaramPillOverlay`) implements 5 discrete visual states:
-1. **Listening State:** 14 live audio bars (height 6pt to 28pt) dynamically rendered from RMS volume. Center resonance bar rendered in Resonant Amber (`#F2A649`).
+The `400x72` floating pill (`StatusPillWindow.swift` / `SvaramPillOverlay`) implements 5 discrete visual states with fixed-width `.fixedSize(horizontal: true, vertical: false)` status labels to prevent truncation:
+1. **Listening State:** Live audio bars dynamically rendered from calibrated RMS volume. Center resonance bars rendered in Resonant Amber (`#F2A649`).
 2. **Processing State:** Indeterminate spinner ring with semantic context label (e.g. `Formatting for VS Code...`).
 3. **Completed State:** Solid context confirmation pill with green/amber icon cue auto-fading after 1.2s.
-4. **Fallback Toast State:** When target app blocks direct paste (e.g. elevated window or custom webview), the pill transitions to an Amber Warning cue (`#E8C15A`) displaying `Copied to clipboard (paste blocked)` with Lucide `ClipboardCopy` icon, confirming safe clipboard copy with zero text loss.
-5. **Error State:** Coral error indicator (`#F07E70`) with plain-English explanation auto-resetting after 3.0s.
+4. **Warning / No-Speech & Clipboard Fallback State:** Transition to Amber Warning cue (`#E8C15A`) when silent audio ends after >0.8s (`"Didn't catch that"`, resetting after `1.8s`) or when auto-paste falls back to clipboard (`"Copied to clipboard"`).
+5. **Error State:** Coral error indicator (`#F07E70`) with secret-redacted plain-English explanation auto-resetting after 3.0s.
 
-### 5.4 Design System Reference Links & Upstream Resources
+### 5.4 Settings Credential Card States
+1. **Out-of-the-Box Cloud Proxy:** Visual badge indicates active zero-configuration cloud inference (`Managed Edge Proxy Active`) requiring zero manual key entry, with a `Test Connection` check routed to `verifyBackendConnectivity()`.
+2. **BYOK Personal Override (Expandable Disclosure):** Provides `SecureField` with paste helper and `Save & Verify` button. Upon verification, displays emerald shield badge (`API Key Saved & Active`) with masked bullet indicator and option to revert to Managed Proxy.
+
+### 5.5 Design System Reference Links & Upstream Resources
 - Svaram Unified Design System Spec: [docs/svaram-unified-design-system.md](svaram-unified-design-system.md)
-- WPF UI Open-Source Library: [github.com/lepoco/wpfui](https://github.com/lepoco/wpfui)
+- Canonical Token Spec & Exporter: `design/tokens.json`, `scripts/tokens/build.mjs`
 - Lucide Icon System: [lucide.dev](https://lucide.dev)
-- Geist Font Family: [github.com/vercel/geist-font](https://github.com/vercel/geist-font)
-- Instrument Serif: [github.com/Instrument/instrument-serif](https://github.com/Instrument/instrument-serif)

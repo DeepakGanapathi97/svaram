@@ -1,6 +1,6 @@
 # Svaram App Flow Document
 **Navigation Hierarchy, State Machine Transitions & Interaction Flows**  
-*Document ID: DOC-FLOW-03 • Version: 2.0.0 • Target: `main` Branch (macOS, Windows, Android)*
+*Document ID: DOC-FLOW-03 • Version: 2.0.0 • Target: `main` Branch (macOS Active, Android Paused; Windows Removed via TCK-909)*
 
 ---
 
@@ -45,17 +45,17 @@ stateDiagram-v2
 ## 2. Floating Pill Interaction & State Transitions
 
 ### 2.1 State 1: Idle / Resting
-- **Visual State:** Hidden completely on macOS and Windows; compact non-intrusive floating bubble on Android.
+- **Visual State:** Hidden completely on macOS; compact non-intrusive floating bubble on Android.
 - **Entry Trigger:** Application launch, session completion, or manual cancellation.
 - **User Actions:**
-  - `Right Option` (macOS) / `Right Alt` (Windows): Single tap initiates listening.
+  - `Right Option`, `Left Option`, or `Fn / Globe` (macOS): Single tap initiates listening.
   - Shortcut chord detection: If user presses `Option + Backspace`, `Option + Left`, or `Option + Space` within 0.8s, the session does not start.
 
 ### 2.2 State 2: Listening (PTT & Hands-Free Toggle)
-- **Visual State:** 360x72 DIP pill with dark translucent surface (`#15121FEB`), 14 dynamic live waveform bars, symmetric `✓ Done Speaking` button on left, and `✕ Cancel` button on right.
+- **Visual State:** `400x72` pt pill on macOS with dark translucent surface (`#15121FEB`), live waveform bars with Svaram Amber (`#F2A649`) center resonance, symmetric `✓ Done Speaking` button on left, and `✕ Cancel` button on right.
 - **State Invariants:**
-  - Does not steal focus: Cursor remains in active text field (VS Code, Chrome, Slack, etc.).
-  - RIFF chunk walk tracks audio energy. If energy stays below -50 dB for `>= 4.0s`, `onSilenceTimeout` triggers, pill displays amber warning, and returns to Idle.
+  - Does not steal focus: Cursor remains in active text field (VS Code, Chrome, Slack, etc.), while background `Task.detached` captures AX context within a `180ms` budget.
+  - `prepareToRecord()` initializes the microphone stream before playing the cached `NSSound` start cue (`volume = 0.45`), with a `0.22s` VAD chime-transient blanking gate and calibrated speech detection (`avgPower > -42.0 || peakPower > -28.0`). If silent or empty after >0.8s, Svaram shows amber `"Didn't catch that"` and resets after `1.8s`.
 - **Exit Transitions:**
   - Press hotkey second time: Promotes to `Processing`.
   - Click `✓ Done Speaking`: Promotes to `Processing`.
@@ -65,7 +65,7 @@ stateDiagram-v2
 - **Visual State:** Left spinner ring, center mode-aware status label (`Formatting for VS Code...`, `Structuring prompt...`), right cancel `✕` button.
 - **Background Tasks:**
   - Audio capture stops; trailing 0.25s silence pad is appended to prevent syllable clipping.
-  - Pre-warmed TLS socket dispatches audio payload and XML-escaped app context to `gemini-3.5-flash-lite`.
+  - Pre-warmed TLS socket dispatches audio payload and XML-escaped app context. Routing evaluates API key availability: if no local key is saved, requests dispatch to Svaram's Vercel Serverless Edge Proxy (`svaram-admin-console.vercel.app/api/v1/gemini`) with server-side injected `GEMINI_API_KEY`; if a local BYOK key exists in Keychain/vault, requests dispatch directly to Google's `generativelanguage.googleapis.com`.
   - Telemetry timer starts measuring TTFT (Time to First Token) and total latency.
 - **Exit Transitions:**
   - HTTP 200 stream completes with valid JSON: Transitions to `Completed`.
@@ -75,15 +75,15 @@ stateDiagram-v2
 ### 2.4 State 4: Completed & Direct Insertion
 - **Visual State:** Status pill flashes green/amber context confirmation badge (`⚡ VS Code • Refactoring Plan`, `✨ Gmail • Executive Email`, `Smart adapted & pasted!`).
 - **Cascade Text Paste & Fallback Flow:**
-  1. Target application PID reactivated / verified.
-  2. Direct accessibility / input connection insertion attempted (`AXUIElement` on macOS, `IUIAutomation` on Windows, `InputConnection.commitText` / `ACTION_SET_TEXT` on Android).
-  3. If direct accessibility succeeds: Pill displays context badge and auto-dismisses after 1.2s.
-  4. If direct accessibility fails or target is elevated (Windows UIPI / custom Android webviews):
-     - Prior clipboard content captured (if clipboard restoration is enabled).
-     - Text written to private clipboard transaction with privacy flags (`ExcludeClipboardContentFromMonitorProcessing = 1`, `CanIncludeInClipboardHistory = 0`, `CanUploadToCloudClipboard = 0` on Windows; `ClipboardManager.setPrimaryClip` on Android).
-     - Synthetic `Cmd+V` (macOS) or `SendInput Ctrl+V` (Windows) posted.
-     - If synthetic keystroke is also blocked (elevated process): Status pill explicitly displays `"Copied to clipboard (paste blocked)"` or Android Toast `"Copied to Clipboard"`, ensuring zero user text loss.
-     - 500ms sequence-checked clipboard restoration restores prior user clipboard if auto-paste succeeded.
+  1. Target application PID reactivated / verified (including Svaram's own non-History compose/input editors).
+  2. Multi-type `PasteboardItemSnapshot` captures every representation of the active clipboard (if clipboard restoration is enabled).
+  3. Direct accessibility / input connection insertion attempted (`AXUIElement` on macOS, `InputConnection.commitText` / `ACTION_SET_TEXT` on Android).
+  4. If direct accessibility succeeds: Pill displays context badge and auto-dismisses after 1.2s.
+  5. If direct accessibility fails:
+     - Formatted text is written cleanly to `NSPasteboard` (or `ClipboardManager.setPrimaryClip` on Android) with `writtenChangeCount` tracked.
+     - Synthetic `Cmd+V` (macOS) is posted via `CGEventPost`.
+     - If clipboard insertion fallback is required on Android: Toast `"Copied to Clipboard"` ensures zero user text loss.
+     - Sequence-checked clipboard restoration (`writtenChangeCount == pasteboard.changeCount`) restores all prior clipboard flavors (`PasteboardItemSnapshot`) if unchanged by the user.
 - **Auto-Dismiss:** Pill smoothly fades out after 1.2s delay or immediately upon user typing.
 
 ### 2.5 State 5: Error / Retrying
@@ -136,11 +136,11 @@ The Hub window is organized into 5 primary tabs accessible via the 248pt left si
 - **Actions:**
   - Add New Term Field: Type word/phrase and press `Enter` or click `+ Add Term`.
   - Term Chips: Display seeded and user terms with one-click `✕` deletion.
-  - Seeded Baseline: Ships with default terms (`Svaram`, `Gemini 3.5 Flash-Lite`, `SwiftUI`, `WPF`).
+  - Seeded Baseline: Ships with default terms (`Svaram`, `Gemini 3.5 Flash-Lite`, `SwiftUI`, `Hinglish`, `prepone`, `crore`, `lakh`).
 
 ### 3.4 Settings Tab
 - **Sections (Collapsible Accordions):**
-  1. `API Key Configuration`: Input field with password masking, `Save & Verify` button, and visual shield verification indicator (`Verified & Encrypted`).
+  1. `API Key Configuration`: Out-of-the-box active state backed by Svaram Vercel Serverless Edge Proxy (no key entry required); optional BYOK input field with password masking, `Save & Verify` button, and visual shield verification indicator (`Verified & Encrypted in Keychain`).
   2. `Style Presets`: Radio selector cards for all 8 modes with live template previews.
   3. `Prompt Editor`: Editable draft instructions per mode with `Save Custom Instructions` and `Reset to Default`.
   4. `Shortcuts & Diagnostics`: Hotkey selector (`Right Option`, `Left Option`, `Fn/Globe`), `Auto-Paste` toggle, `Restore Clipboard` toggle, `Show Floating Pill` toggle, and one-click `Reset & Re-Authorize Accessibility` button.
