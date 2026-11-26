@@ -19,7 +19,7 @@ All `13` PNG renders (`01`–`12`, including `04b`) are captured inside an isola
 | **01** | `01_record_tab.png` | **Studio (`StudioTabView`)** | Top Command Bar (`Studio`, `Transcripts`, `Vocabulary`, `Preferences`, shortcut chip, live INR/WPM meter, `?`), obsidian `Acoustic Capture` bay with 8 resting/live waveform dots, `2x4` `Output Mode Matrix` with preset popovers, Quick Compose bar, and `Latest Output` (`MarkdownTextView`) + `ORIGINAL SPOKEN WORDS`. |
 | **02** | `02_history_tab.png` | **Transcripts (`TranscriptsTabView`)** | Master-Detail split (`340pt` date-grouped list with search on left, full transcript inspector with `Copy`, `Re-dictate`, `Delete`, `Focus raw verbatim`, and bottom 8-mode rewrite chips on right). |
 | **03** | `03_dictionaries_tab.png` | **Vocabulary (`VocabularyTabView`)** | Capsule add bar (`+`) and divided card of phonetic terms (`Hinglish`, `prepone`, `crore`, `lakh`, etc.) injected into Gemini prompts. |
-| **04** | `04_settings_compact_default.png` | **Preferences (`PreferencesTabView`)** | Two-column Warm Stone settings grid: left compact `Gemini Engine & API Routing` (`Svaram Edge Proxy Active` + optional Keychain BYOK override) above expanded 8-mode `Customize Prompt Instructions`, right `Usage & Cost Estimator`, `Hands-Free Shortcut & macOS Integration`, and `History Auto-Cleanup`. |
+| **04** | `04_settings_compact_default.png` | **Preferences (`PreferencesTabView`)** | Two-column Warm Stone settings grid: left compact `Gemini Engine & API Routing` (`Svaram Edge Proxy Active` + optional Keychain BYOK override) above the collapsed `Customize Prompt Instructions` summary card (`mode.shortLabel · preset` chip + chevron toggle), right `Usage & Cost Estimator`, `Hands-Free Shortcut & macOS Integration`, and `History Auto-Cleanup`. |
 | **04b** | `04b_settings_direct_verbatim_mode.png` | **Preferences (Direct Verbatim)** | Same compact layout reflecting verbatim capture (`Direct Transcript`) mode selection. |
 | **05** | `05_settings_model_selector_expanded.png` | **Preferences (Engine Lock)** | Confirms single-pass `Gemini 3.5 Flash-Lite` badge and active proxy/BYOK routing status. |
 | **06** | `06_settings_style_presets_expanded.png` | **Preferences (Style Presets)** | Shows active style preset selector inside `Customize Prompt Instructions`. |
@@ -29,9 +29,9 @@ All `13` PNG renders (`01`–`12`, including `04b`) are captured inside an isola
 
 ---
 
-### 2. Non-Activating Floating HUD Status Pill (`400 × 80` Panel / `230+ × 50` Capsule, `NSPanel`)
+### 2. Non-Activating Floating HUD Status Pill (`360 × 58` Panel / `112+ × 34` Capsule, `NSPanel`)
 
-The floating capsule renders centered above the macOS Dock (`+40pt` above visible bottom) using `_setPreventsActivation:YES` so it never steals focus from the user's active cursor.
+The floating capsule renders centered above the macOS Dock (`+34pt` above visible bottom) using `_setPreventsActivation:YES` so it never steals focus from the user's active cursor.
 
 | # | Screen File | HUD State | Description |
 |---|---|---|---|

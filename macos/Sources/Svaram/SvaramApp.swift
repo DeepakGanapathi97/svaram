@@ -67,8 +67,8 @@ public struct SvaramMain {
         try? FileManager.default.createDirectory(at: uiDir, withIntermediateDirectories: true)
         let target = uiDir.appendingPathComponent(filename)
         let pillView = StatusPillView(appState: state)
-            .padding(16)
-        let rect = NSRect(x: 0, y: 0, width: 420, height: 90)
+            .padding(10)
+        let rect = NSRect(x: 0, y: 0, width: 380, height: 68)
         let window = NSWindow(
             contentRect: rect,
             styleMask: [.borderless],
@@ -143,9 +143,14 @@ public struct SvaramMain {
         captureSnapshot(state: state, filename: "05_settings_model_selector_expanded.png", height: 820)
 
         state.isStylePresetsExpanded = true
+        state.isPromptEditorExpanded = true
+        state.editingMode = .structuredPrompt
+        state.draftInstructionText = state.instruction(for: .structuredPrompt)
         captureSnapshot(state: state, filename: "06_settings_style_presets_expanded.png", height: 820)
 
         state.isStylePresetsExpanded = false
+        state.editingMode = .polish
+        state.draftInstructionText = state.instruction(for: .polish)
         state.isPromptEditorExpanded = true
         captureSnapshot(state: state, filename: "07_settings_prompt_editor_expanded.png", height: 820)
 

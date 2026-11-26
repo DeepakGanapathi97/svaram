@@ -70,7 +70,7 @@ flowchart TB
 
 ### 3.3 Non-Activating Status Pill (`StatusPillWindow`)
 - Uses `NSPanel` with `[.borderless, .nonactivatingPanel]` at `.statusBar` level (`collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`) and invokes `_setPreventsActivation:YES` so overlay updates never defocus active cursors in IDE, chat, or browser windows.
-- Displays symmetric controls in hands-free mode on the `#15121FEB` UDS capsule (`Done Speaking` checkmark, 14 live bars with Resonant Amber `#F2A649` center highlight, `Cancel` X button, amber `"Didn't catch that"` cue, and fixed-size status labels).
+- Displays symmetric controls in hands-free mode on the `#12141A` layered obsidian capsule (`360x58` panel at `+34pt`, `112+ x 34` compact `.fixedSize()` capsule with `Done` `20x20` amber checkmark, `6` live RMS bars with index-4 Amber highlight, `Cancel` `20x20` button, amber `"Didn't catch that"` cue, and fixed-size `11.5pt` status labels).
 
 ### 3.4 Context Capture & Cascading Paste (`AccessibilityBridge`)
 - Inspects `NSWorkspace.shared.frontmostApplication` and captures `AXUIElement` focus attributes off `@MainActor` inside a `180ms` task-group budget (`AXManualAccessibility` enabled with a `15ms` Chromium settle window and `0.25s` AX messaging timeout) while classifying browsers and file extensions accurately.
@@ -93,5 +93,5 @@ flowchart TB
 
 ### 3.7 Warm Stone Light V4 & Cross-Platform Asset Pipeline (`design/` + SwiftUI)
 - **Single-Source Asset Pipeline (`design/`):** `design/tokens.json` (v3.0.0), `31` stroke SVG icons under `design/icons/`, and `7` bundled static `.ttf` fonts (`Plus Jakarta Sans` + `JetBrains Mono`) compile via `scripts/design/build.mjs` into `Views/Theme/SvaramTokens.swift` and `SvaramIcons.swift`, packaged into `Contents/Resources/Fonts/` via `Package.swift` + `build_app.sh`.
-- **Modular V4 Hub & Obsidian Capture (`Views/Hub/` & `Views/Components/`):** `HubWindowView` hosts `TopCommandBarView` (`54pt` command header), `StudioTabView`, `TranscriptsTabView`, `VocabularyTabView`, `PreferencesTabView`, and `HowItWorksTabView` paired with `MarkdownTextView`, `SvaramBrandMark`, `SvaramModeControls` (`OutputModeMatrixTile` + `ModePresetPopoverView`), and the `400x80` obsidian `StatusPillWindow`.
+- **Modular V4 Hub & Obsidian Capture (`Views/Hub/` & `Views/Components/`):** `HubWindowView` hosts `TopCommandBarView` (`54pt` command header), `StudioTabView`, `TranscriptsTabView`, `VocabularyTabView`, `PreferencesTabView` (with collapsible `Customize Prompt Instructions`), and `HowItWorksTabView` paired with `MarkdownTextView`, `SvaramBrandMark`, `SvaramModeControls` (`OutputModeMatrixTile` + `ModePresetPopoverView`), and the compact `360x58` (`112+ x 34` capsule) obsidian `StatusPillWindow`.
 - **Automated Visual Validation:** Thirteen reference PNG snapshots (`macos/ui/01` through `12`, including `04b`) run through `SvaramMain.runUIValidation()` to gate UI regressions offscreen in isolated ephemeral storage without modifying user defaults.

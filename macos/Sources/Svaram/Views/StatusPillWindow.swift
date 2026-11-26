@@ -42,8 +42,8 @@ public final class StatusPillWindowController {
     }
 
     private func setupPanel() {
-        let width: CGFloat = 400
-        let height: CGFloat = 80
+        let width: CGFloat = 360
+        let height: CGFloat = 58
         let rect = NSRect(x: 0, y: 0, width: width, height: height)
 
         let panel = NonActivatingStatusPanel(contentRect: rect)
@@ -76,7 +76,7 @@ public final class StatusPillWindowController {
 
     public func reposition() {
         guard let panel = panel else { return }
-        positionAtBottomCenter(panel: panel, width: 400, height: 80)
+        positionAtBottomCenter(panel: panel, width: 360, height: 58)
     }
 
     private func positionAtBottomCenter(panel: NSPanel, width: CGFloat, height: CGFloat) {
@@ -88,7 +88,7 @@ public final class StatusPillWindowController {
         guard let targetScreen = screen else { return }
         let visibleFrame = targetScreen.visibleFrame
         let x = visibleFrame.midX - (width / 2.0)
-        let y = visibleFrame.minY + 40.0
+        let y = visibleFrame.minY + 34.0
         panel.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
     }
 }
@@ -111,9 +111,9 @@ public struct StatusPillView: View {
         ZStack {
             if appState.pillState != .resting {
                 pillContent
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .frame(minWidth: 230, minHeight: 50)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5.5)
+                    .frame(minWidth: 112, minHeight: 34)
                     .fixedSize()
                     .background(
                         Capsule()
@@ -126,7 +126,7 @@ public struct StatusPillView: View {
                     )
                     .compositingGroup()
                     .preferredColorScheme(.dark)
-                    .shadow(color: Color.black.opacity(0.40), radius: 10, x: 0, y: 4)
+                    .shadow(color: Color.black.opacity(0.36), radius: 8, x: 0, y: 3)
                     .transition(.scale(scale: 0.95).combined(with: .opacity))
             }
         }
@@ -136,9 +136,9 @@ public struct StatusPillView: View {
     private var borderWidth: CGFloat {
         switch appState.pillState {
         case .listeningPTT, .listeningLocked:
-            return currentPeakLevel > 0.55 ? 1.6 : 1.2
+            return currentPeakLevel > 0.55 ? 1.4 : 1.1
         default:
-            return 1.25
+            return 1.1
         }
     }
 
@@ -169,19 +169,19 @@ public struct StatusPillView: View {
             listeningPillView
 
         case .processing(let msg):
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 Circle()
                     .fill(SvaramTokens.accentPrimary)
-                    .frame(width: 7, height: 7)
+                    .frame(width: 6, height: 6)
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     ProgressView()
                         .controlSize(.small)
                         .tint(SvaramTokens.accentAmber)
-                        .scaleEffect(0.78)
+                        .scaleEffect(0.68)
 
                     Text(cleanStatusLabel(msg.isEmpty ? appState.selectedMode.processingStatusText : msg))
-                        .font(SvaramFonts.sans(12.5, weight: .medium))
+                        .font(SvaramFonts.sans(11.5, weight: .medium))
                         .foregroundStyle(SvaramTokens.textOnObsidian)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
@@ -193,16 +193,16 @@ public struct StatusPillView: View {
         case .completed(let msg):
             let isNoSpeech = msg.contains("No speech") || msg.contains("Too short") || msg.contains("Didn't catch")
             let textColor = isNoSpeech ? SvaramTokens.accentAmberBright : SvaramTokens.statusSuccessBright
-            HStack(spacing: 10) {
+            HStack(spacing: 7) {
                 Circle()
                     .fill(textColor)
-                    .frame(width: 7, height: 7)
+                    .frame(width: 6, height: 6)
 
-                SvaramIcon(isNoSpeech ? .waveform : .check, size: 13.5, lineWidth: 2.2)
+                SvaramIcon(isNoSpeech ? .waveform : .check, size: 12, lineWidth: 2.2)
                     .foregroundStyle(textColor)
 
                 Text(cleanStatusLabel(msg.isEmpty ? appState.selectedMode.completedStatusText : msg))
-                    .font(SvaramFonts.sans(12.5, weight: .semibold))
+                    .font(SvaramFonts.sans(11.5, weight: .semibold))
                     .foregroundStyle(textColor)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
@@ -211,16 +211,16 @@ public struct StatusPillView: View {
             }
 
         case .error(let msg):
-            HStack(spacing: 10) {
+            HStack(spacing: 7) {
                 Circle()
                     .fill(SvaramTokens.statusErrorBright)
-                    .frame(width: 7, height: 7)
+                    .frame(width: 6, height: 6)
 
-                SvaramIcon(.alert, size: 13.5, lineWidth: 2.0)
+                SvaramIcon(.alert, size: 12, lineWidth: 2.0)
                     .foregroundStyle(SvaramTokens.statusErrorBright)
 
                 Text(cleanStatusLabel(msg.isEmpty ? "Set Gemini API Key" : msg))
-                    .font(SvaramFonts.sans(12, weight: .medium))
+                    .font(SvaramFonts.sans(11.5, weight: .medium))
                     .foregroundStyle(Color(red: 0.99, green: 0.72, blue: 0.72))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
@@ -232,29 +232,29 @@ public struct StatusPillView: View {
 
     private var listeningPillView: some View {
         let isCapturing = audioService.isRecording && currentPeakLevel > 0.14
-        return HStack(spacing: 14) {
+        return HStack(spacing: 9) {
             Circle()
                 .fill(SvaramTokens.accentAmber)
-                .frame(width: 7, height: 7)
+                .frame(width: 6, height: 6)
 
             AcousticLiveBarsView(
                 levels: audioService.waveformLevels,
                 isActive: audioService.isRecording ? isCapturing : false,
                 barCount: 6,
-                barWidth: 3.5,
-                barSpacing: 4.0,
-                maxHeight: 24,
-                restingHeight: 5,
+                barWidth: 2.6,
+                barSpacing: 2.8,
+                maxHeight: 16,
+                restingHeight: 4,
                 highlightIndex: 4
             )
 
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 Button {
                     appState.finishVoiceSession()
                 } label: {
-                    SvaramIcon(.check, size: 11.5, lineWidth: 2.4)
+                    SvaramIcon(.check, size: 9.5, lineWidth: 2.3)
                         .foregroundStyle(SvaramTokens.textOnAccent)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 20, height: 20)
                         .background(Circle().fill(SvaramTokens.accentAmber))
                 }
                 .buttonStyle(.plain)
@@ -269,9 +269,9 @@ public struct StatusPillView: View {
         Button {
             appState.cancelVoiceSession()
         } label: {
-            SvaramIcon(.close, size: 10.5, lineWidth: 2.1)
+            SvaramIcon(.close, size: 8.5, lineWidth: 2.1)
                 .foregroundStyle(SvaramTokens.textOnObsidianMuted)
-                .frame(width: 24, height: 24)
+                .frame(width: 20, height: 20)
                 .background(Circle().fill(SvaramTokens.bgObsidianControl))
         }
         .buttonStyle(.plain)

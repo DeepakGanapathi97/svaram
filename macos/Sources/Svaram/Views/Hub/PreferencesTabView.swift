@@ -264,7 +264,7 @@ public struct PreferencesTabView: View {
         )
     }
 
-    // MARK: - Left Expanded: Customize Prompt Instructions (All Mode Buttons + Rich Details)
+    // MARK: - Left Collapsible Card: Customize Prompt Instructions (All Mode Buttons + Rich Details)
     private var promptInstructionsCard: some View {
         let mode = appState.editingMode
         let presets = ModeStylePreset.presets(for: mode)
@@ -272,48 +272,89 @@ public struct PreferencesTabView: View {
         let isEditingStudioActive = (mode == appState.selectedMode)
         let isModified = (appState.selectedPresetId(for: mode) == "custom_template")
         let draftWords = appState.draftInstructionText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+        let summaryBadge = activePreset.map { "\(mode.shortLabel) · \($0.title.components(separatedBy: "(").first?.trimmingCharacters(in: .whitespaces) ?? "")" }
+            ?? mode.shortLabel
 
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Customize Prompt Instructions")
-                        .font(SvaramFonts.sans(13.5, weight: .bold))
-                        .foregroundStyle(SvaramTokens.textPrimary)
-                    Text("Inspect any mode on screen, pick its style preset, or tailor system rules.")
-                        .font(SvaramFonts.sans(11.5, weight: .regular))
-                        .foregroundStyle(SvaramTokens.textSecondary)
+        return VStack(alignment: .leading, spacing: appState.isPromptEditorExpanded ? 12 : 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    appState.isPromptEditorExpanded.toggle()
                 }
-
-                Spacer()
-
-                if isEditingStudioActive {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(SvaramTokens.statusSuccess)
-                            .frame(width: 6, height: 6)
-                        Text("Active in Studio")
-                            .font(SvaramFonts.sans(10.5, weight: .semibold))
-                            .foregroundStyle(SvaramTokens.statusSuccess)
+            } label: {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Customize Prompt Instructions")
+                            .font(SvaramFonts.sans(13.5, weight: .bold))
+                            .foregroundStyle(SvaramTokens.textPrimary)
+                        Text(
+                            appState.isPromptEditorExpanded
+                            ? "Inspect any mode on screen, pick its style preset, or tailor system rules."
+                            : "Optional advanced customization for output modes, style presets, and prompt rules."
+                        )
+                            .font(SvaramFonts.sans(11.5, weight: .regular))
+                            .foregroundStyle(SvaramTokens.textSecondary)
+                            .lineLimit(2)
                     }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(SvaramTokens.statusSuccessWash))
-                } else {
-                    Button {
-                        appState.selectedMode = mode
-                    } label: {
-                        Text("Set as Active Mode")
-                            .font(SvaramFonts.sans(10.5, weight: .semibold))
+
+                    Spacer(minLength: 8)
+
+                    HStack(spacing: 6) {
+                        Text(summaryBadge)
+                            .font(SvaramFonts.mono(10.5, weight: .semibold))
                             .foregroundStyle(SvaramTokens.accentAmberInk)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
                             .background(Capsule().fill(SvaramTokens.accentAmberWash))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
 
-            // All 8 Output Mode Buttons Visible Simultaneously
+                        SvaramIcon(.chevronDown, size: 12, lineWidth: 2.0)
+                            .foregroundStyle(SvaramTokens.textSecondary)
+                            .rotationEffect(.degrees(appState.isPromptEditorExpanded ? 180 : 0))
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(SvaramTokens.bgSurfaceSubtle))
+                            .overlay(Circle().strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1))
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if appState.isPromptEditorExpanded {
+                Divider()
+                    .overlay(SvaramTokens.borderSubtle)
+
+                HStack(alignment: .center, spacing: 8) {
+                    Text("Studio Active Mode")
+                        .font(SvaramFonts.sans(11, weight: .medium))
+                        .foregroundStyle(SvaramTokens.textMuted)
+                    Spacer()
+                    if isEditingStudioActive {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(SvaramTokens.statusSuccess)
+                                .frame(width: 6, height: 6)
+                            Text("Active in Studio")
+                                .font(SvaramFonts.sans(10.5, weight: .semibold))
+                                .foregroundStyle(SvaramTokens.statusSuccess)
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(SvaramTokens.statusSuccessWash))
+                    } else {
+                        Button {
+                            appState.selectedMode = mode
+                        } label: {
+                            Text("Set as Active Mode")
+                                .font(SvaramFonts.sans(10.5, weight: .semibold))
+                                .foregroundStyle(SvaramTokens.accentAmberInk)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(SvaramTokens.accentAmberWash))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // All 8 Output Mode Buttons Visible Simultaneously
             SvaramWrapLayout(spacing: 6, lineSpacing: 6) {
                 ForEach(OutputMode.allCases) { item in
                     let isEditing = (appState.editingMode == item)
@@ -501,6 +542,7 @@ public struct PreferencesTabView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
             }
         }
         .padding(16)

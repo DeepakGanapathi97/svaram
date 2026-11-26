@@ -83,16 +83,17 @@ Svaram bundles `7` static SIL OFL 1.1 TrueType fonts (`PlusJakartaSans` Regular/
   - `pill`: 999pt
 
 ### 5.3 Floating Pill Component States & Fallback Visuals
-The `400x80` panel (`230+ x 50` capsule inside `StatusPillWindow.swift`) forces `.preferredColorScheme(.dark)` for dark-surface controls and renders 5 discrete visual states with `.fixedSize(horizontal: true, vertical: false)` labels:
-1. **Listening State:** 6-bar `AcousticLiveBarsView` metering live mic RMS with bar index `4` in `#F59E0B` Amber.
-2. **Processing State:** White `ProgressView()` spinner with cleaned semantic status label.
+The `360x58` panel (`112+ x 34` compact `.fixedSize()` capsule inside `StatusPillWindow.swift`) forces `.preferredColorScheme(.dark)` for dark-surface controls and renders 5 discrete visual states with `.fixedSize(horizontal: true, vertical: false)` `11.5pt` labels and `20x20` action buttons:
+1. **Listening State:** `6pt` status dot and 6-bar `AcousticLiveBarsView` (`2.6pt` width, `2.8pt` spacing, `16pt` max height) metering live mic RMS with bar index `4` in `#F59E0B` Amber.
+2. **Processing State:** Scaled (`0.68x`) white `ProgressView()` spinner with cleaned semantic status label.
 3. **Completed State:** Green checkmark (`#34D399`) auto-fading after 1.2s.
 4. **Warning / No-Speech & Clipboard Fallback State:** Amber waveform cue (`#FBBF24`) when silent audio ends after >0.8s (`"Didn't catch that"`, resetting after `1.8s`).
 5. **Error State:** Red alert cue (`#F87171`) with secret-redacted plain-English explanation auto-resetting after 3.0s.
 
-### 5.4 Preferences Routing Card States (`TCK-207`)
+### 5.4 Preferences Card States (`TCK-207`, `TCK-911`)
 1. **Out-of-the-Box Cloud Proxy:** Displays green `Svaram Edge Proxy Active` + `Gemini 3.5 Flash-Lite` badge with empty-key `Test Proxy` connectivity check (`verifyBackendConnectivity()`).
 2. **Optional Keychain BYOK Override:** Compact `SecureField`, `Paste`, and `Save & Verify` control storing an optional key in macOS Keychain with `Use Proxy / Edit` switcher.
+3. **Collapsible Customize Prompt Instructions:** Collapsed by default (`appState.isPromptEditorExpanded == false`) behind a compact header displaying the active `mode.shortLabel · preset` chip and rotating chevron; expands on click to reveal the 8-mode wrap matrix, style preset menu, prompt editor, and output shape preview.
 
 ### 5.5 Design System Reference Links & Upstream Resources
 - Cross-Platform Asset Spec: [docs/design-system-cross-platform.md](design-system-cross-platform.md)
