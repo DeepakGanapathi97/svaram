@@ -4725,7 +4725,64 @@ runMainActorAsync {
 }
 print("  ✓ Mode+Preset deduplication & pill close visibility contract verified.")
 
-print("\n🎉 All 60 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
+print("  [61/61] Testing Smart Custom Instruction Forwarding, Streamlined Prefill Budgets & Preset Reset (TCK-914)...")
+runMainActorAsync {
+    let ideCtx = ActiveAppContext(
+        appName: "Antigravity",
+        bundleId: "com.google.antigravity",
+        category: "AI Assistant",
+        windowTitle: "Svaram.swift",
+        documentName: "Services/SmartPromptBuilder.swift"
+    )
+    let customSmart = SmartPromptBuilder.buildSystemInstruction(
+        mode: .smartContextual,
+        skipPolishing: false,
+        appContext: ideCtx,
+        dictionaryTerms: ["Svaram"],
+        customInstruction: "ALWAYS_USE_CONCISE_BULLETS_FOR_BUGS"
+    )
+    assertTrue(
+        customSmart.contains("<custom_instructions>") && customSmart.contains("ALWAYS_USE_CONCISE_BULLETS_FOR_BUGS"),
+        "TCK-914: Customized Smart Contextual instruction must be forwarded into buildSystemInstruction"
+    )
+
+    let defaultSmart = SmartPromptBuilder.buildSystemInstruction(
+        mode: .smartContextual,
+        skipPolishing: false,
+        appContext: ideCtx,
+        dictionaryTerms: ["Svaram"],
+        customInstruction: OutputMode.smartContextual.defaultSystemInstruction
+    )
+    assertTrue(!defaultSmart.contains("<custom_instructions>"), "Default Smart Contextual must omit extra custom block")
+
+    // Verify streamlined prefill footprints for fast TTFT without sacrificing core constraints
+    let shortPrompt = SmartPromptBuilder.buildSystemInstruction(mode: .short, skipPolishing: false, appContext: ideCtx, dictionaryTerms: [])
+    let polishPrompt = SmartPromptBuilder.buildSystemInstruction(mode: .polish, skipPolishing: false, appContext: ideCtx, dictionaryTerms: [])
+    let keyPointsPrompt = SmartPromptBuilder.buildSystemInstruction(mode: .keyPoints, skipPolishing: false, appContext: ideCtx, dictionaryTerms: [])
+    let formalPrompt = SmartPromptBuilder.buildSystemInstruction(mode: .formal, skipPolishing: false, appContext: ideCtx, dictionaryTerms: [])
+    let longPrompt = SmartPromptBuilder.buildSystemInstruction(mode: .long, skipPolishing: false, appContext: ideCtx, dictionaryTerms: [])
+    let structuredPromptSys = SmartPromptBuilder.buildSystemInstruction(mode: .structuredPrompt, skipPolishing: false, appContext: ideCtx, dictionaryTerms: [])
+
+    assertTrue(shortPrompt.count <= 1700, "short prefill too bloated: \(shortPrompt.count) chars")
+    assertTrue(keyPointsPrompt.count <= 1850, "keyPoints prefill too bloated: \(keyPointsPrompt.count) chars")
+    assertTrue(longPrompt.count <= 1850, "long prefill too bloated: \(longPrompt.count) chars")
+    assertTrue(polishPrompt.count <= 2000, "polish prefill too bloated: \(polishPrompt.count) chars")
+    assertTrue(formalPrompt.count <= 2250, "formal prefill too bloated: \(formalPrompt.count) chars")
+    assertTrue(structuredPromptSys.count <= 2650, "structuredPrompt prefill too bloated: \(structuredPromptSys.count) chars")
+
+    // Verify customization + reset to default flow cleanly restores built-in instruction
+    try await withIsolatedAppState(geminiService: makeMockGeminiService()) { state, _, _ in
+        state.setInstruction("My custom polish prompt rule", for: .polish)
+        assertEqual(state.selectedPresetId(for: .polish), "custom_template")
+        assertEqual(state.instruction(for: .polish), "My custom polish prompt rule")
+        state.resetInstruction(for: .polish)
+        assertEqual(state.instruction(for: .polish), OutputMode.polish.defaultSystemInstruction)
+        assertTrue(state.selectedPresetId(for: .polish) != "custom_template", "Reset to Default must restore built-in preset")
+    }
+}
+print("  ✓ Smart custom forwarding, streamlined prefill budgets & reset-to-default verified.")
+
+print("\n🎉 All 61 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
 
 
 

@@ -264,96 +264,62 @@ public struct PreferencesTabView: View {
         )
     }
 
-    // MARK: - Left Collapsible Card: Customize Prompt Instructions (All Mode Buttons + Rich Details)
+    // MARK: - Left Card: Output Modes, Inline Presets & Collapsible Prompt Editor
     private var promptInstructionsCard: some View {
         let mode = appState.editingMode
         let presets = ModeStylePreset.presets(for: mode)
+        let builtInPresets = presets.filter { $0.id != "custom_template" }
         let activePreset = appState.activePreset(for: mode)
         let isEditingStudioActive = (mode == appState.selectedMode)
         let isModified = (appState.selectedPresetId(for: mode) == "custom_template")
         let draftWords = appState.draftInstructionText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
-        let summaryBadge = appState.combinedModePresetTitle(for: mode, concise: true)
+        let rulesStatusBadge = isModified
+            ? "Custom · \(draftWords)w"
+            : (mode == .direct ? "0 rewrite tokens" : "Default · \(draftWords)w")
 
-        return VStack(alignment: .leading, spacing: appState.isPromptEditorExpanded ? 12 : 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    appState.isPromptEditorExpanded.toggle()
+        return VStack(alignment: .leading, spacing: 12) {
+            // 1. Always-Visible Card Header & Active Studio Badge
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Output Modes & Prompt Style")
+                        .font(SvaramFonts.sans(13.5, weight: .bold))
+                        .foregroundStyle(SvaramTokens.textPrimary)
+                    Text("Switch modes and presets right here; expand prompt rules below only to customize.")
+                        .font(SvaramFonts.sans(11.5, weight: .regular))
+                        .foregroundStyle(SvaramTokens.textSecondary)
+                        .lineLimit(2)
                 }
-            } label: {
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Customize Prompt Instructions")
-                            .font(SvaramFonts.sans(13.5, weight: .bold))
-                            .foregroundStyle(SvaramTokens.textPrimary)
-                        Text(
-                            appState.isPromptEditorExpanded
-                            ? "Inspect any mode on screen, pick its style preset, or tailor system rules."
-                            : "Optional advanced customization for output modes, style presets, and prompt rules."
-                        )
-                            .font(SvaramFonts.sans(11.5, weight: .regular))
-                            .foregroundStyle(SvaramTokens.textSecondary)
-                            .lineLimit(2)
+
+                Spacer(minLength: 8)
+
+                if isEditingStudioActive {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(SvaramTokens.statusSuccess)
+                            .frame(width: 6, height: 6)
+                        Text("Active in Studio")
+                            .font(SvaramFonts.sans(10.5, weight: .semibold))
+                            .foregroundStyle(SvaramTokens.statusSuccess)
                     }
-
-                    Spacer(minLength: 8)
-
-                    HStack(spacing: 6) {
-                        Text(summaryBadge)
-                            .font(SvaramFonts.mono(10.5, weight: .semibold))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(SvaramTokens.statusSuccessWash))
+                } else {
+                    Button {
+                        appState.selectedMode = mode
+                    } label: {
+                        Text("Set as Active Mode")
+                            .font(SvaramFonts.sans(10.5, weight: .semibold))
                             .foregroundStyle(SvaramTokens.accentAmberInk)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3.5)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
                             .background(Capsule().fill(SvaramTokens.accentAmberWash))
-
-                        SvaramIcon(.chevronDown, size: 12, lineWidth: 2.0)
-                            .foregroundStyle(SvaramTokens.textSecondary)
-                            .rotationEffect(.degrees(appState.isPromptEditorExpanded ? 180 : 0))
-                            .frame(width: 24, height: 24)
-                            .background(Circle().fill(SvaramTokens.bgSurfaceSubtle))
-                            .overlay(Circle().strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1))
                     }
+                    .buttonStyle(.plain)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
 
-            if appState.isPromptEditorExpanded {
-                Divider()
-                    .overlay(SvaramTokens.borderSubtle)
-
-                HStack(alignment: .center, spacing: 8) {
-                    Text("Studio Active Mode")
-                        .font(SvaramFonts.sans(11, weight: .medium))
-                        .foregroundStyle(SvaramTokens.textMuted)
-                    Spacer()
-                    if isEditingStudioActive {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(SvaramTokens.statusSuccess)
-                                .frame(width: 6, height: 6)
-                            Text("Active in Studio")
-                                .font(SvaramFonts.sans(10.5, weight: .semibold))
-                                .foregroundStyle(SvaramTokens.statusSuccess)
-                        }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(SvaramTokens.statusSuccessWash))
-                    } else {
-                        Button {
-                            appState.selectedMode = mode
-                        } label: {
-                            Text("Set as Active Mode")
-                                .font(SvaramFonts.sans(10.5, weight: .semibold))
-                                .foregroundStyle(SvaramTokens.accentAmberInk)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(Capsule().fill(SvaramTokens.accentAmberWash))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                // All 8 Output Mode Buttons Visible Simultaneously
+            // 2. Always-Visible 8-Mode Selector Grid
             SvaramWrapLayout(spacing: 6, lineSpacing: 6) {
                 ForEach(OutputMode.allCases) { item in
                     let isEditing = (appState.editingMode == item)
@@ -394,7 +360,7 @@ public struct PreferencesTabView: View {
             Divider()
                 .overlay(SvaramTokens.borderSubtle.opacity(0.75))
 
-            // Active Mode Overview & Preset Style Picker
+            // 3. Always-Visible Mode Overview & One-Click Inline Presets (No Dropdown Menu)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(mode.title)
@@ -409,77 +375,115 @@ public struct PreferencesTabView: View {
                             .padding(.vertical, 2)
                             .background(Capsule().fill(SvaramTokens.accentAmberWash))
                     }
-
-                    Spacer()
-
-                    if presets.count > 1 {
-                        Menu {
-                            ForEach(presets) { preset in
-                                Toggle(
-                                    preset.title,
-                                    isOn: Binding(
-                                        get: { preset.id == activePreset?.id },
-                                        set: { _ in appState.setPreset(preset.id, for: mode) }
-                                    )
-                                )
-                            }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Text("Style: \(shortName(activePreset?.title ?? "Preset"))")
-                                    .font(SvaramFonts.sans(11, weight: .semibold))
-                                SvaramIcon(.chevronDown, size: 10, lineWidth: 2.0)
-                            }
-                            .foregroundStyle(SvaramTokens.textPrimary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4.5)
-                            .background(Capsule().fill(SvaramTokens.bgSurfaceSubtle))
-                            .overlay(Capsule().strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1))
-                        }
-                        .menuStyle(.borderlessButton)
-                    }
                 }
 
                 Text(activePreset?.subtitle.isEmpty == false ? (activePreset?.subtitle ?? mode.summary) : mode.summary)
                     .font(SvaramFonts.sans(11.5, weight: .regular))
                     .foregroundStyle(SvaramTokens.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if builtInPresets.count > 1 {
+                    SvaramWrapLayout(spacing: 6, lineSpacing: 6) {
+                        ForEach(builtInPresets) { preset in
+                            let isSelectedPreset = (!isModified && preset.id == activePreset?.id)
+                            Button {
+                                appState.setPreset(preset.id, for: mode)
+                            } label: {
+                                Text(shortName(preset.title))
+                                    .font(SvaramFonts.sans(11, weight: isSelectedPreset ? .semibold : .medium))
+                                    .foregroundStyle(isSelectedPreset ? SvaramTokens.accentAmberInk : SvaramTokens.textSecondary)
+                                    .padding(.horizontal, 9.5)
+                                    .padding(.vertical, 4.5)
+                                    .background(
+                                        Capsule()
+                                            .fill(isSelectedPreset ? SvaramTokens.accentAmberWash : SvaramTokens.bgSurfaceSubtle)
+                                    )
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(
+                                                isSelectedPreset ? SvaramTokens.accentPrimary.opacity(0.45) : SvaramTokens.borderSubtle,
+                                                lineWidth: 1
+                                            )
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
             }
 
-            if mode == .direct {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Verbatim Audio Pipeline")
-                        .font(SvaramFonts.sans(12, weight: .semibold))
-                        .foregroundStyle(SvaramTokens.textPrimary)
+            Divider()
+                .overlay(SvaramTokens.borderSubtle.opacity(0.75))
 
-                    Text("Direct Transcript streams raw spoken speech directly from Gemini 3.5 Flash-Lite at temperature 0.0 without prompt rewriting, role injection, or formatting passes.")
-                        .font(SvaramFonts.sans(12, weight: .regular))
-                        .foregroundStyle(SvaramTokens.textSecondary)
-                        .lineSpacing(3)
+            // 4. Collapsible Prompt Customization Section (Second Screenshot Place)
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    appState.isPromptEditorExpanded.toggle()
+                }
+            } label: {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(mode == .direct ? "Verbatim Pipeline Details" : "Customize Prompt Instructions")
+                            .font(SvaramFonts.sans(12, weight: .bold))
+                            .foregroundStyle(SvaramTokens.textPrimary)
+                        Text(
+                            mode == .direct
+                            ? "Inspect temperature & zero-rewrite configuration."
+                            : (appState.isPromptEditorExpanded
+                                ? "Edit system rules below and Save Format, or Reset to Default."
+                                : "Optional customization for this mode's prompt rules & defaults.")
+                        )
+                            .font(SvaramFonts.sans(11, weight: .regular))
+                            .foregroundStyle(SvaramTokens.textSecondary)
+                            .lineLimit(1)
+                    }
 
-                    HStack(spacing: 12) {
-                        telemetryChip(label: "TEMPERATURE", value: "0.0")
-                        telemetryChip(label: "REWRITE OVERHEAD", value: "0 tokens")
-                        telemetryChip(label: "SELF-CORRECTIONS", value: "Raw speech")
+                    Spacer(minLength: 8)
+
+                    HStack(spacing: 6) {
+                        Text(rulesStatusBadge)
+                            .font(SvaramFonts.mono(10, weight: .semibold))
+                            .foregroundStyle(isModified ? SvaramTokens.accentAmberInk : SvaramTokens.textSecondary)
+                            .padding(.horizontal, 7.5)
+                            .padding(.vertical, 3)
+                            .background(
+                                Capsule()
+                                    .fill(isModified ? SvaramTokens.accentAmberWash : SvaramTokens.bgSurfaceSubtle)
+                            )
+
+                        SvaramIcon(.chevronDown, size: 11.5, lineWidth: 2.0)
+                            .foregroundStyle(SvaramTokens.textSecondary)
+                            .rotationEffect(.degrees(appState.isPromptEditorExpanded ? 180 : 0))
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(SvaramTokens.bgSurfaceSubtle))
+                            .overlay(Circle().strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1))
                     }
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, minHeight: 190, alignment: .topLeading)
-                .background(
-                    RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                        .fill(SvaramTokens.bgSurfaceSubtle)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                        .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
-                )
-            } else {
-                // Expanded Multi-Line Prompt Instruction Editor
-                TextEditor(text: $appState.draftInstructionText)
-                    .font(SvaramFonts.mono(11.5, weight: .regular))
-                    .foregroundStyle(SvaramTokens.textPrimary)
-                    .scrollContentBackground(.hidden)
-                    .padding(10)
-                    .frame(minHeight: 196, maxHeight: 260)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if appState.isPromptEditorExpanded {
+                if mode == .direct {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Verbatim Audio Pipeline")
+                            .font(SvaramFonts.sans(12, weight: .semibold))
+                            .foregroundStyle(SvaramTokens.textPrimary)
+
+                        Text("Direct Transcript streams raw spoken speech directly from Gemini 3.5 Flash-Lite at temperature 0.0 without prompt rewriting, role injection, or formatting passes.")
+                            .font(SvaramFonts.sans(12, weight: .regular))
+                            .foregroundStyle(SvaramTokens.textSecondary)
+                            .lineSpacing(3)
+
+                        HStack(spacing: 12) {
+                            telemetryChip(label: "TEMPERATURE", value: "0.0")
+                            telemetryChip(label: "REWRITE OVERHEAD", value: "0 tokens")
+                            telemetryChip(label: "SELF-CORRECTIONS", value: "Raw speech")
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                     .background(
                         RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
                             .fill(SvaramTokens.bgSurfaceSubtle)
@@ -488,60 +492,75 @@ public struct PreferencesTabView: View {
                         RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
                             .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
                     )
+                } else {
+                    TextEditor(text: $appState.draftInstructionText)
+                        .font(SvaramFonts.mono(11.5, weight: .regular))
+                        .foregroundStyle(SvaramTokens.textPrimary)
+                        .scrollContentBackground(.hidden)
+                        .padding(10)
+                        .frame(minHeight: 142, maxHeight: 200)
+                        .background(
+                            RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
+                                .fill(SvaramTokens.bgSurfaceSubtle)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
+                                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                        )
 
-                if let example = activePreset?.previewExample, !example.isEmpty {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("EXPECTED OUTPUT SHAPE")
-                            .font(SvaramFonts.mono(9.5, weight: .bold))
-                            .tracking(0.5)
+                    if let example = activePreset?.previewExample, !example.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("EXPECTED OUTPUT SHAPE")
+                                .font(SvaramFonts.mono(9.5, weight: .bold))
+                                .tracking(0.5)
+                                .foregroundStyle(SvaramTokens.textMuted)
+                            Text(example)
+                                .font(SvaramFonts.mono(10.5, weight: .regular))
+                                .foregroundStyle(SvaramTokens.textSecondary)
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(SvaramTokens.bgCanvas.opacity(0.65))
+                        )
+                    }
+
+                    HStack(spacing: 8) {
+                        Text("\(appState.draftInstructionText.count) chars · \(draftWords) words\(isModified ? " · Custom" : "")")
+                            .font(SvaramFonts.mono(10.5, weight: .medium))
                             .foregroundStyle(SvaramTokens.textMuted)
-                        Text(example)
-                            .font(SvaramFonts.mono(10.5, weight: .regular))
-                            .foregroundStyle(SvaramTokens.textSecondary)
-                            .lineLimit(3)
-                            .fixedSize(horizontal: false, vertical: true)
+
+                        Spacer()
+
+                        Button {
+                            appState.resetInstruction(for: mode)
+                        } label: {
+                            Text("Reset to Default")
+                                .font(SvaramFonts.sans(11.5, weight: .medium))
+                                .foregroundStyle(SvaramTokens.textSecondary)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 5.5)
+                                .background(Capsule().fill(SvaramTokens.bgSurfaceSubtle))
+                                .overlay(Capsule().strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            appState.setInstruction(appState.draftInstructionText, for: mode)
+                        } label: {
+                            Text("Save Format")
+                                .font(SvaramFonts.sans(11.5, weight: .semibold))
+                                .foregroundStyle(SvaramTokens.textOnAccent)
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 5.5)
+                                .background(Capsule().fill(SvaramTokens.accentAmber))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(SvaramTokens.bgCanvas.opacity(0.65))
-                    )
                 }
-
-                HStack(spacing: 8) {
-                    Text("\(appState.draftInstructionText.count) chars · \(draftWords) words\(isModified ? " · Custom" : "")")
-                        .font(SvaramFonts.mono(10.5, weight: .medium))
-                        .foregroundStyle(SvaramTokens.textMuted)
-
-                    Spacer()
-
-                    Button {
-                        appState.resetInstruction(for: mode)
-                    } label: {
-                        Text("Reset to Default")
-                            .font(SvaramFonts.sans(11.5, weight: .medium))
-                            .foregroundStyle(SvaramTokens.textSecondary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 5.5)
-                            .background(Capsule().fill(SvaramTokens.bgSurfaceSubtle))
-                            .overlay(Capsule().strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        appState.setInstruction(appState.draftInstructionText, for: mode)
-                    } label: {
-                        Text("Save Format")
-                            .font(SvaramFonts.sans(11.5, weight: .semibold))
-                            .foregroundStyle(SvaramTokens.textOnAccent)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 5.5)
-                            .background(Capsule().fill(SvaramTokens.accentAmber))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
             }
         }
         .padding(16)

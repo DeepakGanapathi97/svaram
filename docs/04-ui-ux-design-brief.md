@@ -90,10 +90,10 @@ The `360x58` panel (`112+ x 34` compact `.fixedSize()` capsule inside `StatusPil
 4. **Warning / No-Speech & Clipboard Fallback State:** Amber waveform cue (`#FBBF24`) when silent audio ends after >0.8s (`"Didn't catch that"`, resetting after `1.8s`).
 5. **Error State:** Red alert cue (`#F87171`) with secret-redacted plain-English explanation auto-resetting after 3.0s.
 
-### 5.4 Preferences Card States (`TCK-207`, `TCK-911`)
+### 5.4 Preferences Card States (`TCK-207`, `TCK-914`)
 1. **Out-of-the-Box Cloud Proxy:** Displays green `Svaram Edge Proxy Active` + `Gemini 3.5 Flash-Lite` badge with empty-key `Test Proxy` connectivity check (`verifyBackendConnectivity()`).
 2. **Optional Keychain BYOK Override:** Compact `SecureField`, `Paste`, and `Save & Verify` control storing an optional key in macOS Keychain with `Use Proxy / Edit` switcher.
-3. **Collapsible Customize Prompt Instructions:** Collapsed by default (`appState.isPromptEditorExpanded == false`) behind a compact header displaying the active `mode.shortLabel · preset` chip and rotating chevron; expands on click to reveal the 8-mode wrap matrix, style preset menu, prompt editor, and output shape preview.
+3. **Inline Output Modes, Presets & Below-Mode Collapsible Editor:** `Output Modes & Prompt Style` keeps all 8 mode pills (`Direct Transcript` .. `Long`), active Studio badge (`Set as Active Mode` / `• Active in Studio`), mode overview, and inline Style Preset pills (`SvaramWrapLayout`, zero dropdowns) always visible for instant switching; below the mode overview sits the collapsible `Customize Prompt Instructions` disclosure bar (`appState.isPromptEditorExpanded == false` by default) revealing the `TextEditor`, `EXPECTED OUTPUT SHAPE`, live char/word count, `Reset to Default`, and `Save Format`.
 
 ### 5.5 Design System Reference Links & Upstream Resources
 - Cross-Platform Asset Spec: [docs/design-system-cross-platform.md](design-system-cross-platform.md)
