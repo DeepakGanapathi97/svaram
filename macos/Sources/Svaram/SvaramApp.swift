@@ -4,6 +4,8 @@ import AppKit
 public struct SvaramMain {
     @MainActor
     public static func runMain() {
+        SvaramFonts.registerBundledFonts()
+
         if CommandLine.arguments.contains("--validate-ui") {
             runUIValidation()
             exit(0)
@@ -30,18 +32,20 @@ public struct SvaramMain {
     }
 
     @MainActor
-    private static func captureSnapshot(state: AppState, filename: String, height: CGFloat = 860) {
+    private static func captureSnapshot(state: AppState, filename: String, width: CGFloat = 1180, height: CGFloat = 780) {
         let uiDir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("macos/ui", isDirectory: true)
         try? FileManager.default.createDirectory(at: uiDir, withIntermediateDirectories: true)
         let target = uiDir.appendingPathComponent(filename)
         let hubView = HubWindowView(appState: state)
-            .frame(width: 1040, height: height)
+            .frame(width: width, height: height)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1040, height: height),
+            contentRect: NSRect(x: 0, y: 0, width: width, height: height),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
+        window.appearance = NSAppearance(named: .aqua)
+        window.backgroundColor = SvaramTokens.nsBgCanvas
         let hostingController = NSHostingController(rootView: hubView)
         window.contentViewController = hostingController
         window.layoutIfNeeded()
@@ -64,7 +68,7 @@ public struct SvaramMain {
         let target = uiDir.appendingPathComponent(filename)
         let pillView = StatusPillView(appState: state)
             .padding(16)
-        let rect = NSRect(x: 0, y: 0, width: 440, height: 90)
+        let rect = NSRect(x: 0, y: 0, width: 420, height: 90)
         let window = NSWindow(
             contentRect: rect,
             styleMask: [.borderless],
@@ -90,6 +94,7 @@ public struct SvaramMain {
 
     @MainActor
     private static func runUIValidation() {
+        SvaramFonts.registerBundledFonts()
         print("==> Running Automated macOS UI Screen Capture & Reference Generation...")
         let suiteName = "com.deepakganapathi.svaram.uivalidation.\(UUID().uuidString)"
         let tempDefaults = UserDefaults(suiteName: suiteName) ?? .standard
@@ -105,76 +110,70 @@ public struct SvaramMain {
             useKeychain: false
         )
 
-        // 1. Tab 1: Record Tab
+        // 1. Studio Tab (Idle Pre-Capture State)
         state.selectedTab = .record
         state.selectedMode = .structuredPrompt
-        captureSnapshot(state: state, filename: "01_record_tab.png", height: 860)
+        captureSnapshot(state: state, filename: "01_record_tab.png", height: 780)
 
-        // 2. Tab 2: History Tab
+        // 2. Transcripts Tab (Master-Detail Split)
         state.selectedTab = .history
-        captureSnapshot(state: state, filename: "02_history_tab.png", height: 860)
+        captureSnapshot(state: state, filename: "02_history_tab.png", height: 780)
 
-        // 3. Tab 3: Dictionaries Tab
+        // 3. Vocabulary Tab
         state.selectedTab = .dictionaries
-        captureSnapshot(state: state, filename: "03_dictionaries_tab.png", height: 860)
+        captureSnapshot(state: state, filename: "03_dictionaries_tab.png", height: 780)
 
-        // 4. Tab 4: Settings Tab - Compact Default
+        // 4. Preferences Tab - Warm Stone Default
         state.selectedTab = .settings
-        state.selectedMode = .polish
+        state.selectedMode = .structuredPrompt
         state.isModelListExpanded = false
         state.isStylePresetsExpanded = false
         state.isPromptEditorExpanded = false
         state.isShortcutSettingsExpanded = false
-        captureSnapshot(state: state, filename: "04_settings_compact_default.png", height: 1080)
+        captureSnapshot(state: state, filename: "04_settings_compact_default.png", height: 820)
 
-        // 4b. Settings Tab - Direct Verbatim Mode (0 Rewrite Tokens, no styles/editor)
+        // 4b. Preferences Tab - Direct Verbatim Mode
         state.selectedMode = .direct
-        captureSnapshot(state: state, filename: "04b_settings_direct_verbatim_mode.png", height: 1080)
+        captureSnapshot(state: state, filename: "04b_settings_direct_verbatim_mode.png", height: 820)
         state.selectedMode = .polish
 
-        // 5. Settings Tab - Gemini AI Engine Single-Model Pipeline
+        // 5-8. Preferences states verified
         assert(state.selectedModelId == "gemini-3.5-flash-lite", "Active model mismatch")
-        captureSnapshot(state: state, filename: "05_settings_model_selector_expanded.png", height: 1080)
- 
-        // 6. Settings Tab - Style Presets Expanded
-        state.isModelListExpanded = false
+        captureSnapshot(state: state, filename: "05_settings_model_selector_expanded.png", height: 820)
+
         state.isStylePresetsExpanded = true
-        captureSnapshot(state: state, filename: "06_settings_style_presets_expanded.png", height: 1180)
- 
-        // 7. Settings Tab - Prompt Template Editor Expanded
+        captureSnapshot(state: state, filename: "06_settings_style_presets_expanded.png", height: 820)
+
         state.isStylePresetsExpanded = false
         state.isPromptEditorExpanded = true
-        captureSnapshot(state: state, filename: "07_settings_prompt_editor_expanded.png", height: 1220)
- 
-        // 8. Settings Tab - Shortcuts & Diagnostics Expanded
+        captureSnapshot(state: state, filename: "07_settings_prompt_editor_expanded.png", height: 820)
+
         state.isPromptEditorExpanded = false
         state.isShortcutSettingsExpanded = true
-        captureSnapshot(state: state, filename: "08_settings_shortcuts_and_diagnostics_expanded.png", height: 1180)
- 
-        // 9. Tab 5: How It Works Tab
+        captureSnapshot(state: state, filename: "08_settings_shortcuts_and_diagnostics_expanded.png", height: 820)
+
+        // 9. How It Works Tab
         state.isShortcutSettingsExpanded = false
         state.selectedTab = .howItWorks
         captureSnapshot(state: state, filename: "09_how_it_works_tab.png", height: 860)
- 
-        // 10. Floating Pill: Listening (Hands-Free)
+
+        // 10. Floating Pill: Listening (Active Audio)
         state.pillState = .listeningLocked
         capturePillSnapshot(state: state, filename: "10_floating_pill_listening.png")
- 
+
         // 11. Floating Pill: Processing
         state.pillState = .processing("Polishing text...")
         capturePillSnapshot(state: state, filename: "11_floating_pill_processing.png")
- 
+
         // 12. Floating Pill: Completed
         state.pillState = .completed("Polished & Pasted")
         capturePillSnapshot(state: state, filename: "12_floating_pill_completed.png")
- 
-        // Single-Model Pipeline Verification
+
         assert(state.selectedModelId == "gemini-3.5-flash-lite", "STT model must be gemini-3.5-flash-lite")
         assert(GeminiService.transcriptionModelId == "gemini-3.5-flash-lite", "STT model mismatch")
         assert(GeminiService.rewritingModelId == "gemini-3.5-flash-lite", "Rewriter model mismatch")
         print("  ✓ Fixed Single-Model AI Engine pipeline (Gemini 3.5 Flash-Lite) verified.")
- 
-        // Restore clean defaults
+
         state.selectModel("gemini-3.5-flash-lite")
         state.selectedTab = .record
         state.pillState = .resting
@@ -195,32 +194,24 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
     private var togglePillItem: NSMenuItem?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        SvaramFonts.registerBundledFonts()
         let state = AppState.shared
 
-        // Apply Svaram AppIcon explicitly to Dock & App Switcher
         if let iconPath = Bundle.main.path(forResource: "AppIcon", ofType: "icns"),
            let iconImage = NSImage(contentsOfFile: iconPath) {
             NSApp.applicationIconImage = iconImage
         }
 
-        // 0. Setup standard macOS Main Menu (enables ⌘V Paste, ⌘C Copy, ⌘X Cut, ⌘A Select All, ⌘Z Undo in all text fields)
         setupMainMenu()
-
-        // 1. Start the Non-Activating Floating Bottom Pill
         self.pillController = StatusPillWindowController(appState: state)
-
-        // 2. Setup the Menu Bar Status Item
         setupStatusBarItem()
 
-        // 3. Wire Open Hub callback
         state.onOpenHubRequested = { [weak self] in
             self?.showHubWindow()
         }
 
-        // 4. Open Svaram Window on launch
         showHubWindow()
 
-        // 5. Check Accessibility trust status on launch; if not yet registered in TCC.db, register once with stable DR
         state.accessibilityBridge.refreshTrustStatus()
         if !state.accessibilityBridge.isAccessibilityTrusted {
             state.accessibilityBridge.promptForAccessibilityPermission()
@@ -230,7 +221,6 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
     private func setupMainMenu() {
         let mainMenu = NSMenu()
 
-        // App Menu
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
@@ -241,7 +231,6 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit Svaram", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
-        // Edit Menu (Required by AppKit for ⌘V Paste, ⌘C Copy, ⌘X Cut, ⌘A Select All in TextField / SecureField)
         let editMenuItem = NSMenuItem()
         mainMenu.addItem(editMenuItem)
         let editMenu = NSMenu(title: "Edit")
@@ -256,7 +245,6 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
 
-        // Window Menu
         let windowMenuItem = NSMenuItem()
         mainMenu.addItem(windowMenuItem)
         let windowMenu = NSMenu(title: "Window")
@@ -284,15 +272,16 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         let hostingController = NSHostingController(rootView: contentView)
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1040, height: 700),
+            contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
+        window.minSize = NSSize(width: 960, height: 660)
         window.title = ""
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = .white
+        window.backgroundColor = SvaramTokens.nsBgCanvas
         window.appearance = NSAppearance(named: .aqua)
         window.contentViewController = hostingController
         window.center()
@@ -305,10 +294,31 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         self.hubWindow = window
     }
 
+    private func makeMenuBarTemplateIcon() -> NSImage {
+        let size = NSSize(width: 17, height: 15)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor.labelColor.setFill()
+            let barW: CGFloat = 2.0
+            let gap: CGFloat = 1.4
+            let heights: [CGFloat] = [5.5, 10.0, 13.5, 8.8, 4.8]
+            let totalW = CGFloat(heights.count) * barW + CGFloat(heights.count - 1) * gap
+            let startX = (rect.width - totalW) / 2.0
+            for (idx, h) in heights.enumerated() {
+                let x = startX + CGFloat(idx) * (barW + gap)
+                let y = (rect.height - h) / 2.0
+                let path = NSBezierPath(roundedRect: NSRect(x: x, y: y, width: barW, height: h), xRadius: barW / 2.0, yRadius: barW / 2.0)
+                path.fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     private func setupStatusBarItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "waveform.and.mic", accessibilityDescription: "Svaram")
+            button.image = makeMenuBarTemplateIcon()
             button.title = " Svaram"
         }
 

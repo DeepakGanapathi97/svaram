@@ -1123,7 +1123,7 @@ public final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Per-Card Eloquent Style Transformations & Original Toggle
+    // MARK: - Per-Card Style Transformations & Original Toggle
     public func toggleShowOriginal(for recordId: UUID) {
         guard let idx = history.firstIndex(where: { $0.id == recordId }) else { return }
         history[idx].isShowingOriginal.toggle()

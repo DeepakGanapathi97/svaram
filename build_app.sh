@@ -102,12 +102,15 @@ trap cleanup_staging EXIT
 
 STAGE_APP="${STAGING_DIR}/${APP_NAME}.app"
 mkdir -p "${STAGE_APP}/Contents/MacOS"
-mkdir -p "${STAGE_APP}/Contents/Resources"
+mkdir -p "${STAGE_APP}/Contents/Resources/Fonts"
 
 cp ".build/release/Svaram" "${STAGE_APP}/Contents/MacOS/Svaram"
 cp "macos/Info.plist" "${STAGE_APP}/Contents/Info.plist"
 cp "assets/icons/macos/AppIcon.icns" "${STAGE_APP}/Contents/Resources/AppIcon.icns"
 cp "assets/icons/svaram-icon-1024.png" "${STAGE_APP}/Contents/Resources/AppIcon.png"
+if [ -d "macos/Sources/Svaram/Resources/Fonts" ]; then
+    cp "macos/Sources/Svaram/Resources/Fonts/"*.ttf "${STAGE_APP}/Contents/Resources/Fonts/" 2>/dev/null || true
+fi
 chmod +x "${STAGE_APP}/Contents/MacOS/Svaram"
 
 # Replace any running or old local builds silently before installing the canonical bundle
