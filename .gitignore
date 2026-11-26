@@ -33,9 +33,14 @@ renders/
 videos/
 
 # Temporary web & backend scratch
-web/
+web/svaram/.next/
+web/svaram/node_modules/
 supabase/.temp/
 node_modules/
 .vercel/
 .next/
+*.tsbuildinfo
 
+
+.vercel
+.env*
