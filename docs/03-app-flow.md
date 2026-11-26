@@ -52,7 +52,7 @@ stateDiagram-v2
   - Shortcut chord detection: If user presses `Option + Backspace`, `Option + Left`, or `Option + Space` within 0.8s, the session does not start.
 
 ### 2.2 State 2: Listening (PTT & Hands-Free Toggle)
-- **Visual State:** `400x72` pt pill on macOS with dark translucent surface (`#15121FEB`), live waveform bars with Svaram Amber (`#F2A649`) center resonance, symmetric `✓ Done Speaking` button on left, and `✕ Cancel` button on right.
+- **Visual State:** Compact `360x58` panel (`34pt`-tall `#12141A` obsidian capsule) on macOS with `✕ Cancel` button on left, centered audio detection indicator (`●` + `6` live waveform bars with Svaram Amber `#F59E0B` index-4 highlight) in the middle, and `✓ Done` button on right.
 - **State Invariants:**
   - Does not steal focus: Cursor remains in active text field (VS Code, Chrome, Slack, etc.), while background `Task.detached` captures AX context within a `180ms` budget.
   - `prepareToRecord()` initializes the microphone stream before playing the cached `NSSound` start cue (`volume = 0.45`), with a `0.22s` VAD chime-transient blanking gate and calibrated speech detection (`avgPower > -42.0 || peakPower > -28.0`). If silent or empty after >0.8s, Svaram shows amber `"Didn't catch that"` and resets after `1.8s`.

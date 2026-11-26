@@ -4668,7 +4668,19 @@ runMainActorAsync {
 }
 print("  ✓ Pipeline hardening, context routing, Direct bypass & zero-key AppState verified.")
 
-print("\n🎉 All 58 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
+print("  [59/59] Testing Floating Pill Symmetric Element Order & Panel Constants (TCK-912)...")
+runMainActorAsync {
+    assertEqual(
+        StatusPillView.listeningSlotOrder,
+        [.cancelLeft, .audioIndicatorCenter, .doneRight],
+        "Listening pill must place cancel (X) left, audio detection indicator center, and done (check) right"
+    )
+    assertEqual(StatusPillWindowController.panelSize, CGSize(width: 360, height: 58))
+    assertEqual(StatusPillWindowController.bottomOffset, CGFloat(34))
+}
+print("  ✓ Floating pill symmetric element order & panel constants verified.")
+
+print("\n🎉 All 59 Svaram Unit & Real-Module Stress Test Suites Passed Successfully!")
 
 
 

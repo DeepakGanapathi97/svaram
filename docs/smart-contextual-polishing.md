@@ -85,6 +85,6 @@ Named modes (`Structured Prompt`, `Polish`, `Key points`, `Formal`, `Short`, `Lo
 
 ## 5. Ambient Floating Pill Cues
 
-- **Listening:** Waveform visualizer + `Stop` checkmark (`Done Speaking`) + `Cancel` (`✕`).
+- **Listening:** Left `Cancel` (`✕`) button, centered audio detection indicator (dot + live waveform bars), and right `Done` checkmark (`✓`).
 - **Processing (`.smartContextual`):** `"Formatting for <AppName>"` (or `"Working"` fallback).
 - **Completion:** Shows the icon-mapped intent badge (`⚡ Clean Question`, `⚡ Agent Directive`, `✨ Debug Brief`, `✨ Code Review`, `✨ Agent Spec`, `💬 Chat Message`, `✉️ Executive Email`, `✨ Structured Notes`, or `✓ Polished Speech`) before dismissing to `.resting`.

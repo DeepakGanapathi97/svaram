@@ -70,7 +70,7 @@ flowchart TB
 
 ### 3.3 Non-Activating Status Pill (`StatusPillWindow`)
 - Uses `NSPanel` with `[.borderless, .nonactivatingPanel]` at `.statusBar` level (`collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`) and invokes `_setPreventsActivation:YES` so overlay updates never defocus active cursors in IDE, chat, or browser windows.
-- Displays symmetric controls in hands-free mode on the `#12141A` layered obsidian capsule (`360x58` panel at `+34pt`, `112+ x 34` compact `.fixedSize()` capsule with `Done` `20x20` amber checkmark, `6` live RMS bars with index-4 Amber highlight, `Cancel` `20x20` button, amber `"Didn't catch that"` cue, and fixed-size `11.5pt` status labels).
+- Displays symmetric controls in hands-free mode on the `#12141A` layered obsidian capsule (`360x58` panel at `+34pt`, `112+ x 34` compact `.fixedSize()` capsule with `Cancel` `20x20` cross button on the left, centered `6pt` recording dot + `6` live RMS bars with index-4 Amber highlight in the middle, `Done` `20x20` amber checkmark button on the right, amber `"Didn't catch that"` cue, and fixed-size `11.5pt` status labels).
 
 ### 3.4 Context Capture & Cascading Paste (`AccessibilityBridge`)
 - Inspects `NSWorkspace.shared.frontmostApplication` and captures `AXUIElement` focus attributes off `@MainActor` inside a `180ms` task-group budget (`AXManualAccessibility` enabled with a `15ms` Chromium settle window and `0.25s` AX messaging timeout) while classifying browsers and file extensions accurately.
@@ -89,7 +89,7 @@ flowchart TB
 ### 3.6 Persistence, Modular Stores & Test Isolation (`AppState` + `Stores/` + `KeychainHelper`)
 - **API Credentials:** Zero-key Vercel Edge Proxy (`svaram-admin-console.vercel.app/api/v1/gemini`) by default; optional BYOK keys reside exclusively in macOS Keychain under service `com.deepakganapathi.svaram`.
 - **Modular Stores:** Extracted `DictionaryStore`, `HistoryStore`, `SettingsStore`, `UsageStore`, plus `AppState+VoiceSession`, `AppState+Transforms`, and `AppState+UsageAndSettings`. `DictationRecord` persists `actionTag`, `targetBundleId`, `targetAppCategory`, `windowTitle`, and `documentName` with backward-compatible `Codable` decoding and computes `wordsPerMinute` from `originalTranscript`.
-- **Dependency Injection for Testing:** `SvaramMain.runUIValidation()` and `SvaramUnitTests` (`58` suites) inject isolated `UserDefaults`, temporary storage directories, `useKeychain: false`, `enableSystemMonitors: false`, and `MockGeminiURLProtocol` `URLSession` instances.
+- **Dependency Injection for Testing:** `SvaramMain.runUIValidation()` and `SvaramUnitTests` (`59` suites) inject isolated `UserDefaults`, temporary storage directories, `useKeychain: false`, `enableSystemMonitors: false`, and `MockGeminiURLProtocol` `URLSession` instances.
 
 ### 3.7 Warm Stone Light V4 & Cross-Platform Asset Pipeline (`design/` + SwiftUI)
 - **Single-Source Asset Pipeline (`design/`):** `design/tokens.json` (v3.0.0), `31` stroke SVG icons under `design/icons/`, and `7` bundled static `.ttf` fonts (`Plus Jakarta Sans` + `JetBrains Mono`) compile via `scripts/design/build.mjs` into `Views/Theme/SvaramTokens.swift` and `SvaramIcons.swift`, packaged into `Contents/Resources/Fonts/` via `Package.swift` + `build_app.sh`.

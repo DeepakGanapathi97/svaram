@@ -48,8 +48,8 @@ Svaram is a native, hands-free voice-to-structured-text and prompt engineering w
 | **8. Long** | Essays, documentation, blog drafts | Expands brief verbal notes into well-developed, coherent paragraphs. | Technical writing & docs. |
 
 ### 3.2 Floating Status Pill
-- **Visual Feedback:** 14-bar live audio waveform visualizer metering input audio between -50 dB and 0 dB. Center bar rendered in Svaram Resonant Amber (`#F2A649`).
-- **Symmetric Controls:** Left commit checkmark button (`Done Speaking`), right cancel button (`Cancel`).
+- **Visual Feedback:** Centered floating audio detection indicator (`6pt` status dot + `6`-bar live audio waveform visualizer metering input audio between -50 dB and 0 dB, bar index `4` in Svaram Amber `#F59E0B`).
+- **Symmetric Controls:** Left cancel cross button (`×`), centered audio detection indicator in the middle, right commit checkmark button (`✓`).
 - **Processing Indication:** Indeterminate spinning ring with dynamic status text (`Formatting for Cursor`, `Structuring prompt...`).
 - **Completion Cue:** Context pill confirmation badge (`⚡ VS Code • Refactoring Plan`, `✨ Gmail • Executive Email`) auto-dismissing after 1.2s.
 

@@ -41,10 +41,12 @@ public final class StatusPillWindowController {
         setupPanel()
     }
 
+    public static let panelSize = CGSize(width: 360, height: 58)
+    public static let bottomOffset: CGFloat = 34
+
     private func setupPanel() {
-        let width: CGFloat = 360
-        let height: CGFloat = 58
-        let rect = NSRect(x: 0, y: 0, width: width, height: height)
+        let size = Self.panelSize
+        let rect = NSRect(origin: .zero, size: size)
 
         let panel = NonActivatingStatusPanel(contentRect: rect)
         panel.hasShadow = false
@@ -58,7 +60,7 @@ public final class StatusPillWindowController {
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         panel.contentView = hostingView
 
-        positionAtBottomCenter(panel: panel, width: width, height: height)
+        positionAtBottomCenter(panel: panel, size: size)
         self.panel = panel
         panel.orderOut(nil)
 
@@ -76,10 +78,10 @@ public final class StatusPillWindowController {
 
     public func reposition() {
         guard let panel = panel else { return }
-        positionAtBottomCenter(panel: panel, width: 360, height: 58)
+        positionAtBottomCenter(panel: panel, size: Self.panelSize)
     }
 
-    private func positionAtBottomCenter(panel: NSPanel, width: CGFloat, height: CGFloat) {
+    private func positionAtBottomCenter(panel: NSPanel, size: CGSize) {
         let mouseLocation = NSEvent.mouseLocation
         let screen = NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) })
             ?? NSScreen.main
@@ -87,14 +89,27 @@ public final class StatusPillWindowController {
 
         guard let targetScreen = screen else { return }
         let visibleFrame = targetScreen.visibleFrame
-        let x = visibleFrame.midX - (width / 2.0)
-        let y = visibleFrame.minY + 34.0
-        panel.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+        let x = visibleFrame.midX - (size.width / 2.0)
+        let y = visibleFrame.minY + Self.bottomOffset
+        panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
     }
 }
 
 // MARK: - Obsidian Audio-Reactive Floating Pill View
 public struct StatusPillView: View {
+    public enum ListeningPillSlot: String, Equatable, Sendable {
+        case cancelLeft
+        case audioIndicatorCenter
+        case doneRight
+    }
+
+    /// Canonical horizontal element order for listening state: Cancel (X) left, audio indicator center, Done (✓) right.
+    public static let listeningSlotOrder: [ListeningPillSlot] = [
+        .cancelLeft,
+        .audioIndicatorCenter,
+        .doneRight
+    ]
+
     @ObservedObject var appState: AppState
     @ObservedObject var audioService: AudioCaptureService
 
@@ -107,11 +122,20 @@ public struct StatusPillView: View {
         audioService.waveformLevels.max() ?? 0.12
     }
 
+    private var isListeningState: Bool {
+        switch appState.pillState {
+        case .listeningPTT, .listeningLocked:
+            return true
+        default:
+            return false
+        }
+    }
+
     public var body: some View {
         ZStack {
             if appState.pillState != .resting {
                 pillContent
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, isListeningState ? 7 : 10)
                     .padding(.vertical, 5.5)
                     .frame(minWidth: 112, minHeight: 34)
                     .fixedSize()
@@ -232,7 +256,22 @@ public struct StatusPillView: View {
 
     private var listeningPillView: some View {
         let isCapturing = audioService.isRecording && currentPeakLevel > 0.14
-        return HStack(spacing: 9) {
+        return HStack(spacing: 11) {
+            ForEach(Self.listeningSlotOrder, id: \.self) { slot in
+                switch slot {
+                case .cancelLeft:
+                    closeButton
+                case .audioIndicatorCenter:
+                    audioDetectionIndicator(isCapturing: isCapturing)
+                case .doneRight:
+                    doneButton
+                }
+            }
+        }
+    }
+
+    private func audioDetectionIndicator(isCapturing: Bool) -> some View {
+        HStack(spacing: 6) {
             Circle()
                 .fill(SvaramTokens.accentAmber)
                 .frame(width: 6, height: 6)
@@ -247,22 +286,20 @@ public struct StatusPillView: View {
                 restingHeight: 4,
                 highlightIndex: 4
             )
-
-            HStack(spacing: 4) {
-                Button {
-                    appState.finishVoiceSession()
-                } label: {
-                    SvaramIcon(.check, size: 9.5, lineWidth: 2.3)
-                        .foregroundStyle(SvaramTokens.textOnAccent)
-                        .frame(width: 20, height: 20)
-                        .background(Circle().fill(SvaramTokens.accentAmber))
-                }
-                .buttonStyle(.plain)
-                .help("Finish speaking and paste")
-
-                closeButton
-            }
         }
+    }
+
+    private var doneButton: some View {
+        Button {
+            appState.finishVoiceSession()
+        } label: {
+            SvaramIcon(.check, size: 9.5, lineWidth: 2.3)
+                .foregroundStyle(SvaramTokens.textOnAccent)
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(SvaramTokens.accentAmber))
+        }
+        .buttonStyle(.plain)
+        .help("Finish speaking and paste")
     }
 
     private var closeButton: some View {

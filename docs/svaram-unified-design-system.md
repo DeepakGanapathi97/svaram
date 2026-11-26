@@ -198,16 +198,15 @@ The floating pill is the heart of hands-free dictation, requiring zero focus the
 │  (✓ Done)      ||||||||||||||||||||||||||||      (✕ Cancel)          │
 │                [Center Amber Waveform Bars]                          │
 └──────────────────────────────────────────────────────────────────────┘
-                 ▲ Svaram Non-Activating Pill (400 x 72 pt)
+                 ▲ Svaram Non-Activating Pill (360 x 58 Panel / 34pt Capsule)
 ```
 
 - **Windowing Guarantees:**
-  - macOS: `400x72` `NSPanel` with `[.borderless, .nonactivatingPanel]`, `.statusBar` level, and `_setPreventsActivation:YES`; status labels enforce `.fixedSize(horizontal: true, vertical: false)`.
+  - macOS: `360x58` `NSPanel` (`+34pt` bottom offset) with `[.borderless, .nonactivatingPanel]`, `.statusBar` level, and `_setPreventsActivation:YES`; status labels enforce `.fixedSize(horizontal: true, vertical: false)`.
 - **States & Visual Contracts:**
   1. **Idle / Resting:** Hidden on desktop; compact sleep state.
   2. **Listening (PTT & Locked Toggle):**
-     - Symmetrical action buttons: Left `Done Speaking` (Checkmark), Right `Cancel` (X).
-     - Center: 14 dynamic live audio waveform bars metering PCM energy between `-50 dB` and `0 dB`. Center bar rendered in Svaram Amber (`#F2A649`).
+     - Symmetrical action buttons: Left `Cancel` (X), Center floating audio detection indicator (`6pt` status dot + `6` live waveform bars with `#F59E0B` amber bar at index `4`), Right `Done` (Checkmark).
   3. **Processing:**
      - Left: Indeterminate circular spinner.
      - Center: Context-aware status text (`Structuring prompt...`, `Formatting for Cursor`).
