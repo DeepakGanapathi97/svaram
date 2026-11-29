@@ -17,6 +17,7 @@ public struct PreferencesTabView: View {
                     VStack(spacing: SvaramTokens.spaceLg) {
                         CloudServiceCardView(appState: appState)
                         PromptModesCardView(appState: appState)
+                        AppearanceCardView(appState: appState)
                     }
                     .frame(maxWidth: .infinity)
 

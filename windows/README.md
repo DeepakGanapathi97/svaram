@@ -7,7 +7,7 @@
 ## Target Stack & Self-Contained Layout
 
 - **Framework:** Native C# / .NET (`WinUI 3` or `WPF UI`) with local `.sln` / `.csproj` and packaging manifests inside `windows/`.
-- **Visual Parity:** Copy tokens, typography (`Plus Jakarta Sans` & `JetBrains Mono`), 5-bar waveform squircle `.ico`, and the `31` geometric `1.85px` vector icons from [`../design-system/`](../design-system/README.md) into `Frontend/Design/` and `Resources/`.
+- **Visual Parity:** Copy light and dark color tokens, the Inter type scale, the 5-bar waveform squircle `.ico`, and the 43 Lucide icons listed in `icons/manifest.json` from [`../design-system/`](../design-system/README.md) into `Frontend/Design/` and `Resources/`.
 
 ```text
 windows/

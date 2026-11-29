@@ -7,7 +7,7 @@
 ## Target Stack & Self-Contained Layout
 
 - **Framework:** Native **Kotlin** + **Jetpack Compose** (`settings.gradle.kts`, `gradlew`, `app/build.gradle.kts` all inside `android/`).
-- **Visual Parity:** Copy Warm Stone Light + Obsidian color tokens, typography (`Plus Jakarta Sans` & `JetBrains Mono`), adaptive launcher icon, and the `31` `1.85px` geometric icons as Compose `ImageVector` / `VectorDrawable` resources from [`../design-system/`](../design-system/README.md).
+- **Visual Parity:** Copy light and dark color tokens, the Inter type scale, adaptive launcher icon, and the 43 Lucide icons listed in `icons/manifest.json` as Compose `ImageVector` / `VectorDrawable` resources from [`../design-system/`](../design-system/README.md).
 
 ```text
 android/

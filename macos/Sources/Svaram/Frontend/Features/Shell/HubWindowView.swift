@@ -32,7 +32,6 @@ public struct HubWindowView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(SvaramTokens.bgCanvas)
-        .preferredColorScheme(.light)
         .onAppear {
             SvaramFonts.registerBundledFonts()
         }

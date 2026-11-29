@@ -38,6 +38,33 @@ public enum PillIndicatorState: Equatable, Sendable {
     case error(String)
 }
 
+// MARK: - Appearance
+
+/// Light or dark theme for the hub. `system` follows the macOS setting; the floating pill stays dark in every mode.
+public enum AppearancePreference: String, CaseIterable, Identifiable, Sendable {
+    case system
+    case light
+    case dark
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    public var svaramIconName: String {
+        switch self {
+        case .system: return "monitor"
+        case .light: return "sun"
+        case .dark: return "moon"
+        }
+    }
+}
+
 // MARK: - Top Bar & Navigation Tabs
 public enum HubTab: String, CaseIterable, Identifiable, Sendable {
     case studio = "Studio"

@@ -37,7 +37,7 @@ public struct HowItWorksTabView: View {
                                     .fill(SvaramTokens.textPrimary)
                             )
                     }
-                    .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .dark))
+                    .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .inverse))
                 }
 
                 guideCard(

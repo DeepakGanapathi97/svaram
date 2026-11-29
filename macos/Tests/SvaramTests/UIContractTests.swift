@@ -88,7 +88,7 @@ struct UIContractTests {
         #expect(SvaramButtonStyle.focusRingWidth == 2)
         #expect(SvaramButtonStyle(.text).hoverTint == nil)
         #expect(SvaramButtonStyle().hoverTint != nil)
-        #expect(SvaramButtonStyle(.circle, tone: .dark).hoverTint != nil)
+        #expect(SvaramButtonStyle(.circle, tone: .hud).hoverTint != nil)
         #expect(SvaramButtonStyle().shape == .rounded(SvaramTokens.compactRadius))
     }
 
@@ -153,9 +153,9 @@ struct UIContractTests {
 
     @Test("Bundled design tokens and font resource bundle resolve cleanly")
     func resourceBundleResolution() throws {
-        let fontURL = SvaramResources.bundle.url(forResource: "PlusJakartaSans-Regular", withExtension: "ttf", subdirectory: "Resources/Fonts")
-            ?? SvaramResources.bundle.url(forResource: "PlusJakartaSans-Regular", withExtension: "ttf", subdirectory: "Fonts")
-            ?? SvaramResources.bundle.url(forResource: "PlusJakartaSans-Regular", withExtension: "ttf")
+        let fontURL = SvaramResources.bundle.url(forResource: "Inter-Variable", withExtension: "ttf", subdirectory: "Resources/Fonts")
+            ?? SvaramResources.bundle.url(forResource: "Inter-Variable", withExtension: "ttf", subdirectory: "Fonts")
+            ?? SvaramResources.bundle.url(forResource: "Inter-Variable", withExtension: "ttf")
         #expect(fontURL != nil)
         #expect(!SvaramIconName.allCases.isEmpty)
 
@@ -167,7 +167,7 @@ struct UIContractTests {
         let mockContents = tmpBundleRoot.appendingPathComponent("Contents", isDirectory: true)
         let mockFonts = mockContents.appendingPathComponent("Resources/Fonts", isDirectory: true)
         try FileManager.default.createDirectory(at: mockFonts, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: try #require(fontURL), to: mockFonts.appendingPathComponent("PlusJakartaSans-Regular.ttf"))
+        try FileManager.default.copyItem(at: try #require(fontURL), to: mockFonts.appendingPathComponent("Inter-Variable.ttf"))
         let plist = """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -185,6 +185,6 @@ struct UIContractTests {
             environment: [:]
         )
         #expect(resolvedFallback == mockAppBundle)
-        #expect(resolvedFallback.url(forResource: "PlusJakartaSans-Regular", withExtension: "ttf", subdirectory: "Fonts") != nil)
+        #expect(resolvedFallback.url(forResource: "Inter-Variable", withExtension: "ttf", subdirectory: "Fonts") != nil)
     }
 }

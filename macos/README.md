@@ -61,7 +61,7 @@ macos/
 │       │       └── Guide/        # In-app Quick Guide (`HowItWorksTabView`)
 │       └── Resources/
 │           ├── SvaramResources.swift # Typed `Bundle.module` accessor for fonts/resources
-│           └── Fonts/                # Local bundled copies of Plus Jakarta Sans & JetBrains Mono (.ttf)
+│           └── Fonts/                # Local bundled copy of Inter (Inter-Variable.ttf)
 ├── Scripts/                      # macOS-only generators, long-speech validator & parity/live latency benchmarks
 ├── Tests/
 │   ├── SvaramTests/              # Modular Swift Testing (`@Suite`) unit & stress suites (`swift test`)

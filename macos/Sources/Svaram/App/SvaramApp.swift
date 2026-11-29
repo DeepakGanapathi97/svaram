@@ -42,6 +42,10 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         SvaramFonts.registerBundledFonts()
         let state = AppState.shared
         installTerminationSignalHandler()
+        applyAppearance(state.appearance)
+        state.onAppearanceChanged = { [weak self] preference in
+            self?.applyAppearance(preference)
+        }
 
         if let iconPath = Bundle.main.path(forResource: "AppIcon", ofType: "icns"),
            let iconImage = NSImage(contentsOfFile: iconPath) {
@@ -280,6 +284,17 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
 
     @objc private func quitAction() {
         NSApp.terminate(nil)
+    }
+
+    // MARK: - Appearance
+
+    /// Applies the hub theme app-wide; adaptive token colors resolve from `NSApp.appearance`.
+    private func applyAppearance(_ preference: AppearancePreference) {
+        switch preference {
+        case .system: NSApp.appearance = nil
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
     }
 
     // MARK: - Quit without losing a dictation

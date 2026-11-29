@@ -63,7 +63,7 @@ public struct VocabularyTabView: View {
                                     .fill(SvaramTokens.textPrimary)
                             )
                     }
-                    .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .dark))
+                    .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .inverse))
                 }
                 .padding(SvaramTokens.spaceSm)
                 .background(

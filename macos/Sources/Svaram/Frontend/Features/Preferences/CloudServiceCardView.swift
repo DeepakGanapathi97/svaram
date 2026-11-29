@@ -54,7 +54,7 @@ public struct CloudServiceCardView: View {
                             .fill(SvaramTokens.textPrimary)
                     )
                 }
-                .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .dark))
+                .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .inverse))
             }
             .padding(.horizontal, SvaramTokens.spaceMd)
             .padding(.vertical, SvaramTokens.spaceSm)

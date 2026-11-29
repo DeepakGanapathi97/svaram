@@ -144,7 +144,7 @@ public struct StudioTabView: View {
                                 .strokeBorder(SvaramTokens.borderObsidianStrong, lineWidth: 1)
                         )
                     }
-                    .buttonStyle(.svaram(.rounded(SvaramTokens.controlRadius), tone: .dark))
+                    .buttonStyle(.svaram(.rounded(SvaramTokens.controlRadius), tone: .hud))
                 }
 
                 Text(formattedTimer(isLive ? audioService.recordingDuration : 0))
@@ -352,7 +352,7 @@ public struct StudioTabView: View {
                                 .fill(isEnhancing ? SvaramTokens.accentAmberWash : SvaramTokens.textPrimary)
                         )
                     }
-                    .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: isEnhancing ? .light : .dark))
+                    .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: isEnhancing ? .surface : .inverse))
                 }
                 .padding(.horizontal, SvaramTokens.spaceXl)
                 .padding(.vertical, SvaramTokens.spaceMd)

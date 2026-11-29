@@ -11,46 +11,18 @@ const ROOT = path.resolve(DESIGN_DIR, '..');
 const ICONS_DIR = path.join(DESIGN_DIR, 'icons');
 const TOKENS_PATH = path.join(DESIGN_DIR, 'tokens.json');
 
-// Master 24x24 single-stroke geometric SVG icon specs (Lucide-aligned pure Bezier/line primitives).
-// Strictly matches design system rule: 1.5px stroke, round caps & joins, zero emojis (macOS SwiftUI).
-const SVG_SPECS = {
-  // Navigation & Top Command Bar
-  'mic': `<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M19 10v2c0 3.866-3.134 7-7 7s-7-3.134-7-7v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/>`,
-  'history': `<path d="M3 12c0 4.97 4.03 9 9 9s9-4.03 9-9-4.03-9-9-9c-2.5 0-4.78 1.02-6.42 2.68L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 14"/>`,
-  'book': `<path d="M2 4h6c2.21 0 4 1.79 4 4v12c0-1.66-1.34-3-3-3H2V4Z"/><path d="M22 4h-6c-2.21 0-4 1.79-4 4v12c0-1.66 1.34-3 3-3h7V4Z"/>`,
-  'sliders': `<line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><line x1="14" y1="2" x2="14" y2="6"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/>`,
-  'help': `<circle cx="12" cy="12" r="9"/><path d="M9.1 9c.5-1.55 2.05-2.45 3.65-2.05 1.35.35 2.25 1.55 2.25 2.9 0 1.95-3 2.65-3 2.65"/><line x1="12" y1="16.5" x2="12.01" y2="16.5"/>`,
+// Icons are Lucide originals (ISC, see icons/LICENSE-lucide.txt) stored verbatim in icons/.
+// icons/manifest.json maps Svaram's semantic icon names to Lucide file names, so any icon can be
+// swapped by editing one line. Stroke width comes from tokens.json (icon.strokeWidth), not the file.
+const MANIFEST_PATH = path.join(ICONS_DIR, 'manifest.json');
 
-  // 8 Output Modes
-  'waveform': `<line x1="3" y1="12" x2="5" y2="12"/><line x1="7" y1="8" x2="7" y2="16"/><line x1="11" y1="4" x2="11" y2="20"/><line x1="15" y1="9" x2="15" y2="15"/><line x1="19" y1="6" x2="19" y2="18"/><line x1="21" y1="12" x2="22" y2="12"/>`,
-  'compass': `<circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>`,
-  'terminal': `<rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="7 15 10 12 7 9"/><line x1="13" y1="15" x2="17" y2="15"/>`,
-  'feather': `<path d="M20.24 12.24c2.34-2.34 2.34-6.14 0-8.48s-6.14-2.34-8.48 0L5 10.5V19h8.5l6.74-6.76Z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/>`,
-  'list': `<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>`,
-  'briefcase': `<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v16"/>`,
-  'compress': `<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>`,
-  'expand': `<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="10" x2="17" y2="10"/><line x1="3" y1="14" x2="21" y2="14"/><line x1="3" y1="18" x2="14" y2="18"/>`,
-
-  // Actions, Chrome & Status
-  'stop': `<rect x="6" y="6" width="12" height="12" rx="2"/>`,
-  'check': `<polyline points="20 6 9 17 4 12"/>`,
-  'close': `<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>`,
-  'copy': `<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h9c1.1 0 2 .9 2 2v1"/>`,
-  'clipboard': `<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2c1.1 0 2 .9 2 2v14c0 1.1-.9 2-2 2H6c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2h2"/>`,
-  'mic-plus': `<rect x="6" y="2" width="6" height="10" rx="3"/><path d="M15 9v2c0 3.31-2.69 6-6 6s-6-2.69-6-6V9"/><line x1="9" y1="17" x2="9" y2="21"/><line x1="19" y1="3" x2="19" y2="9"/><line x1="16" y1="6" x2="22" y2="6"/>`,
-  'trash': `<polyline points="3 6 5 6 21 6"/><path d="M19 6v14c0 1.1-.9 2-2 2H7c-1.1 0-2-.9-2-2V6m3 0V4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2v2"/>`,
-  'search': `<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>`,
-  'plus': `<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>`,
-  'keyboard': `<rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="8" x2="6.01" y2="8"/><line x1="10" y1="8" x2="10.01" y2="8"/><line x1="14" y1="8" x2="14.01" y2="8"/><line x1="18" y1="8" x2="18.01" y2="8"/><line x1="7" y1="16" x2="17" y2="16"/>`,
-  'globe': `<circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3c2.5 2.7 3.8 5.8 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.8-3.8-9s1.3-6.3 3.8-9Z"/>`,
-  'shield-check': `<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><polyline points="9 12 11 14 15 10"/>`,
-  'alert': `<path d="M10.29 3.86 1.82 18c-.75 1.3.19 2.95 1.71 2.95h16.94c1.52 0 2.46-1.65 1.71-2.95L13.71 3.86c-.76-1.31-2.66-1.31-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>`,
-  'refresh': `<path d="M3 12c0 4.97 4.03 9 9 9s9-4.03 9-9-4.03-9-9-9c-2.63 0-5 1.13-6.64 2.93L3 8"/><polyline points="3 3 3 8 8 8"/>`,
-  'chevron-down': `<polyline points="6 9 12 15 18 9"/>`,
-  'external': `<line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/>`,
-  'pill': `<rect x="2" y="7" width="20" height="10" rx="5"/><line x1="7" y1="11" x2="7" y2="13"/><line x1="10.5" y1="10" x2="10.5" y2="14"/><line x1="14" y1="10.5" x2="14" y2="13.5"/><line x1="17.5" y1="11" x2="17.5" y2="13"/>`,
-  'bolt': `<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>`
-};
+function loadIconManifest() {
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
+  if (!manifest.icons || typeof manifest.icons !== 'object') {
+    throw new Error('icons/manifest.json must contain an "icons" object');
+  }
+  return manifest.icons;
+}
 
 // Parse simple SVG child elements -> array of ops [{type:'M'|'L'|'C'|'Z', pts:[...]}]
 function numAttr(attrs, key, def = 0) {
@@ -63,6 +35,61 @@ function strAttr(attrs, key) {
   return m ? m[1] : '';
 }
 
+// SVG endpoint arc -> cubic Bezier segments of at most 90 degrees (SVG 1.1 implementation notes F.6).
+function arcToCubics(x1, y1, rx, ry, phiDeg, largeArc, sweep, x2, y2) {
+  if (rx === 0 || ry === 0 || (x1 === x2 && y1 === y2)) {
+    return [{ type: 'L', pts: [x2, y2] }];
+  }
+  rx = Math.abs(rx); ry = Math.abs(ry);
+  const phi = phiDeg * Math.PI / 180;
+  const cosPhi = Math.cos(phi), sinPhi = Math.sin(phi);
+  const dx = (x1 - x2) / 2, dy = (y1 - y2) / 2;
+  const x1p = cosPhi * dx + sinPhi * dy;
+  const y1p = -sinPhi * dx + cosPhi * dy;
+  const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+  if (lambda > 1) { const k = Math.sqrt(lambda); rx *= k; ry *= k; }
+  const num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
+  const den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+  let coef = Math.sqrt(Math.max(0, num / den));
+  if (largeArc === sweep) coef = -coef;
+  const cxp = coef * (rx * y1p) / ry;
+  const cyp = coef * -(ry * x1p) / rx;
+  const centerX = cosPhi * cxp - sinPhi * cyp + (x1 + x2) / 2;
+  const centerY = sinPhi * cxp + cosPhi * cyp + (y1 + y2) / 2;
+  const angle = (ux, uy, vx, vy) => {
+    const a = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+    return a;
+  };
+  const theta1 = angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+  let delta = angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+  if (!sweep && delta > 0) delta -= 2 * Math.PI;
+  if (sweep && delta < 0) delta += 2 * Math.PI;
+  const segments = Math.max(1, Math.ceil(Math.abs(delta) / (Math.PI / 2) - 1e-9));
+  const step = delta / segments;
+  const t = 4 / 3 * Math.tan(step / 4);
+  const point = th => {
+    const ex = rx * Math.cos(th), ey = ry * Math.sin(th);
+    return [cosPhi * ex - sinPhi * ey + centerX, sinPhi * ex + cosPhi * ey + centerY];
+  };
+  const deriv = th => {
+    const ex = -rx * Math.sin(th), ey = ry * Math.cos(th);
+    return [cosPhi * ex - sinPhi * ey, sinPhi * ex + cosPhi * ey];
+  };
+  const out = [];
+  let th = theta1;
+  for (let n = 0; n < segments; n++) {
+    const p0 = point(th), d0 = deriv(th);
+    const thn = th + step;
+    const p3 = point(thn), d3 = deriv(thn);
+    out.push({ type: 'C', pts: [p0[0] + t * d0[0], p0[1] + t * d0[1], p3[0] - t * d3[0], p3[1] - t * d3[1], p3[0], p3[1]] });
+    th = thn;
+  }
+  // Snap the final point exactly onto the requested endpoint.
+  const last = out[out.length - 1].pts;
+  last[4] = x2; last[5] = y2;
+  return out;
+}
+
 function tokenizePath(d) {
   const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || [];
   const ops = [];
@@ -72,6 +99,23 @@ function tokenizePath(d) {
 
   const isCmd = t => /^[a-zA-Z]$/.test(t);
   const nextNum = () => parseFloat(tokens[i++]);
+  // Arc flags may be packed without separators ("a1 1 0 011 1"): take one digit at a time.
+  const nextFlag = () => {
+    const t = tokens[i];
+    if (t.length > 1 && (t[0] === '0' || t[0] === '1')) {
+      tokens[i] = t.slice(1);
+      return t[0] === '1';
+    }
+    i++;
+    return parseFloat(t) !== 0;
+  };
+  const pushArc = (x, y) => {
+    const rx = nextNum(), ry = nextNum(), rot = nextNum();
+    const large = nextFlag(), sweep = nextFlag();
+    const ex = x(nextNum()), ey = y(nextNum());
+    ops.push(...arcToCubics(cx, cy, rx, ry, rot, large, sweep, ex, ey));
+    cx = ex; cy = ey;
+  };
 
   while (i < tokens.length) {
     if (isCmd(tokens[i])) {
@@ -154,6 +198,24 @@ function tokenizePath(d) {
         cx = x; cy = y;
         break;
       }
+      case 'A': {
+        pushArc(v => v, v => v);
+        break;
+      }
+      case 'a': {
+        const ox = cx, oy = cy;
+        pushArc(v => ox + v, v => oy + v);
+        break;
+      }
+      case 'Q':
+      case 'q': {
+        const rel = cmd === 'q';
+        const qx = (rel ? cx : 0) + nextNum(), qy = (rel ? cy : 0) + nextNum();
+        const x = (rel ? cx : 0) + nextNum(), y = (rel ? cy : 0) + nextNum();
+        ops.push({ type: 'C', pts: [cx + 2 / 3 * (qx - cx), cy + 2 / 3 * (qy - cy), x + 2 / 3 * (qx - x), y + 2 / 3 * (qy - y), x, y] });
+        cx = x; cy = y;
+        break;
+      }
       case 'Z':
       case 'z': {
         ops.push({ type: 'Z', pts: [] });
@@ -208,7 +270,7 @@ function circleOps(cx, cy, r) {
 
 function parseSvgBody(body) {
   const ops = [];
-  const tagRegex = /<(path|rect|circle|line|polyline|polygon)\b([^>]*)\/>/g;
+  const tagRegex = /<(path|rect|circle|ellipse|line|polyline|polygon)\b([^>]*)\/>/g;
   let match;
   while ((match = tagRegex.exec(body)) !== null) {
     const [, tag, attrs] = match;
@@ -218,6 +280,12 @@ function parseSvgBody(body) {
       ops.push(...roundedRectOps(numAttr(attrs, 'x'), numAttr(attrs, 'y'), numAttr(attrs, 'width'), numAttr(attrs, 'height'), numAttr(attrs, 'rx', 0)));
     } else if (tag === 'circle') {
       ops.push(...circleOps(numAttr(attrs, 'cx'), numAttr(attrs, 'cy'), numAttr(attrs, 'r')));
+    } else if (tag === 'ellipse') {
+      const ecx = numAttr(attrs, 'cx'), ecy = numAttr(attrs, 'cy'), erx = numAttr(attrs, 'rx'), ery = numAttr(attrs, 'ry');
+      ops.push({ type: 'M', pts: [ecx + erx, ecy] });
+      ops.push(...arcToCubics(ecx + erx, ecy, erx, ery, 0, false, true, ecx - erx, ecy));
+      ops.push(...arcToCubics(ecx - erx, ecy, erx, ery, 0, false, true, ecx + erx, ecy));
+      ops.push({ type: 'Z', pts: [] });
     } else if (tag === 'line') {
       ops.push({ type: 'M', pts: [numAttr(attrs, 'x1'), numAttr(attrs, 'y1')] });
       ops.push({ type: 'L', pts: [numAttr(attrs, 'x2'), numAttr(attrs, 'y2')] });
@@ -243,20 +311,6 @@ function opsToPathString(ops) {
   }).join(' ');
 }
 
-function ensureSvgFiles(checkMode, strokeWidth) {
-  if (!fs.existsSync(ICONS_DIR)) fs.mkdirSync(ICONS_DIR, { recursive: true });
-  for (const [name, body] of Object.entries(SVG_SPECS)) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round">\n  ${body}\n</svg>\n`;
-    const file = path.join(ICONS_DIR, `${name}.svg`);
-    if (checkMode) {
-      if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== svg.replace(/\r\n/g, '\n')) {
-        throw new Error(`Stale or missing SVG icon master: ${file}`);
-      }
-    } else {
-      fs.writeFileSync(file, svg, 'utf8');
-    }
-  }
-}
 
 function toCamel(s) {
   return s.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
@@ -276,29 +330,51 @@ function hexToRgbTuple(hex) {
   return { r: r.toFixed(4), g: g.toFixed(4), b: b.toFixed(4), a: a.toFixed(4) };
 }
 
-function flattenColors(obj, prefix = []) {
-  let out = [];
-  for (const [k, v] of Object.entries(obj)) {
-    if (typeof v === 'string') {
-      out.push({ key: [...prefix, k].join('.'), swiftName: toCamel([...prefix, k].join('-')), pascalName: toPascal([...prefix, k].join('-')), hex: v });
-    } else {
-      out.push(...flattenColors(v, [...prefix, k]));
+function swiftColorLiteral(hex) {
+  const { r, g, b, a } = hexToRgbTuple(hex);
+  return `NSColor(srgbRed: ${r}, green: ${g}, blue: ${b}, alpha: ${a})`;
+}
+
+function semanticColors(tokens) {
+  const out = [];
+  for (const [group, roles] of Object.entries(tokens.color.semantic)) {
+    for (const [role, value] of Object.entries(roles)) {
+      if (!value.light || !value.dark) throw new Error(`color.semantic.${group}.${role} needs light and dark`);
+      out.push({ path: `${group}.${role}`, name: toCamel(`${group}-${role}`), light: value.light, dark: value.dark });
     }
   }
   return out;
 }
 
+function hudColors(tokens) {
+  return Object.entries(tokens.color.hud).map(([role, hex]) => ({ path: `hud.${role}`, name: toCamel(`hud-${role}`), hex }));
+}
+
 function generateSwiftTokens(tokens) {
-  const colors = flattenColors(tokens.color);
-  const colorLines = colors.map(c => {
-    const { r, g, b, a } = hexToRgbTuple(c.hex);
-    return `    public static let ${c.swiftName} = Color(red: ${r}, green: ${g}, blue: ${b}, opacity: ${a}) // ${c.hex}`;
+  const semantic = semanticColors(tokens);
+  const hud = hudColors(tokens);
+  const byPath = Object.fromEntries([...semantic, ...hud].map(c => [c.path, c.name]));
+  const pascal = n => n.charAt(0).toUpperCase() + n.slice(1);
+
+  const nsLines = [
+    ...semantic.map(c => `    public static let ns${pascal(c.name)} = SvaramColorFactory.adaptive(light: ${swiftColorLiteral(c.light)}, dark: ${swiftColorLiteral(c.dark)}) // ${c.light} / ${c.dark}`),
+    ...hud.map(c => `    public static let ns${pascal(c.name)} = ${swiftColorLiteral(c.hex)} // ${c.hex}`)
+  ].join('\n');
+  const colorLines = [...semantic, ...hud].map(c => `    public static let ${c.name} = Color(nsColor: ns${pascal(c.name)})`).join('\n');
+  const aliasLines = Object.entries(tokens.color.legacyAliases || {}).map(([legacy, target]) => {
+    const targetName = byPath[target];
+    if (!targetName) throw new Error(`legacyAliases.${legacy} points at unknown ${target}`);
+    return `    public static let ${legacy} = ${targetName}\n    public static let ns${pascal(legacy)} = ns${pascal(targetName)}`;
   }).join('\n');
 
-  const nsColorLines = colors.map(c => {
-    const { r, g, b, a } = hexToRgbTuple(c.hex);
-    return `    public static let ns${c.pascalName} = NSColor(srgbRed: ${r}, green: ${g}, blue: ${b}, alpha: ${a})`;
+  const t = tokens.typography;
+  const weightCase = w => ({ regular: '.regular', medium: '.medium', semibold: '.semibold' }[w]);
+  if (!t || !t.scale) throw new Error('typography.scale missing');
+  const scaleLines = Object.entries(t.scale).map(([role, spec]) => {
+    const base = `sans(${spec.size}, weight: ${weightCase(spec.weight)})`;
+    return `    public static var ${role}: Font { ${spec.tabular ? `${base}.monospacedDigit()` : base} }\n    public static let ${role}LineHeight: CGFloat = ${spec.lineHeight}`;
   }).join('\n');
+  const [e1, e2, e3, e4] = tokens.motion.easing;
 
   return `// GENERATED FILE - DO NOT EDIT BY HAND
 // Source: design-system/tokens.json via design-system/scripts/sync-tokens.mjs
@@ -308,12 +384,24 @@ import AppKit
 import CoreText
 import SvaramResources
 
+/// Builds colors that resolve their light or dark value from the current appearance.
+public enum SvaramColorFactory {
+    public static func adaptive(light: NSColor, dark: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+        }
+    }
+}
+
 public enum SvaramTokens {
-    // MARK: - Colors
+    // MARK: - AppKit colors (semantic: light / dark; hud: fixed dark)
+${nsLines}
+
+    // MARK: - SwiftUI colors
 ${colorLines}
 
-    // MARK: - AppKit Colors
-${nsColorLines}
+    // MARK: - Legacy aliases (removed once every view uses semantic names)
+${aliasLines}
 
     // MARK: - Radii
     public static let cardRadius: CGFloat = ${tokens.radius.card}
@@ -321,7 +409,11 @@ ${nsColorLines}
     public static let compactRadius: CGFloat = ${tokens.radius.compact}
     public static let microRadius: CGFloat = ${tokens.radius.micro}
     public static let pillRadius: CGFloat = ${tokens.radius.pill}
+
+    // MARK: - Icons
     public static let iconStrokeWidth: CGFloat = ${tokens.icon.strokeWidth}
+    public static let iconSizeSmall: CGFloat = ${tokens.icon.sizeSmall}
+    public static let iconSizeDefault: CGFloat = ${tokens.icon.sizeDefault}
 
     // MARK: - Spacing
     public static let spaceXs: CGFloat = ${tokens.spacing.xs}
@@ -334,12 +426,12 @@ ${nsColorLines}
 }
 
 public enum SvaramMotion {
-    public static let fastDuration: Double = 0.14
-    public static let standardDuration: Double = 0.20
-    public static let smoothDuration: Double = 0.32
+    public static let fastDuration: Double = ${tokens.motion.fast}
+    public static let standardDuration: Double = ${tokens.motion.standard}
+    public static let smoothDuration: Double = ${tokens.motion.smooth}
 
     public static func easeOut(_ duration: Double = standardDuration) -> Animation {
-        .timingCurve(0.22, 1, 0.36, 1, duration: duration)
+        .timingCurve(${e1}, ${e2}, ${e3}, ${e4}, duration: duration)
     }
 }
 
@@ -348,6 +440,8 @@ private final class SvaramResourceAnchor {}
 @MainActor
 public enum SvaramFonts {
     private static var registered = false
+    public static let familyName = "${t.family}"
+    private static let fontFileName = "${t.file.replace(/\.ttf$/, '')}"
 
     private static var candidateBundles: [Bundle] {
         var list: [Bundle] = [SvaramResources.bundle, Bundle.main, Bundle(for: SvaramResourceAnchor.self)]
@@ -373,41 +467,28 @@ public enum SvaramFonts {
     public static func registerBundledFonts() {
         guard !registered else { return }
         registered = true
-
-        let fileNames = [
-            "PlusJakartaSans-Regular",
-            "PlusJakartaSans-Medium",
-            "PlusJakartaSans-SemiBold",
-            "PlusJakartaSans-Bold",
-            "JetBrainsMono-Regular",
-            "JetBrainsMono-Medium",
-            "JetBrainsMono-SemiBold"
-        ]
-
         for bundle in candidateBundles {
-            for name in fileNames {
-                let candidate = bundle.url(forResource: name, withExtension: "ttf", subdirectory: "Resources/Fonts")
-                    ?? bundle.url(forResource: name, withExtension: "ttf", subdirectory: "Fonts")
-                    ?? bundle.url(forResource: name, withExtension: "ttf")
-                if let url = candidate {
-                    CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-                }
+            let candidate = bundle.url(forResource: fontFileName, withExtension: "ttf", subdirectory: "Resources/Fonts")
+                ?? bundle.url(forResource: fontFileName, withExtension: "ttf", subdirectory: "Fonts")
+                ?? bundle.url(forResource: fontFileName, withExtension: "ttf")
+            if let url = candidate {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+                return
             }
         }
     }
 
+    /// Interface text in ${t.family}. Weights above semibold are not part of the system.
     public static func sans(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         registerBundledFonts()
         let psName: String
         switch weight {
-        case .bold, .heavy, .black:
-            psName = "PlusJakartaSans-Bold"
-        case .semibold:
-            psName = "PlusJakartaSans-SemiBold"
+        case .semibold, .bold, .heavy, .black:
+            psName = "${t.weights.semibold}"
         case .medium:
-            psName = "PlusJakartaSans-Medium"
+            psName = "${t.weights.medium}"
         default:
-            psName = "PlusJakartaSans-Regular"
+            psName = "${t.weights.regular}"
         }
         if NSFont(name: psName, size: size) != nil {
             return .custom(psName, size: size)
@@ -415,38 +496,20 @@ public enum SvaramFonts {
         return .system(size: size, weight: weight, design: .default)
     }
 
-    public static func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        registerBundledFonts()
-        let psName: String
-        switch weight {
-        case .semibold, .bold:
-            psName = "JetBrainsMono-SemiBold"
-        case .medium:
-            psName = "JetBrainsMono-Medium"
-        default:
-            psName = "JetBrainsMono-Regular"
-        }
-        if NSFont(name: psName, size: size) != nil {
-            return .custom(psName, size: size)
-        }
-        return .system(size: size, weight: weight, design: .monospaced)
+    /// Code inside dictated output only: the platform's system monospaced font.
+    public static func code(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight, design: .monospaced)
     }
 
-    // MARK: - Semantic Type Scale (Weights 400-600)
-    public static var pageTitle: Font { sans(22, weight: .semibold) }
-    public static var sectionTitle: Font { sans(16, weight: .semibold) }
-    public static var cardTitle: Font { sans(14, weight: .semibold) }
-    public static var body: Font { sans(13, weight: .regular) }
-    public static var bodyStrong: Font { sans(13, weight: .medium) }
-    public static var control: Font { sans(12, weight: .medium) }
-    public static var controlStrong: Font { sans(12, weight: .semibold) }
-    public static var caption: Font { sans(11, weight: .regular) }
-    public static var captionStrong: Font { sans(11, weight: .medium) }
-    public static var monoFigure: Font { mono(16, weight: .medium) }
-    public static var monoBody: Font { mono(12, weight: .regular) }
-    public static var monoBodyStrong: Font { mono(12, weight: .medium) }
-    public static var monoMeta: Font { mono(11, weight: .regular) }
-    public static var monoMetaStrong: Font { mono(11, weight: .medium) }
+    // MARK: - Semantic type scale (weights 400 and 500)
+${scaleLines}
+
+    // MARK: - Legacy roles (former monospace styles now use tabular ${t.family})
+    public static var monoFigure: Font { figure }
+    public static var monoBody: Font { body.monospacedDigit() }
+    public static var monoBodyStrong: Font { bodyStrong.monospacedDigit() }
+    public static var monoMeta: Font { caption.monospacedDigit() }
+    public static var monoMetaStrong: Font { captionStrong.monospacedDigit() }
 }
 `;
 }
@@ -562,16 +625,57 @@ function writeOrCheck(filePath, content, checkMode) {
   }
 }
 
+// WCAG 2.1 contrast audit: text pairs need 4.5:1, accent marks and focus need 3:1, in both themes.
+function relativeLuminance(hex) {
+  const h = hex.replace('#', '').slice(0, 6);
+  const ch = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+    .map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+
+function contrastRatio(a, b) {
+  const la = relativeLuminance(a), lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+function auditContrast(tokens) {
+  const sem = tokens.color.semantic;
+  const get = (p, mode) => { const [g, r] = p.split('.'); return mode ? sem[g][r][mode] : tokens.color.hud[r]; };
+  const surfaces = ['bg.canvas', 'bg.surface', 'bg.raised', 'bg.inset'];
+  const pairs = [];
+  for (const fg of ['text.primary', 'text.secondary', 'text.muted']) for (const bg of surfaces) pairs.push([fg, bg, 4.5]);
+  pairs.push(['accent.ink', 'bg.surface', 4.5], ['accent.ink', 'accent.wash', 4.5], ['text.onSelected', 'bg.selected', 4.5],
+    ['status.successInk', 'status.successWash', 4.5], ['status.errorInk', 'status.errorWash', 4.5],
+    ['status.errorInk', 'bg.surface', 4.5], ['accent.strong', 'bg.surface', 3], ['text.onAccent', 'accent.base', 4.5]);
+  const failures = [];
+  let checked = 0;
+  for (const mode of ['light', 'dark']) {
+    for (const [fg, bg, min] of pairs) {
+      const ratio = contrastRatio(get(fg, mode), get(bg, mode));
+      checked++;
+      if (ratio < min) failures.push(`${mode}: ${fg} on ${bg} = ${ratio.toFixed(2)} (needs ${min})`);
+    }
+  }
+  for (const fg of ['hud.text', 'hud.textMuted', 'hud.live', 'hud.success', 'hud.error']) {
+    const ratio = contrastRatio(get(fg), get('hud.bg'));
+    checked++;
+    if (ratio < 4.5) failures.push(`hud: ${fg} on hud.bg = ${ratio.toFixed(2)} (needs 4.5)`);
+  }
+  if (failures.length) throw new Error(`Contrast audit failed:\n  ${failures.join('\n  ')}`);
+  return checked;
+}
+
 function main() {
   const checkMode = process.argv.includes('--check');
   const tokens = JSON.parse(fs.readFileSync(TOKENS_PATH, 'utf8'));
-  ensureSvgFiles(checkMode, tokens.icon.strokeWidth);
-
+  const contrastPairs = auditContrast(tokens);
+  const manifest = loadIconManifest();
   const parsedIcons = {};
-  for (const name of Object.keys(SVG_SPECS)) {
-    const svgText = fs.readFileSync(path.join(ICONS_DIR, `${name}.svg`), 'utf8');
-    const ops = parseSvgBody(svgText);
-    if (!ops.length) throw new Error(`Parsed 0 vector ops for ${name}`);
+  for (const [name, lucideFile] of Object.entries(manifest)) {
+    const file = path.join(ICONS_DIR, `${lucideFile}.svg`);
+    if (!fs.existsSync(file)) throw new Error(`Missing icon ${lucideFile}.svg for "${name}"`);
+    const ops = parseSvgBody(fs.readFileSync(file, 'utf8'));
+    if (!ops.length) throw new Error(`Parsed 0 vector ops for ${name} (${lucideFile}.svg)`);
     parsedIcons[name] = ops;
   }
 
@@ -584,7 +688,7 @@ function main() {
     writeOrCheck(target, content, checkMode);
   }
 
-  console.log(`${checkMode ? 'Verified' : 'Generated'} ${Object.keys(parsedIcons).length} vector icons and tokens for macOS SwiftUI.`);
+  console.log(`${checkMode ? 'Verified' : 'Generated'} ${Object.keys(parsedIcons).length} vector icons and tokens for macOS SwiftUI; ${contrastPairs} contrast pairs pass WCAG AA in light and dark.`);
 }
 
 main();

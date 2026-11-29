@@ -6,7 +6,7 @@ This directory holds the automated UI verification PNG captures for **Svaram (ma
 cd macos && swift run Svaram --validate-ui
 ```
 
-All `13` PNG renders (`01`–`12`, including `04b`) are captured inside an isolated `AppState` instance (ephemeral `UserDefaults` domain, temporary storage directory, zero live Keychain mutation) as visual regression baselines for macOS.
+All `16` PNG renders (`01` to `15`, including `04b`; `13` to `15` in the dark theme) are captured inside an isolated `AppState` instance (ephemeral `UserDefaults` domain, temporary storage directory, zero live Keychain mutation) as visual regression baselines for macOS.
 
 ---
 
@@ -35,21 +35,24 @@ The floating capsule renders centered above the macOS Dock (`+34pt` above visibl
 
 | # | Screen File | HUD State | Description |
 |---|---|---|---|
-| **10** | `10_floating_pill_listening.png` | **Listening (Hands-Free)** | Warm Obsidian capsule (`#151412`) showing left high-contrast `Cancel` (`✕`, `#F5F3EE` on `#3D3931` with subtle rim), centered amber status dot + 6-bar `AcousticLiveBarsView` (index-4 Amber bar) in the middle, and right amber `Done` (`✓`) button inside symmetric `7pt` concentric caps. |
+| **10** | `10_floating_pill_listening.png` | **Listening (Hands-Free)** | Warm obsidian capsule (`hudBg #151412`) showing left high-contrast `Cancel` (`✕`, `#F5F3EE` on `#3D3931` with subtle rim), centered amber status dot + 6-bar `AcousticLiveBarsView` (index-4 Amber bar) in the middle, and right amber `Done` (`✓`) button inside symmetric `7pt` concentric caps. |
 | **11** | `11_floating_pill_processing.png` | **Processing** | Amber `SvaramPillSpinner` arc alongside cleaned mode-aware status text (`.fixedSize`). |
 | **12** | `12_floating_pill_completed.png` | **Completed / Pasted** | Green checkmark and completion text (or amber `"Didn't catch that"` cue on silent recordings) before auto-dismissing back to `.resting`. |
+| **13** | `13_studio_dark.png` | **Studio (dark)** | Studio rendered with the dark theme (`NSAppearance.darkAqua`). |
+| **14** | `14_transcripts_dark.png` | **Transcripts (dark)** | Transcripts list and inspector in the dark theme. |
+| **15** | `15_preferences_dark.png` | **Preferences (dark)** | Preferences including the Appearance card (System / Light / Dark) in the dark theme. |
 
 ---
 
 ## Visual Design Tokens (Warm Stone Light + Obsidian V4)
 
-Generated from `design-system/tokens.json` (v3.1.0) and `31` SVG icons via `node design-system/scripts/sync-tokens.mjs` into `macos/Sources/Svaram/Frontend/Design/SvaramTokens.swift` and `SvaramIcons.swift`:
+Generated from `design-system/tokens.json` (v4.0.0, light and dark) and the 43 Lucide icons in `design-system/icons/manifest.json` via `node design-system/scripts/sync-tokens.mjs` into `macos/Sources/Svaram/Frontend/Design/SvaramTokens.swift` and `SvaramIcons.swift`. Full values live in `design-system/README.md`.
 
-| Role | Token Value | Usage |
+| Role | Light / Dark | Usage |
 |---|---|---|
-| Window Canvas | `#F5F4F0` (`bgCanvas`) | Warm Stone hub canvas backdrop |
-| Card / Command Bar | `#FFFFFF` (`bgSurface`) | Top command bar, cards, transcript inspector |
-| Inset / Quote Surface | `#FAF9F6` (`bgSurfaceSubtle`) | Search bar, raw transcript box, inactive tiles |
-| Obsidian Capture / Pill | `#151412` (`bgObsidian`) | Warm Obsidian Acoustic Capture bay and Floating Status Pill |
-| Accent Amber | `#D97706` / `#F59E0B` | Primary CTAs, active tabs, waveform highlight bar |
-| Text Primary / Muted | `#1A1916` / `#6B675F` | Warm charcoal headings and WCAG AA tabular metadata |
+| Window canvas | `#F7F6F3` / `#141312` (`bgCanvas`) | Hub background |
+| Card / top bar | `#FFFFFF` / `#1C1B19` (`bgSurface`) | Cards, top bar, inspector |
+| Inset | `#F3F2EE` / `#181715` (`bgInset`) | Search, quoted original speech |
+| Pill (fixed) | `#151412` (`hudBg`) | Floating pill in both themes |
+| Accent | `#F59E0B` fill, `#C2650A` / `#F59E0B` marks | Capture button, live bar, focus ring |
+| Text primary / muted | `#1C1B19` / `#EDEBE7`, `#6F6B64` / `#8F8A82` | Headings, meta (WCAG AA in both themes) |

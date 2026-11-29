@@ -200,7 +200,7 @@ public struct StatusPillView: View {
                 .frame(width: Self.actionButtonSize, height: Self.actionButtonSize)
                 .background(Circle().fill(SvaramTokens.accentAmber))
         }
-        .buttonStyle(.svaram(.circle, tone: .dark))
+        .buttonStyle(.svaram(.circle, tone: .hud))
         .help("Finish speaking and paste")
     }
 
@@ -220,7 +220,7 @@ public struct StatusPillView: View {
                         .strokeBorder(SvaramTokens.textOnObsidian.opacity(0.24), lineWidth: 1)
                 )
         }
-        .buttonStyle(.svaram(.circle, tone: .dark))
+        .buttonStyle(.svaram(.circle, tone: .hud))
         .help("Cancel recording (Esc)")
     }
 

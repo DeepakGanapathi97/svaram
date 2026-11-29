@@ -19,8 +19,8 @@ public struct SvaramBrandMark: View {
                 .fill(
                     LinearGradient(
                         colors: [
-                            SvaramTokens.bgObsidianBay,
-                            SvaramTokens.bgObsidian
+                            SvaramTokens.hudBay,
+                            SvaramTokens.hudBg
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -29,7 +29,7 @@ public struct SvaramBrandMark: View {
 
             if showBorder {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(SvaramTokens.textOnObsidian.opacity(0.14), lineWidth: max(0.75, size * 0.02))
+                    .strokeBorder(SvaramTokens.hudText.opacity(0.14), lineWidth: max(0.75, size * 0.02))
             }
 
             HStack(alignment: .center, spacing: size * 0.042) {
@@ -47,15 +47,8 @@ public struct SvaramBrandMark: View {
         let barW = max(1.8, size * 0.077)
         let barH = max(3.0, size * heightRatio)
         return Capsule()
-            .fill(
-                LinearGradient(
-                    colors: isAmber
-                        ? [SvaramTokens.accentAmberBright, SvaramTokens.accentAmber, SvaramTokens.accentPrimary]
-                        : [SvaramTokens.textOnObsidian, SvaramTokens.borderSubtle],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            // Fixed hud colors: the mark looks the same in light and dark mode.
+            .fill(isAmber ? SvaramTokens.hudLive : SvaramTokens.hudText)
             .frame(width: barW, height: barH)
     }
 }

@@ -75,6 +75,12 @@ public final class AppState: ObservableObject {
             defaults.set(showDailyStatistics, forKey: PreferencesKeys.showDailyStatistics)
         }
     }
+    @Published public var appearance: AppearancePreference = .system {
+        didSet {
+            defaults.set(appearance.rawValue, forKey: PreferencesKeys.appearance)
+            onAppearanceChanged?(appearance)
+        }
+    }
     @Published public var historyRetention: HistoryRetentionOption {
         didSet {
             defaults.set(historyRetention.rawValue, forKey: PreferencesKeys.historyRetention)
@@ -181,6 +187,7 @@ public final class AppState: ObservableObject {
     public var onOpenHubRequested: (() -> Void)?
     public var onModelChanged: ((String) -> Void)?
     public var onModeChanged: ((OutputMode) -> Void)?
+    public var onAppearanceChanged: ((AppearancePreference) -> Void)?
 
     public func selectModel(_ modelId: String = GeminiModelInfo.transcriptionModelId) {
         _ = modelId
@@ -300,6 +307,7 @@ public final class AppState: ObservableObject {
         } else {
             self.showDailyStatistics = defaults.bool(forKey: PreferencesKeys.showDailyStatistics)
         }
+        self.appearance = defaults.string(forKey: PreferencesKeys.appearance).flatMap(AppearancePreference.init(rawValue:)) ?? .system
 
         if let retRaw = defaults.string(forKey: PreferencesKeys.historyRetention),
            let ret = HistoryRetentionOption(rawValue: retRaw) {

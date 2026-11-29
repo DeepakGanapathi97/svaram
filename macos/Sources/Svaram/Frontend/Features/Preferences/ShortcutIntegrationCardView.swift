@@ -57,7 +57,7 @@ public struct ShortcutIntegrationCardView: View {
                     )
                 }
                 .menuStyle(.button)
-                .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .dark))
+                .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .inverse))
                 .menuIndicator(.hidden)
                 .fixedSize()
             }

@@ -7,7 +7,7 @@ import CoreGraphics
 // Svaram macOS Icon Generator (.iconset / .icns, 1024 PNG, and SVG master)
 // Design System: Industrial / Architectural (Linear, Raycast, Teenage Engineering)
 // Anti-Slop: Zero diffusion blobs, zero neon purple gradients, pure vector geometry.
-// Motif: Tactile obsidian squircle (#0D0E11 -> #16181E) with precision-milled
+// Motif: Warm obsidian squircle (#22201C -> #121110) with precision-milled
 //        5-bar harmonic voice waveform that aligns into a crisp geometric "S"
 //        cadence, accented with a single warm amber/gold resonant bar (#F59E0B).
 // ============================================================================
@@ -48,7 +48,7 @@ func renderIconImage(size: Int, includeSquirclePadding: Bool = true) -> NSImage 
             cornerHeight: cornerRadius,
             transform: nil
         )
-        ctx.setFillColor(NSColor(calibratedRed: 0.06, green: 0.065, blue: 0.08, alpha: 1.0).cgColor)
+        ctx.setFillColor(NSColor(calibratedRed: 0.071, green: 0.067, blue: 0.063, alpha: 1.0).cgColor)
         ctx.addPath(shadowPath)
         ctx.fillPath()
         ctx.restoreGState()
@@ -67,8 +67,8 @@ func renderIconImage(size: Int, includeSquirclePadding: Bool = true) -> NSImage 
 
     let colorSpace = CGColorSpaceCreateDeviceRGB()
     let bgColors = [
-        CGColor(red: 0.105, green: 0.114, blue: 0.141, alpha: 1.0), // Top: #1B1D24
-        CGColor(red: 0.051, green: 0.055, blue: 0.067, alpha: 1.0)  // Bottom: #0D0E11
+        CGColor(red: 0.133, green: 0.125, blue: 0.110, alpha: 1.0), // Top: #22201C (warm obsidian)
+        CGColor(red: 0.071, green: 0.067, blue: 0.063, alpha: 1.0)  // Bottom: #121110
     ] as CFArray
     if let bgGrad = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: [0.0, 1.0]) {
         ctx.drawLinearGradient(
@@ -93,16 +93,6 @@ func renderIconImage(size: Int, includeSquirclePadding: Bool = true) -> NSImage 
             endRadius: bodyRect.width * 0.68,
             options: []
         )
-    }
-
-    // 3. Precision Architectural Grid Lines (very faint 3% opacity studio reference lines)
-    if size >= 128 {
-        ctx.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.032))
-        ctx.setLineWidth(max(1.0, dim * 0.002))
-        let midY = bodyRect.midY
-        ctx.move(to: CGPoint(x: bodyRect.minX + bodyRect.width * 0.14, y: midY))
-        ctx.addLine(to: CGPoint(x: bodyRect.maxX - bodyRect.width * 0.14, y: midY))
-        ctx.strokePath()
     }
 
     // 4. Core Glyph: 5 Precision Acoustic Bars + Structured Prompt Node
@@ -145,20 +135,9 @@ func renderIconImage(size: Int, includeSquirclePadding: Bool = true) -> NSImage 
         ctx.clip()
 
         if isAccent {
-            // Warm Amber / Gold Accent (#FBBF24 -> #D97706) from design-system/README.md
-            let amberColors = [
-                CGColor(red: 0.984, green: 0.749, blue: 0.141, alpha: 1.0), // #FBBF24
-                CGColor(red: 0.961, green: 0.620, blue: 0.043, alpha: 1.0), // #F59E0B
-                CGColor(red: 0.851, green: 0.467, blue: 0.024, alpha: 1.0)  // #D97706
-            ] as CFArray
-            if let amberGrad = CGGradient(colorsSpace: colorSpace, colors: amberColors, locations: [0.0, 0.55, 1.0]) {
-                ctx.drawLinearGradient(
-                    amberGrad,
-                    start: CGPoint(x: barRect.midX, y: barRect.maxY),
-                    end: CGPoint(x: barRect.midX, y: barRect.minY),
-                    options: []
-                )
-            }
+            // Flat amber (#F59E0B), the same value as the app's live accent
+            ctx.setFillColor(CGColor(red: 0.961, green: 0.620, blue: 0.043, alpha: 1.0))
+            ctx.fill(barRect)
         } else {
             // Crisp Warm Titanium / Ivory (#FAFAFA -> #E4E4E7)
             let ivoryColors = [

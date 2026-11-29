@@ -247,7 +247,7 @@ public struct TranscriptsTabView: View {
                                         .fill(isEnhancing ? SvaramTokens.accentAmberWash : SvaramTokens.textPrimary)
                                 )
                         }
-                        .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: isEnhancing ? .light : .dark))
+                        .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: isEnhancing ? .surface : .inverse))
 
                         Button {
                             appState.pendingDeleteRecordId = record.id

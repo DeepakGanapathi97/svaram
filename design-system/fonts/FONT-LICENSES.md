@@ -1,13 +1,7 @@
-# Bundled Typography Licenses (SIL Open Font License 1.1)
+# Font Licenses
 
-Svaram bundles seven static TrueType font files under `design-system/fonts/` and keeps local copies inside `macos/Sources/Svaram/Resources/Fonts/` (`Svaram.app/Contents/Resources/Fonts/` at bundle time). All bundled fonts are licensed under the **SIL Open Font License, Version 1.1 (OFL-1.1)**:
+| Font | File | Source | License |
+| :--- | :--- | :--- | :--- |
+| Inter (variable: weight 100 to 900, optical size 14 to 32) | `Inter-Variable.ttf` | [google/fonts `ofl/inter`](https://github.com/google/fonts/tree/main/ofl/inter), copyright 2020 The Inter Project Authors | SIL Open Font License 1.1, full text in `OFL-Inter.txt` |
 
-1. **Plus Jakarta Sans** (`PlusJakartaSans-Regular.ttf`, `PlusJakartaSans-Medium.ttf`, `PlusJakartaSans-SemiBold.ttf`, `PlusJakartaSans-Bold.ttf`)
-   - Copyright: The Plus Jakarta Sans Project Authors (Tokotype)
-   - License: SIL Open Font License 1.1
-   - Source: Google Fonts / `github.com/tokotype/PlusJakartaSans`
-
-2. **JetBrains Mono** (`JetBrainsMono-Regular.ttf`, `JetBrainsMono-Medium.ttf`, `JetBrainsMono-SemiBold.ttf`)
-   - Copyright: JetBrains s.r.o. (`jetbrains.com/lp/mono`)
-   - License: SIL Open Font License 1.1
-   - Source: Google Fonts / `github.com/JetBrains/JetBrainsMono`
+Inter is the only interface typeface on every platform. Code inside dictated output uses each platform's system monospaced font (SF Mono, Cascadia Mono, Roboto Mono), so no monospace file is bundled.

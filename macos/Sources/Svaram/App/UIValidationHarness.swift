@@ -76,6 +76,14 @@ enum UIValidationHarness {
         state.pillState = .completed("Polished and pasted")
         capturePillSnapshot(state: state, filename: "12_floating_pill_completed.png")
 
+        state.pillState = .resting
+        state.selectedTab = .studio
+        captureSnapshot(state: state, filename: "13_studio_dark.png", height: 780, dark: true)
+        state.selectedTab = .transcripts
+        captureSnapshot(state: state, filename: "14_transcripts_dark.png", height: 780, dark: true)
+        state.selectedTab = .preferences
+        captureSnapshot(state: state, filename: "15_preferences_dark.png", height: 900, dark: true)
+
         assert(state.selectedModelId == "gemini-3.5-flash-lite", "STT model must be gemini-3.5-flash-lite")
         assert(GeminiService.transcriptionModelId == "gemini-3.5-flash-lite", "STT model mismatch")
         assert(GeminiService.rewritingModelId == "gemini-3.5-flash-lite", "Rewriter model mismatch")
@@ -88,7 +96,7 @@ enum UIValidationHarness {
         state.isStylePresetsExpanded = false
         state.isPromptEditorExpanded = false
         state.isShortcutSettingsExpanded = false
-        print("\n🎉 All 13 macOS Reference UI Screens Generated Successfully into macos/ui/!")
+        print("\n🎉 All 16 macOS Reference UI Screens Generated Successfully into macos/ui/!")
     }
 
     @MainActor
@@ -103,7 +111,7 @@ enum UIValidationHarness {
     }
 
     @MainActor
-    private static func captureSnapshot(state: AppState, filename: String, width: CGFloat = 1180, height: CGFloat = 780) {
+    private static func captureSnapshot(state: AppState, filename: String, width: CGFloat = 1180, height: CGFloat = 780, dark: Bool = false) {
         let uiDir = resolveUIDirectory()
         try? FileManager.default.createDirectory(at: uiDir, withIntermediateDirectories: true)
         let target = uiDir.appendingPathComponent(filename)
@@ -115,7 +123,7 @@ enum UIValidationHarness {
             backing: .buffered,
             defer: false
         )
-        window.appearance = NSAppearance(named: .aqua)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.backgroundColor = SvaramTokens.nsBgCanvas
         let hostingController = NSHostingController(rootView: hubView)
         window.contentViewController = hostingController

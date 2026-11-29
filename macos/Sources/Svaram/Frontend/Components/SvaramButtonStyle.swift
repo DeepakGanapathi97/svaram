@@ -13,10 +13,14 @@ public struct SvaramButtonStyle: ButtonStyle {
         case text
     }
 
-    /// The luminance of the surface the label paints, which decides the hover tint.
+    /// What the label paints underneath, which decides the hover tint.
     public enum Tone: Equatable, Sendable {
-        case light
-        case dark
+        /// Surface-colored controls: tint follows the theme's primary text.
+        case surface
+        /// Ink-filled primary controls, the inverse of the surface in both themes.
+        case inverse
+        /// Controls on the always-dark floating pill.
+        case hud
     }
 
     public static let pressedScale: CGFloat = 0.98
@@ -26,7 +30,7 @@ public struct SvaramButtonStyle: ButtonStyle {
     public let shape: Shape
     public let tone: Tone
 
-    public init(_ shape: Shape = .rounded(SvaramTokens.compactRadius), tone: Tone = .light) {
+    public init(_ shape: Shape = .rounded(SvaramTokens.compactRadius), tone: Tone = .surface) {
         self.shape = shape
         self.tone = tone
     }
@@ -35,8 +39,9 @@ public struct SvaramButtonStyle: ButtonStyle {
     public var hoverTint: Color? {
         guard shape != .text else { return nil }
         switch tone {
-        case .light: return Color.black.opacity(0.04)
-        case .dark: return Color.white.opacity(0.10)
+        case .surface: return SvaramTokens.textPrimary.opacity(0.05)
+        case .inverse: return SvaramTokens.bgSurface.opacity(0.14)
+        case .hud: return Color.white.opacity(0.10)
         }
     }
 
@@ -100,7 +105,7 @@ public extension ButtonStyle where Self == SvaramButtonStyle {
     /// Default Svaram control: compact radius on a light surface.
     static var svaram: SvaramButtonStyle { SvaramButtonStyle() }
 
-    static func svaram(_ shape: SvaramButtonStyle.Shape, tone: SvaramButtonStyle.Tone = .light) -> SvaramButtonStyle {
+    static func svaram(_ shape: SvaramButtonStyle.Shape, tone: SvaramButtonStyle.Tone = .surface) -> SvaramButtonStyle {
         SvaramButtonStyle(shape, tone: tone)
     }
 }
