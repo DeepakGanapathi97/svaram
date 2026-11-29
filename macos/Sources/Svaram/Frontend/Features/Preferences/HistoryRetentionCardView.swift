@@ -7,6 +7,7 @@ import SvaramComponents
 /// Configures automatic local transcript history retention window and manual bulk clearing.
 public struct HistoryRetentionCardView: View {
     @ObservedObject public var appState: AppState
+    @StateObject private var confirmClear = PreferencesConfirmationModel()
 
     public init(appState: AppState) {
         self.appState = appState
@@ -28,53 +29,27 @@ public struct HistoryRetentionCardView: View {
 
                 if !appState.history.isEmpty {
                     Button {
-                        appState.clearHistory()
+                        confirmClear.isConfirming = true
                     } label: {
-                        Text("Clear All (\(appState.history.count))")
-                            .font(SvaramFonts.captionStrong)
-                            .monospacedDigit()
-                            .foregroundStyle(SvaramTokens.statusErrorInk)
-                            .padding(.horizontal, SvaramTokens.spaceMd)
-                            .frame(height: 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                    .fill(SvaramTokens.statusErrorWash)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                    .strokeBorder(SvaramTokens.statusError.opacity(0.22), lineWidth: 1)
-                            )
+                        SvaramButtonLabel("Clear All")
                     }
                     .buttonStyle(.svaram)
                 }
             }
 
-            HStack(spacing: SvaramTokens.spaceSm) {
+            SvaramSegmentedTrack {
                 ForEach(HistoryRetentionOption.allCases) { option in
-                    let isSelected = (appState.historyRetention == option)
                     Button {
                         appState.historyRetention = option
                     } label: {
-                        Text(option.displayName)
-                            .font(isSelected ? SvaramFonts.controlStrong : SvaramFonts.control)
-                            .foregroundStyle(isSelected ? SvaramTokens.textPrimary : SvaramTokens.textSecondary)
-                            .padding(.horizontal, SvaramTokens.spaceMd)
-                            .frame(height: 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                    .fill(isSelected ? SvaramTokens.bgSurfaceRaised : SvaramTokens.bgSurfaceSubtle)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                    .strokeBorder(isSelected ? SvaramTokens.borderStrong : SvaramTokens.borderSubtle, lineWidth: 1)
-                            )
+                        SvaramSegmentLabel(option.displayName, isSelected: appState.historyRetention == option)
                     }
-                    .buttonStyle(.svaram)
+                    .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius - 2)))
                 }
             }
+            .fixedSize()
 
-            Divider()
-                .overlay(SvaramTokens.borderSubtle.opacity(0.65))
+            Rectangle().fill(SvaramTokens.borderHairline).frame(height: 1)
 
             HStack {
                 Text("Stored only on this Mac")
@@ -87,5 +62,11 @@ public struct HistoryRetentionCardView: View {
             }
         }
         .svaramPreferencesCard()
+        .confirmationDialog("Delete all \(appState.history.count) transcripts?", isPresented: $confirmClear.isConfirming) {
+            Button("Delete All", role: .destructive) { appState.clearHistory() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This cannot be undone.")
+        }
     }
 }

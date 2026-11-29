@@ -60,11 +60,11 @@ public struct CloudServiceCardView: View {
             .padding(.vertical, SvaramTokens.spaceSm)
             .background(
                 RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                    .fill(SvaramTokens.bgSurfaceSubtle)
+                    .fill(SvaramTokens.bgInset)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                    .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                    .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
             )
 
             statusBanner

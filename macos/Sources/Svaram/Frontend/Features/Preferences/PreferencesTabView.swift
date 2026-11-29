@@ -19,7 +19,7 @@ public struct PreferencesTabView: View {
                         PromptModesCardView(appState: appState)
                         AppearanceCardView(appState: appState)
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(minWidth: 0, maxWidth: .infinity)
 
                     VStack(spacing: SvaramTokens.spaceLg) {
                         UsageEstimatorCardView(appState: appState)
@@ -28,7 +28,7 @@ public struct PreferencesTabView: View {
                             .id("hands_free_shortcut_section")
                         HistoryRetentionCardView(appState: appState)
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(minWidth: 0, maxWidth: .infinity)
                 }
                 .padding(SvaramTokens.spaceXl)
             }
@@ -72,7 +72,7 @@ extension View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: SvaramTokens.cardRadius, style: .continuous)
-                    .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                    .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
             )
     }
 }

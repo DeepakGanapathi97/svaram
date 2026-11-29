@@ -15,6 +15,7 @@ struct PendingDictation {
     let customInstruction: String
     let dictionaryTerms: [String]
     var context: ActiveAppContext
+    let target: DictationTarget
 }
 
 extension AppState {
@@ -95,7 +96,8 @@ extension AppState {
 
     /// Formats an already captured recording with the current mode and context.
     /// Used by the stop path's tests and by integrations that supply their own audio.
-    public func processCapturedAudio(_ capture: AudioCaptureResult) {
+    public func processCapturedAudio(_ capture: AudioCaptureResult, target: DictationTarget = .external) {
+        activeDictationTarget = target
         let job = makePendingDictation(capture: capture)
         pillState = .processing(initialProcessingStatus(targetEnhanceId: nil, mode: job.mode, context: job.context))
         startProcessing(job, targetEnhanceId: nil, pendingContextTask: nil)
@@ -129,7 +131,8 @@ extension AppState {
             apiKey: apiKey,
             customInstruction: instruction(for: selectedMode),
             dictionaryTerms: dictionaryTerms,
-            context: activeContext
+            context: activeContext,
+            target: activeDictationTarget
         )
     }
 
@@ -307,6 +310,15 @@ extension AppState {
                     await previousTask.value
                 }
                 guard !Task.isCancelled else { return }
+
+                if job.target == .studio {
+                    self.insertIntoStudioDraft(output)
+                    if self.ownsPill(processingRunId) {
+                        self.pillState = .completed("Added to Studio")
+                        self.schedulePillReset(after: 1.6)
+                    }
+                    return
+                }
 
                 let statusMessage = result.displayStatus.isEmpty ? currentMode.completedStatusText : result.displayStatus
                 let updatesPill = self.ownsPill(processingRunId)

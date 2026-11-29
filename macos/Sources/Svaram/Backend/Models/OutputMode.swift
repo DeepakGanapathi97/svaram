@@ -26,6 +26,10 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
+    /// Modes shown directly in the mode picker; the rest sit under "More".
+    public static let primaryPickerModes: [OutputMode] = [.smartContextual, .direct, .polish, .structuredPrompt]
+    public static let morePickerModes: [OutputMode] = [.keyPoints, .formal, .short, .long]
+
     public var shortLabel: String {
         switch self {
         case .direct: return "Direct"

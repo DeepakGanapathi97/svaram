@@ -172,9 +172,19 @@ extension AppState {
 
     // MARK: - Quick Text Transform in Studio Tab
     public func createCardFromQuickText() {
-        guard !isQuickTransforming else { return }
         let raw = quickComposeText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return }
+        performQuickFormat(raw: raw) { [weak self] formatted, recordId in
+            guard let self = self else { return }
+            self.quickComposeText = ""
+            self.copyText(formatted, recordId: recordId)
+        }
+    }
+
+    /// Formats typed or pasted text with the current mode without speaking, saves it to Transcripts,
+    /// and hands the result to `onFormatted`.
+    internal func performQuickFormat(raw: String, onFormatted: @escaping @MainActor (String, UUID) -> Void) {
+        guard !isQuickTransforming else { return }
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
 
         isQuickTransforming = true
@@ -271,8 +281,7 @@ extension AppState {
                     estimatedCostUSD: isPol ? estCost : nil
                 )
                 self.prependHistory(rec)
-                self.quickComposeText = ""
-                self.copyText(finalOut, recordId: rec.id)
+                onFormatted(finalOut, rec.id)
 
                 if isPol {
                     self.recordUsageEvent(

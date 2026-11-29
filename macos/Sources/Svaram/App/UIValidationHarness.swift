@@ -23,7 +23,14 @@ enum UIValidationHarness {
         )
 
         state.selectedTab = .studio
-        state.selectedMode = .structuredPrompt
+        state.selectedMode = .smartContextual
+        state.studioDraft = """
+        Weekly update for the design team
+
+        We shipped dark mode and the new Inter type scale on Mac. Studio is now a writing surface: dictate into the draft, format a selection, then copy it anywhere.
+
+        Next week: first-launch setup and Windows token export. Priya will review the onboarding copy on Thursday.
+        """
         captureSnapshot(state: state, filename: "01_record_tab.png", height: 780)
 
         state.selectedTab = .transcripts
@@ -49,11 +56,13 @@ enum UIValidationHarness {
 
         state.isStylePresetsExpanded = true
         state.isPromptEditorExpanded = true
+        state.selectedMode = .structuredPrompt
         state.editingMode = .structuredPrompt
         state.draftInstructionText = state.instruction(for: .structuredPrompt)
         captureSnapshot(state: state, filename: "06_settings_style_presets_expanded.png", height: 820)
 
         state.isStylePresetsExpanded = false
+        state.selectedMode = .polish
         state.editingMode = .polish
         state.draftInstructionText = state.instruction(for: .polish)
         state.isPromptEditorExpanded = true

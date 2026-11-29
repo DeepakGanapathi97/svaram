@@ -10,7 +10,7 @@ struct UIContractTests {
         #expect(StatusPillView.listeningSlotOrder == [.cancelLeft, .audioIndicatorCenter, .doneRight])
         #expect(StatusPillWindowController.panelSize == CGSize(width: 360, height: 58))
         #expect(StatusPillWindowController.bottomOffset == CGFloat(34))
-        #expect(StatusPillView.closeIconSize == CGFloat(9.5))
+        #expect(StatusPillView.closeIconSize == CGFloat(10))
     }
 
     @Test("HubTab semantic naming & Mode+Preset header deduplication (TCK-913)")

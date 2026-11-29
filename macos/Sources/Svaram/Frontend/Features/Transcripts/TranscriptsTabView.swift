@@ -56,7 +56,7 @@ public struct TranscriptsTabView: View {
                 SvaramIcon(.search, size: 14)
                     .foregroundStyle(SvaramTokens.textMuted)
 
-                TextField("Search \(appState.history.count) transcripts", text: $appState.historySearchQuery)
+                TextField("Search", text: $appState.historySearchQuery)
                     .textFieldStyle(.plain)
                     .font(SvaramFonts.body)
                     .foregroundStyle(SvaramTokens.textPrimary)
@@ -72,19 +72,18 @@ public struct TranscriptsTabView: View {
                 }
             }
             .padding(.horizontal, SvaramTokens.spaceMd)
-            .frame(height: 36)
+            .frame(height: 32)
             .background(
                 RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                    .fill(SvaramTokens.bgCanvas)
+                    .fill(SvaramTokens.bgInset)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                    .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                    .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
             )
             .padding(SvaramTokens.spaceMd)
 
-            Divider()
-                .overlay(SvaramTokens.borderSubtle)
+            Rectangle().fill(SvaramTokens.borderHairline).frame(height: 1)
 
             if records.isEmpty {
                 VStack(spacing: SvaramTokens.spaceMd) {
@@ -106,61 +105,38 @@ public struct TranscriptsTabView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(groupedSections(records), id: \.dateHeader) { section in
                             Text(section.dateHeader)
-                                .font(SvaramFonts.monoMetaStrong)
-                                .foregroundStyle(SvaramTokens.textMuted)
-                                .padding(.horizontal, SvaramTokens.spaceLg)
-                                .padding(.vertical, SvaramTokens.spaceSm)
+                                .font(SvaramFonts.captionStrong)
+                                .foregroundStyle(SvaramTokens.textSecondary)
+                                .padding(.horizontal, SvaramTokens.spaceLg + SvaramTokens.spaceXs)
+                                .padding(.top, SvaramTokens.spaceLg)
+                                .padding(.bottom, SvaramTokens.spaceXs)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(SvaramTokens.bgSurfaceSubtle)
-
-                            Divider()
-                                .overlay(SvaramTokens.borderSubtle)
 
                             ForEach(section.items) { record in
                                 let isSelected = (activeRecord?.id == record.id)
                                 Button {
                                     appState.selectedTranscriptRecordId = record.id
                                 } label: {
-                                    HStack(spacing: 0) {
-                                        Rectangle()
-                                            .fill(isSelected ? SvaramTokens.accentPrimary : Color.clear)
-                                            .frame(width: 3)
-
-                                        VStack(alignment: .leading, spacing: SvaramTokens.spaceXs) {
-                                            HStack {
-                                                Text(rowTimestampApp(record))
-                                                    .font(SvaramFonts.monoMetaStrong)
-                                                    .foregroundStyle(isSelected ? SvaramTokens.accentAmberInk : SvaramTokens.textMuted)
-                                                    .lineLimit(1)
-
-                                                Spacer()
-
-                                                if record.wordsPerMinute > 0 {
-                                                    Text("\(record.wordsPerMinute) WPM")
-                                                        .font(SvaramFonts.monoMetaStrong)
-                                                        .foregroundStyle(isSelected ? SvaramTokens.statusSuccessInk : SvaramTokens.textMuted)
-                                                }
-                                            }
-
-                                            Text(singleLinePreview(record.displayedText))
-                                                .font(isSelected ? SvaramFonts.controlStrong : SvaramFonts.control)
-                                                .foregroundStyle(SvaramTokens.textPrimary)
-                                                .lineLimit(1)
-
-                                            Text("\(record.activeMode.title) · \(shortDuration(record.durationSeconds))")
-                                                .font(SvaramFonts.caption)
-                                                .foregroundStyle(SvaramTokens.textSecondary)
-                                        }
-                                        .padding(.horizontal, SvaramTokens.spaceLg)
-                                        .padding(.vertical, SvaramTokens.spaceMd)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(singleLinePreview(record.displayedText))
+                                            .font(isSelected ? SvaramFonts.bodyStrong : SvaramFonts.body)
+                                            .foregroundStyle(SvaramTokens.textPrimary)
+                                            .lineLimit(1)
+                                        Text(rowMeta(record))
+                                            .font(SvaramFonts.caption.monospacedDigit())
+                                            .foregroundStyle(SvaramTokens.textMuted)
+                                            .lineLimit(1)
                                     }
-                                    .background(isSelected ? SvaramTokens.accentAmberWash.opacity(0.45) : Color.clear)
+                                    .padding(.horizontal, SvaramTokens.spaceMd)
+                                    .padding(.vertical, 10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
+                                            .fill(isSelected ? SvaramTokens.bgRaised : Color.clear)
+                                    )
                                 }
-                                .buttonStyle(.svaram(.rounded(0)))
-
-                                Divider()
-                                    .overlay(SvaramTokens.borderSubtle.opacity(0.65))
+                                .buttonStyle(.svaram)
+                                .padding(.horizontal, SvaramTokens.spaceSm)
                             }
                         }
                     }
@@ -173,7 +149,7 @@ public struct TranscriptsTabView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: SvaramTokens.cardRadius, style: .continuous)
-                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
         )
     }
 
@@ -184,32 +160,16 @@ public struct TranscriptsTabView: View {
                 let isEnhancing = (appState.enhancingRecordId == record.id)
                 let isCopied = (appState.copiedRecordId == record.id)
 
-                // Detail Header
+                // Detail header: title, one quiet meta line, actions
                 HStack(alignment: .center, spacing: SvaramTokens.spaceMd) {
                     VStack(alignment: .leading, spacing: SvaramTokens.spaceXs) {
-                        let costStr = record.formattedCost(currency: appState.selectedCurrency, usdToInrRate: appState.usdToInrRate)
-                        Text("\(record.daySectionHeader) · \(record.formattedTimeAndDuration.replacingOccurrences(of: " | ", with: " · ")) · \(record.wordCount) words · \(record.wordsPerMinute) WPM · \(costStr)")
-                            .font(SvaramFonts.monoMeta)
+                        Text(appState.combinedModePresetTitle(for: record.activeMode))
+                            .font(SvaramFonts.sectionTitle)
+                            .foregroundStyle(SvaramTokens.textPrimary)
+                        Text(detailMeta(record))
+                            .font(SvaramFonts.caption.monospacedDigit())
                             .foregroundStyle(SvaramTokens.textMuted)
                             .lineLimit(1)
-
-                        HStack(spacing: SvaramTokens.spaceSm) {
-                            Text(appState.combinedModePresetTitle(for: record.activeMode))
-                                .font(SvaramFonts.sectionTitle)
-                                .foregroundStyle(SvaramTokens.textPrimary)
-
-                            if !record.targetAppName.isEmpty {
-                                Text(record.targetAppName)
-                                    .font(SvaramFonts.captionStrong)
-                                    .foregroundStyle(SvaramTokens.textSecondary)
-                                    .padding(.horizontal, SvaramTokens.spaceSm)
-                                    .padding(.vertical, SvaramTokens.spaceXs)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: SvaramTokens.microRadius, style: .continuous)
-                                            .fill(SvaramTokens.bgCanvas)
-                                    )
-                            }
-                        }
                     }
 
                     Spacer()
@@ -218,53 +178,22 @@ public struct TranscriptsTabView: View {
                         Button {
                             appState.copyRecord(record)
                         } label: {
-                            Text(isCopied ? "Copied" : "Copy")
-                                .font(SvaramFonts.control)
-                                .foregroundStyle(isCopied ? SvaramTokens.statusSuccessInk : SvaramTokens.textPrimary)
-                                .padding(.horizontal, SvaramTokens.spaceMd)
-                                .frame(height: 32)
-                                .background(
-                                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                        .fill(SvaramTokens.bgSurfaceSubtle)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                        .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
-                                )
+                            SvaramButtonLabel(isCopied ? "Copied" : "Copy", icon: isCopied ? .check : .copy)
                         }
                         .buttonStyle(.svaram)
 
                         Button {
                             appState.toggleEnhancePrompt(for: record.id)
                         } label: {
-                            Text(isEnhancing ? "Finish Enhance" : "Enhance")
-                                .font(SvaramFonts.controlStrong)
-                                .foregroundStyle(isEnhancing ? SvaramTokens.accentAmberInk : SvaramTokens.bgSurface)
-                                .padding(.horizontal, SvaramTokens.spaceMd)
-                                .frame(height: 32)
-                                .background(
-                                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                        .fill(isEnhancing ? SvaramTokens.accentAmberWash : SvaramTokens.textPrimary)
-                                )
+                            SvaramButtonLabel(isEnhancing ? "Finish" : "Enhance", icon: .micPlus, kind: isEnhancing ? .capture : .primary)
                         }
                         .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: isEnhancing ? .surface : .inverse))
+                        .help("Speak more to extend this result")
 
                         Button {
                             appState.pendingDeleteRecordId = record.id
                         } label: {
-                            Text("Delete")
-                                .font(SvaramFonts.control)
-                                .foregroundStyle(SvaramTokens.statusErrorInk)
-                                .padding(.horizontal, SvaramTokens.spaceMd)
-                                .frame(height: 32)
-                                .background(
-                                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                        .fill(SvaramTokens.statusErrorWash)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                        .strokeBorder(SvaramTokens.statusError.opacity(0.25), lineWidth: 1)
-                                )
+                            SvaramButtonLabel("Delete", icon: .trash)
                         }
                         .buttonStyle(.svaram)
                     }
@@ -272,8 +201,7 @@ public struct TranscriptsTabView: View {
                 .padding(.horizontal, SvaramTokens.spaceXl)
                 .padding(.vertical, SvaramTokens.spaceLg)
 
-                Divider()
-                    .overlay(SvaramTokens.borderSubtle)
+                Rectangle().fill(SvaramTokens.borderHairline).frame(height: 1)
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: SvaramTokens.spaceLg) {
@@ -289,29 +217,29 @@ public struct TranscriptsTabView: View {
                         } else if isEnhancing {
                             HStack(spacing: SvaramTokens.spaceSm) {
                                 Circle()
-                                    .fill(SvaramTokens.accentAmber)
+                                    .fill(SvaramTokens.accentBase)
                                     .frame(width: 6, height: 6)
                                 Text("Listening for follow-up instructions")
                                     .font(SvaramFonts.bodyStrong)
-                                    .foregroundStyle(SvaramTokens.accentAmberInk)
+                                    .foregroundStyle(SvaramTokens.accentInk)
                             }
                         } else {
-                            MarkdownTextView(text: record.displayedText, bodySize: 13)
+                            MarkdownTextView(text: record.displayedText, bodySize: 14)
                         }
 
                         if !record.originalTranscript.isEmpty {
                             VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
                                 HStack {
                                     Text("Original speech")
-                                        .font(SvaramFonts.monoMetaStrong)
-                                        .foregroundStyle(SvaramTokens.textMuted)
+                                        .font(SvaramFonts.captionStrong)
+                                        .foregroundStyle(SvaramTokens.textSecondary)
                                     Spacer()
                                     Button {
                                         appState.toggleShowOriginal(for: record.id)
                                     } label: {
                                         Text(record.isShowingOriginal ? "Show formatted" : "Show original")
                                             .font(SvaramFonts.control)
-                                            .foregroundStyle(SvaramTokens.accentAmberInk)
+                                            .foregroundStyle(SvaramTokens.textSecondary)
                                     }
                                     .buttonStyle(.svaram(.text))
                                 }
@@ -325,55 +253,36 @@ public struct TranscriptsTabView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .background(
                                         RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                                            .fill(SvaramTokens.bgSurfaceSubtle)
+                                            .fill(SvaramTokens.bgInset)
                                     )
                                     .overlay(
                                         RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                                            .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                                            .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
                                     )
                             }
                             .padding(.top, SvaramTokens.spaceXs)
                         }
                     }
                     .padding(SvaramTokens.spaceXl)
+                    .frame(maxWidth: 800, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                Divider()
-                    .overlay(SvaramTokens.borderSubtle)
+                Rectangle().fill(SvaramTokens.borderHairline).frame(height: 1)
 
-                // Bottom Rewrite Mode Bar
+                // Rewrite with the same mode picker as Studio
                 HStack(spacing: SvaramTokens.spaceMd) {
                     Text("Rewrite as")
-                        .font(SvaramFonts.captionStrong)
-                        .foregroundStyle(SvaramTokens.textMuted)
-
+                        .font(SvaramFonts.control)
+                        .foregroundStyle(SvaramTokens.textSecondary)
+                    SvaramModePicker(
+                        selection: Binding(
+                            get: { record.activeMode },
+                            set: { appState.selectOrGenerateVariant(for: record.id, mode: $0) }
+                        ),
+                        disabled: isTransforming || isEnhancing
+                    )
                     Spacer()
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: SvaramTokens.spaceSm) {
-                            ForEach([OutputMode.direct, .smartContextual, .structuredPrompt, .polish, .keyPoints, .formal, .short, .long]) { mode in
-                                let isActive = (!record.isShowingOriginal && record.activeMode == mode)
-                                Button {
-                                    appState.selectOrGenerateVariant(for: record.id, mode: mode)
-                                } label: {
-                                    Text(mode.shortLabel)
-                                        .font(isActive ? SvaramFonts.controlStrong : SvaramFonts.control)
-                                        .foregroundStyle(isActive ? SvaramTokens.textPrimary : SvaramTokens.textSecondary)
-                                        .padding(.horizontal, SvaramTokens.spaceMd)
-                                        .frame(height: 28)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                                .fill(isActive ? SvaramTokens.bgSurfaceRaised : SvaramTokens.bgSurfaceSubtle)
-                                        )
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                                .strokeBorder(isActive ? SvaramTokens.borderStrong : SvaramTokens.borderSubtle, lineWidth: 1)
-                                        )
-                                }
-                                .buttonStyle(.svaram)
-                            }
-                        }
-                    }
                 }
                 .padding(.horizontal, SvaramTokens.spaceXl)
                 .padding(.vertical, SvaramTokens.spaceMd)
@@ -384,7 +293,7 @@ public struct TranscriptsTabView: View {
                     Text("Select a transcript")
                         .font(SvaramFonts.sectionTitle)
                         .foregroundStyle(SvaramTokens.textPrimary)
-                    Text("Click any session on the left to inspect its structured output, verbatim speech, and rewrite options")
+                    Text("Pick a dictation on the left to read, copy or rewrite it")
                         .font(SvaramFonts.body)
                         .foregroundStyle(SvaramTokens.textSecondary)
                         .multilineTextAlignment(.center)
@@ -400,7 +309,7 @@ public struct TranscriptsTabView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: SvaramTokens.cardRadius, style: .continuous)
-                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
         )
     }
 
@@ -422,14 +331,19 @@ public struct TranscriptsTabView: View {
         return out
     }
 
-    private func rowTimestampApp(_ rec: DictationRecord) -> String {
+    private func rowMeta(_ rec: DictationRecord) -> String {
         let time = rec.formattedTimeAndDuration.components(separatedBy: " | ").first ?? rec.formattedTimeAndDuration
-        return rec.targetAppName.isEmpty ? time : "\(time) · \(rec.targetAppName)"
+        return [time, rec.targetAppName, rec.activeMode.title].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func shortDuration(_ seconds: Double) -> String {
-        let total = max(1, Int(round(seconds)))
-        return String(format: "%02d:%02d", total / 60, total % 60)
+    private func detailMeta(_ rec: DictationRecord) -> String {
+        let cost = rec.formattedCost(currency: appState.selectedCurrency, usdToInrRate: appState.usdToInrRate)
+        var parts = [rec.daySectionHeader, rec.formattedTimeAndDuration.replacingOccurrences(of: " | ", with: " · ")]
+        if !rec.targetAppName.isEmpty { parts.append(rec.targetAppName) }
+        parts.append("\(rec.wordCount) words")
+        if rec.wordsPerMinute > 0 { parts.append("\(rec.wordsPerMinute) WPM") }
+        parts.append(cost)
+        return parts.joined(separator: " · ")
     }
 
     private func singleLinePreview(_ text: String) -> String {

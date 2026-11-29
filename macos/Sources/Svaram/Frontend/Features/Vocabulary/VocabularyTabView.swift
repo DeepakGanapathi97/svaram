@@ -34,13 +34,9 @@ public struct VocabularyTabView: View {
 
                 // Add Term Bar (Nested radius: 16 outer - 8 padding = 8 inner controls)
                 HStack(spacing: SvaramTokens.spaceMd) {
-                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                        .fill(SvaramTokens.accentAmberWash)
-                        .frame(width: 32, height: 32)
-                        .overlay(
-                            SvaramIcon(.plus, size: 14)
-                                .foregroundStyle(SvaramTokens.accentAmberInk)
-                        )
+                    SvaramIcon(.plus, size: SvaramTokens.iconSizeDefault)
+                        .foregroundStyle(SvaramTokens.textMuted)
+                        .padding(.leading, SvaramTokens.spaceSm)
 
                     TextField("Add term, name, or technical identifier", text: $appState.newDictionaryWord)
                         .textFieldStyle(.plain)
@@ -53,15 +49,7 @@ public struct VocabularyTabView: View {
                     Button {
                         addDictionaryWord()
                     } label: {
-                        Text("Add")
-                            .font(SvaramFonts.controlStrong)
-                            .foregroundStyle(SvaramTokens.bgSurface)
-                            .padding(.horizontal, SvaramTokens.spaceLg)
-                            .frame(height: 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                    .fill(SvaramTokens.textPrimary)
-                            )
+                        SvaramButtonLabel("Add", kind: .primary)
                     }
                     .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .inverse))
                 }
@@ -72,7 +60,7 @@ public struct VocabularyTabView: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: SvaramTokens.cardRadius, style: .continuous)
-                        .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                        .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
                 )
 
                 // Terms List Card
@@ -93,14 +81,14 @@ public struct VocabularyTabView: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: SvaramTokens.cardRadius, style: .continuous)
-                            .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                            .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
                     )
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(appState.dictionaryTerms.enumerated()), id: \.element) { idx, term in
                             HStack {
                                 Text(term)
-                                    .font(SvaramFonts.bodyStrong)
+                                    .font(SvaramFonts.body)
                                     .foregroundStyle(SvaramTokens.textPrimary)
 
                                 Spacer()
@@ -108,20 +96,19 @@ public struct VocabularyTabView: View {
                                 Button {
                                     appState.removeDictionaryTerm(term)
                                 } label: {
-                                    SvaramIcon(.trash, size: 16)
+                                    SvaramIcon(.trash, size: SvaramTokens.iconSizeSmall)
                                         .foregroundStyle(SvaramTokens.textMuted)
-                                        .frame(width: 32, height: 32)
+                                        .frame(width: 28, height: 28)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.svaram(.text))
                                 .help("Remove term")
                             }
                             .padding(.horizontal, SvaramTokens.spaceXl)
-                            .padding(.vertical, SvaramTokens.spaceMd)
+                            .padding(.vertical, 6)
 
                             if idx < appState.dictionaryTerms.count - 1 {
-                                Divider()
-                                    .overlay(SvaramTokens.borderSubtle.opacity(0.75))
+                                Rectangle().fill(SvaramTokens.borderHairline).frame(height: 1)
                                     .padding(.horizontal, SvaramTokens.spaceXl)
                             }
                         }
@@ -132,7 +119,7 @@ public struct VocabularyTabView: View {
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: SvaramTokens.cardRadius, style: .continuous)
-                            .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                            .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
                     )
                 }
             }

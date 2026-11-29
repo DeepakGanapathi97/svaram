@@ -94,46 +94,6 @@ public enum SvaramTokens {
     public static let hudSuccess = Color(nsColor: nsHudSuccess)
     public static let hudError = Color(nsColor: nsHudError)
 
-    // MARK: - Legacy aliases (removed once every view uses semantic names)
-    public static let bgSurfaceSubtle = bgInset
-    public static let nsBgSurfaceSubtle = nsBgInset
-    public static let bgSurfaceRaised = bgRaised
-    public static let nsBgSurfaceRaised = nsBgRaised
-    public static let borderSubtle = borderHairline
-    public static let nsBorderSubtle = nsBorderHairline
-    public static let accentPrimary = accentStrong
-    public static let nsAccentPrimary = nsAccentStrong
-    public static let accentAmber = accentBase
-    public static let nsAccentAmber = nsAccentBase
-    public static let accentAmberWash = accentWash
-    public static let nsAccentAmberWash = nsAccentWash
-    public static let accentAmberWashStrong = accentWashStrong
-    public static let nsAccentAmberWashStrong = nsAccentWashStrong
-    public static let accentAmberInk = accentInk
-    public static let nsAccentAmberInk = nsAccentInk
-    public static let accentAmberBright = hudLiveBright
-    public static let nsAccentAmberBright = nsHudLiveBright
-    public static let statusSuccessBright = hudSuccess
-    public static let nsStatusSuccessBright = nsHudSuccess
-    public static let statusErrorBright = hudError
-    public static let nsStatusErrorBright = nsHudError
-    public static let bgObsidian = hudBg
-    public static let nsBgObsidian = nsHudBg
-    public static let bgObsidianBay = hudBay
-    public static let nsBgObsidianBay = nsHudBay
-    public static let bgObsidianControl = hudControl
-    public static let nsBgObsidianControl = nsHudControl
-    public static let bgObsidianMuted = hudMuted
-    public static let nsBgObsidianMuted = nsHudMuted
-    public static let borderObsidian = hudBorder
-    public static let nsBorderObsidian = nsHudBorder
-    public static let borderObsidianStrong = hudBorderStrong
-    public static let nsBorderObsidianStrong = nsHudBorderStrong
-    public static let textOnObsidian = hudText
-    public static let nsTextOnObsidian = nsHudText
-    public static let textOnObsidianMuted = hudTextMuted
-    public static let nsTextOnObsidianMuted = nsHudTextMuted
-
     // MARK: - Radii
     public static let cardRadius: CGFloat = 16
     public static let controlRadius: CGFloat = 12

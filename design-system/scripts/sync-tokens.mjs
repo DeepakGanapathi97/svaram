@@ -400,10 +400,7 @@ ${nsLines}
     // MARK: - SwiftUI colors
 ${colorLines}
 
-    // MARK: - Legacy aliases (removed once every view uses semantic names)
-${aliasLines}
-
-    // MARK: - Radii
+${aliasLines ? `    // MARK: - Legacy aliases\n${aliasLines}\n\n` : ''}    // MARK: - Radii
     public static let cardRadius: CGFloat = ${tokens.radius.card}
     public static let controlRadius: CGFloat = ${tokens.radius.control}
     public static let compactRadius: CGFloat = ${tokens.radius.compact}

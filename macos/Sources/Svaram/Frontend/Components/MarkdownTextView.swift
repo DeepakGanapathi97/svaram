@@ -25,7 +25,7 @@ public struct MarkdownTextView: View {
                 case .sectionLabel(let heading, let isPrimary):
                     Text(heading)
                         .font(SvaramFonts.controlStrong)
-                        .foregroundStyle(isPrimary ? SvaramTokens.accentAmberInk : SvaramTokens.textSecondary)
+                        .foregroundStyle(isPrimary ? SvaramTokens.textPrimary : SvaramTokens.textSecondary)
                         .padding(.top, SvaramTokens.spaceXs)
 
                 case .bullet(let itemText):

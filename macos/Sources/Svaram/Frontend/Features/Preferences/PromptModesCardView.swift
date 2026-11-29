@@ -13,24 +13,44 @@ public struct PromptModesCardView: View {
     }
 
     public var body: some View {
-        let mode = appState.editingMode
-        let presets = ModeStylePreset.presets(for: mode)
-        let builtInPresets = presets.filter { $0.id != "custom_template" }
+        // The mode chosen here is the active mode everywhere (Studio, hotkey dictation, Transcripts).
+        let mode = appState.selectedMode
         let activePreset = appState.activePreset(for: mode)
-        let isEditingStudioActive = (mode == appState.selectedMode)
         let isModified = (appState.selectedPresetId(for: mode) == "custom_template")
         let draftWords = appState.draftInstructionText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
-        let rulesStatusBadge = isModified
+        let rulesStatus = isModified
             ? "Custom · \(draftWords) words"
             : (mode == .direct ? "No rewriting" : "Default · \(draftWords) words")
 
-        VStack(alignment: .leading, spacing: SvaramTokens.spaceMd) {
-            headerRow(mode: mode, isEditingStudioActive: isEditingStudioActive)
-            modeGrid
-            Divider().overlay(SvaramTokens.borderSubtle.opacity(0.75))
-            presetOverview(mode: mode, activePreset: activePreset, builtInPresets: builtInPresets, isModified: isModified)
-            Divider().overlay(SvaramTokens.borderSubtle.opacity(0.75))
-            collapsiblePromptToggle(mode: mode, isModified: isModified, rulesStatusBadge: rulesStatusBadge)
+        VStack(alignment: .leading, spacing: SvaramTokens.spaceLg) {
+            VStack(alignment: .leading, spacing: SvaramTokens.spaceXs) {
+                Text("Output Modes")
+                    .font(SvaramFonts.cardTitle)
+                    .foregroundStyle(SvaramTokens.textPrimary)
+                Text("Choose how Svaram formats what you say")
+                    .font(SvaramFonts.control)
+                    .foregroundStyle(SvaramTokens.textSecondary)
+            }
+
+            SvaramModePicker(
+                selection: Binding(
+                    get: { appState.selectedMode },
+                    set: { selectMode($0) }
+                ),
+                selectedPresetId: appState.selectedPresetId(for: mode),
+                onSelectPreset: { presetId in
+                    appState.setPreset(presetId, for: mode)
+                    appState.draftInstructionText = appState.instruction(for: mode)
+                }
+            )
+
+            Text(activePreset?.subtitle.isEmpty == false ? (activePreset?.subtitle ?? mode.summary) : mode.summary)
+                .font(SvaramFonts.control)
+                .foregroundStyle(SvaramTokens.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Rectangle().fill(SvaramTokens.borderHairline).frame(height: 1)
+            collapsiblePromptToggle(mode: mode, isModified: isModified, rulesStatusBadge: rulesStatus)
 
             if appState.isPromptEditorExpanded {
                 if mode == .direct {
@@ -41,159 +61,19 @@ public struct PromptModesCardView: View {
             }
         }
         .svaramPreferencesCard()
+        .onAppear { syncEditor(to: appState.selectedMode) }
+        .onChange(of: appState.selectedMode) { _, newMode in syncEditor(to: newMode) }
     }
 
-    private func headerRow(mode: OutputMode, isEditingStudioActive: Bool) -> some View {
-        HStack(alignment: .center, spacing: SvaramTokens.spaceSm) {
-            VStack(alignment: .leading, spacing: SvaramTokens.spaceXs) {
-                Text("Output Modes")
-                    .font(SvaramFonts.cardTitle)
-                    .foregroundStyle(SvaramTokens.textPrimary)
-                Text("Choose how Svaram formats what you say")
-                    .font(SvaramFonts.sans(12, weight: .regular))
-                    .foregroundStyle(SvaramTokens.textSecondary)
-                    .lineLimit(2)
-            }
-
-            Spacer(minLength: SvaramTokens.spaceSm)
-
-            if isEditingStudioActive {
-                HStack(spacing: SvaramTokens.spaceXs) {
-                    Circle()
-                        .fill(SvaramTokens.statusSuccess)
-                        .frame(width: 6, height: 6)
-                    Text("Active in Studio")
-                        .font(SvaramFonts.captionStrong)
-                        .foregroundStyle(SvaramTokens.statusSuccessInk)
-                }
-                .padding(.horizontal, SvaramTokens.spaceSm)
-                .padding(.vertical, SvaramTokens.spaceXs)
-                .background(
-                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                        .fill(SvaramTokens.statusSuccessWash)
-                )
-            } else {
-                Button {
-                    appState.selectedMode = mode
-                } label: {
-                    Text("Set as Active Mode")
-                        .font(SvaramFonts.captionStrong)
-                        .foregroundStyle(SvaramTokens.accentAmberInk)
-                        .padding(.horizontal, SvaramTokens.spaceSm)
-                        .padding(.vertical, SvaramTokens.spaceXs)
-                        .background(
-                            RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                .fill(SvaramTokens.accentAmberWash)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                .strokeBorder(SvaramTokens.accentPrimary.opacity(0.35), lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.svaram)
-            }
-        }
+    private func selectMode(_ newMode: OutputMode) {
+        appState.selectedMode = newMode
+        syncEditor(to: newMode)
     }
 
-    private var modeGrid: some View {
-        SvaramWrapLayout(spacing: SvaramTokens.spaceSm, lineSpacing: SvaramTokens.spaceSm) {
-            ForEach(OutputMode.allCases) { item in
-                let isEditing = (appState.editingMode == item)
-                let isActiveStudio = (appState.selectedMode == item)
-                Button {
-                    appState.editingMode = item
-                    appState.draftInstructionText = appState.instruction(for: item)
-                } label: {
-                    HStack(spacing: SvaramTokens.spaceSm) {
-                        SvaramIcon(.named(item.svaramIconName), size: 14)
-                            .foregroundStyle(isEditing ? SvaramTokens.accentAmberInk : SvaramTokens.textSecondary)
-
-                        Text(item.title)
-                            .font(isEditing ? SvaramFonts.controlStrong : SvaramFonts.control)
-                            .foregroundStyle(SvaramTokens.textPrimary)
-
-                        if isActiveStudio {
-                            Circle()
-                                .fill(SvaramTokens.statusSuccess)
-                                .frame(width: 6, height: 6)
-                        }
-                    }
-                    .padding(.horizontal, SvaramTokens.spaceMd)
-                    .frame(height: 32)
-                    .background(
-                        RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                            .fill(isEditing ? SvaramTokens.bgSurfaceRaised : SvaramTokens.bgSurfaceSubtle)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                            .strokeBorder(isEditing ? SvaramTokens.accentPrimary.opacity(0.55) : SvaramTokens.borderSubtle, lineWidth: isEditing ? 1.25 : 1)
-                    )
-                }
-                .buttonStyle(.svaram)
-            }
-        }
-    }
-
-    private func presetOverview(
-        mode: OutputMode,
-        activePreset: ModeStylePreset?,
-        builtInPresets: [ModeStylePreset],
-        isModified: Bool
-    ) -> some View {
-        VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
-            HStack(alignment: .center, spacing: SvaramTokens.spaceSm) {
-                Text(mode.title)
-                    .font(SvaramFonts.sans(13, weight: .semibold))
-                    .foregroundStyle(SvaramTokens.textPrimary)
-
-                if let badge = activePreset?.badge, !badge.isEmpty {
-                    Text(badge)
-                        .font(SvaramFonts.monoMetaStrong)
-                        .foregroundStyle(SvaramTokens.accentAmberInk)
-                        .padding(.horizontal, SvaramTokens.spaceSm)
-                        .padding(.vertical, SvaramTokens.spaceXs)
-                        .background(
-                            RoundedRectangle(cornerRadius: SvaramTokens.microRadius, style: .continuous)
-                                .fill(SvaramTokens.accentAmberWash)
-                        )
-                }
-            }
-
-            Text(activePreset?.subtitle.isEmpty == false ? (activePreset?.subtitle ?? mode.summary) : mode.summary)
-                .font(SvaramFonts.sans(12, weight: .regular))
-                .foregroundStyle(SvaramTokens.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if builtInPresets.count > 1 {
-                SvaramWrapLayout(spacing: SvaramTokens.spaceSm, lineSpacing: SvaramTokens.spaceSm) {
-                    ForEach(builtInPresets) { preset in
-                        let isSelectedPreset = (!isModified && preset.id == activePreset?.id)
-                        Button {
-                            appState.setPreset(preset.id, for: mode)
-                        } label: {
-                            Text(shortName(preset.title))
-                                .font(isSelectedPreset ? SvaramFonts.captionStrong : SvaramFonts.caption)
-                                .foregroundStyle(isSelectedPreset ? SvaramTokens.accentAmberInk : SvaramTokens.textSecondary)
-                                .padding(.horizontal, SvaramTokens.spaceMd)
-                                .frame(height: 28)
-                                .background(
-                                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                        .fill(isSelectedPreset ? SvaramTokens.accentAmberWash : SvaramTokens.bgSurfaceSubtle)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                        .strokeBorder(
-                                            isSelectedPreset ? SvaramTokens.accentPrimary.opacity(0.45) : SvaramTokens.borderSubtle,
-                                            lineWidth: 1
-                                        )
-                                )
-                        }
-                        .buttonStyle(.svaram)
-                    }
-                }
-                .padding(.top, SvaramTokens.spaceXs)
-            }
-        }
+    private func syncEditor(to newMode: OutputMode) {
+        guard appState.editingMode != newMode else { return }
+        appState.editingMode = newMode
+        appState.draftInstructionText = appState.instruction(for: newMode)
     }
 
     private func collapsiblePromptToggle(mode: OutputMode, isModified: Bool, rulesStatusBadge: String) -> some View {
@@ -205,7 +85,7 @@ public struct PromptModesCardView: View {
             HStack(alignment: .center, spacing: SvaramTokens.spaceMd) {
                 VStack(alignment: .leading, spacing: SvaramTokens.spaceXs) {
                     Text(mode == .direct ? "Direct Transcript Details" : "Customize Instructions")
-                        .font(SvaramFonts.sans(13, weight: .semibold))
+                        .font(SvaramFonts.bodyStrong)
                         .foregroundStyle(SvaramTokens.textPrimary)
                     Text(
                         mode == .direct
@@ -223,27 +103,13 @@ public struct PromptModesCardView: View {
 
                 HStack(spacing: SvaramTokens.spaceSm) {
                     Text(rulesStatusBadge)
-                        .font(SvaramFonts.monoMetaStrong)
-                        .foregroundStyle(isModified ? SvaramTokens.accentAmberInk : SvaramTokens.textSecondary)
-                        .padding(.horizontal, SvaramTokens.spaceSm)
-                        .padding(.vertical, SvaramTokens.spaceXs)
-                        .background(
-                            RoundedRectangle(cornerRadius: SvaramTokens.microRadius, style: .continuous)
-                                .fill(isModified ? SvaramTokens.accentAmberWash : SvaramTokens.bgSurfaceSubtle)
-                        )
+                        .font(SvaramFonts.caption.monospacedDigit())
+                        .foregroundStyle(SvaramTokens.textMuted)
 
-                    SvaramIcon(.chevronDown, size: 12)
+                    SvaramIcon(.chevronDown, size: 14)
                         .foregroundStyle(SvaramTokens.textSecondary)
                         .rotationEffect(.degrees(appState.isPromptEditorExpanded ? 180 : 0))
                         .frame(width: 24, height: 24)
-                        .background(
-                            RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                .fill(SvaramTokens.bgSurfaceSubtle)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
-                        )
                 }
             }
             .contentShape(Rectangle())
@@ -271,11 +137,11 @@ public struct PromptModesCardView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                .fill(SvaramTokens.bgSurfaceSubtle)
+                .fill(SvaramTokens.bgInset)
         )
         .overlay(
             RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
         )
     }
 
@@ -294,11 +160,11 @@ public struct PromptModesCardView: View {
                 .frame(minHeight: 112, maxHeight: 160)
                 .background(
                     RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                        .fill(SvaramTokens.bgSurfaceSubtle)
+                        .fill(SvaramTokens.bgInset)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                        .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                        .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
                 )
 
             if let example = activePreset?.previewExample, !example.isEmpty {
@@ -330,36 +196,16 @@ public struct PromptModesCardView: View {
                 Button {
                     appState.resetInstruction(for: mode)
                 } label: {
-                    Text("Reset to Default")
-                        .font(SvaramFonts.control)
-                        .foregroundStyle(SvaramTokens.textSecondary)
-                        .padding(.horizontal, SvaramTokens.spaceMd)
-                        .frame(height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                .fill(SvaramTokens.bgSurfaceSubtle)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
-                        )
+                    SvaramButtonLabel("Reset to Default")
                 }
                 .buttonStyle(.svaram)
 
                 Button {
                     appState.setInstruction(appState.draftInstructionText, for: mode)
                 } label: {
-                    Text("Save Format")
-                        .font(SvaramFonts.controlStrong)
-                        .foregroundStyle(SvaramTokens.textOnAccent)
-                        .padding(.horizontal, SvaramTokens.spaceMd)
-                        .frame(height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                .fill(SvaramTokens.accentAmber)
-                        )
+                    SvaramButtonLabel("Save", kind: .primary)
                 }
-                .buttonStyle(.svaram)
+                .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .inverse))
             }
         }
     }
@@ -381,14 +227,8 @@ public struct PromptModesCardView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
         )
     }
 
-    private func shortName(_ title: String) -> String {
-        if let idx = title.firstIndex(of: "(") {
-            return String(title[..<idx]).trimmingCharacters(in: .whitespaces)
-        }
-        return title
-    }
 }

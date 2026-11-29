@@ -78,7 +78,7 @@ private struct SvaramButtonStyleBody: View {
             .overlay {
                 if isFocused {
                     shapeView
-                        .stroke(SvaramTokens.accentPrimary.opacity(0.5), lineWidth: SvaramButtonStyle.focusRingWidth)
+                        .stroke(SvaramTokens.accentRing, lineWidth: SvaramButtonStyle.focusRingWidth)
                         .padding(-SvaramButtonStyle.focusRingWidth)
                         .allowsHitTesting(false)
                 }

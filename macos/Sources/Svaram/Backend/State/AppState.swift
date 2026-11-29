@@ -67,7 +67,7 @@ public final class AppState: ObservableObject {
     @Published public var showFloatingPill: Bool {
         didSet {
             defaults.set(showFloatingPill, forKey: PreferencesKeys.showFloatingPill)
-            onFloatingPillVisibilityChanged?(showFloatingPill && pillState != .resting)
+            onFloatingPillVisibilityChanged?(shouldShowFloatingPill)
         }
     }
     @Published public var showDailyStatistics: Bool {
@@ -128,7 +128,10 @@ public final class AppState: ObservableObject {
     @Published public var historySearchQuery: String = ""
     @Published public var pillState: PillIndicatorState = .resting {
         didSet {
-            onFloatingPillVisibilityChanged?(showFloatingPill && pillState != .resting)
+            if pillState == .resting && activeDictationTarget != .external {
+                activeDictationTarget = .external
+            }
+            onFloatingPillVisibilityChanged?(shouldShowFloatingPill)
         }
     }
     @Published public var activeContext: ActiveAppContext = .empty
@@ -143,7 +146,6 @@ public final class AppState: ObservableObject {
     @Published public var fetchedRemoteModels: [String] = []
     @Published public var isApiKeySaved: Bool = false
     @Published public var isByokKeyOverrideExpanded: Bool = false
-    @Published public var activePresetPopoverMode: OutputMode? = nil
     @Published public var selectedTranscriptRecordId: UUID? = nil
     @Published public var newDictionaryWord: String = ""
     @Published public var editingMode: OutputMode = .structuredPrompt
@@ -192,6 +194,26 @@ public final class AppState: ObservableObject {
     public func selectModel(_ modelId: String = GeminiModelInfo.transcriptionModelId) {
         _ = modelId
         selectedModelId = GeminiModelInfo.transcriptionModelId
+    }
+
+    // MARK: - Studio writing surface
+    /// Studio's document. Saved to disk shortly after each change and kept until the user clears it.
+    @Published public var studioDraft: String = "" {
+        didSet { if !isLoadingStudioDraft { scheduleStudioDraftSave() } }
+    }
+    /// The Studio editor's selection in UTF-16 offsets; `nil` when the editor has not reported one.
+    public var studioSelection: NSRange? = nil
+    /// Where the current dictation's result goes. Studio dictations never paste and never show the pill.
+    @Published public var activeDictationTarget: DictationTarget = .external {
+        didSet { onFloatingPillVisibilityChanged?(shouldShowFloatingPill) }
+    }
+    internal var studioDraftSaveTask: Task<Void, Never>?
+    @Published public internal(set) var studioDraftCopied = false
+    internal var studioCopiedResetTask: Task<Void, Never>?
+    internal var isLoadingStudioDraft = false
+    /// The floating pill shows for dictations into other apps; Studio shows its own inline state.
+    public var shouldShowFloatingPill: Bool {
+        showFloatingPill && pillState != .resting && activeDictationTarget != .studio
     }
 
     // MARK: - Dictation reliability
@@ -352,6 +374,7 @@ public final class AppState: ObservableObject {
         self.draftInstructionText = self.instruction(for: self.selectedMode)
         loadHistory()
         loadUsageHistory()
+        loadStudioDraft()
         purgeExpiredHistory()
         bindHotkeyCallbacks()
         bindAudioCallbacks()
@@ -491,7 +514,9 @@ public final class AppState: ObservableObject {
         startVoiceSession(locked: true)
     }
 
-    public func startVoiceSession(locked: Bool) {
+    /// Starts a recording. With no explicit target, a dictation started while Studio is the frontmost
+    /// tab of Svaram lands in the Studio draft; anything else is pasted into the active app.
+    public func startVoiceSession(locked: Bool, target: DictationTarget? = nil) {
         guard !audioService.isRecording, micPermissionTask == nil else { return }
         statusResetTask?.cancel()
         statusResetTask = nil
@@ -502,8 +527,11 @@ public final class AppState: ObservableObject {
         let sessionId = UUID()
         currentVoiceSessionId = sessionId
 
-        self.pillState = locked ? .listeningLocked : .listeningPTT
         self.activeContext = accessibilityBridge.captureContext()
+        let isSvaramFrontmost = activeContext.bundleId == (Bundle.main.bundleIdentifier ?? "com.deepakganapathi.svaram")
+            || activeContext.appName == "Svaram"
+        self.activeDictationTarget = target ?? ((isSvaramFrontmost && selectedTab == .studio) ? .studio : .external)
+        self.pillState = locked ? .listeningLocked : .listeningPTT
         contextCaptureTask?.cancel()
         contextCaptureTask = Task { @MainActor [weak self] in
             guard let self = self else { return }

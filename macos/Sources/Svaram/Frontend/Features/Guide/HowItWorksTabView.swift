@@ -93,7 +93,7 @@ public struct HowItWorksTabView: View {
         VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
             HStack(spacing: SvaramTokens.spaceSm) {
                 SvaramIcon(icon, size: 16)
-                    .foregroundStyle(SvaramTokens.accentPrimary)
+                    .foregroundStyle(SvaramTokens.accentStrong)
 
                 Text(title)
                     .font(SvaramFonts.cardTitle)
@@ -103,12 +103,12 @@ public struct HowItWorksTabView: View {
 
                 Text(badge)
                     .font(SvaramFonts.monoMetaStrong)
-                    .foregroundStyle(SvaramTokens.accentAmberInk)
+                    .foregroundStyle(SvaramTokens.accentInk)
                     .padding(.horizontal, SvaramTokens.spaceSm)
                     .padding(.vertical, SvaramTokens.spaceXs)
                     .background(
                         RoundedRectangle(cornerRadius: SvaramTokens.microRadius, style: .continuous)
-                            .fill(SvaramTokens.accentAmberWash)
+                            .fill(SvaramTokens.accentWash)
                     )
             }
 
@@ -126,7 +126,7 @@ public struct HowItWorksTabView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: SvaramTokens.cardRadius, style: .continuous)
-                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
         )
     }
 }

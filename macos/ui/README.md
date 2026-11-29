@@ -16,13 +16,13 @@ All `16` PNG renders (`01` to `15`, including `04b`; `13` to `15` in the dark th
 
 | # | Screen File | Tab / View | Description |
 |---|---|---|---|
-| **01** | `01_record_tab.png` | **Studio (`StudioTabView`)** | Top Command Bar (`Studio`, `Transcripts`, `Vocabulary`, `Preferences`, shortcut chip, live INR/WPM meter, `?`), warm obsidian capture deck (`Ready` / `Recording`) with 8 resting/live waveform dots, `2x4` `Output Modes` grid with preset popovers, Quick Format bar, and `Latest Output` (`MarkdownTextView`) + `Original speech`. |
-| **02** | `02_history_tab.png` | **Transcripts (`TranscriptsTabView`)** | Master-Detail split (`340pt` date-grouped list with search on left, full transcript inspector with `Copy`, `Enhance`, `Delete`, `Show original`, and bottom 8-mode rewrite chips on right). |
-| **03** | `03_dictionaries_tab.png` | **Vocabulary (`VocabularyTabView`)** | Rounded control add bar (`+`) and divided card of phonetic terms (`Hinglish`, `prepone`, `crore`, `lakh`, etc.) injected into Gemini prompts. |
-| **04** | `04_settings_compact_default.png` | **Preferences (`PreferencesTabView`)** | Two-column Warm Stone settings grid: left compact `Svaram Cloud Service` (`Cloud Service Active`, `Check Connection`) above `Output Modes` (always-visible 8 modes + inline preset pills + collapsed `Customize Instructions` bar below), right `Usage`, `Shortcut` (switches in one trailing column), and `Transcript History`. |
-| **04b** | `04b_settings_direct_verbatim_mode.png` | **Preferences (Direct Verbatim)** | Same layout with `Direct Transcript` selected (`No Rewriting`) and collapsed `Direct Transcript Details` below. |
+| **01** | `01_record_tab.png` | **Studio (`StudioTabView`)** | Top bar (brand, centered tab track, quiet `WPM · cost today` text, help). Studio writing surface: shared mode picker (Smart, Direct, Polish, Prompt, More) with Style menu, a centered 760 pt draft editor (`StudioEditorView`, Inter 14/22), and a footer with the amber `Dictate` button, `Format`, `Copy` and `Clear`. |
+| **02** | `02_history_tab.png` | **Transcripts (`TranscriptsTabView`)** | Date-grouped list (first line of output, then `time · app · mode`), neutral raised selection, detail with one meta line, `Copy` / `Enhance` / `Delete`, reading-size output, `Show original`, and `Rewrite as` using the shared mode picker. |
+| **03** | `03_dictionaries_tab.png` | **Vocabulary (`VocabularyTabView`)** | Add field with an ink `Add` button above a hairline-divided list of saved terms with trash actions. |
+| **04** | `04_settings_compact_default.png` | **Preferences (`PreferencesTabView`)** | Two equal columns: Cloud Service, Output Modes (shared picker, Style menu, collapsible instructions), Appearance; Usage (segmented INR/USD, neutral Reset with confirmation), Shortcut (neutral permission chips with an amber attention dot), Transcript History (segmented retention, Clear All with confirmation). |
+| **04b** | `04b_settings_direct_verbatim_mode.png` | **Preferences (Direct)** | Same layout with `Direct` selected (no Style menu, `No rewriting`) and the collapsed `Direct Transcript Details` row. |
 | **05** | `05_settings_model_selector_expanded.png` | **Preferences (`Svaram Cloud Service`)** | Confirms business-ready `Svaram Cloud Service` card (`Cloud Service Active` and `Check Connection` without developer BYOK/proxy/model strings). |
-| **06** | `06_settings_style_presets_expanded.png` | **Preferences (Style Presets)** | Shows inline `Structured Prompt` style preset chips alongside the expanded `Customize Prompt Instructions` editor. |
+| **06** | `06_settings_style_presets_expanded.png` | **Preferences (Prompt mode)** | `Prompt` selected with its Style menu and the instructions editor expanded. |
 | **07** | `07_settings_prompt_editor_expanded.png` | **Preferences (Prompt Editor)** | Shows expanded `TextEditor`, `Expected output` shape, live char/word count, `Reset to Default`, and `Save Format`. |
 | **08** | `08_settings_shortcuts_and_diagnostics_expanded.png` | **Preferences (Shortcut and Permissions)** | Trigger Key dropdown, Mic/Accessibility status badges, `Preview Pill`, `Permissions` menu, and trailing-aligned integration switches. |
 | **09** | `09_how_it_works_tab.png` | **How It Works (`HowItWorksTabView`)** | Six Warm Stone guide cards with `SvaramIcon` vector badges and `Back to Studio` button. |
@@ -35,9 +35,9 @@ The floating capsule renders centered above the macOS Dock (`+34pt` above visibl
 
 | # | Screen File | HUD State | Description |
 |---|---|---|---|
-| **10** | `10_floating_pill_listening.png` | **Listening (Hands-Free)** | Warm obsidian capsule (`hudBg #151412`) showing left high-contrast `Cancel` (`✕`, `#F5F3EE` on `#3D3931` with subtle rim), centered amber status dot + 6-bar `AcousticLiveBarsView` (index-4 Amber bar) in the middle, and right amber `Done` (`✓`) button inside symmetric `7pt` concentric caps. |
-| **11** | `11_floating_pill_processing.png` | **Processing** | Amber `SvaramPillSpinner` arc alongside cleaned mode-aware status text (`.fixedSize`). |
-| **12** | `12_floating_pill_completed.png` | **Completed / Pasted** | Green checkmark and completion text (or amber `"Didn't catch that"` cue on silent recordings) before auto-dismissing back to `.resting`. |
+| **10** | `10_floating_pill_listening.png` | **Listening (Hands-Free)** | Fixed-dark capsule (`hudBg #151412`, neutral rim): `Cancel` left, amber live dot and meter center, amber `Done` right. Amber appears only in this live state. |
+| **11** | `11_floating_pill_processing.png` | **Processing** | Neutral spinner and status text with `Cancel`. |
+| **12** | `12_floating_pill_completed.png` | **Completed / Pasted** | One green check and the completion text. Errors show one red icon, the message and a `Retry` button when the failed recording is held in memory. |
 | **13** | `13_studio_dark.png` | **Studio (dark)** | Studio rendered with the dark theme (`NSAppearance.darkAqua`). |
 | **14** | `14_transcripts_dark.png` | **Transcripts (dark)** | Transcripts list and inspector in the dark theme. |
 | **15** | `15_preferences_dark.png` | **Preferences (dark)** | Preferences including the Appearance card (System / Light / Dark) in the dark theme. |

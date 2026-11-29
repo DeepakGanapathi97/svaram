@@ -42,12 +42,12 @@ public struct ShortcutIntegrationCardView: View {
                 } label: {
                     HStack(spacing: SvaramTokens.spaceSm) {
                         SvaramIcon(.keyboard, size: 14)
-                            .foregroundStyle(SvaramTokens.accentAmber)
+                            .foregroundStyle(SvaramTokens.textOnSelected)
                         HotkeyChipLabel(appState.selectedHotkey, compact: true)
                             .font(SvaramFonts.monoMetaStrong)
                             .foregroundStyle(SvaramTokens.bgSurface)
                         SvaramIcon(.chevronDown, size: 12)
-                            .foregroundStyle(SvaramTokens.textOnObsidianMuted)
+                            .foregroundStyle(SvaramTokens.hudTextMuted)
                     }
                     .padding(.horizontal, SvaramTokens.spaceMd)
                     .frame(height: 32)
@@ -65,13 +65,13 @@ public struct ShortcutIntegrationCardView: View {
             SvaramWrapLayout(spacing: SvaramTokens.spaceSm, lineSpacing: SvaramTokens.spaceSm) {
                 HStack(spacing: SvaramTokens.spaceXs) {
                     Circle()
-                        .fill(audioService.micPermissionGranted ? SvaramTokens.statusSuccess : SvaramTokens.accentPrimary)
+                        .fill(audioService.micPermissionGranted ? SvaramTokens.statusSuccess : SvaramTokens.accentStrong)
                         .frame(width: 6, height: 6)
-                    Text(audioService.micPermissionGranted ? "Mic Ready" : "Mic Needed")
+                    Text(audioService.micPermissionGranted ? "Microphone ready" : "Microphone needed")
                         .font(SvaramFonts.captionStrong)
-                        .foregroundStyle(audioService.micPermissionGranted ? SvaramTokens.statusSuccessInk : SvaramTokens.accentAmberInk)
+                        .foregroundStyle(audioService.micPermissionGranted ? SvaramTokens.statusSuccessInk : SvaramTokens.textPrimary)
                     if !audioService.micPermissionGranted {
-                        Button("Grant") {
+                        Button("Allow") {
                             Task { _ = await appState.requestMicrophonePermission() }
                         }
                         .font(SvaramFonts.captionStrong)
@@ -83,19 +83,19 @@ public struct ShortcutIntegrationCardView: View {
                 .frame(height: 28)
                 .background(
                     RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                        .fill(audioService.micPermissionGranted ? SvaramTokens.statusSuccessWash : SvaramTokens.accentAmberWash)
+                        .fill(audioService.micPermissionGranted ? SvaramTokens.statusSuccessWash : SvaramTokens.bgInset)
                 )
                 .fixedSize()
 
                 HStack(spacing: SvaramTokens.spaceXs) {
                     Circle()
-                        .fill(appState.isAccessibilityTrusted ? SvaramTokens.statusSuccess : SvaramTokens.accentPrimary)
+                        .fill(appState.isAccessibilityTrusted ? SvaramTokens.statusSuccess : SvaramTokens.accentStrong)
                         .frame(width: 6, height: 6)
-                    Text(appState.isAccessibilityTrusted ? "Paste Ready" : "Accessibility Needed")
+                    Text(appState.isAccessibilityTrusted ? "Pasting ready" : "Accessibility needed")
                         .font(SvaramFonts.captionStrong)
-                        .foregroundStyle(appState.isAccessibilityTrusted ? SvaramTokens.statusSuccessInk : SvaramTokens.accentAmberInk)
+                        .foregroundStyle(appState.isAccessibilityTrusted ? SvaramTokens.statusSuccessInk : SvaramTokens.textPrimary)
                     if !appState.isAccessibilityTrusted {
-                        Button("Authorize") {
+                        Button("Allow") {
                             appState.promptForAccessibilityPermission()
                         }
                         .font(SvaramFonts.captionStrong)
@@ -107,7 +107,7 @@ public struct ShortcutIntegrationCardView: View {
                 .frame(height: 28)
                 .background(
                     RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                        .fill(appState.isAccessibilityTrusted ? SvaramTokens.statusSuccessWash : SvaramTokens.accentAmberWash)
+                        .fill(appState.isAccessibilityTrusted ? SvaramTokens.statusSuccessWash : SvaramTokens.bgInset)
                 )
                 .fixedSize()
 
@@ -125,7 +125,7 @@ public struct ShortcutIntegrationCardView: View {
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                                .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
                         )
                 }
                 .buttonStyle(.svaram)
@@ -149,12 +149,12 @@ public struct ShortcutIntegrationCardView: View {
                             .font(SvaramFonts.captionStrong)
                         SvaramIcon(.chevronDown, size: 12)
                     }
-                    .foregroundStyle(SvaramTokens.accentAmberInk)
+                    .foregroundStyle(SvaramTokens.textPrimary)
                     .padding(.horizontal, SvaramTokens.spaceSm)
                     .frame(height: 28)
                     .background(
                         RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                            .fill(SvaramTokens.accentAmberWash)
+                            .fill(SvaramTokens.bgInset)
                     )
                 }
                 .menuStyle(.button)
@@ -165,18 +165,18 @@ public struct ShortcutIntegrationCardView: View {
 
             VStack(spacing: 0) {
                 compactListToggle("Paste the result into the active app", isOn: $appState.autoPasteIntoActiveApp)
-                Divider().overlay(SvaramTokens.borderSubtle.opacity(0.7)).padding(.horizontal, SvaramTokens.spaceMd)
+                Rectangle().fill(SvaramTokens.borderHairline).frame(height: 1).padding(.horizontal, SvaramTokens.spaceMd)
                 compactListToggle("Restore the clipboard after pasting", isOn: $appState.restoreClipboardAfterPaste)
-                Divider().overlay(SvaramTokens.borderSubtle.opacity(0.7)).padding(.horizontal, SvaramTokens.spaceMd)
+                Rectangle().fill(SvaramTokens.borderHairline).frame(height: 1).padding(.horizontal, SvaramTokens.spaceMd)
                 compactListToggle("Show the dictation pill at the bottom of the screen", isOn: $appState.showFloatingPill)
             }
             .background(
                 RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                    .fill(SvaramTokens.bgSurfaceSubtle)
+                    .fill(SvaramTokens.bgInset)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                    .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                    .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
             )
         }
         .svaramPreferencesCard()
@@ -193,7 +193,7 @@ public struct ShortcutIntegrationCardView: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
-                .tint(SvaramTokens.accentPrimary)
+                .tint(SvaramTokens.accentStrong)
         }
         .padding(.horizontal, SvaramTokens.spaceMd)
         .padding(.vertical, SvaramTokens.spaceSm)

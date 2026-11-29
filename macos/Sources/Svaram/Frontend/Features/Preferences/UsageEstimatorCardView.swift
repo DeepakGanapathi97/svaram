@@ -7,6 +7,7 @@ import SvaramComponents
 /// Displays daily and cumulative usage cost, speech pace (WPM), currency selector, and top-bar telemetry toggle.
 public struct UsageEstimatorCardView: View {
     @ObservedObject public var appState: AppState
+    @StateObject private var confirmReset = PreferencesConfirmationModel()
 
     public init(appState: AppState) {
         self.appState = appState
@@ -54,57 +55,25 @@ public struct UsageEstimatorCardView: View {
                 Spacer()
 
                 HStack(spacing: SvaramTokens.spaceSm) {
-                    HStack(spacing: SvaramTokens.spaceXs) {
+                    SvaramSegmentedTrack {
                         ForEach(UsageCurrency.allCases) { option in
-                            let isSel = (appState.selectedCurrency == option)
                             Button {
                                 appState.selectedCurrency = option
                             } label: {
-                                Text(option.displayName)
-                                    .font(SvaramFonts.monoMetaStrong)
-                                    .foregroundStyle(isSel ? SvaramTokens.textPrimary : SvaramTokens.textSecondary)
-                                    .padding(.horizontal, SvaramTokens.spaceSm)
-                                    .frame(height: 24)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                            .fill(isSel ? SvaramTokens.bgSurface : Color.clear)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                            .strokeBorder(isSel ? SvaramTokens.borderStrong : Color.clear, lineWidth: 1)
-                                    )
+                                SvaramSegmentLabel(option.code, isSelected: appState.selectedCurrency == option)
                             }
-                            .buttonStyle(.svaram)
+                            .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius - 2)))
                         }
                     }
-                    .padding(SvaramTokens.spaceXs)
-                    .background(
-                        RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                            .fill(SvaramTokens.bgCanvas)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                            .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
-                    )
+                    .fixedSize()
 
                     Button {
-                        appState.resetUsage()
+                        confirmReset.isConfirming = true
                     } label: {
-                        Text("Reset")
-                            .font(SvaramFonts.captionStrong)
-                            .foregroundStyle(SvaramTokens.statusErrorInk)
-                            .padding(.horizontal, SvaramTokens.spaceMd)
-                            .frame(height: 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                    .fill(SvaramTokens.statusErrorWash)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                                    .strokeBorder(SvaramTokens.statusError.opacity(0.22), lineWidth: 1)
-                            )
+                        SvaramButtonLabel("Reset")
                     }
                     .buttonStyle(.svaram)
+                    .help("Reset usage totals")
                 }
             }
 
@@ -130,20 +99,8 @@ public struct UsageEstimatorCardView: View {
             }
 
             Text("Natural speech averages ~130 to 160 WPM, about 3× faster than typing")
-                .font(SvaramFonts.captionStrong)
-                .monospacedDigit()
-                .foregroundStyle(SvaramTokens.statusSuccessInk)
-                .padding(.horizontal, SvaramTokens.spaceMd)
-                .padding(.vertical, SvaramTokens.spaceSm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                        .fill(SvaramTokens.statusSuccessWash.opacity(0.75))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                        .strokeBorder(SvaramTokens.statusSuccess.opacity(0.25), lineWidth: 1)
-                )
+                .font(SvaramFonts.caption)
+                .foregroundStyle(SvaramTokens.textMuted)
 
             HStack(spacing: SvaramTokens.spaceLg) {
                 Text("Show today's usage in the toolbar")
@@ -154,10 +111,16 @@ public struct UsageEstimatorCardView: View {
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)
-                    .tint(SvaramTokens.accentPrimary)
+                    .tint(SvaramTokens.accentStrong)
             }
         }
         .svaramPreferencesCard()
+        .confirmationDialog("Reset usage totals?", isPresented: $confirmReset.isConfirming) {
+            Button("Reset Usage", role: .destructive) { appState.resetUsage() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Today and all-time cost and pace start again from zero. Transcripts are not affected.")
+        }
     }
 
     private func statTile(title: String, value: String, sub: String, isGreen: Bool) -> some View {
@@ -166,10 +129,10 @@ public struct UsageEstimatorCardView: View {
                 .font(SvaramFonts.captionStrong)
                 .foregroundStyle(SvaramTokens.textMuted)
             Text(value)
-                .font(SvaramFonts.monoFigure)
-                .foregroundStyle(isGreen ? SvaramTokens.statusSuccessInk : SvaramTokens.textPrimary)
+                .font(SvaramFonts.figure)
+                .foregroundStyle(SvaramTokens.textPrimary)
             Text(sub)
-                .font(SvaramFonts.monoMeta)
+                .font(SvaramFonts.caption.monospacedDigit())
                 .foregroundStyle(SvaramTokens.textMuted)
                 .lineLimit(1)
         }
@@ -177,11 +140,11 @@ public struct UsageEstimatorCardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                .fill(SvaramTokens.bgSurfaceSubtle)
+                .fill(SvaramTokens.bgInset)
         )
         .overlay(
             RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                .strokeBorder(SvaramTokens.borderSubtle, lineWidth: 1)
+                .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
         )
     }
 }
