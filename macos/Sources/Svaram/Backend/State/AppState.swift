@@ -187,6 +187,24 @@ public final class AppState: ObservableObject {
         selectedModelId = GeminiModelInfo.transcriptionModelId
     }
 
+    // MARK: - Dictation reliability
+    /// Recording continues this long after the stop press so trailing syllables are not clipped.
+    public static let defaultStopTailPaddingSeconds: Double = 0.4
+    /// Quitting waits up to this long for in-flight dictations to finish pasting.
+    public static let quitDeferralTimeoutSeconds: Double = 10
+    /// Tail padding for this instance: the default in the app, zero when system monitors are off (tests).
+    public var stopTailPaddingSeconds: Double = 0
+    /// True while a failed dictation is held in memory (never on disk) for a one-tap retry.
+    @Published public internal(set) var canRetryLastDictation: Bool = false
+    internal var lastFailedDictation: PendingDictation? {
+        didSet { canRetryLastDictation = (lastFailedDictation != nil) }
+    }
+    internal var inFlightProcessingRunIds: Set<UUID> = []
+    internal var isFinishingSession = false
+    internal var midnightRefreshTask: Task<Void, Never>?
+    /// True while any dictation is still being formatted or pasted.
+    public var isProcessingDictation: Bool { !inFlightProcessingRunIds.isEmpty }
+
     internal var statusResetTask: Task<Void, Never>?
     internal var copiedResetTask: Task<Void, Never>?
     internal var activeProcessingTask: Task<Void, Never>?
@@ -219,6 +237,7 @@ public final class AppState: ObservableObject {
         self.defaults = defaults
         self.customStorageDirectory = storageDirectory
         self.enableSystemMonitors = enableSystemMonitors
+        self.stopTailPaddingSeconds = enableSystemMonitors ? Self.defaultStopTailPaddingSeconds : 0
         self.useKeychain = useKeychain
         self.geminiService = geminiService
         self.audioService = AudioCaptureService(checkPermissions: enableSystemMonitors)
@@ -330,6 +349,7 @@ public final class AppState: ObservableObject {
         bindAudioCallbacks()
         bindAccessibilityObservation()
         if enableSystemMonitors {
+            scheduleMidnightUsageRefresh()
             startRetentionSweepTimer()
             refreshExchangeRate(force: false)
         }
@@ -356,9 +376,12 @@ public final class AppState: ObservableObject {
             return false
         }
 
+        // Esc cancels only while listening. A dictation that is already processing keeps going;
+        // the pill's close button is the one way to cancel it.
         hotkeyService.isSessionActive = { [weak self] in
             guard let self = self else { return false }
-            return self.audioService.isRecording || self.micPermissionTask != nil || self.pillState != .resting
+            let isListeningPill = self.pillState == .listeningLocked || self.pillState == .listeningPTT
+            return self.audioService.isRecording || self.micPermissionTask != nil || isListeningPill
         }
 
         hotkeyService.onStartPushToTalk = { [weak self] in
@@ -464,9 +487,7 @@ public final class AppState: ObservableObject {
         guard !audioService.isRecording, micPermissionTask == nil else { return }
         statusResetTask?.cancel()
         statusResetTask = nil
-        activeProcessingTask?.cancel()
-        activeProcessingTask = nil
-        activeProcessingRunId = nil
+        // A dictation still processing keeps running and pastes when done (P4: queue, never cancel).
         clearEnhanceTransformState(for: activeEnhanceTargetId)
 
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -568,9 +589,13 @@ public final class AppState: ObservableObject {
         prewarmKeepaliveTask = nil
         micPermissionTask?.cancel()
         micPermissionTask = nil
-        activeProcessingTask?.cancel()
-        activeProcessingTask = nil
-        activeProcessingRunId = nil
+        // Cancelling a live recording leaves earlier dictations processing; only the pill's close
+        // button on a processing dictation cancels the work itself.
+        if wasProcessing && !wasRecording && !wasAwaitingPermission {
+            activeProcessingTask?.cancel()
+            activeProcessingTask = nil
+            activeProcessingRunId = nil
+        }
         currentVoiceSessionId = nil
         clearEnhanceTransformState(for: activeEnhanceTargetId)
 
@@ -598,9 +623,6 @@ public final class AppState: ObservableObject {
         prewarmKeepaliveTask = nil
         micPermissionTask?.cancel()
         micPermissionTask = nil
-        activeProcessingTask?.cancel()
-        activeProcessingTask = nil
-        activeProcessingRunId = nil
         currentVoiceSessionId = nil
         clearEnhanceTransformState(for: activeEnhanceTargetId)
         audioService.cancelRecording(playAbortSound: true)

@@ -69,7 +69,7 @@ Pre-compiled binaries are published on the **[Releases](https://github.com/Deepa
 | **2. Speak** | Press your shortcut key (**`Right Option ⌥`** by default on Mac) once and talk naturally. | A non-activating floating **"Svaram"** capsule appears at the bottom of your screen to show it is listening hands-free—no need to hold any key down. |
 | **3. Done** | Press your shortcut key again when you finish speaking. | Svaram stops listening, formats what you said in a single pass, and **pastes it directly into your text box**. |
 
-> **Hands-Free & Protected:** Press once to speak for as long as you want, and press again when done. You can also click **✓ Done** on the floating bar, press **Esc** (or click **✕**) anytime to cancel, or press another key within `0.8s` of Option to let normal macOS Option chords pass through undisturbed.
+> **Hands-Free & Protected:** Press once to speak for as long as you want, and press again when done. You can also click **✓ Done** on the floating bar, press **Esc** while speaking (or click **✕** on the pill) to cancel, or press another key within `0.8s` of Option to let normal macOS Option chords pass through undisturbed. Once you stop speaking, Esc no longer cancels: only **✕** on the pill does. If the cloud call fails, Svaram retries once automatically and keeps that recording in memory for one-tap **Retry**, and quitting mid-dictation waits for it to paste first.
 
 ---
 

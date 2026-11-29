@@ -5,6 +5,24 @@ import SvaramAI
 
 extension AppState {
     // MARK: - Live Usage & Cost Metrics
+    /// Re-renders usage readouts just after local midnight so "Today" resets without a new dictation.
+    internal func scheduleMidnightUsageRefresh() {
+        midnightRefreshTask?.cancel()
+        midnightRefreshTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                let now = Date()
+                let next = Calendar.current.nextDate(
+                    after: now,
+                    matching: DateComponents(hour: 0, minute: 0, second: 1),
+                    matchingPolicy: .nextTime
+                ) ?? now.addingTimeInterval(3600)
+                try? await Task.sleep(nanoseconds: UInt64(max(1, next.timeIntervalSince(now)) * 1_000_000_000))
+                guard let self = self, !Task.isCancelled else { return }
+                self.objectWillChange.send()
+            }
+        }
+    }
+
     public var todayUsage: UsageSummary {
         let startOfToday = Calendar.current.startOfDay(for: Date())
         let todayEvents = usageHistory.filter { $0.timestamp >= startOfToday }

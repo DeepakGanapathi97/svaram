@@ -26,7 +26,8 @@ stop_old_instances() {
             echo "==> Silently stopping running ${app_proc} instance..."
             pkill -TERM -x "$app_proc" >/dev/null 2>&1 || true
             local i=0
-            while pgrep -x "$app_proc" >/dev/null 2>&1 && [ "$i" -lt 15 ]; do
+            # Up to 12s: the app finishes pasting an in-flight dictation before it quits.
+            while pgrep -x "$app_proc" >/dev/null 2>&1 && [ "$i" -lt 60 ]; do
                 sleep 0.2
                 i=$((i + 1))
             done

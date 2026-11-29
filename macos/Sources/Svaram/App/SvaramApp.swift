@@ -36,10 +36,12 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
     private var statusItem: NSStatusItem?
     private var modeMenu: NSMenu?
     private var togglePillItem: NSMenuItem?
+    private var terminationSignalSource: DispatchSourceSignal?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         SvaramFonts.registerBundledFonts()
         let state = AppState.shared
+        installTerminationSignalHandler()
 
         if let iconPath = Bundle.main.path(forResource: "AppIcon", ofType: "icns"),
            let iconImage = NSImage(contentsOfFile: iconPath) {
@@ -278,5 +280,30 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
 
     @objc private func quitAction() {
         NSApp.terminate(nil)
+    }
+
+    // MARK: - Quit without losing a dictation
+
+    /// Quitting while a dictation is still formatting waits for it to paste, up to a timeout.
+    public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let state = AppState.shared
+        guard state.isProcessingDictation else { return .terminateNow }
+        Task { @MainActor in
+            _ = await state.waitForPendingDictations(timeout: AppState.quitDeferralTimeoutSeconds)
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    /// Routes SIGTERM (used by build_app.sh and `kill`) through the normal quit path so the
+    /// deferral above applies instead of the process dying mid-dictation.
+    private func installTerminationSignalHandler() {
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler {
+            NSApp.terminate(nil)
+        }
+        source.resume()
+        terminationSignalSource = source
     }
 }

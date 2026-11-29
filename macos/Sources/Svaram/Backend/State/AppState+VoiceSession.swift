@@ -5,8 +5,21 @@ import SvaramAudio
 import SvaramAI
 import SvaramSystem
 
+/// A captured recording plus everything needed to format it, kept in memory so a failed
+/// dictation can be retried without speaking again.
+struct PendingDictation {
+    let capture: AudioCaptureResult
+    let mode: OutputMode
+    let modelId: String
+    let apiKey: String
+    let customInstruction: String
+    let dictionaryTerms: [String]
+    var context: ActiveAppContext
+}
+
 extension AppState {
     public func finishVoiceSession() {
+        guard !isFinishingSession else { return }
         statusResetTask?.cancel()
         statusResetTask = nil
         prewarmKeepaliveTask?.cancel()
@@ -15,6 +28,23 @@ extension AppState {
         micPermissionTask = nil
         currentVoiceSessionId = nil
 
+        let padding = stopTailPaddingSeconds
+        guard padding > 0, audioService.isRecording else {
+            completeVoiceSessionStop()
+            return
+        }
+        // Keep the microphone open briefly so the last syllables reach the recording.
+        isFinishingSession = true
+        pillState = .processing(initialProcessingStatus(targetEnhanceId: enhancingRecordId, mode: selectedMode, context: activeContext))
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(padding * 1_000_000_000))
+            guard let self = self else { return }
+            self.isFinishingSession = false
+            self.completeVoiceSessionStop()
+        }
+    }
+
+    private func completeVoiceSessionStop() {
         guard let capture = audioService.stopRecording() else {
             clearEnhanceTransformState(for: activeEnhanceTargetId)
             activeContext = .empty
@@ -56,48 +86,102 @@ extension AppState {
             self.transformingRecordId = targetId
         }
 
-        let currentMode: OutputMode = selectedMode
-        let currentModel = effectiveModelId
-        let currentKey = apiKey
         let pendingContextTask = contextCaptureTask
         contextCaptureTask = nil
-        let initialCapturedContext = activeContext
-        let customInstruction = instruction(for: currentMode)
-        let terms = dictionaryTerms
-        let shouldSkip = (currentMode == .direct)
+        let job = makePendingDictation(capture: capture)
+        pillState = .processing(initialProcessingStatus(targetEnhanceId: targetEnhanceId, mode: job.mode, context: job.context))
+        startProcessing(job, targetEnhanceId: targetEnhanceId, pendingContextTask: pendingContextTask)
+    }
 
-        let initialStatus: String
-        if targetEnhanceId != nil {
-            initialStatus = "Enhancing prompt"
-        } else if shouldSkip {
-            initialStatus = "Transcribing speech"
-        } else if currentMode == .smartContextual {
-            let appName = initialCapturedContext.appName.isEmpty ? "Active App" : initialCapturedContext.appName
-            initialStatus = "Formatting for \(appName)"
-        } else {
-            initialStatus = currentMode.processingStatusText
+    /// Formats an already captured recording with the current mode and context.
+    /// Used by the stop path's tests and by integrations that supply their own audio.
+    public func processCapturedAudio(_ capture: AudioCaptureResult) {
+        let job = makePendingDictation(capture: capture)
+        pillState = .processing(initialProcessingStatus(targetEnhanceId: nil, mode: job.mode, context: job.context))
+        startProcessing(job, targetEnhanceId: nil, pendingContextTask: nil)
+    }
+
+    /// Sends the last failed recording again. The audio lives only in memory and is cleared on success.
+    public func retryLastFailedDictation() {
+        guard let job = lastFailedDictation, !audioService.isRecording, micPermissionTask == nil else { return }
+        lastFailedDictation = nil
+        statusResetTask?.cancel()
+        statusResetTask = nil
+        pillState = .processing(initialProcessingStatus(targetEnhanceId: nil, mode: job.mode, context: job.context))
+        startProcessing(job, targetEnhanceId: nil, pendingContextTask: nil)
+    }
+
+    /// Waits until every in-flight dictation has pasted, or the timeout passes. Returns true when all finished.
+    public func waitForPendingDictations(timeout: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while isProcessingDictation {
+            if Date() >= deadline { return false }
+            try? await Task.sleep(nanoseconds: 50_000_000)
         }
-        pillState = .processing(initialStatus)
-        let startClock = Date()
+        return true
+    }
 
-        activeProcessingTask?.cancel()
+    private func makePendingDictation(capture: AudioCaptureResult) -> PendingDictation {
+        PendingDictation(
+            capture: capture,
+            mode: selectedMode,
+            modelId: effectiveModelId,
+            apiKey: apiKey,
+            customInstruction: instruction(for: selectedMode),
+            dictionaryTerms: dictionaryTerms,
+            context: activeContext
+        )
+    }
+
+    private func initialProcessingStatus(targetEnhanceId: UUID?, mode: OutputMode, context: ActiveAppContext) -> String {
+        if targetEnhanceId != nil { return "Enhancing prompt" }
+        if mode == .direct { return "Transcribing speech" }
+        if mode == .smartContextual {
+            let appName = context.appName.isEmpty ? "Active App" : context.appName
+            return "Formatting for \(appName)"
+        }
+        return mode.processingStatusText
+    }
+
+    /// The newest dictation owns the pill. Older queued ones paste silently, and nothing
+    /// overrides a recording that is live or finishing.
+    private func ownsPill(_ runId: UUID) -> Bool {
+        activeProcessingRunId == runId && !audioService.isRecording && micPermissionTask == nil && !isFinishingSession
+    }
+
+    private func startProcessing(
+        _ job: PendingDictation,
+        targetEnhanceId: UUID?,
+        pendingContextTask: Task<Void, Never>?
+    ) {
+        let startClock = Date()
+        let previousTask = activeProcessingTask
         let processingRunId = UUID()
         activeProcessingRunId = processingRunId
+        inFlightProcessingRunIds.insert(processingRunId)
+        let capture = job.capture
+        let currentMode = job.mode
+        let shouldSkip = (currentMode == .direct)
+
         activeProcessingTask = Task { @MainActor [weak self] in
             guard let self = self else { return }
+            var resolvedJob = job
             defer {
+                self.inFlightProcessingRunIds.remove(processingRunId)
+                if let targetId = targetEnhanceId {
+                    self.clearEnhanceTransformState(for: targetId)
+                }
                 if self.activeProcessingRunId == processingRunId {
                     self.activeProcessingRunId = nil
                     self.activeProcessingTask = nil
-                    if let targetId = targetEnhanceId {
-                        self.clearEnhanceTransformState(for: targetId)
-                    }
                 }
             }
             do {
                 if let targetId = targetEnhanceId, !self.history.contains(where: { $0.id == targetId }) {
-                    self.activeContext = .empty
-                    self.pillState = .resting
+                    if self.ownsPill(processingRunId) {
+                        self.activeContext = .empty
+                        self.pillState = .resting
+                    }
                     return
                 }
 
@@ -111,9 +195,13 @@ extension AppState {
                 }.value
                 if let pendingContextTask {
                     await pendingContextTask.value
+                    // Take the enriched context only if no newer recording has replaced it.
+                    if self.activeContext != .empty && self.currentVoiceSessionId == nil && !self.audioService.isRecording {
+                        resolvedJob.context = self.activeContext
+                    }
                 }
                 guard !Task.isCancelled else { return }
-                let currentContext = (self.activeContext != .empty) ? self.activeContext : initialCapturedContext
+                let currentContext = resolvedJob.context
 
                 if let targetId = targetEnhanceId {
                     try await self.runEnhanceSessionBranch(
@@ -121,9 +209,9 @@ extension AppState {
                         preparedAudio: preparedAudio,
                         wavDuration: wavDuration,
                         captureDuration: capture.duration,
-                        currentKey: currentKey,
-                        currentModel: currentModel,
-                        terms: terms,
+                        currentKey: job.apiKey,
+                        currentModel: job.modelId,
+                        terms: job.dictionaryTerms,
                         currentContext: currentContext,
                         processingRunId: processingRunId
                     )
@@ -134,17 +222,17 @@ extension AppState {
                     audioData: preparedAudio.data,
                     mimeType: preparedAudio.mimeType,
                     audioDurationSeconds: wavDuration,
-                    apiKey: currentKey,
-                    modelId: currentModel,
+                    apiKey: job.apiKey,
+                    modelId: job.modelId,
                     mode: currentMode,
                     skipPolishing: shouldSkip,
-                    customSystemInstruction: customInstruction,
+                    customSystemInstruction: job.customInstruction,
                     appContext: currentContext,
-                    dictionaryTerms: terms,
+                    dictionaryTerms: job.dictionaryTerms,
                     onStatusUpdate: { [weak self] status in
                         Task { @MainActor [weak self] in
                             guard let self = self,
-                                  self.activeProcessingRunId == processingRunId,
+                                  self.ownsPill(processingRunId),
                                   case .processing = self.pillState else { return }
                             self.pillState = .processing(status)
                         }
@@ -158,13 +246,16 @@ extension AppState {
                     result.structuredOutput,
                     mode: currentMode,
                     appContext: currentContext,
-                    customInstruction: customInstruction,
+                    customInstruction: job.customInstruction,
                     spokenOrSourceText: result.originalTranscript
                 )
                 guard !output.isEmpty else {
                     self.audioService.playAbortSound()
-                    self.pillState = .resting
-                    self.activeContext = .empty
+                    self.lastFailedDictation = resolvedJob
+                    if self.ownsPill(processingRunId) {
+                        self.pillState = .error("Nothing came back. Try again")
+                        self.schedulePillReset(after: 6.0)
+                    }
                     return
                 }
 
@@ -176,7 +267,7 @@ extension AppState {
                 let metrics = self.computeAudioMetrics(
                     usage: result.usage,
                     durationSeconds: capture.duration,
-                    customInstruction: customInstruction,
+                    customInstruction: job.customInstruction,
                     outputText: output,
                     isPolished: !shouldSkip
                 )
@@ -184,7 +275,7 @@ extension AppState {
                 let record = DictationRecord(
                     durationSeconds: capture.duration,
                     activeMode: currentMode,
-                    modelId: currentModel,
+                    modelId: job.modelId,
                     targetAppName: currentContext.appName,
                     actionTag: result.actionTag,
                     targetBundleId: currentContext.bundleId,
@@ -209,16 +300,31 @@ extension AppState {
                     modelRewriter: shouldSkip ? nil : GeminiModelInfo.rewritingModelId,
                     estimatedCostUSD: metrics.costUSD
                 )
+                self.lastFailedDictation = nil
+
+                // Paste in the order dictations were spoken.
+                if let previousTask {
+                    await previousTask.value
+                }
+                guard !Task.isCancelled else { return }
 
                 let statusMessage = result.displayStatus.isEmpty ? currentMode.completedStatusText : result.displayStatus
-                try await self.deliverOutput(output, statusMessage: statusMessage, context: currentContext)
-                self.schedulePillReset(after: 2.2)
+                let updatesPill = self.ownsPill(processingRunId)
+                try await self.deliverOutput(output, statusMessage: statusMessage, context: currentContext, updatesPill: updatesPill)
+                if updatesPill {
+                    self.schedulePillReset(after: 2.2)
+                }
             } catch is CancellationError {
-                // Cancelled explicitly via Esc / Close
+                // Cancelled explicitly through the pill's close button
             } catch {
                 guard !Task.isCancelled else { return }
-                self.pillState = .error(error.localizedDescription)
-                self.schedulePillReset(after: 3.0)
+                if targetEnhanceId == nil {
+                    self.lastFailedDictation = resolvedJob
+                }
+                if self.ownsPill(processingRunId) {
+                    self.pillState = .error(error.localizedDescription)
+                    self.schedulePillReset(after: self.canRetryLastDictation ? 6.0 : 3.0)
+                }
             }
         }
     }
@@ -300,7 +406,7 @@ extension AppState {
             }
             if let u = smartResult.usage {
                 rewritePromptTokens = u.promptTokenCount
-                rewriteOutputTokens = u.candidatesTokenCount
+                rewriteOutputTokens = u.billableOutputTokenCount
             } else {
                 rewritePromptTokens = GeminiPricingEstimator.estimateTextTokens(text: combinedTranscript) + 120
                 rewriteOutputTokens = max(1, GeminiPricingEstimator.estimateTextTokens(text: updatedOutput))
@@ -331,7 +437,7 @@ extension AppState {
 
         let audioToks = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: captureDuration)
         let sttPromptTokens = (result.usage?.promptTokenCount ?? 0) > 0 ? (result.usage?.promptTokenCount ?? 0) : (audioToks + 120)
-        let sttOutputTokens = (result.usage?.candidatesTokenCount ?? 0) > 0 ? (result.usage?.candidatesTokenCount ?? 1) : max(1, GeminiPricingEstimator.estimateTextTokens(text: newSpeech))
+        let sttOutputTokens = (result.usage?.candidatesTokenCount ?? 0) > 0 ? (result.usage?.billableOutputTokenCount ?? 1) : max(1, GeminiPricingEstimator.estimateTextTokens(text: newSpeech))
         let totalPromptTokens = sttPromptTokens + rewritePromptTokens
         let totalOutputTokens = sttOutputTokens + rewriteOutputTokens
         let additionalInputTokens = max(0, totalPromptTokens - audioToks)
@@ -401,7 +507,7 @@ extension AppState {
         let candidateTokens: Int
         if let usage, usage.promptTokenCount > 0 {
             promptTokens = usage.promptTokenCount
-            candidateTokens = max(1, usage.candidatesTokenCount)
+            candidateTokens = max(1, usage.billableOutputTokenCount)
         } else {
             let promptInstructionTokens = customInstruction.isEmpty ? 120 : (GeminiPricingEstimator.estimateTextTokens(text: customInstruction) + 120)
             promptTokens = audioToks + promptInstructionTokens
@@ -419,7 +525,7 @@ extension AppState {
         return (promptTokens, candidateTokens, additionalInputTokens, estCost)
     }
 
-    private func deliverOutput(_ output: String, statusMessage: String, context: ActiveAppContext) async throws {
+    private func deliverOutput(_ output: String, statusMessage: String, context: ActiveAppContext, updatesPill: Bool = true) async throws {
         let isTargetSvaram = context.bundleId == (Bundle.main.bundleIdentifier ?? "com.deepakganapathi.svaram")
             || context.appName == "Svaram"
         let canSelfPasteIntoSvaramEditor = isTargetSvaram
@@ -428,10 +534,10 @@ extension AppState {
 
         if isTargetSvaram && !canSelfPasteIntoSvaramEditor {
             self.accessibilityBridge.writeTextToClipboard(output)
-            self.pillState = .completed(statusMessage)
+            if updatesPill { self.pillState = .completed(statusMessage) }
         } else if self.autoPasteIntoActiveApp {
             let pasteStatus = "Pasting into \(context.appName.isEmpty ? "active app" : context.appName)"
-            self.pillState = .processing(pasteStatus)
+            if updatesPill { self.pillState = .processing(pasteStatus) }
 
             _ = await self.accessibilityBridge.pasteText(
                 output,
@@ -439,10 +545,10 @@ extension AppState {
                 restoreClipboard: self.restoreClipboardAfterPaste
             )
             guard !Task.isCancelled else { return }
-            self.pillState = .completed(statusMessage)
+            if updatesPill { self.pillState = .completed(statusMessage) }
         } else {
             self.accessibilityBridge.writeTextToClipboard(output)
-            self.pillState = .completed(statusMessage)
+            if updatesPill { self.pillState = .completed(statusMessage) }
         }
     }
 }

@@ -237,7 +237,7 @@ extension AppState {
                         ? (smartUsage?.promptTokenCount ?? 0)
                         : (GeminiPricingEstimator.estimateTextTokens(text: raw) + 120)
                     outToks = (smartUsage?.candidatesTokenCount ?? 0) > 0
-                        ? (smartUsage?.candidatesTokenCount ?? 1)
+                        ? (smartUsage?.billableOutputTokenCount ?? 1)
                         : (GeminiPricingEstimator.estimateTextTokens(text: finalOut) + 64)
                     estCost = GeminiPricingEstimator.calculateCost(
                         actualPromptTokens: inToks,

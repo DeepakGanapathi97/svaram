@@ -238,7 +238,7 @@ struct GeminiServiceTests {
         #expect(req?.headers["x-goog-api-key"] == nil)
         #expect(req?.headers["User-Agent"] == "Svaram/1.2.1 (macOS; arm64)")
         let genCfg = req?.bodyJSON?["generationConfig"] as? [String: Any]
-        #expect((genCfg?["responseSchema"] as? [String: Any])?["propertyOrdering"] as? [String] == ["decision", "original_transcript", "formatted_text"])
+        #expect((genCfg?["responseSchema"] as? [String: Any])?["propertyOrdering"] as? [String] == ["original_transcript", "decision", "formatted_text"])
 
         // Secret redaction + selective 400 retry on schema error vs fast-fail on bad API key
         MockGeminiURLProtocol.reset { _ in

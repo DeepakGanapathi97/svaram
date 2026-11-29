@@ -42,7 +42,7 @@ extension AccessibilityBridge {
     }
 
     public func writeTextToClipboard(_ text: String) {
-        let pasteboard = NSPasteboard.general
+        let pasteboard = self.pasteboard
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
@@ -120,7 +120,7 @@ extension AccessibilityBridge {
     ) async -> Bool {
         refreshTrustStatus()
 
-        let pasteboard = NSPasteboard.general
+        let pasteboard = self.pasteboard
         let previousSnapshot = Self.capturePasteboardSnapshot(from: pasteboard)
         let previousChangeCount = pasteboard.changeCount
 
@@ -278,7 +278,7 @@ extension AccessibilityBridge {
         guard restoreClipboard, !previousSnapshot.isEmpty else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 500_000_000)
-            let pb = NSPasteboard.general
+            let pb = self.pasteboard
             guard pb.changeCount == writtenChangeCount else { return }
             Self.restorePasteboardSnapshot(previousSnapshot, to: pb)
         }

@@ -312,7 +312,7 @@ latenciesUs["pipeline_process_audio_smart_slack"] = measureAsyncUs(warmup: 3, it
         includeCursorContext: true,
         enableDynamicPersona: true
     )
-    precondition(res.displayStatus == "💬 Slack • Chat Message")
+    precondition(res.displayStatus == "Slack • Chat Message")
 }
 
 latenciesUs["pipeline_smart_transform_text"] = measureAsyncUs(warmup: 3, iterations: 40) {

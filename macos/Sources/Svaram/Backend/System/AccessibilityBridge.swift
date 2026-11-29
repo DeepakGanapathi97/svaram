@@ -33,7 +33,14 @@ public final class AccessibilityBridge: ObservableObject {
         "System Settings"
     ]
 
+    /// The general pasteboard in the app; a private one when system events are off (tests),
+    /// so automated runs never overwrite the user's clipboard.
+    public let pasteboard: NSPasteboard
+
     public init(observeSystemEvents: Bool = true) {
+        self.pasteboard = observeSystemEvents
+            ? .general
+            : NSPasteboard(name: NSPasteboard.Name("com.deepakganapathi.svaram.isolated.\(UUID().uuidString)"))
         if observeSystemEvents {
             refreshTrustStatus()
             captureInitialExternalApp()
