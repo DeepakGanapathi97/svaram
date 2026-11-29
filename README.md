@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icons/svaram-icon-1024.png" alt="Svaram" width="116" height="116" />
+<img src="design-system/brand/svaram-icon-1024.png" alt="Svaram" width="116" height="116" />
 
 # Svaram
 
@@ -8,10 +8,10 @@
 
 Svaram turns your everyday speech into clean, polished writing or structured prompts—and places it directly into whatever app you are using.
 
-[![Platforms](https://img.shields.io/badge/Available%20on-macOS%20%E2%80%A2%20Android-18181B?style=flat-square)](#downloads--installation)
-[![Zero Config](https://img.shields.io/badge/Setup-Zero%20Config%20Edge%20Proxy%20%E2%80%A2%20Optional%20BYOK-F59E0B?style=flat-square)](#why-svaram)
+[![Platform](https://img.shields.io/badge/Active%20Platform-macOS-18181B?style=flat-square)](#downloads--installation)
+[![Zero Config](https://img.shields.io/badge/Setup-Ready%20Out%20of%20the%20Box-F59E0B?style=flat-square)](#why-svaram)
 
-[Downloads](#downloads--installation) • [How It Works](#how-it-works-in-3-seconds) • [What Svaram Does](#what-svaram-does-to-your-voice) • [App Tour](#inside-the-app) • [FAQ](#frequently-asked-questions)
+[Downloads](#downloads--installation) • [How It Works](#how-it-works-in-3-seconds) • [What Svaram Does](#what-svaram-does-to-your-voice) • [Inside the App](#inside-the-app) • [Repository Layout](#repository-layout) • [FAQ](#frequently-asked-questions)
 
 </div>
 
@@ -23,8 +23,8 @@ You speak **3× faster** than you type—but raw voice dictation usually leaves 
 
 **Svaram fixes that.** Instead of just transcribing words, Svaram understands the active app context, cleans up your speech into the exact style you need, and places the finished text right where your cursor is waiting.
 
-- **Works Everywhere You Type:** Emails, Slack, Notion, Google Docs, Word, ChatGPT, Claude, Antigravity, Cursor, or any text box on your computer or phone.
-- **Zero-Key Setup or Bring Your Own Key:** Works out of the box via Svaram's stateless Vercel Serverless Edge Proxy (`svaram-admin-console.vercel.app/api/v1/gemini`), or plug in your own Google Gemini API key (BYOK) in Settings for direct TLS 1.3 requests.
+- **Works Everywhere You Type:** Emails, Slack, Notion, Google Docs, Word, ChatGPT, Claude, Antigravity, Cursor, or any text box on your Mac.
+- **Ready Out of the Box:** Connects cleanly through Svaram Cloud Service with low-latency single-pass processing—zero configuration required.
 - **Stays Out of Your Way:** A compact floating capsule appears centered near the bottom of your screen while you speak, then dismisses cleanly once your text is pasted.
 
 ---
@@ -61,27 +61,15 @@ Pre-compiled binaries are published on the **[Releases](https://github.com/Deepa
 
 ---
 
-### Android (Android 13+ / API 33+, Target Android 15)
-
-| Platform | Download | Format | Description |
-| :--- | :--- | :--- | :--- |
-| **Android (APK)** | [**`Svaram-v1.1.0-android.apk`**](https://github.com/DeepakGanapathi97/svaram/releases/latest) | Standalone APK | Direct installable APK with Floating Pill, Quick Settings Tile & Accessibility/IME paste bridge |
-
-1. Download **`Svaram-v1.1.0-android.apk`** onto your Android 13+ device.
-2. Tap the file to install (enable *"Install unknown apps"* if prompted).
-3. Open **Svaram**, save your Google Gemini API key in Settings, and enable Display Over Other Apps & Accessibility permissions to activate the floating pill and auto-insertion into WhatsApp, Slack, Gmail, and browsers.
-
----
-
 ## How It Works in 3 Seconds
 
 | Step | What You Do | What Happens |
 | :--- | :--- | :--- |
 | **1. Click** | Click into any text box in any app on your device. | Svaram notes the active app and text cursor context. |
 | **2. Speak** | Press your shortcut key (**`Right Option ⌥`** by default on Mac) once and talk naturally. | A non-activating floating **"Svaram"** capsule appears at the bottom of your screen to show it is listening hands-free—no need to hold any key down. |
-| **3. Done** | Press your shortcut key again when you finish speaking. | Svaram stops listening, formats what you said in a single pass with **Gemini 3.5 Flash-Lite**, and **pastes it directly into your text box**. |
+| **3. Done** | Press your shortcut key again when you finish speaking. | Svaram stops listening, formats what you said in a single pass, and **pastes it directly into your text box**. |
 
-> **Hands-Free & Protected:** Press once to speak for as long as you want, and press again when done. You can also click **✓ Done Speaking** on the floating bar, press **Esc** (or click **✕**) anytime to cancel, or press another key within `0.8s` of Option to let normal macOS Option chords pass through undisturbed.
+> **Hands-Free & Protected:** Press once to speak for as long as you want, and press again when done. You can also click **✓ Done** on the floating bar, press **Esc** (or click **✕**) anytime to cancel, or press another key within `0.8s` of Option to let normal macOS Option chords pass through undisturbed.
 
 ---
 
@@ -106,69 +94,58 @@ Speak rough, unstructured thoughts out loud—even if you pause or change your m
 
 ### Writing & Output Styles
 
-macOS provides **8 modes** out of the box (while Android v1.0.0 includes the 6 core formatting modes):
+Svaram provides **8 modes** out of the box:
 
-| Style | Platform | Best For | What It Produces |
-| :--- | :--- | :--- | :--- |
-| **Smart Contextual** | macOS | Everyday workflow across coding IDEs, browsers, chat, and email | Infers active app, window title, cursor context, spoken intent, and dynamic *"Work as..."* personas—adapting between Clean Questions, Agent Directives, Debug Briefs, Code Reviews, Agent Specs, Chat Messages, Notes, or Executive Emails. |
-| **Polish** | macOS, Android | Everyday messages, Slack, Teams & notes | Removes *"ums"*, resolves self-corrections, preserves technical casing, and keeps your natural voice. |
-| **Direct Transcript** | macOS | Verbatim capture | Exact speech-to-text with punctuation and zero rewrite formatting. |
-| **Structured Prompt** | macOS, Android | AI assistants, task specs & project briefs | Adapts messy thoughts into clear prompt structures (Role, Objective, Context & Constraints, Verification) grounded in active window context. |
-| **Key points** | macOS, Android | Meeting recaps & quick summaries | Turns long explanations into clean, scannable bullet points. |
-| **Formal** | macOS, Android | Client emails, reports & announcements | Rewrites casual speech into professional, business-ready prose. |
-| **Short** | macOS, Android | Quick replies & status updates | Condenses what you said into one or two crisp sentences. |
-| **Long** | macOS, Android | Articles, documentation & detailed notes | Expands brief spoken notes into well-written paragraphs. |
+| Style | Best For | What It Produces |
+| :--- | :--- | :--- |
+| **Smart Contextual** | Everyday workflow across coding IDEs, browsers, chat, and email | Infers active app, window title, cursor context, and spoken intent—adapting between Clean Questions, Agent Directives, Debug Briefs, Code Reviews, Agent Specs, Chat Messages, Notes, or Executive Emails. |
+| **Polish** | Everyday messages, Slack, Teams & notes | Removes *"ums"*, resolves self-corrections, preserves technical casing, and keeps your natural voice. |
+| **Direct Transcript** | Verbatim capture | Exact speech-to-text with punctuation and zero rewrite formatting. |
+| **Structured Prompt** | AI assistants, task specs & project briefs | Adapts messy thoughts into clear prompt structures (Role, Objective, Context & Constraints, Verification) grounded in active window context. |
+| **Key Points** | Meeting recaps & quick summaries | Turns long explanations into clean, scannable bullet points. |
+| **Formal** | Client emails, reports & announcements | Rewrites casual speech into professional, business-ready prose. |
+| **Short** | Quick replies & status updates | Condenses what you said into one or two crisp sentences. |
+| **Long** | Articles, documentation & detailed notes | Expands brief spoken notes into well-written paragraphs. |
 
 ---
 
 ## Inside the App
 
-Svaram features a calm, light workspace organized into five sections:
+Svaram features a calm **Warm Stone Light + Obsidian** workspace organized into five sections:
 
-### 1. Record
-Your home base. It shows your active shortcut indicator, live recording button with waveform levels, Quick Compose text cleanup (refine typed or pasted rough notes via **Enhance** without speaking), and your **most recent recording** with one-click copy or style switching.
-
-### 2. History
-A searchable timeline of your past dictations (auto-cleaned on your schedule). From any card in your history, you can:
-- **Copy** the finished text with one click.
-- Click **"See original"** to compare your spoken transcript against the formatted output.
-- Click any style pill to reformat an earlier recording into another style on the spot, or run **Enhance**.
-- **Delete** individual recordings anytime.
-
-### 3. Dictionaries
-Add names, brands, project terms, and abbreviations to your **Personal Dictionary** so Svaram spells specialized vocabulary accurately on every turn.
-
-### 4. Settings
-Tailor Svaram to your workflow:
-- **API Routing (Zero-Key Default or Optional BYOK):** Out of the box, macOS routes requests cleanly through Svaram's Managed Edge Proxy with a one-click **Test Connection** check. Prefer your own quota? Expand the optional **API Key Override (BYOK)** card, paste your Google Gemini key, and click **Save & Verify** to store it in encrypted macOS Keychain (`com.deepakganapathi.svaram`) (or Android `EncryptedSharedPreferences`).
-- **AI Engine & Cost Telemetry:** macOS uses a fixed single-pass **Gemini 3.5 Flash-Lite** (`gemini-3.5-flash-lite`) pipeline for predictable latency and low cost, with live words-per-minute (WPM) and USD/INR cost tracking (auto-detects INR in India with live ExchangeRate-API / ECB rates). Android also lets you inspect or pick verified Gemini models.
-- **Appearance & Design System:** Warm Stone Light (`#F5F4F0`) Hub paired with an obsidian acoustic capture deck and floating pill (`#12141A`) powered by `SvaramTokens` and `31` vector icons generated from `design/`.
-- **Output Formatting & Prompt Editor:** Choose your default mode, switch formatting presets (including **Custom Prompt Structure**), or customize instructions per mode.
-- **Shortcut Key & Permissions (macOS):** Pick **`Right Option` (`⌥ Right`, default)**, **`Left Option` (`⌥ Left`)**, or **`Fn / Globe` (`🌐`)**, configure **Auto-Paste**, **Restore Clipboard**, and **Floating Pill**, and verify Microphone / Accessibility permissions (including one-click **Reset & Re-Authorize TCC** after local rebuilds).
-- **History Auto-Cleanup:** Automatically expire saved history after **30 Days**, **7 Days**, **24 Hours**, or **1 Hour**.
-
-### 5. How It Works
-A built-in, plain-English quick guide inside the app so you can verify shortcuts, modes, and privacy boundaries anytime.
+1. **Studio:** Active shortcut indicator, Warm Obsidian Acoustic Capture deck with live waveform levels, Quick Format cleanup bar, 8-mode Output Modes grid with inline presets, and **Latest Output** with original speech comparison.
+2. **Transcripts:** Searchable timeline of past dictations with one-click Copy, original speech comparison, Enhance, Delete, and on-spot switching across all 8 output styles.
+3. **Vocabulary:** Add personal names, project terms, and phonetic spellings so Svaram gets specialized vocabulary right every turn.
+4. **Preferences:** **Svaram Cloud Service** connectivity check, inline Output Modes customization, live WPM and INR/USD Usage estimator, Shortcut (`Right Option`, `Left Option`, or `Fn / Globe`), and Transcript History (`30 Days`, `7 Days`, `24 Hours`, or `1 Hour`).
+5. **How It Works:** Built-in quick guide covering shortcuts, modes, and privacy guarantees.
 
 ---
 
-## Building from Source
+## Repository Layout
 
-### Prerequisites
-- **macOS:** Xcode Command Line Tools (`xcode-select --install`), Swift 6, macOS 14+ Sonoma or Sequoia, Node.js 18+ (for token checks & E2E scripts).
+Each platform lives in a **self-contained directory** so engineers or coding agents can build, test, and package any OS independently from inside its folder:
 
-### macOS Build & Test
+| Directory | Purpose | Details |
+| :--- | :--- | :--- |
+| [`macos/`](macos/README.md) | **Active native macOS app** (SwiftUI 6 + AppKit, SwiftPM, Modular `App` / `Frontend` / `Backend` targets) | Build, test & UI validation from `cd macos` |
+| [`design-system/`](design-system/README.md) | **Visual showcase & copy source of truth** (`tokens.json`, 31 SVG icons, fonts, brand mark, sync script) | Colors, typography, icon specs & OS copy guide |
+| [`windows/`](windows/README.md) | **Planned Windows client** (deferred until macOS stabilizes) | Blueprint for future self-contained WinUI/WPF build |
+| [`android/`](android/README.md) | **Planned Android client** (deferred until macOS stabilizes) | Blueprint for future self-contained Kotlin/Compose build |
+
+---
+
+## Building from Source (macOS)
+
+- **Prerequisites:** Xcode Command Line Tools (`xcode-select --install`), Swift 6, macOS 14+ Sonoma or Sequoia, Node.js 18+.
+
 ```bash
 git clone https://github.com/DeepakGanapathi97/svaram.git
-cd svaram
-node scripts/design/build.mjs --check
-swift run SvaramUnitTests
-chmod +x build_app.sh
+cd svaram/macos
+swift test
 ./build_app.sh
 ```
-(`./build_app.sh` builds, signs, installs, and launches `/Applications/Svaram.app`.)
 
-For Android builds (`Android/`, JDK 17 + Android SDK 35) and detailed architecture/testing SOPs, see [`docs/`](docs/).
+(`./build_app.sh` compiles Release, signs with entitlements, swaps `/Applications/Svaram.app` cleanly, and launches it.)
 
 ---
 
@@ -183,13 +160,13 @@ No. Svaram is strictly a <strong>voice-to-text and prompt formatting tool</stron
 <details>
 <summary><strong>Where is my data stored?</strong></summary>
 <br />
-Your settings, personal dictionary, and recording history stay on your own device—never in a Svaram database. Spoken audio is sent over HTTPS TLS either through Svaram's stateless Vercel Serverless Edge Proxy (zero retention) or directly to Google's official Gemini API when using a personal BYOK key. With <strong>History Auto-Cleanup</strong>, macOS can automatically erase history after 30 days, 7 days, 24 hours, or 1 hour.
+Your settings, personal vocabulary dictionary, and recording history stay on your own device—never in a Svaram database. Audio is processed over HTTPS TLS with zero server retention. With <strong>Transcript History</strong>, macOS can automatically erase saved transcripts after 30 days, 7 days, 24 hours, or 1 hour.
 </details>
 
 <details>
 <summary><strong>What if I only want Svaram to copy to my clipboard instead of auto-pasting?</strong></summary>
 <br />
-You can toggle <strong>Auto-Paste</strong> off anytime in <strong>Settings</strong>. Your finished text is placed on your clipboard and shown at the top of the <strong>Record</strong> and <strong>History</strong> tabs.
+You can toggle <strong>Auto-Paste</strong> off anytime in <strong>Preferences</strong>. Your finished text is placed on your clipboard and shown at the top of the <strong>Studio</strong> and <strong>Transcripts</strong> views.
 </details>
 
 ---

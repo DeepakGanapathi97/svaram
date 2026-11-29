@@ -1,46 +1,20 @@
 # macOS / Swift Package Manager / Xcode
 .build/
 .swiftpm/
-/*.app/
+*.app/
 DerivedData/
 *.xcodeproj/
 *.xcworkspace/
 .DS_Store
-
-# Windows / .NET / Visual Studio
-[Bb]in/
-[Oo]bj/
-windows/dist/
-.vs/
-*.user
-*.suo
-
-# Android / Gradle
-.gradle/
-**/build/
-local.properties
-*.apk
-*.aab
 
 # Local secrets & user environment
 .env
 .env.*
 *.iconset/
 
-# Build artifacts & media
+# Build artifacts & installers
 dist/
-renders/
-videos/
+macos/dmg_staging/
 
-# Temporary web & backend scratch
-web/svaram/.next/
-web/svaram/node_modules/
-supabase/.temp/
-node_modules/
-.vercel/
-.next/
-*.tsbuildinfo
-
-
-.vercel
-.env*
+# Local AI/hook caches
+.impeccable/

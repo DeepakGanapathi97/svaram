@@ -1,0 +1,49 @@
+import Foundation
+
+/// Canonical `UserDefaults` keys (`svaram.*`) and one-time migration from legacy `svara.*` keys.
+public enum PreferencesKeys {
+    public static let selectedModelId = "svaram.selectedModelId"
+    public static let selectedMode = "svaram.selectedMode"
+    public static let promptStructurePreset = "svaram.promptStructurePreset"
+    public static let selectedHotkey = "svaram.selectedHotkey"
+    public static let autoPaste = "svaram.autoPaste"
+    public static let restoreClipboard = "svaram.restoreClipboard"
+    public static let showFloatingPill = "svaram.showFloatingPill"
+    public static let showDailyStatistics = "svaram.showDailyStatistics"
+    public static let historyRetention = "svaram.historyRetention"
+    public static let customPrompts = "svaram.customPrompts"
+    public static let selectedModePresets = "svaram.selectedModePresets"
+    public static let dictionaryTerms = "svaram.dictionaryTerms"
+    public static let selectedCurrency = "svaram.selectedCurrency"
+    public static let usdToInrRate = "svaram.usdToInrRate"
+    public static let lastExchangeRateFetchTime = "svaram.lastExchangeRateFetchTime"
+    public static let hasSeededStarterHistory = "svaram.hasSeededStarterHistory"
+
+    private static let legacyMigrations: [(legacy: String, canonical: String)] = [
+        ("svara.selectedModelId", selectedModelId),
+        ("svara.selectedMode", selectedMode),
+        ("svara.promptStructurePreset", promptStructurePreset),
+        ("svara.selectedHotkey", selectedHotkey),
+        ("svara.autoPaste", autoPaste),
+        ("svara.restoreClipboard", restoreClipboard),
+        ("svara.showFloatingPill", showFloatingPill),
+        ("svara.showDailyStatistics", showDailyStatistics),
+        ("svara.historyRetention", historyRetention),
+        ("svara.customPrompts", customPrompts),
+        ("svara.selectedModePresets", selectedModePresets),
+        ("svara.dictionaryTerms", dictionaryTerms),
+        ("svara.selectedCurrency", selectedCurrency),
+        ("svara.usdToInrRate", usdToInrRate),
+        ("svara.lastExchangeRateFetchTime", lastExchangeRateFetchTime),
+        ("svara.hasSeededStarterHistory", hasSeededStarterHistory)
+    ]
+
+    public static func migrateLegacyKeysIfNeeded(in defaults: UserDefaults) {
+        for (legacy, canonical) in legacyMigrations {
+            if defaults.object(forKey: canonical) == nil, let legacyValue = defaults.object(forKey: legacy) {
+                defaults.set(legacyValue, forKey: canonical)
+            }
+            defaults.removeObject(forKey: legacy)
+        }
+    }
+}

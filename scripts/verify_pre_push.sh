@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
 # scripts/verify_pre_push.sh
-# Pre-push regression, functionality, Second Brain SLA, and latency/token parity gate.
+# Pre-push regression, design token parity, functionality, and latency/token parity gate.
 # Ensures every feature stays unbroken and response times/prompt sizes stay intact vs. previous version.
 
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MACOS_DIR="$ROOT_DIR/macos"
 cd "$ROOT_DIR"
 
-BRAIN_DIR="${SVARAM_SECOND_BRAIN_DIR:-/Users/deepakganapathi/Projects/Second Brain}"
-if [ -d "$BRAIN_DIR/Svaram" ]; then
-    BRAIN_DIR="$BRAIN_DIR/Svaram"
-fi
 SKIP_UI="${SKIP_UI:-0}"
 SKIP_BASELINE="${SKIP_BASELINE:-0}"
 KEEP_UI_SNAPSHOTS="${KEEP_UI_SNAPSHOTS:-0}"
@@ -46,21 +43,42 @@ log_step() {
     printf "================================================================================\n"
 }
 
+resolve_pkg_dir() {
+    local worktree_root="$1"
+    if [ -f "$worktree_root/macos/Package.swift" ]; then
+        echo "$worktree_root/macos"
+    else
+        echo "$worktree_root"
+    fi
+}
+
 compile_parity_runner() {
     local bin_dir="$1"
     local out_bin="$2"
+    local bench_src="$3"
     local -a objs=()
 
-    if [ -f "$bin_dir/SvaramCore.o" ]; then
-        objs=("$bin_dir/SvaramCore.o")
-    else
+    shopt -s nullglob
+    local obj_candidate
+    for obj_candidate in "$bin_dir"/Svaram*.o; do
+        [ "$(basename "$obj_candidate")" = "Svaram.o" ] && continue
+        objs+=("$obj_candidate")
+    done
+    shopt -u nullglob
+
+    if [ "${#objs[@]}" -eq 0 ]; then
         while IFS= read -r -d '' obj; do
+            case "$obj" in
+                */Svaram.build/*|*/SvaramTests*.build/*|*/SvaramUnitTests*.build/*)
+                    continue
+                    ;;
+            esac
             objs+=("$obj")
-        done < <(find "$bin_dir" -path '*/SvaramCore.build/*.o' -print0 2>/dev/null || true)
+        done < <(find "$bin_dir" -path '*/Svaram*.build/*.o' -print0 2>/dev/null || true)
     fi
 
     if [ "${#objs[@]}" -eq 0 ]; then
-        echo "❌ Could not locate compiled SvaramCore object files under: $bin_dir" >&2
+        echo "❌ Could not locate compiled Svaram module object files under: $bin_dir" >&2
         return 1
     fi
 
@@ -70,9 +88,9 @@ compile_parity_runner() {
     fi
 
     swiftc -O "${include_flags[@]}" "${objs[@]}" \
-        "$ROOT_DIR/scripts/parity_benchmark.swift" \
+        "$bench_src" \
         -framework AppKit -framework AVFoundation -framework AudioToolbox -framework Carbon \
-        -framework ApplicationServices -framework Security \
+        -framework ApplicationServices -framework Security -framework SwiftUI -framework CoreText \
         -o "$out_bin"
 }
 
@@ -83,7 +101,6 @@ resolve_compare_ref() {
     if [ -n "${COMPARE_REF:-}" ] && [ "$COMPARE_REF" != "$ZERO_OID" ]; then
         local resolved
         if resolved="$(git rev-parse --verify "${COMPARE_REF}^{commit}" 2>/dev/null)"; then
-            # If working tree is clean and remote SHA equals HEAD, compare against HEAD~1
             if git diff --quiet && git diff --cached --quiet && [ "$resolved" = "$head_sha" ]; then
                 git rev-parse --verify HEAD~1 2>/dev/null || true
                 return 0
@@ -117,50 +134,19 @@ resolve_compare_ref() {
 BASELINE_SHA="$(resolve_compare_ref)"
 
 # ------------------------------------------------------------------------------
-# Step 1: Query Second Brain Baseline Context & Change Awareness
+# Step 1: Design System Token & Icon Parity Check
 # ------------------------------------------------------------------------------
-log_step "Step 1/6: Second Brain Baseline Retrieval & Change Context"
-if [ -d "$BRAIN_DIR" ]; then
-    echo "✓ Second Brain Vault: $BRAIN_DIR"
-    for note in \
-        "index.md" \
-        "wiki/syntheses/Svaram - Operations and Release Runbook.md" \
-        "wiki/concepts/Svaram - AI Pipeline and Prompts.md" \
-        "wiki/entities/Svaram - Security, Privacy and Issues Register.md"; do
-        if [ -f "$BRAIN_DIR/$note" ]; then
-            local_updated="$(grep -m1 '^updated:' "$BRAIN_DIR/$note" 2>/dev/null || echo 'updated: (index/log)')"
-            echo "  • $note [$local_updated]"
-        else
-            echo "  ⚠ Missing expected Second Brain note: $note"
-        fi
-    done
-
-    RUNBOOK="$BRAIN_DIR/wiki/syntheses/Svaram - Operations and Release Runbook.md"
-    if [ -f "$RUNBOOK" ]; then
-        echo "  Tracked SLAs (SOP/Runbook): Direct < 1200ms (fail > 1600ms) | Smart Contextual < 2500ms (fail > 3500ms) | Structured Prompt < 3000ms (fail > 4500ms)"
-    fi
-
-    if [ -n "$BASELINE_SHA" ]; then
-        CHANGED_CORE="$(git diff --name-only "$BASELINE_SHA" -- macos/Sources macos/Tests tests 2>/dev/null || true)"
-        if [ -n "$CHANGED_CORE" ]; then
-            TODAY="$(date +%Y-%m-%d)"
-            if ! grep -q "^## \[$TODAY\]" "$BRAIN_DIR/log.md" 2>/dev/null; then
-                echo "  ℹ Reminder: Core Swift/test files changed since ${BASELINE_SHA:0:7}; verify canonical Second Brain pages + log.md reflect any architecture/test updates."
-            fi
-        fi
-    fi
-else
-    echo "⚠ Second Brain directory not found at '$BRAIN_DIR' (override with SVARAM_SECOND_BRAIN_DIR if relocated)."
-fi
+log_step "Step 1/6: Design System Token & Vector Icon Verification"
+node "$ROOT_DIR/design-system/scripts/sync-tokens.mjs" --check
 
 # ------------------------------------------------------------------------------
 # Step 2: Isolated Native macOS Core Unit & Stress Suites
 # ------------------------------------------------------------------------------
-log_step "Step 2/6: Native macOS Unit & Stress Suites (swift run SvaramUnitTests)"
+log_step "Step 2/6: Native macOS Unit & Stress Suites (cd macos && swift test)"
 UNIT_LOG="$TMP_DIR/unit_tests.log"
-swift run SvaramUnitTests 2>&1 | tee "$UNIT_LOG"
-if ! grep -q "Unit & Real-Module Stress Test Suites Passed Successfully" "$UNIT_LOG"; then
-    echo "❌ Expected unit test pass summary banner missing!" >&2
+(cd "$MACOS_DIR" && swift test) 2>&1 | tee "$UNIT_LOG"
+if ! grep -Eq "Test run with [0-9]+ tests? in [0-9]+ suites? passed" "$UNIT_LOG"; then
+    echo "❌ Expected Swift Testing pass summary banner missing!" >&2
     exit 1
 fi
 
@@ -168,29 +154,35 @@ fi
 # Step 3: Node E2E Context & Polishing Verification
 # ------------------------------------------------------------------------------
 log_step "Step 3/6: E2E Sequence & Smart Polishing Specs"
-node tests/e2e-sequence-tests.spec.js
-node tests/e2e-smart-polishing.spec.js
+node "$MACOS_DIR/Tests/E2E/e2e-sequence-tests.spec.js"
+node "$MACOS_DIR/Tests/E2E/e2e-smart-polishing.spec.js"
 
 # ------------------------------------------------------------------------------
-# Step 4: Competitor Scrubbing & Cleanliness Gate
+# Step 4: Competitor & Workspace Hygiene Scrubbing Gate
 # ------------------------------------------------------------------------------
-log_step "Step 4/6: Competitor Scrubbing Gate"
+log_step "Step 4/6: Competitor & Workspace Hygiene Gate"
 COMP_PAT="wis""pr|whis""per flow|elo""quent"
-if git grep -iE "$COMP_PAT" -- macos/Sources tests scripts; then
-    echo "❌ Competitor string found in macos/Sources, tests, or scripts!" >&2
+if git grep -iE "$COMP_PAT" -- macos/Sources macos/Tests/E2E macos/Scripts design-system scripts; then
+    echo "❌ Competitor string found in macos/, design-system/, or scripts/!" >&2
     exit 1
 fi
-echo "✓ Cleanliness check passed (0 competitor matches)."
+# AGENTS.md is exempt: its section 5 names the knowledge vault so agents sync documents into it.
+VAULT_PAT="Sec""ond Brain|obsid""ian vault|\.obsid""ian/|docs/01-"
+if git grep -iE "$VAULT_PAT" -- README.md design-system macos/README.md windows android ':!scripts/verify_pre_push.sh'; then
+    echo "❌ External vault or retired docs reference found in repository documentation/scripts!" >&2
+    exit 1
+fi
+echo "✓ Cleanliness check passed (0 competitor hits, 0 vault/retired-doc leaks)."
 
 # ------------------------------------------------------------------------------
 # Step 5: Ephemeral UI Snapshot Validation (--validate-ui)
 # ------------------------------------------------------------------------------
-log_step "Step 5/6: UI Render Validation (swift run Svaram --validate-ui)"
+log_step "Step 5/6: UI Render Validation (cd macos && swift run Svaram --validate-ui)"
 if [ "$SKIP_UI" = "1" ]; then
     echo "↷ Skipped UI render validation (SKIP_UI=1)."
 else
     DIRTY_UI_BEFORE="$(git status --porcelain -- macos/ui | awk '{print $2}' || true)"
-    for png_file in "$ROOT_DIR"/macos/ui/*.png; do
+    for png_file in "$MACOS_DIR"/ui/*.png; do
         [ -e "$png_file" ] || continue
         rel="macos/ui/$(basename "$png_file")"
         if ! printf '%s\n' "$DIRTY_UI_BEFORE" | grep -qx "$rel"; then
@@ -198,7 +190,7 @@ else
         fi
     done
 
-    swift run Svaram --validate-ui
+    (cd "$MACOS_DIR" && swift run Svaram --validate-ui)
 
     EXPECTED_PNGS=(
         "01_record_tab.png" "02_history_tab.png" "03_dictionaries_tab.png"
@@ -209,7 +201,7 @@ else
         "11_floating_pill_processing.png" "12_floating_pill_completed.png"
     )
     for png in "${EXPECTED_PNGS[@]}"; do
-        png_path="$ROOT_DIR/macos/ui/$png"
+        png_path="$MACOS_DIR/ui/$png"
         if [ ! -s "$png_path" ]; then
             echo "❌ Missing or empty UI snapshot: macos/ui/$png" >&2
             exit 1
@@ -228,8 +220,8 @@ fi
 # Step 6: Release Build + Baseline vs. Current Latency & Token Parity Gate
 # ------------------------------------------------------------------------------
 log_step "Step 6/6: Release Build & Baseline Parity Gate (Compare vs ${BASELINE_SHA:0:7})"
-swift build -c release
-CUR_BIN="$(swift build -c release --show-bin-path)"
+(cd "$MACOS_DIR" && swift build -c release)
+CUR_BIN="$(cd "$MACOS_DIR" && swift build -c release --show-bin-path)"
 if [ ! -x "$CUR_BIN/Svaram" ]; then
     echo "❌ Missing Release executable at $CUR_BIN/Svaram" >&2
     exit 1
@@ -237,7 +229,8 @@ fi
 CUR_SIZE="$(du -h "$CUR_BIN/Svaram" | awk '{print $1}')"
 echo "✓ Current Release binary built ($CUR_SIZE at $CUR_BIN/Svaram)"
 
-compile_parity_runner "$CUR_BIN" "$TMP_DIR/cur_bench"
+PARITY_BENCH="$MACOS_DIR/Scripts/parity_benchmark.swift"
+compile_parity_runner "$CUR_BIN" "$TMP_DIR/cur_bench" "$PARITY_BENCH"
 "$TMP_DIR/cur_bench" --json > "$TMP_DIR/cur_parity.json" 2>"$TMP_DIR/cur_bench.err"
 
 if [ "$SKIP_BASELINE" = "1" ] || [ -z "$BASELINE_SHA" ]; then
@@ -255,12 +248,21 @@ else
     PREV_WORKTREE="$(mktemp -d /tmp/svaram_baseline.XXXXXX)"
     rmdir "$PREV_WORKTREE"
     git worktree add --detach "$PREV_WORKTREE" "$BASELINE_SHA" >/dev/null
-    echo "▶ Building Release baseline $BASELINE_SHA in isolated worktree..."
-    (cd "$PREV_WORKTREE" && swift build -c release)
-    PREV_BIN="$(cd "$PREV_WORKTREE" && swift build -c release --show-bin-path)"
+    PREV_PKG_DIR="$(resolve_pkg_dir "$PREV_WORKTREE")"
+    PREV_BENCH_SRC="$PREV_WORKTREE/macos/Scripts/parity_benchmark.swift"
+    if [ ! -f "$PREV_BENCH_SRC" ]; then
+        PREV_BENCH_SRC="$PREV_WORKTREE/scripts/parity_benchmark.swift"
+    fi
+    if [ ! -f "$PREV_BENCH_SRC" ]; then
+        PREV_BENCH_SRC="$PARITY_BENCH"
+    fi
 
-    if ! compile_parity_runner "$PREV_BIN" "$TMP_DIR/prev_bench"; then
-        echo "❌ Failed compiling scripts/parity_benchmark.swift against baseline $BASELINE_SHA" >&2
+    echo "▶ Building Release baseline $BASELINE_SHA in isolated worktree ($PREV_PKG_DIR)..."
+    (cd "$PREV_PKG_DIR" && swift build -c release)
+    PREV_BIN="$(cd "$PREV_PKG_DIR" && swift build -c release --show-bin-path)"
+
+    if ! compile_parity_runner "$PREV_BIN" "$TMP_DIR/prev_bench" "$PREV_BENCH_SRC"; then
+        echo "❌ Failed compiling parity_benchmark.swift against baseline $BASELINE_SHA" >&2
         exit 1
     fi
     "$TMP_DIR/prev_bench" --json > "$TMP_DIR/prev_parity.json" 2>"$TMP_DIR/prev_bench.err"
@@ -336,10 +338,10 @@ fi
 if [ -n "${GEMINI_API_KEY:-}" ] || [ "$LIVE_BENCH" = "1" ]; then
     log_step "Bonus: Live Gemini 3.5 Flash-Lite API SLA Verification"
     if [ ! -f /tmp/speech_10s.wav ]; then
-        bash "$ROOT_DIR/scripts/generate_test_audio.sh"
+        bash "$MACOS_DIR/Scripts/generate_test_audio.sh"
     fi
     LIVE_LOG="$TMP_DIR/live_bench.log"
-    swift "$ROOT_DIR/scripts/run_latency_benchmark.swift" 2>&1 | tee "$LIVE_LOG"
+    swift "$MACOS_DIR/Scripts/run_latency_benchmark.swift" 2>&1 | tee "$LIVE_LOG"
     python3 - <<'PY' "$LIVE_LOG"
 import re, sys
 

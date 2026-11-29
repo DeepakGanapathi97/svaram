@@ -2,74 +2,73 @@
 
 These rules apply across the `/Users/deepakganapathi/Projects/svaram` repository.
 
-## 0. Second Brain Context-First Rule
+## 0. Self-Contained Multi-Platform Architecture Rule
 
-Before making any code or architecture changes on any project, always check and search the Second Brain (`C:\Users\ganap\Documents\second-brain` on Windows, `~/Projects/Second Brain` on macOS) for relevant files, design systems, system architecture, and product requirements. Read the relevant documents thoroughly to gain complete context before making any modifications.
+Apply the `self-contained-app-monorepo` skill (`/Users/deepakganapathi/.gemini/config/skills/self-contained-app-monorepo/SKILL.md`) for all structural, feature-organization, and design-system work:
+
+1. **Strict Self-Containment per Platform:**
+   - `macos/` is the active, 100% self-contained macOS Swift Package & Application workspace (`macos/Package.swift`, `macos/build_app.sh`, `macos/Packaging/`, `macos/Sources/Svaram/`, `macos/Tests/`, `macos/Scripts/`, `macos/ui/`). Entering `cd macos` must build, test, validate UI, and package `/Applications/Svaram.app` without referencing sibling or parent directories.
+   - `windows/` and `android/` remain clean stub folders containing only their `README.md` blueprints until their respective implementations begin.
+2. **Feature + Frontend/Backend Layer Segregation (Compiler-Enforced via SwiftPM Targets):**
+   - Keep `macos/Sources/Svaram/` strictly separated into separate SwiftPM library targets (`SvaramModels`, `SvaramStores`, `SvaramAudio`, `SvaramAI`, `SvaramSystem`, `SvaramState`, `SvaramDesign`, `SvaramComponents`, `SvaramFeatures`, `SvaramResources`, re-exported as `SvaramCore` from `App/`).
+   - Never add direct networking, `UserDefaults`, Keychain, or Accessibility calls inside `Frontend/` views; route all state transitions through `Backend/State/` and `Backend/Stores/`.
+   - Keep diagnostic/benchmark runners (`long_speech_validator.swift`, `parity_benchmark.swift`) in `macos/Scripts/`, never in `Backend/` production targets.
+3. **Standalone Design System Showcase:**
+   - `design-system/` (`tokens.json`, `icons/`, `brand/`, `fonts/`, `scripts/sync-tokens.mjs`, `README.md`) is the visual reference and copy/sync source of truth. Native platform targets never compile directly against `design-system/` at runtime; they hold local copies under `<platform>/Frontend/Design/` and `<platform>/Resources/`.
 
 ## 1. Clean Latest-Build-Only Rule (macOS)
 
-Every time the latest macOS application is built locally (`./build_app.sh` or manual packaging), silently clear previous builds so older binaries and installers do not accumulate on the machine:
+After every code change that affects the macOS app, run `cd macos && ./build_app.sh` before reporting the work as done, so the user can validate it in the installed `/Applications/Svaram.app`. Passing `swift build`, `swift test`, or `--validate-ui` alone does not count as done.
+
+Every time the latest macOS application is built locally (`cd macos && ./build_app.sh`), silently clear previous builds so older binaries and installers do not accumulate on the machine:
 
 1. **Terminate Old Running Processes:** Silently quit or stop any running `Svaram` (or legacy `Svara`) process before swapping `/Applications/Svaram.app`.
-2. **Clear Old Local Bundles & Installer Clutter:** Silently unregister via LaunchServices (`lsregister -u`) and delete duplicate/older app bundles and staging artifacts (`./Svaram*.app`, `./Svara*.app`, `./dmg_staging`, `/Applications/Svara*.app`, `/Applications/Svaram-*.app`, `~/Applications/Svaram*.app`, `~/Applications/Svara*.app`, and local `./dist/*.dmg` / `./dist/*.zip` / `./dist/SHA256SUMS.txt` unless `KEEP_DIST=1` is explicitly passed for a release upload).
+2. **Clear Old Local Bundles & Installer Clutter:** Silently unregister via LaunchServices (`lsregister -u`) and delete duplicate/older app bundles and staging artifacts (`./Svaram*.app`, `./Svara*.app`, `../Svaram*.app`, `./dmg_staging`, `/Applications/Svara*.app`, `/Applications/Svaram-*.app`, `~/Applications/Svaram*.app`, `~/Applications/Svara*.app`, and local `./dist/*.dmg` / `./dist/*.zip` / `./dist/SHA256SUMS.txt` unless `KEEP_DIST=1` is explicitly passed for a release upload).
 3. **Single Canonical App Running:** Install and codesign one canonical bundle at `/Applications/Svaram.app` (using `-r='designated => identifier "com.deepakganapathi.svaram"'`), then launch `/Applications/Svaram.app` so the latest validated build is actively running on the MacBook (skip launch only in headless/CI runs via `NO_LAUNCH=1`).
-4. **Version Rollback via Git:** Git history is the version archive. Only keep or rebuild an older version if the user explicitly asks to revert or check out a specific commit/file change and rebuild that version cleanly (clearing the prior local bundle when doing so).
+4. **Version Rollback via Git:** Git history is the version archive. Never delete repository git branches. Only rebuild an older version if explicitly requested.
 5. **Preserve User Data:** Never delete `~/Library/Preferences/com.deepakganapathi.svaram.plist`, `~/Library/Application Support/Svaram/`, or macOS Keychain credentials during build cleanup.
 
 ## 2. Platform & Testing Safety Rules
 
-1. Focus validation and builds on **macOS** (Windows client and workflow removed via `TCK-909`; Android remains paused in `Android/` unless explicitly requested).
-2. Keep automated tests (`swift run SvaramUnitTests`, `swift run Svaram --validate-ui`, Node E2E specs) completely isolated using injected `UserDefaults`, temporary storage directories, `enableSystemMonitors: false`, `useKeychain: false`, and mock `URLSession` handlers so live user settings, history, and Keychain items are never modified.
+1. Focus active implementation and builds on **macOS** (`macos/`) using the stateless cloud backend (`https://svaram-admin-console.vercel.app/api/v1/gemini`) or optional local Keychain override.
+2. Keep automated tests (`cd macos && swift test`, `cd macos && swift run Svaram --validate-ui`, `node macos/Tests/E2E/e2e-*.spec.js`) completely isolated using injected `UserDefaults`, temporary storage directories, `enableSystemMonitors: false`, `useKeychain: false`, and mock `URLSession` handlers so live user settings, history, and Keychain items are never modified.
 3. Keep `macos/ui/*.png` snapshots clean in git after inspecting `--validate-ui` output unless intentionally updating visual baselines.
 
-## 3. Pre-Push Functionality, Latency Parity & Second Brain Rule
+## 3. Pre-Push Functionality & Latency Parity Gate
 
 Before every `git push` on Svaram:
 
-1. **Query Second Brain First:** Check `/Users/deepakganapathi/Projects/Second Brain` (`index.md`, `Svaram - Operations and Release Runbook.md`, `Svaram - AI Pipeline and Prompts.md`, `Svaram - Security, Privacy and Issues Register.md`) to confirm active latency SLAs, prompt contracts, and open regressions before editing or validating.
-2. **Enforce Full Parity Gate (`./scripts/verify_pre_push.sh` / `.git/hooks/pre-push`):** Every push must pass:
-   - `swift run SvaramUnitTests` (`100%` passing, isolated state),
-   - `node tests/e2e-sequence-tests.spec.js && node tests/e2e-smart-polishing.spec.js`,
-   - Competitor scrubbing grep,
-   - `swift run Svaram --validate-ui` (with clean unmodified `macos/ui/*.png` restored afterwards), and
-   - **Baseline Comparison (`scripts/parity_benchmark.swift`)** comparing Release prompt prefill sizes and per-feature pipeline latencies against the previous version (`origin/main` / `HEAD~1`) to guarantee zero broken functionality and zero unapproved latency/token regressions.
-3. **Sync Second Brain:** Update the canonical Second Brain notes in place (applying `introvert`, `humanizer`, and `obsidian-markdown` formatting) plus `log.md` whenever features, prompt routing, test suites, or release builds change.
+1. **Enforce Full Parity Gate (`./scripts/verify_pre_push.sh` / `.git/hooks/pre-push`):** Every push must pass:
+   - `node design-system/scripts/sync-tokens.mjs --check`,
+   - `(cd macos && swift test)` (`100%` passing, isolated state),
+   - `node macos/Tests/E2E/e2e-sequence-tests.spec.js && node macos/Tests/E2E/e2e-smart-polishing.spec.js`,
+   - Competitor & hygiene scrubbing grep across `macos/`, `design-system/`, and `scripts/`,
+   - `(cd macos && swift run Svaram --validate-ui)` (with clean unmodified `macos/ui/*.png` restored afterwards), and
+   - **Baseline Comparison (`macos/Scripts/parity_benchmark.swift`)** comparing Release prompt prefill sizes and per-feature pipeline latencies against the previous commit (`origin/main` / `HEAD~1`) to guarantee zero broken functionality and zero unapproved latency/token regressions.
 
-## 4. ECC Rule Set & Continuous Feature Detection Tracking (Antigravity Agent Rules)
+## 4. Engineering Standards, Feature Workflow & Scoped Documentation
 
-The Antigravity agent operating in this repository must strictly adhere to the Enterprise Custom Commands (ECC) rule set and execute continuous feature detection tracking:
-
-1. **Continuous Feature Intake & Detection:**
-   - When a user prompt, conversation trajectory, or code inspection introduces a new capability, UI modification, or architectural alteration, the agent must immediately detect and classify the feature.
-   - **Right-Sizing Classification (ECC Size Classifier):**
-     - `trivial`: 1 file, a few lines, no new contract.
-     - `small`: 1 file / 1 function, clear once code is read.
-     - `standard`: 2–5 files, new internal module, architectural choice.
-     - `large`: Cross-cutting, new external contract, multi-platform, or specification doc.
-   - **Immediate Ticket Logging:**
-     - The agent must log every newly detected feature into [docs/09-feature-ticket-list.md](file:///Users/deepakganapathi/Projects/svaram/docs/09-feature-ticket-list.md) under the appropriate Epic with its Size Tier, target platforms, and acceptance criteria.
-     - The agent must record the detection event in the Second Brain log (`/Users/deepakganapathi/Projects/Second Brain/Svaram/log.md`).
-
-2. **Mandatory Step 0: Research & Reuse First:**
-   - Before implementing any detected feature, execute `gh search repos` and `gh search code` to inspect existing patterns.
-   - Lock into existing frameworks defined in [docs/02-technical-requirements.md](file:///Users/deepakganapathi/Projects/svaram/docs/02-technical-requirements.md) (SwiftUI 6, Next.js 14 Edge Proxy on Vercel, Jetpack Compose [paused], single-pass `gemini-3.5-flash-lite`). Zero unauthorized frameworks or package bloat.
-
+1. **Right-Sizing Classification:**
+   - `trivial`: 1 file, a few lines, no new contract.
+   - `small`: 1 file / 1 function, clear once code is read.
+   - `standard`: 2–5 files, new internal module, architectural choice.
+   - `large`: Cross-cutting, new external contract, multi-platform impact.
+2. **Research & Reuse First:**
+   - Check existing patterns before introducing abstractions and preserve Svaram's zero-dependency native stack (`SwiftUI 6` + `AppKit`, single-pass `gemini-3.5-flash-lite`).
 3. **Gated Execution Pipeline:**
-   - **Gate 1 (Plan Approval):** Deliver the implementation task list and architectural impact before writing production code.
-   - **TDD Implementation:** Drive implementation through write-tests-first (RED -> GREEN -> REFACTOR) maintaining `>= 80%` test coverage.
-   - **Automated Review:** Run code review and security review before any commit.
-   - **Gate 2 (Commit Confirmation):** Present diff summary and conventional commit message (`feat:`, `fix:`, `refactor:`) before committing.
+   - **Gate 1 (Plan Approval):** Deliver concise architectural impact & task scope before non-trivial production code changes.
+   - **TDD Implementation:** Drive fixes and features test-first (`RED -> GREEN -> REFACTOR`) preserving isolation and >= 80% coverage on new paths.
+   - **Automated Review:** Verify code quality, security (no secrets, injection guards, AX privacy), and token parity before committing.
+   - **Gate 2 (Commit Confirmation):** Present diff summary and conventional commit message (`feat:`, `fix:`, `refactor:`) before running `git commit`.
+4. **Scoped README Synchronization:**
+   - Keep each folder's `README.md` (`README.md`, `design-system/README.md`, `macos/README.md`, `windows/README.md`, `android/README.md`) aligned whenever build commands, folder boundaries, design tokens/icons, or active features change. Keep internal brainstorming or external planning files out of this repository.
 
-4. **10-Document Synchronization Invariant:**
-   - Whenever a feature is designed, modified, or implemented, the agent must synchronize the 10 canonical documents in `docs/`:
-     - `docs/01-product-requirements.md` (PRD)
-     - `docs/02-technical-requirements.md` (Technical Requirements)
-     - `docs/03-app-flow.md` (App Flow)
-     - `docs/04-ui-ux-design-brief.md` (UI/UX Design Brief)
-     - `docs/05-backend-schema.md` (Backend Schema)
-     - `docs/06-api-integration.md` (API Integration)
-     - `docs/07-security-and-access.md` (Security & Access)
-     - `docs/08-ai-guardrails.md` (AI Guardrails)
-     - `docs/09-feature-ticket-list.md` (Feature Ticket List)
-     - `docs/10-deployment-testing-runbook.md` (Deployment & Testing Runbook)
+## 5. Obsidian Vault Documentation Sync
 
+The canonical specifications, architecture, design system, audits, and runbooks for Svaram live in the Obsidian vault at `/Users/deepakganapathi/Projects/Second Brain/Svaram/`, never in this repository.
+
+1. **Read First:** Before planning any Svaram task, read the vault's `index.md` and the notes relevant to the task, and follow the vault's own `AGENTS.md` (frontmatter schema, writing rules, "No Replicas" update-in-place policy).
+2. **Sync Every Found or Updated Document:** Any document an agent creates, finds, or updates while working on Svaram (assessments, audits, specs, plans, design decisions, release notes, research) must be written into or synchronized with the vault under `wiki/concepts/`, `wiki/entities/`, `wiki/sources/`, or `wiki/syntheses/`. Update the owning canonical note in place instead of creating a parallel copy.
+3. **Keep Code Changes and Vault Notes Aligned:** When a code change alters tokens, UI, architecture, pipeline behavior, or build steps, update the matching vault note in the same task so the vault never describes stale values.
+4. **Record Every Write:** Add new notes to the vault `index.md` and append a `## [YYYY-MM-DD] capture | <Topic>` entry to the vault `log.md`.
+5. **Repository Boundary:** Do not copy vault notes into this repository. Only this `AGENTS.md` names the vault; `README.md` files, `design-system/`, and `macos/` stay free of vault references (enforced by `scripts/verify_pre_push.sh` step 4).
