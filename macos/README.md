@@ -58,7 +58,7 @@ macos/
 │       │       ├── Transcripts/  # Searchable history timeline, original compare, on-spot rewrites
 │       │       ├── Vocabulary/   # Custom phonetic dictionary manager
 │       │       ├── Preferences/  # Split card views (`PreferencesTabView`, `CloudServiceCardView`, `PromptModesCardView`, `UsageEstimatorCardView`, `ShortcutIntegrationCardView`, `HistoryRetentionCardView`)
-│       │       └── Guide/        # In-app Quick Guide (`HowItWorksTabView`)
+│       │       └── Guide/        # First-launch Setup (`SetupTabView`)
 │       └── Resources/
 │           ├── SvaramResources.swift # Typed `Bundle.module` accessor for fonts/resources
 │           └── Fonts/                # Local bundled copy of Inter (Inter-Variable.ttf)

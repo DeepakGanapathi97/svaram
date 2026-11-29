@@ -111,13 +111,13 @@ Svaram provides **8 modes** out of the box:
 
 ## Inside the App
 
-Svaram features a calm **Warm Stone Light + Obsidian** workspace organized into five sections:
+Svaram is a calm workspace that follows your Mac's light or dark appearance, organized into four sections plus Setup:
 
-1. **Studio:** Active shortcut indicator, Warm Obsidian Acoustic Capture deck with live waveform levels, Quick Format cleanup bar, 8-mode Output Modes grid with inline presets, and **Latest Output** with original speech comparison.
-2. **Transcripts:** Searchable timeline of past dictations with one-click Copy, original speech comparison, Enhance, Delete, and on-spot switching across all 8 output styles.
-3. **Vocabulary:** Add personal names, project terms, and phonetic spellings so Svaram gets specialized vocabulary right every turn.
-4. **Preferences:** **Svaram Cloud Service** connectivity check, inline Output Modes customization, live WPM and INR/USD Usage estimator, Shortcut (`Right Option`, `Left Option`, or `Fn / Globe`), and Transcript History (`30 Days`, `7 Days`, `24 Hours`, or `1 Hour`).
-5. **How It Works:** Built-in quick guide covering shortcuts, modes, and privacy guarantees.
+1. **Studio:** A writing surface. Pick a mode (Smart, Direct, Polish, Prompt, or More), click **Dictate** or press your shortcut while Studio is open, and your words land at the cursor in the draft. **Format** reformats a selection without speaking, then **Copy** it anywhere.
+2. **Transcripts:** Searchable timeline of past dictations with Copy, original speech, Enhance (speak more to extend a result), Delete, and **Rewrite as** any mode.
+3. **Vocabulary:** Add personal names, project terms, and phonetic spellings so Svaram gets specialized vocabulary right every time.
+4. **Preferences:** **Svaram Cloud Service** connectivity check, Output Modes and instructions, Appearance (System, Light, Dark), Usage (INR or USD), Shortcut (`Right Option`, `Left Option`, or `Fn / Globe`), and Transcript History (`30 Days`, `7 Days`, `24 Hours`, or `1 Hour`).
+5. **Setup:** Opens on first launch to allow the microphone and pasting, choose a shortcut, and try a first dictation. Reopen it from the help button or **Help > Svaram Setup**.
 
 ---
 

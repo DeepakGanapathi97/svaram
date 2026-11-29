@@ -304,6 +304,7 @@ extension AppState {
                     estimatedCostUSD: metrics.costUSD
                 )
                 self.lastFailedDictation = nil
+                if !self.hasDictatedOnce { self.hasDictatedOnce = true }
 
                 // Paste in the order dictations were spoken.
                 if let previousTask {

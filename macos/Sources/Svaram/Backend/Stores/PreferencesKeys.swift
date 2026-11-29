@@ -11,6 +11,8 @@ public enum PreferencesKeys {
     public static let showFloatingPill = "svaram.showFloatingPill"
     public static let showDailyStatistics = "svaram.showDailyStatistics"
     public static let appearance = "svaram.appearance"
+    public static let hasCompletedSetup = "svaram.hasCompletedSetup"
+    public static let hasDictatedOnce = "svaram.hasDictatedOnce"
     public static let historyRetention = "svaram.historyRetention"
     public static let customPrompts = "svaram.customPrompts"
     public static let selectedModePresets = "svaram.selectedModePresets"

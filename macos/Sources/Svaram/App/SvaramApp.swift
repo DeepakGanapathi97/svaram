@@ -60,10 +60,12 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
             self?.showHubWindow()
         }
 
+        state.prepareLaunchTab()
         showHubWindow()
 
+        // New users grant permissions from Setup; afterwards, remind only if pasting is still blocked.
         state.refreshAccessibilityTrustStatus()
-        if !state.isAccessibilityTrusted {
+        if state.hasCompletedSetup && !state.isAccessibilityTrusted {
             state.promptForAccessibilityPermission()
         }
     }
@@ -101,6 +103,13 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         windowMenuItem.submenu = windowMenu
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+
+        let helpMenuItem = NSMenuItem()
+        mainMenu.addItem(helpMenuItem)
+        let helpMenu = NSMenu(title: "Help")
+        helpMenuItem.submenu = helpMenu
+        helpMenu.addItem(withTitle: "Svaram Setup", action: #selector(openSetupAction), keyEquivalent: "")
+        NSApp.helpMenu = helpMenu
 
         NSApp.mainMenu = mainMenu
     }
@@ -268,6 +277,11 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
     }
 
     @objc private func openHubAction() {
+        showHubWindow()
+    }
+
+    @objc private func openSetupAction() {
+        AppState.shared.openSetup()
         showHubWindow()
     }
 

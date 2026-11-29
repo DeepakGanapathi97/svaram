@@ -65,13 +65,36 @@ public enum AppearancePreference: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+// MARK: - First-launch setup
+
+public enum SetupStepID: String, CaseIterable, Sendable {
+    case microphone
+    case accessibility
+    case shortcut
+    case tryIt
+}
+
+public struct SetupStep: Identifiable, Equatable, Sendable {
+    public let id: SetupStepID
+    public let title: String
+    public let detail: String
+    public let isComplete: Bool
+
+    public init(id: SetupStepID, title: String, detail: String, isComplete: Bool) {
+        self.id = id
+        self.title = title
+        self.detail = detail
+        self.isComplete = isComplete
+    }
+}
+
 // MARK: - Top Bar & Navigation Tabs
 public enum HubTab: String, CaseIterable, Identifiable, Sendable {
     case studio = "Studio"
     case transcripts = "Transcripts"
     case vocabulary = "Vocabulary"
     case preferences = "Preferences"
-    case guide = "How It Works"
+    case guide = "Setup"
 
     public var id: String { rawValue }
 

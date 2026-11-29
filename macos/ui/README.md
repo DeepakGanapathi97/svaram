@@ -25,7 +25,7 @@ All `16` PNG renders (`01` to `15`, including `04b`; `13` to `15` in the dark th
 | **06** | `06_settings_style_presets_expanded.png` | **Preferences (Prompt mode)** | `Prompt` selected with its Style menu and the instructions editor expanded. |
 | **07** | `07_settings_prompt_editor_expanded.png` | **Preferences (Prompt Editor)** | Shows expanded `TextEditor`, `Expected output` shape, live char/word count, `Reset to Default`, and `Save Format`. |
 | **08** | `08_settings_shortcuts_and_diagnostics_expanded.png` | **Preferences (Shortcut and Permissions)** | Trigger Key dropdown, Mic/Accessibility status badges, `Preview Pill`, `Permissions` menu, and trailing-aligned integration switches. |
-| **09** | `09_how_it_works_tab.png` | **How It Works (`HowItWorksTabView`)** | Six Warm Stone guide cards with `SvaramIcon` vector badges and `Back to Studio` button. |
+| **09** | `09_setup_tab.png` | **Setup (`SetupTabView`)** | First-launch setup: microphone, pasting (Accessibility), shortcut, and a first dictation, each with live status, plus `Done` and `Skip for now`. |
 
 ---
 

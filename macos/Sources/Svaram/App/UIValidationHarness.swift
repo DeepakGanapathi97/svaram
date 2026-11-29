@@ -74,7 +74,7 @@ enum UIValidationHarness {
 
         state.isShortcutSettingsExpanded = false
         state.selectedTab = .guide
-        captureSnapshot(state: state, filename: "09_how_it_works_tab.png", height: 860)
+        captureSnapshot(state: state, filename: "09_setup_tab.png", height: 780)
 
         state.pillState = .listeningLocked
         capturePillSnapshot(state: state, filename: "10_floating_pill_listening.png")

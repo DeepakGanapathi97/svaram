@@ -196,6 +196,14 @@ public final class AppState: ObservableObject {
         selectedModelId = GeminiModelInfo.transcriptionModelId
     }
 
+    // MARK: - First-launch setup
+    @Published public internal(set) var hasCompletedSetup: Bool = false {
+        didSet { defaults.set(hasCompletedSetup, forKey: PreferencesKeys.hasCompletedSetup) }
+    }
+    @Published public internal(set) var hasDictatedOnce: Bool = false {
+        didSet { defaults.set(hasDictatedOnce, forKey: PreferencesKeys.hasDictatedOnce) }
+    }
+
     // MARK: - Studio writing surface
     /// Studio's document. Saved to disk shortly after each change and kept until the user clears it.
     @Published public var studioDraft: String = "" {
@@ -330,6 +338,8 @@ public final class AppState: ObservableObject {
             self.showDailyStatistics = defaults.bool(forKey: PreferencesKeys.showDailyStatistics)
         }
         self.appearance = defaults.string(forKey: PreferencesKeys.appearance).flatMap(AppearancePreference.init(rawValue:)) ?? .system
+        self.hasCompletedSetup = defaults.bool(forKey: PreferencesKeys.hasCompletedSetup)
+        self.hasDictatedOnce = defaults.bool(forKey: PreferencesKeys.hasDictatedOnce)
 
         if let retRaw = defaults.string(forKey: PreferencesKeys.historyRetention),
            let ret = HistoryRetentionOption(rawValue: retRaw) {

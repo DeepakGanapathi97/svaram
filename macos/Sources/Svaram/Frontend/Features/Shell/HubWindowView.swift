@@ -26,7 +26,7 @@ public struct HubWindowView: View {
                 case .preferences:
                     PreferencesTabView(appState: appState)
                 case .guide:
-                    HowItWorksTabView(appState: appState)
+                    SetupTabView(appState: appState)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

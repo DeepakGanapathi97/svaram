@@ -197,7 +197,7 @@ else
         "04_settings_compact_default.png" "04b_settings_direct_verbatim_mode.png"
         "05_settings_model_selector_expanded.png" "06_settings_style_presets_expanded.png"
         "07_settings_prompt_editor_expanded.png" "08_settings_shortcuts_and_diagnostics_expanded.png"
-        "09_how_it_works_tab.png" "10_floating_pill_listening.png"
+        "09_setup_tab.png" "10_floating_pill_listening.png"
         "11_floating_pill_processing.png" "12_floating_pill_completed.png"
         "13_studio_dark.png" "14_transcripts_dark.png" "15_preferences_dark.png"
     )

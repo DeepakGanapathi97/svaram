@@ -120,7 +120,7 @@ public struct TopCommandBarView: View {
                     )
             }
             .buttonStyle(.svaram)
-            .help("How Svaram works")
+            .help("Setup and help")
         }
     }
 }
