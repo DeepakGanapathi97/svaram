@@ -37,6 +37,12 @@ public final class AccessibilityBridge: ObservableObject {
     /// so automated runs never overwrite the user's clipboard.
     public let pasteboard: NSPasteboard
 
+    /// True when Svaram itself is the frontmost app. Context capture skips Svaram on purpose,
+    /// so this is the reliable way to know a dictation started inside the hub.
+    public var isOwnAppFrontmost: Bool {
+        NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+    }
+
     public init(observeSystemEvents: Bool = true) {
         self.pasteboard = observeSystemEvents
             ? .general

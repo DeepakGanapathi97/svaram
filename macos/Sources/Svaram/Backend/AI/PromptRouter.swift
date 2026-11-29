@@ -7,6 +7,7 @@ public enum PromptSurfaceRoute: String, Equatable, Sendable {
     case email = "email"
     case notesAndDocs = "notes_and_docs"
     case general = "general"
+    case studio = "studio"
 
     public static func from(appContext: ActiveAppContext) -> PromptSurfaceRoute {
         switch appContext.effectiveCategory {
@@ -18,6 +19,8 @@ public enum PromptSurfaceRoute: String, Equatable, Sendable {
             return .email
         case "Notes / Docs":
             return .notesAndDocs
+        case "Studio":
+            return .studio
         default:
             return .general
         }
@@ -312,7 +315,7 @@ public enum PromptRouter {
                 technique = .structuredNotes
             case .aiAndIDE:
                 technique = isSimpleOrConcise ? .conciseDirect : .focusedStructured
-            case .general:
+            case .general, .studio:
                 technique = isSimpleOrConcise ? .conciseDirect : .conversational
             }
 

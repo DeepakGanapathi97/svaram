@@ -23,7 +23,7 @@ public struct StudioTabView: View {
         self.audioService = appState.audioService
     }
 
-    static let readingColumnWidth: CGFloat = 760
+    static let readingColumnWidth: CGFloat = 720
 
     private var isStudioSession: Bool { appState.activeDictationTarget == .studio }
     private var isStudioRecording: Bool { audioService.isRecording && isStudioSession }
@@ -31,32 +31,14 @@ public struct StudioTabView: View {
     private var hasDraft: Bool { !appState.studioDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: SvaramTokens.spaceLg) {
-            HStack(spacing: SvaramTokens.spaceMd) {
-                SvaramModePicker(
-                    selection: $appState.selectedMode,
-                    selectedPresetId: appState.selectedPresetId(for: appState.selectedMode),
-                    onSelectPreset: { appState.setPreset($0, for: appState.selectedMode) },
-                    disabled: isStudioRecording
-                )
-                Spacer(minLength: SvaramTokens.spaceLg)
-                Button {
-                    appState.editingMode = appState.selectedMode
-                    appState.draftInstructionText = appState.instruction(for: appState.selectedMode)
-                    appState.isPromptEditorExpanded = true
-                    appState.selectedTab = .preferences
-                } label: {
-                    Text("Edit instructions")
-                        .font(SvaramFonts.control)
-                        .foregroundStyle(SvaramTokens.textSecondary)
-                }
-                .buttonStyle(.svaram(.text))
-                .help("Change how \(appState.selectedMode.title) formats your speech")
-            }
-
+        HStack(alignment: .top, spacing: SvaramTokens.spaceLg) {
             documentCard
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            StudioRecentRail(appState: appState)
+                .frame(width: 300)
+                .frame(maxHeight: .infinity)
         }
-        .padding(SvaramTokens.spaceXxl)
+        .padding(SvaramTokens.spaceLg)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(SvaramTokens.bgCanvas)
         .confirmationDialog("Clear the Studio draft?", isPresented: $model.isConfirmingClear) {
@@ -67,10 +49,69 @@ public struct StudioTabView: View {
         }
     }
 
+    private var draftWordCount: Int {
+        appState.studioDraft.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+    }
+
+    // MARK: - Toolbar
+
+    private var toolbar: some View {
+        VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
+            toolbarRow
+            // What the selected mode will do with your words, in one plain line.
+            Text(appState.selectedMode.studioPickerDescription)
+                .font(SvaramFonts.control)
+                .foregroundStyle(SvaramTokens.textSecondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: Self.readingColumnWidth, alignment: .leading)
+        }
+        .padding(.horizontal, SvaramTokens.spaceLg)
+        .padding(.top, SvaramTokens.spaceMd)
+        .padding(.bottom, SvaramTokens.spaceMd)
+    }
+
+    private var toolbarRow: some View {
+        HStack(alignment: .top, spacing: SvaramTokens.spaceMd) {
+            SvaramModePicker(
+                selection: $appState.selectedMode,
+                selectedPresetId: appState.selectedPresetId(for: appState.selectedMode),
+                onSelectPreset: { appState.setPreset($0, for: appState.selectedMode) },
+                disabled: isStudioRecording
+            )
+            Spacer(minLength: SvaramTokens.spaceSm)
+            HStack(spacing: SvaramTokens.spaceSm) {
+                if hasDraft {
+                    Text("\(draftWordCount) words")
+                        .font(SvaramFonts.caption.monospacedDigit())
+                        .foregroundStyle(SvaramTokens.textMuted)
+                }
+                Button {
+                    appState.editingMode = appState.selectedMode
+                    appState.draftInstructionText = appState.instruction(for: appState.selectedMode)
+                    appState.isPromptEditorExpanded = true
+                    appState.selectedTab = .preferences
+                } label: {
+                    SvaramIcon(.sliders, size: SvaramTokens.iconSizeDefault)
+                        .foregroundStyle(SvaramTokens.textSecondary)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.svaram)
+                .help("Edit how \(appState.selectedMode.title) formats your speech")
+            }
+            .frame(height: 32)
+        }
+    }
+
     // MARK: - Document
 
     private var documentCard: some View {
         VStack(spacing: 0) {
+            toolbar
+            Rectangle()
+                .fill(SvaramTokens.borderHairline)
+                .frame(height: 1)
+
             ZStack(alignment: .topLeading) {
                 StudioEditorView(
                     text: $appState.studioDraft,
@@ -79,15 +120,14 @@ public struct StudioTabView: View {
                 )
                 if appState.studioDraft.isEmpty {
                     emptyHint
-                        .padding(.horizontal, SvaramTokens.spaceLg + 5)
+                        .padding(.horizontal, SvaramTokens.spaceLg)
                         .padding(.vertical, SvaramTokens.spaceLg)
                         .allowsHitTesting(false)
                 }
             }
-            // A readable measure: one centered column, like a writing app.
-            .frame(maxWidth: Self.readingColumnWidth, maxHeight: .infinity)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.top, SvaramTokens.spaceSm)
+            // A readable measure that starts on the toolbar's left edge.
+            .frame(maxWidth: Self.readingColumnWidth, maxHeight: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
 
             Rectangle()
                 .fill(SvaramTokens.borderHairline)
@@ -107,14 +147,27 @@ public struct StudioTabView: View {
     }
 
     private var emptyHint: some View {
-        VStack(alignment: .leading, spacing: SvaramTokens.spaceXs) {
-            Text("Dictate or type here")
+        VStack(alignment: .leading, spacing: SvaramTokens.spaceMd) {
+            Text("Start dictating or type here")
                 .font(SvaramFonts.reading)
                 .foregroundStyle(SvaramTokens.textMuted)
-            Text("Click Dictate, or press \(appState.selectedHotkey.pillBadge) while Studio is open. Press it in any other app to dictate straight into that app.")
+            VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
+                hintRow(keys: ["⌘", "⇧", "D"], text: "Dictate into this draft")
+                hintRow(keys: [appState.selectedHotkey.pillBadge], text: "Dictate straight into any other app")
+                hintRow(keys: ["Insert"], text: "Bring back a recent dictation from the right")
+            }
+        }
+    }
+
+    private func hintRow(keys: [String], text: String) -> some View {
+        HStack(spacing: SvaramTokens.spaceSm) {
+            HStack(spacing: 3) {
+                ForEach(keys, id: \.self) { StudioKeycap($0) }
+            }
+            .frame(minWidth: 84, alignment: .leading)
+            Text(text)
                 .font(SvaramFonts.control)
                 .foregroundStyle(SvaramTokens.textMuted)
-                .frame(maxWidth: 520, alignment: .leading)
         }
     }
 
@@ -126,22 +179,25 @@ public struct StudioTabView: View {
             sessionStatus
             Spacer(minLength: SvaramTokens.spaceSm)
             if hasDraft && !isStudioRecording {
+                let hasSelection = (appState.studioSelection?.length ?? 0) > 0
                 secondaryButton(
-                    title: appState.isQuickTransforming ? "Formatting" : "Format",
+                    title: appState.isQuickTransforming ? "Formatting" : (hasSelection ? "Format selection" : "Format all"),
                     icon: .feather,
-                    help: "Format the selection, or the whole draft, as \(appState.selectedMode.title)"
+                    help: "Rewrite \(hasSelection ? "the selection" : "the whole draft") as \(appState.selectedMode.title). Undo with ⌘Z (⌘⇧F)"
                 ) {
                     appState.formatStudioDraft()
                 }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(appState.isQuickTransforming)
 
                 secondaryButton(
                     title: appState.studioDraftCopied ? "Copied" : "Copy",
                     icon: appState.studioDraftCopied ? .check : .copy,
-                    help: "Copy the draft"
+                    help: "Copy the whole draft (⌘⇧C)"
                 ) {
                     appState.copyStudioDraft()
                 }
+                .keyboardShortcut("c", modifiers: [.command, .shift])
 
                 Button {
                     model.isConfirmingClear = true
@@ -157,7 +213,7 @@ public struct StudioTabView: View {
             }
         }
         .padding(.horizontal, SvaramTokens.spaceLg)
-        .frame(height: 56)
+        .frame(height: 64)
     }
 
     @ViewBuilder
@@ -166,33 +222,13 @@ public struct StudioTabView: View {
             Button {
                 appState.toggleStudioDictation()
             } label: {
-                HStack(spacing: SvaramTokens.spaceSm) {
-                    SvaramIcon(.check, size: SvaramTokens.iconSizeSmall)
-                    Text("Done")
-                        .font(SvaramFonts.controlStrong)
-                }
-                .foregroundStyle(SvaramTokens.textOnAccent)
-                .padding(.horizontal, SvaramTokens.spaceMd)
-                .frame(height: 32)
-                .background(
-                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                        .fill(SvaramTokens.accentBase)
-                )
+                captureFace(icon: .check, title: "Done")
             }
-            .buttonStyle(.svaram)
-            .help("Finish and add to the draft")
+            .buttonStyle(.svaram(.rounded(SvaramTokens.controlRadius)))
+            .keyboardShortcut("d", modifiers: [.command, .shift])
+            .help("Finish and add to the draft (⌘⇧D)")
 
-            AcousticLiveBarsView(
-                levels: audioService.waveformLevels,
-                isActive: true,
-                barCount: 8,
-                barWidth: 3,
-                barSpacing: 3,
-                maxHeight: 18,
-                restingHeight: 4,
-                highlightIndex: 4,
-                onSurface: true
-            )
+            meter(isLive: true)
 
             Text(formattedTimer(audioService.recordingDuration))
                 .font(SvaramFonts.control.monospacedDigit())
@@ -211,24 +247,51 @@ public struct StudioTabView: View {
             Button {
                 appState.toggleStudioDictation()
             } label: {
-                HStack(spacing: SvaramTokens.spaceSm) {
-                    SvaramIcon(.mic, size: SvaramTokens.iconSizeSmall)
-                    Text("Dictate")
-                        .font(SvaramFonts.controlStrong)
-                }
-                .foregroundStyle(SvaramTokens.textOnAccent)
-                .padding(.horizontal, SvaramTokens.spaceMd)
-                .frame(height: 32)
-                .background(
-                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                        .fill(SvaramTokens.accentBase)
-                )
+                captureFace(icon: .mic, title: "Dictate")
             }
-            .buttonStyle(.svaram)
+            .buttonStyle(.svaram(.rounded(SvaramTokens.controlRadius)))
+            .keyboardShortcut("d", modifiers: [.command, .shift])
             .disabled(isRecordingElsewhere)
             .opacity(isRecordingElsewhere ? 0.5 : 1)
-            .help("Dictate into the draft (\(appState.selectedHotkey.pillBadge))")
+            .help("Dictate into the draft (⌘⇧D)")
+
+            meter(isLive: false)
         }
+    }
+
+    /// The capture button: the one amber control on the page, 40 pt tall.
+    private func captureFace(icon: SvaramIconName, title: String) -> some View {
+        HStack(spacing: SvaramTokens.spaceSm) {
+            SvaramIcon(icon, size: SvaramTokens.iconSizeDefault)
+            Text(title)
+                .font(SvaramFonts.bodyStrong)
+            Text("⌘⇧D")
+                .font(SvaramFonts.caption)
+                .opacity(0.6)
+        }
+        .foregroundStyle(SvaramTokens.textOnAccent)
+        .padding(.horizontal, SvaramTokens.spaceLg)
+        .frame(height: 40)
+        .background(
+            RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
+                .fill(SvaramTokens.accentBase)
+        )
+    }
+
+    /// Svaram's five-bar signature: resting beside Dictate, alive while you speak.
+    private func meter(isLive: Bool) -> some View {
+        AcousticLiveBarsView(
+            levels: audioService.waveformLevels,
+            isActive: isLive,
+            barCount: 8,
+            barWidth: 3,
+            barSpacing: 3,
+            maxHeight: 20,
+            restingHeight: 4,
+            highlightIndex: 4,
+            onSurface: true
+        )
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -273,6 +336,13 @@ public struct StudioTabView: View {
             Text("Dictating into another app")
                 .font(SvaramFonts.control)
                 .foregroundStyle(SvaramTokens.textMuted)
+        } else {
+            HStack(spacing: 6) {
+                StudioKeycap(appState.selectedHotkey.pillBadge)
+                Text("in any other app")
+            }
+            .font(SvaramFonts.control)
+            .foregroundStyle(SvaramTokens.textMuted)
         }
     }
 

@@ -73,6 +73,26 @@ public enum OutputMode: String, CaseIterable, Codable, Identifiable, Sendable {
         ModeStylePreset.presets(for: self).count > 1
     }
 
+    /// One plain sentence shown under the mode picker: what this mode does to your words.
+    public var pickerDescription: String {
+        switch self {
+        case .smartContextual: return "Shapes your words for the app you are in: a prompt in AI tools, a message in chat, an email in Mail."
+        case .direct: return "Types exactly what you said, with punctuation and no rewriting."
+        case .polish: return "Removes filler words and stutters, fixes self-corrections, and tightens your sentences."
+        case .structuredPrompt: return "Turns what you say into a clear prompt with the goal, constraints and checks."
+        case .keyPoints: return "Condenses what you say into short bullet points with the key details and actions."
+        case .formal: return "Rewrites your words as clear, professional prose."
+        case .short: return "Says the same thing in fewer words, keeping numbers and names exact."
+        case .long: return "Expands your words into a fuller, structured write-up of what you raised."
+        }
+    }
+
+    /// The picker line inside Studio, where there is no target app: Smart follows spoken cues.
+    public var studioPickerDescription: String {
+        guard self == .smartContextual else { return pickerDescription }
+        return "Follows what you ask for: say \"write an email to Priya…\" or \"turn this into a prompt…\". Without a cue it polishes your words."
+    }
+
     public var summary: String {
         switch self {
         case .direct:

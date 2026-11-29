@@ -98,6 +98,7 @@ extension AppState {
     /// Used by the stop path's tests and by integrations that supply their own audio.
     public func processCapturedAudio(_ capture: AudioCaptureResult, target: DictationTarget = .external) {
         activeDictationTarget = target
+        if target == .studio { activeContext = .studio }
         let job = makePendingDictation(capture: capture)
         pillState = .processing(initialProcessingStatus(targetEnhanceId: nil, mode: job.mode, context: job.context))
         startProcessing(job, targetEnhanceId: nil, pendingContextTask: nil)
@@ -315,7 +316,8 @@ extension AppState {
                 if job.target == .studio {
                     self.insertIntoStudioDraft(output)
                     if self.ownsPill(processingRunId) {
-                        self.pillState = .completed("Added to Studio")
+                        let tag = result.actionTag.trimmingCharacters(in: .whitespacesAndNewlines)
+                        self.pillState = .completed(currentMode == .smartContextual && !tag.isEmpty ? "Added as \(tag)" : "Added to Studio")
                         self.schedulePillReset(after: 1.6)
                     }
                     return

@@ -47,6 +47,14 @@ public struct ActiveAppContext: Codable, Equatable, Sendable {
         self.processIdentifier = try container.decodeIfPresent(Int32.self, forKey: .processIdentifier) ?? 0
     }
 
+    /// Dictation inside Svaram's own Studio: there is no target app, so Smart Contextual infers the
+    /// format only from what the speaker asks for, never from the app used before.
+    public static let studio = ActiveAppContext(
+        appName: "Svaram Studio",
+        bundleId: "com.deepakganapathi.svaram.studio",
+        category: "Studio"
+    )
+
     public static let empty = ActiveAppContext(
         appName: "Mac",
         bundleId: "",

@@ -12,6 +12,8 @@ final class StudioMockURLProtocol: BaseMockURLProtocol, @unchecked Sendable {
             return (delay: 0.0, status: status, data: data)
         }
     }
+
+    static func recordedRequests() -> [RecordedHTTPRequest] { sharedStore.recordedRequests() }
 }
 
 func makeStudioMockGeminiService() -> GeminiService {
@@ -116,6 +118,51 @@ struct StudioWritingSurfaceTests {
             state.formatStudioDraft()
             await waitUntil(timeout: 5) { state.studioDraft.contains("Polished sentence.") }
             #expect(state.studioDraft == "keep this. Polished sentence.")
+        }
+    }
+
+    @Test("Smart in Studio infers the format from spoken cues, never from the last-used app")
+    func studioSurfacePrompt() {
+        #expect(PromptSurfaceRoute.from(appContext: .studio) == .studio)
+        let prompt = SmartPromptBuilder.buildSystemInstruction(
+            mode: .smartContextual,
+            skipPolishing: false,
+            appContext: .studio,
+            dictionaryTerms: [],
+            customInstruction: "",
+            sourceText: nil,
+            audioDurationSeconds: 20
+        )
+        #expect(prompt.contains("Studio Surface"))
+        #expect(prompt.contains("no target app"))
+        #expect(prompt.contains("Executive Email"))
+        #expect(prompt.contains("Apply the cue instead of transcribing it"))
+        #expect(OutputMode.smartContextual == OutputMode.primaryPickerModes.first)
+    }
+
+    @Test("Studio dictations use the Studio context and report the format Smart chose")
+    @MainActor
+    func studioDictationUsesStudioContext() async throws {
+        try await withIsolatedAppState(geminiService: makeStudioMockGeminiService()) { state, _, _ in
+            #expect(state.selectedMode == .smartContextual)
+            state.activeContext = ActiveAppContext(appName: "Slack", bundleId: "com.tinyspeck.slackmacgap", category: "Messaging / Chat")
+            let json = String(data: try! JSONSerialization.data(withJSONObject: [
+                "original_transcript": "write an email to priya saying the deck is ready",
+                "decision": "Executive Email",
+                "formatted_text": "Hi Priya, the deck is ready."
+            ]), encoding: .utf8)!
+            StudioMockURLProtocol.reset(contentType: "text/event-stream") { _ in
+                (200, makeGeminiSSEData(chunks: [(text: json, includeThought: false)]))
+            }
+            let seeded = state.history.count
+            state.processCapturedAudio(self.speechCapture(), target: .studio)
+            await waitUntil(timeout: 5) { state.history.count == seeded + 1 }
+            #expect(state.history.first?.targetAppName == "Svaram Studio")
+            #expect(state.pillState == .completed("Added as Executive Email"))
+            let body = StudioMockURLProtocol.recordedRequests().last?.bodyJSON
+            let system = ((body?["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+            #expect(system.contains("Studio Surface"))
+            #expect(!system.contains("Slack (Messaging"))
         }
     }
 

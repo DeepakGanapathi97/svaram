@@ -29,6 +29,7 @@ struct StudioEditorView: NSViewRepresentable {
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
         textView.textContainerInset = NSSize(width: SvaramTokens.spaceLg, height: SvaramTokens.spaceLg)
+        textView.textContainer?.lineFragmentPadding = 0 // text starts exactly on the toolbar's edge
         textView.textColor = SvaramTokens.nsTextPrimary
         textView.insertionPointColor = SvaramTokens.nsAccentStrong
         textView.typingAttributes = Self.typingAttributes
@@ -41,8 +42,15 @@ struct StudioEditorView: NSViewRepresentable {
         context.coordinator.parent = self
         guard let textView = scrollView.documentView as? NSTextView else { return }
         if textView.string != text {
+            // Replace through the text view so dictation, Format, Insert and Clear are undoable (Cmd+Z).
             context.coordinator.isApplyingModelUpdate = true
-            textView.string = text
+            let fullRange = NSRange(location: 0, length: (textView.string as NSString).length)
+            if textView.shouldChangeText(in: fullRange, replacementString: text) {
+                textView.replaceCharacters(in: fullRange, with: text)
+                textView.didChangeText()
+            } else {
+                textView.string = text
+            }
             textView.setSelectedRange(Self.clamped(selection, length: (text as NSString).length))
             textView.scrollRangeToVisible(textView.selectedRange())
             context.coordinator.isApplyingModelUpdate = false

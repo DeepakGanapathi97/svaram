@@ -174,7 +174,8 @@ extension AppState {
     public func createCardFromQuickText() {
         let raw = quickComposeText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return }
-        performQuickFormat(raw: raw) { [weak self] formatted, recordId in
+        let quickContext: ActiveAppContext = (activeContext.appName == "Svaram" || activeContext.appName.isEmpty) ? .empty : activeContext
+        performQuickFormat(raw: raw, context: quickContext) { [weak self] formatted, recordId in
             guard let self = self else { return }
             self.quickComposeText = ""
             self.copyText(formatted, recordId: recordId)
@@ -183,7 +184,7 @@ extension AppState {
 
     /// Formats typed or pasted text with the current mode without speaking, saves it to Transcripts,
     /// and hands the result to `onFormatted`.
-    internal func performQuickFormat(raw: String, onFormatted: @escaping @MainActor (String, UUID) -> Void) {
+    internal func performQuickFormat(raw: String, context: ActiveAppContext, onFormatted: @escaping @MainActor (String, UUID) -> Void) {
         guard !isQuickTransforming else { return }
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -191,8 +192,7 @@ extension AppState {
         let mode: OutputMode = selectedMode
         let customInst = instruction(for: mode)
         let terms = dictionaryTerms
-        let baseContext = (activeContext.appName == "Svaram" || activeContext.appName.isEmpty) ? .empty : activeContext
-        let currentContext = baseContext
+        let currentContext = context
         let startClock = Date()
 
         Task { @MainActor [weak self] in

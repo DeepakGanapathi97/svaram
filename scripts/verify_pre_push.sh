@@ -199,7 +199,7 @@ else
         "07_settings_prompt_editor_expanded.png" "08_settings_shortcuts_and_diagnostics_expanded.png"
         "09_setup_tab.png" "10_floating_pill_listening.png"
         "11_floating_pill_processing.png" "12_floating_pill_completed.png"
-        "13_studio_dark.png" "14_transcripts_dark.png" "15_preferences_dark.png"
+        "13_studio_dark.png" "14_transcripts_dark.png" "15_preferences_dark.png" "16_studio_empty.png"
     )
     for png in "${EXPECTED_PNGS[@]}"; do
         png_path="$MACOS_DIR/ui/$png"

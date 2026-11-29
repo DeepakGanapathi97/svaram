@@ -92,6 +92,11 @@ enum UIValidationHarness {
         captureSnapshot(state: state, filename: "14_transcripts_dark.png", height: 780, dark: true)
         state.selectedTab = .preferences
         captureSnapshot(state: state, filename: "15_preferences_dark.png", height: 900, dark: true)
+        let savedDraft = state.studioDraft
+        state.studioDraft = ""
+        state.selectedTab = .studio
+        captureSnapshot(state: state, filename: "16_studio_empty.png", height: 780)
+        state.studioDraft = savedDraft
 
         assert(state.selectedModelId == "gemini-3.5-flash-lite", "STT model must be gemini-3.5-flash-lite")
         assert(GeminiService.transcriptionModelId == "gemini-3.5-flash-lite", "STT model mismatch")
@@ -105,7 +110,7 @@ enum UIValidationHarness {
         state.isStylePresetsExpanded = false
         state.isPromptEditorExpanded = false
         state.isShortcutSettingsExpanded = false
-        print("\n🎉 All 16 macOS Reference UI Screens Generated Successfully into macos/ui/!")
+        print("\n🎉 All 17 macOS Reference UI Screens Generated Successfully into macos/ui/!")
     }
 
     @MainActor

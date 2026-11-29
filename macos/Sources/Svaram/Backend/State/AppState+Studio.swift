@@ -81,7 +81,7 @@ extension AppState {
         let raw = ns.substring(with: range)
         guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let snapshot = studioDraft
-        performQuickFormat(raw: raw) { [weak self] formatted, _ in
+        performQuickFormat(raw: raw, context: .studio) { [weak self] formatted, _ in
             guard let self = self else { return }
             if self.studioDraft == snapshot {
                 self.studioDraft = (snapshot as NSString).replacingCharacters(in: range, with: formatted)

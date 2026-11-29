@@ -210,7 +210,7 @@ public final class AppState: ObservableObject {
         didSet { if !isLoadingStudioDraft { scheduleStudioDraftSave() } }
     }
     /// The Studio editor's selection in UTF-16 offsets; `nil` when the editor has not reported one.
-    public var studioSelection: NSRange? = nil
+    @Published public var studioSelection: NSRange? = nil
     /// Where the current dictation's result goes. Studio dictations never paste and never show the pill.
     @Published public var activeDictationTarget: DictationTarget = .external {
         didSet { onFloatingPillVisibilityChanged?(shouldShowFloatingPill) }
@@ -537,17 +537,22 @@ public final class AppState: ObservableObject {
         let sessionId = UUID()
         currentVoiceSessionId = sessionId
 
-        self.activeContext = accessibilityBridge.captureContext()
-        let isSvaramFrontmost = activeContext.bundleId == (Bundle.main.bundleIdentifier ?? "com.deepakganapathi.svaram")
-            || activeContext.appName == "Svaram"
-        self.activeDictationTarget = target ?? ((isSvaramFrontmost && selectedTab == .studio) ? .studio : .external)
+        let resolvedTarget = target ?? ((accessibilityBridge.isOwnAppFrontmost && selectedTab == .studio) ? .studio : .external)
+        self.activeDictationTarget = resolvedTarget
         self.pillState = locked ? .listeningLocked : .listeningPTT
         contextCaptureTask?.cancel()
-        contextCaptureTask = Task { @MainActor [weak self] in
-            guard let self = self else { return }
-            let enriched = await self.accessibilityBridge.captureContextAsync(budgetMs: 180)
-            guard !Task.isCancelled, self.currentVoiceSessionId == sessionId else { return }
-            self.activeContext = enriched
+        if resolvedTarget == .studio {
+            // Studio has no target app: Smart infers the format from what is said.
+            self.activeContext = .studio
+            contextCaptureTask = nil
+        } else {
+            self.activeContext = accessibilityBridge.captureContext()
+            contextCaptureTask = Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                let enriched = await self.accessibilityBridge.captureContextAsync(budgetMs: 180)
+                guard !Task.isCancelled, self.currentVoiceSessionId == sessionId else { return }
+                self.activeContext = enriched
+            }
         }
 
         prewarmKeepaliveTask?.cancel()

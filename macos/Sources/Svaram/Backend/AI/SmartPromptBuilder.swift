@@ -409,6 +409,16 @@ public enum SmartPromptBuilder {
             </intent_routing>
             """
 
+        case .studio:
+            return """
+            <intent_routing>
+            Studio Surface (no target app): infer the format only from what the speaker asks for; never assume another app.
+            - Spoken cues pick the decision: "write/draft an email to ..." -> `Executive Email`; "message/reply/text to ..." -> `Chat Message`; "a prompt/brief/spec for an AI or a developer" -> `Structured Prompt` or `Agent Spec`; "notes/list/agenda/minutes" -> `Structured Notes`; a direct question -> `Clean Question`.
+            - Apply the cue instead of transcribing it: "write an email to Priya saying ..." becomes the email itself, addressed to Priya, keeping every point.
+            - No cue -> `Polished Speech`.
+            </intent_routing>
+            """
+
         case .general:
             return """
             <intent_routing>

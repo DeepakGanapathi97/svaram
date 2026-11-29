@@ -16,7 +16,7 @@ All `16` PNG renders (`01` to `15`, including `04b`; `13` to `15` in the dark th
 
 | # | Screen File | Tab / View | Description |
 |---|---|---|---|
-| **01** | `01_record_tab.png` | **Studio (`StudioTabView`)** | Top bar (brand, centered tab track, quiet `WPM · cost today` text, help). Studio writing surface: shared mode picker (Smart, Direct, Polish, Prompt, More) with Style menu, a centered 760 pt draft editor (`StudioEditorView`, Inter 14/22), and a footer with the amber `Dictate` button, `Format`, `Copy` and `Clear`. |
+| **01** | `01_record_tab.png` | **Studio (`StudioTabView`)** | Document card (mode picker with Style menu, a one-line mode description that teaches Smart's spoken cues, word count, edit-instructions icon; left-aligned 720 pt editor; capture bar with the 40 pt amber `Dictate ⌘⇧D`, resting five-bar meter, hotkey hint, `Format all`/`Format selection`, `Copy`, `Clear`) beside the Recent rail (last eight dictations: open in Transcripts, `Insert`, copy). Today's usage stays in the top bar on every tab. |
 | **02** | `02_history_tab.png` | **Transcripts (`TranscriptsTabView`)** | Date-grouped list (first line of output, then `time · app · mode`), neutral raised selection, detail with one meta line, `Copy` / `Enhance` / `Delete`, reading-size output, `Show original`, and `Rewrite as` using the shared mode picker. |
 | **03** | `03_dictionaries_tab.png` | **Vocabulary (`VocabularyTabView`)** | Add field with an ink `Add` button above a hairline-divided list of saved terms with trash actions. |
 | **04** | `04_settings_compact_default.png` | **Preferences (`PreferencesTabView`)** | Two equal columns: Cloud Service, Output Modes (shared picker, Style menu, collapsible instructions), Appearance; Usage (segmented INR/USD, neutral Reset with confirmation), Shortcut (neutral permission chips with an amber attention dot), Transcript History (segmented retention, Clear All with confirmation). |
@@ -40,6 +40,7 @@ The floating capsule renders centered above the macOS Dock (`+34pt` above visibl
 | **12** | `12_floating_pill_completed.png` | **Completed / Pasted** | One green check and the completion text. Errors show one red icon, the message and a `Retry` button when the failed recording is held in memory. |
 | **13** | `13_studio_dark.png` | **Studio (dark)** | Studio rendered with the dark theme (`NSAppearance.darkAqua`). |
 | **14** | `14_transcripts_dark.png` | **Transcripts (dark)** | Transcripts list and inspector in the dark theme. |
+| **16** | `16_studio_empty.png` | **Studio (empty draft)** | Empty state with keycap hints: `⌘⇧D` dictate here, the hotkey for other apps, and `Insert` from Recent. |
 | **15** | `15_preferences_dark.png` | **Preferences (dark)** | Preferences including the Appearance card (System / Light / Dark) in the dark theme. |
 
 ---
