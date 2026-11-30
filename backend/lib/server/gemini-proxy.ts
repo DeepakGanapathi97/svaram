@@ -5,13 +5,19 @@
 //   POST       /models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse
 // Upstream URLs are built from constants, never from client input.
 //
-// Caller check: a request that brings its own `x-goog-api-key` uses that key and
-// skips the client-key check. Otherwise, when SVARAM_CLIENT_KEY is set, the
-// request must send a matching `X-Svaram-Client-Key` header. When it is unset the
-// server key is used without a caller check, so older app builds keep working.
+// Caller check, in order:
+//   1. `Authorization: Bearer <Supabase access token>` from a signed-in user. The
+//      token is verified by `deps.users`; only approved accounts are served, each
+//      stream is checked against the daily limit, and one usage row is recorded
+//      after the stream ends.
+//   2. A request that brings its own `x-goog-api-key` uses that key.
+//   3. Otherwise, when REQUIRE_USER_AUTH is set the request is refused; when
+//      SVARAM_CLIENT_KEY is set it must send a matching `X-Svaram-Client-Key`.
 //
-// This module uses only Web-standard APIs and has no imports, so tests can load
-// it directly with `node --test`.
+// This module uses only Web-standard APIs and imports only the pure
+// usage-meter module, so tests can load it directly with `node --test`.
+
+import { costUsdMicros, meterStream, parseClientMeta, type ClientMeta, type TokenUsage } from './usage-meter.ts';
 
 export const ALLOWED_MODEL = 'gemini-3.5-flash-lite';
 export const UPSTREAM_BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -26,9 +32,40 @@ const UPSTREAM_USER_AGENT = 'Svaram-Vercel-Proxy/1.1.0';
 // `key` is dropped so a key in the URL is never forwarded or logged upstream.
 const IGNORED_QUERY_KEYS = new Set(['path', 'key']);
 
+export const DEFAULT_DAILY_LIMIT_SECONDS = 3600;
+
 export type ProxyEnv = {
   GEMINI_API_KEY?: string;
   SVARAM_CLIENT_KEY?: string;
+  REQUIRE_USER_AUTH?: string;
+  DAILY_LIMIT_SECONDS?: string;
+};
+
+export type ProxyUser = {
+  ok: true;
+  userId: string;
+  email: string | null;
+  status: 'pending_approval' | 'approved' | 'restricted';
+};
+
+export type UsageEvent = ClientMeta & {
+  requestId: string;
+  userId: string;
+  model: string;
+  promptTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  audioTokens: number;
+  httpStatus: number;
+  ttfbMs: number | null;
+  totalMs: number;
+  costUsdMicros: number;
+};
+
+export type ProxyUsers = {
+  verify: (token: string) => Promise<ProxyUser | { ok: false; reason: string }>;
+  usedSecondsToday: (userId: string) => Promise<number>;
+  record: (event: UsageEvent) => Promise<void>;
 };
 
 // One line per request for Vercel logs. Never holds keys, IPs, or request bodies.
@@ -39,6 +76,7 @@ export type ProxyLogEntry = {
   status: number;
   ms: number;
   own_key: boolean;
+  user: boolean;
 };
 
 export type ProxyDeps = {
@@ -47,6 +85,10 @@ export type ProxyDeps = {
   now: () => number;
   limiter: FixedWindowRateLimiter;
   log?: (entry: ProxyLogEntry) => void;
+  // Present in production; when absent, bearer tokens are ignored.
+  users?: ProxyUsers;
+  // Keeps the function alive for work after the response (Next.js `after`).
+  defer?: (task: Promise<unknown>) => void;
 };
 
 export type ProxyOptions = {
@@ -117,6 +159,8 @@ export function defaultDeps(): ProxyDeps {
     env: {
       GEMINI_API_KEY: process.env.GEMINI_API_KEY,
       SVARAM_CLIENT_KEY: process.env.SVARAM_CLIENT_KEY,
+      REQUIRE_USER_AUTH: process.env.REQUIRE_USER_AUTH,
+      DAILY_LIMIT_SECONDS: process.env.DAILY_LIMIT_SECONDS,
     },
     fetch: (input, init) => fetch(input, init),
     now: () => Date.now(),
@@ -208,12 +252,43 @@ export function resolveTarget(
   return { ok: false, response: jsonError(404, 'NOT_FOUND', 'This proxy path is not allowed.') };
 }
 
+type Authorized = { ok: true; apiKey: string; usesOwnKey: boolean; user: ProxyUser | null };
+
+function bearer(req: Request): string | null {
+  const match = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization')?.trim() ?? '');
+  return match ? match[1] : null;
+}
+
 export async function authorize(
   req: Request,
-  env: ProxyEnv
-): Promise<{ ok: true; apiKey: string; usesOwnKey: boolean } | { ok: false; response: Response }> {
+  env: ProxyEnv,
+  users?: ProxyUsers
+): Promise<Authorized | { ok: false; response: Response }> {
+  const serverKey = env.GEMINI_API_KEY?.trim();
+  const noServerKey = () => jsonError(500, 'INTERNAL', 'The proxy is not configured with a Gemini API key.');
+
+  const token = users ? bearer(req) : null;
+  if (token && users) {
+    const user = await users.verify(token);
+    if (!user.ok) {
+      return { ok: false, response: jsonError(401, 'UNAUTHENTICATED', 'Your session has expired. Sign in again.') };
+    }
+    if (user.status === 'pending_approval') {
+      return { ok: false, response: jsonError(403, 'ACCOUNT_PENDING', 'Your account is waiting for approval.') };
+    }
+    if (user.status !== 'approved') {
+      return { ok: false, response: jsonError(403, 'ACCOUNT_RESTRICTED', 'Your account is paused. Contact support.') };
+    }
+    if (!serverKey) return { ok: false, response: noServerKey() };
+    return { ok: true, apiKey: serverKey, usesOwnKey: false, user };
+  }
+
   const ownKey = req.headers.get('x-goog-api-key')?.trim();
-  if (ownKey) return { ok: true, apiKey: ownKey, usesOwnKey: true };
+  if (ownKey) return { ok: true, apiKey: ownKey, usesOwnKey: true, user: null };
+
+  if (env.REQUIRE_USER_AUTH?.trim()) {
+    return { ok: false, response: jsonError(401, 'UNAUTHENTICATED', 'Sign in to Svaram to continue.') };
+  }
 
   const expected = env.SVARAM_CLIENT_KEY?.trim();
   if (expected) {
@@ -223,11 +298,13 @@ export async function authorize(
     }
   }
 
-  const serverKey = env.GEMINI_API_KEY?.trim();
-  if (!serverKey) {
-    return { ok: false, response: jsonError(500, 'INTERNAL', 'The proxy is not configured with a Gemini API key.') };
-  }
-  return { ok: true, apiKey: serverKey, usesOwnKey: false };
+  if (!serverKey) return { ok: false, response: noServerKey() };
+  return { ok: true, apiKey: serverKey, usesOwnKey: false, user: null };
+}
+
+function dailyLimit(env: ProxyEnv): number {
+  const n = Number(env.DAILY_LIMIT_SECONDS);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_DAILY_LIMIT_SECONDS;
 }
 
 async function readBody(req: Request): Promise<{ ok: true; body: string } | { ok: false; response: Response }> {
@@ -259,8 +336,8 @@ export async function handleGeminiProxy(
   options: ProxyOptions = {}
 ): Promise<Response> {
   const started = deps.now();
-  const outcome = { route: 'rejected' as ProxyLogEntry['route'] };
-  const response = await routeRequest(req, segments, deps, options, outcome);
+  const outcome = { route: 'rejected' as ProxyLogEntry['route'], user: false };
+  const response = await routeRequest(req, segments, deps, options, outcome, started);
   deps.log?.({
     event: 'gemini_proxy',
     route: response.status === 404 || response.status === 405 ? 'rejected' : outcome.route,
@@ -268,6 +345,7 @@ export async function handleGeminiProxy(
     status: response.status,
     ms: Math.max(0, deps.now() - started),
     own_key: Boolean(req.headers.get('x-goog-api-key')?.trim()),
+    user: outcome.user,
   });
   return response;
 }
@@ -277,7 +355,8 @@ async function routeRequest(
   segments: string[],
   deps: ProxyDeps,
   options: ProxyOptions,
-  outcome: { route: ProxyLogEntry['route'] }
+  outcome: { route: ProxyLogEntry['route']; user: boolean },
+  started: number
 ): Promise<Response> {
   const rate = deps.limiter.check(clientIp(req), deps.now());
   const rateHeaders = {
@@ -306,8 +385,11 @@ async function routeRequest(
     });
   }
 
-  const auth = await authorize(req, deps.env);
+  const auth = await authorize(req, deps.env, deps.users);
   if (!auth.ok) return auth.response;
+  const user = auth.user;
+  outcome.user = Boolean(user);
+  const metered = target.kind === 'stream' && user !== null && deps.users !== undefined;
 
   const upstreamHeaders = new Headers({
     'x-goog-api-key': auth.apiKey,
@@ -316,12 +398,41 @@ async function routeRequest(
 
   let body: string | undefined;
   if (target.kind === 'stream') {
-    const read = await readBody(req);
+    // The daily-limit lookup runs while the audio body is still uploading.
+    const [read, used] = await Promise.all([
+      readBody(req),
+      metered && user ? deps.users!.usedSecondsToday(user.userId).catch(() => 0) : Promise.resolve(0),
+    ]);
     if (!read.ok) return read.response;
+    if (metered && used >= dailyLimit(deps.env)) {
+      return jsonError(429, 'DAILY_LIMIT_REACHED', 'You have reached today\'s dictation limit. It resets at midnight IST.', rateHeaders);
+    }
     body = read.body;
     upstreamHeaders.set('Content-Type', 'application/json');
     upstreamHeaders.set('Accept', 'text/event-stream');
   }
+
+  const meta = parseClientMeta(req.headers);
+  const requestId = crypto.randomUUID();
+  // Returns the insert task; callers hand it to deps.defer exactly once.
+  const record = (httpStatus: number, usage: TokenUsage | null, ttfbMs: number | null): Promise<unknown> => {
+    if (!metered || !user) return Promise.resolve();
+    const tokens = usage ?? { promptTokens: 0, outputTokens: 0, thinkingTokens: 0, audioTokens: 0 };
+    return deps.users!.record({
+      ...meta,
+      requestId,
+      userId: user.userId,
+      model: ALLOWED_MODEL,
+      promptTokens: tokens.promptTokens,
+      outputTokens: tokens.outputTokens,
+      thinkingTokens: tokens.thinkingTokens,
+      audioTokens: tokens.audioTokens ?? 0,
+      httpStatus,
+      ttfbMs,
+      totalMs: Math.max(0, deps.now() - started),
+      costUsdMicros: usage ? costUsdMicros(usage) : 0,
+    }).catch(() => undefined);
+  };
 
   let upstream: Response;
   try {
@@ -332,8 +443,10 @@ async function routeRequest(
       signal: req.signal,
     });
   } catch {
+    deps.defer?.(record(502, null, null));
     return jsonError(502, 'BAD_GATEWAY', 'The proxy could not reach Gemini.');
   }
+  const ttfbMs = Math.max(0, deps.now() - started);
 
   const headers = new Headers(rateHeaders);
   const upstreamType = upstream.headers.get('content-type') || '';
@@ -347,7 +460,20 @@ async function routeRequest(
     headers.set('Cache-Control', target.kind === 'models' && !auth.usesOwnKey && upstream.ok ? 'private, max-age=300' : 'no-store');
   }
 
-  return new Response(upstream.body, {
+  let responseBody: ReadableStream<Uint8Array> | null = upstream.body;
+  if (metered) {
+    if (upstream.ok && upstream.body) {
+      const status = upstream.status;
+      let finish: (usage: TokenUsage | null) => void = () => undefined;
+      const finished = new Promise<TokenUsage | null>((resolve) => { finish = resolve; });
+      responseBody = meterStream(upstream.body, (usage) => finish(usage));
+      deps.defer?.(finished.then((usage) => record(status, usage, ttfbMs)));
+    } else {
+      deps.defer?.(record(upstream.status, null, ttfbMs));
+    }
+  }
+
+  return new Response(responseBody, {
     status: upstream.status,
     statusText: upstream.statusText,
     headers,

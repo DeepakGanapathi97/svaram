@@ -1,70 +1,92 @@
+// The signed-in user's account state, pending notices and update status.
+// The app calls it at launch and every 6 hours. DELETE removes the account.
+
 import 'server-only';
+import { after } from 'next/server';
 import { getRequestId } from '../../../../lib/server/request';
-import { verifyAuth } from '../../../../lib/server/auth';
+import { requireUser } from '../../../../lib/server/session-user';
 import { getDbClient } from '../../../../lib/server/db';
-import { AppError, toErrorResponse } from '../../../../lib/server/errors';
+import { toErrorResponse } from '../../../../lib/server/errors';
+import { json, latestRelease } from '../../../../lib/server/release-store';
+import { parseClientMeta } from '../../../../lib/server/usage-meter';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function normalizeStatus(status: string | null | undefined): 'pending_approval' | 'approved' | 'restricted' {
+  if (status === 'approved' || status === 'pending_approval') return status;
+  return status ? 'restricted' : 'pending_approval';
+}
+
 export async function GET(req: Request): Promise<Response> {
   const requestId = getRequestId(req);
-
   try {
-    const authUser = await verifyAuth(req);
-    const supabase = getDbClient();
+    const user = await requireUser(req);
+    const db = getDbClient();
+    const clientVersion = parseClientMeta(req.headers).clientVersion;
 
-    // Query profile
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('id, email, full_name, avatar_url, status, role, referral_code, referred_by, created_at')
-      .eq('id', authUser.userId)
-      .single();
+    const [profileRes, release, noticesRes, readsRes] = await Promise.all([
+      db.from('profiles').select('email, full_name, status').eq('id', user.userId).maybeSingle(),
+      latestRelease('macos', clientVersion),
+      db
+        .from('notices')
+        .select('id, user_id, title, body, created_at, expires_at')
+        .or(`user_id.is.null,user_id.eq.${user.userId}`)
+        .order('created_at', { ascending: false })
+        .limit(20),
+      db.from('notice_reads').select('notice_id').eq('user_id', user.userId),
+    ]);
+    if (profileRes.error) throw profileRes.error;
+    if (noticesRes.error) throw noticesRes.error;
 
-    if (profileError || !profile) {
-      throw new AppError('ACCOUNT_PENDING', 'Profile not found or pending setup');
-    }
+    const read = new Set((readsRes.data ?? []).map((r) => r.notice_id));
+    const now = Date.now();
+    const notices = (noticesRes.data ?? [])
+      .filter((n) => !read.has(n.id) && (!n.expires_at || Date.parse(n.expires_at) > now))
+      .map((n) => ({ id: n.id, title: n.title, body: n.body, created_at: n.created_at }));
 
-    // Query wallet
-    const { data: wallet } = await supabase
-      .from('wallets')
-      .select('trial_seconds, paid_seconds, status, trial_expires_at')
-      .eq('user_id', authUser.userId)
-      .single();
-
-    const trialSeconds = wallet?.trial_seconds ?? 0;
-    const paidSeconds = wallet?.paid_seconds ?? 0;
-    const totalSeconds = trialSeconds + paidSeconds;
-    const isLowBalance = totalSeconds < 1800; // Under 30 minutes
-
-    const responseBody = {
-      user_id: profile.id,
-      email: profile.email || authUser.email,
-      full_name: profile.full_name,
-      avatar_url: profile.avatar_url,
-      status: profile.status,
-      role: profile.role,
-      referral_code: profile.referral_code,
-      referred_by: profile.referred_by,
-      wallet_summary: {
-        trial_seconds: trialSeconds,
-        paid_seconds: paidSeconds,
-        total_seconds: totalSeconds,
-        total_minutes: Math.max(0, Math.floor(totalSeconds / 60)),
-        is_low_balance: isLowBalance,
-        status: wallet?.status ?? 'active',
-        trial_expires_at: wallet?.trial_expires_at ?? null,
-      },
-    };
-
-    return new Response(JSON.stringify(responseBody), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Request-Id': requestId,
-        'Cache-Control': 'no-store, max-age=0',
-      },
+    const status = normalizeStatus(profileRes.data?.status);
+    // Notices are delivered once; the app shows them as soon as it receives them.
+    after(async () => {
+      if (notices.length > 0) {
+        await db.from('notice_reads').upsert(
+          notices.map((n) => ({ notice_id: n.id, user_id: user.userId })),
+          { ignoreDuplicates: true }
+        );
+      }
+      await db
+        .from('profiles')
+        .update({ last_seen_at: new Date().toISOString(), ...(clientVersion ? { client_version: clientVersion } : {}) })
+        .eq('id', user.userId);
     });
+
+    return json(
+      {
+        user_id: user.userId,
+        email: profileRes.data?.email ?? user.email,
+        full_name: profileRes.data?.full_name ?? null,
+        status,
+        // The token's status claim lags the database until the next refresh.
+        refresh_session: status !== user.status,
+        notices,
+        update: release,
+      },
+      200,
+      requestId
+    );
+  } catch (err) {
+    return toErrorResponse(err, requestId);
+  }
+}
+
+export async function DELETE(req: Request): Promise<Response> {
+  const requestId = getRequestId(req);
+  try {
+    const user = await requireUser(req);
+    // Cascades to profiles, usage_events, feedback and notice_reads.
+    const { error } = await getDbClient().auth.admin.deleteUser(user.userId);
+    if (error) throw error;
+    return json(null, 204, requestId);
   } catch (err) {
     return toErrorResponse(err, requestId);
   }

@@ -275,3 +275,142 @@ test('logs one structured line per request without keys, IPs or bodies', async (
     assert.equal(serialized.includes(secret), false, secret);
   }
 });
+
+// ---- signed-in users (pilot) ----
+
+const USAGE_SSE =
+  'data: {"candidates":[{"content":{"parts":[{"text":"ok"}]}}],"usageMetadata":{"promptTokenCount":420,"candidatesTokenCount":30,"thoughtsTokenCount":0,"promptTokensDetails":[{"modality":"AUDIO","tokenCount":320}]}}\n\n';
+
+function userDeps({ status = 'approved', used = 0, env = { GEMINI_API_KEY: 'server-key' }, upstream } = {}) {
+  const base = makeDeps({
+    env,
+    upstream:
+      upstream ??
+      (() => new Response(USAGE_SSE, { status: 200, headers: { 'content-type': 'text/event-stream' } })),
+  });
+  const recorded = [];
+  const deferred = [];
+  base.deps.users = {
+    verify: async (token) =>
+      token === 'good' ? { ok: true, userId: 'u-1', email: 'a@b.co', status } : { ok: false, reason: 'bad' },
+    usedSecondsToday: async () => used,
+    record: async (event) => { recorded.push(event); },
+  };
+  base.deps.defer = (p) => deferred.push(p);
+  return { ...base, recorded, deferred };
+}
+
+const META = {
+  authorization: 'Bearer good',
+  'x-svaram-mode': 'polish',
+  'x-svaram-app-category': 'chat',
+  'x-svaram-audio-seconds': '12',
+  'x-svaram-speech-seconds': '9.5',
+  'x-svaram-client-version': '1.4.0',
+};
+
+test('an approved user streams and one usage row is recorded after the stream ends', async () => {
+  const { deps, calls, recorded, deferred } = userDeps();
+  const res = await handleGeminiProxy(streamRequest(META), STREAM_PATH, deps);
+  assert.equal(res.status, 200);
+  assert.equal(await res.text(), USAGE_SSE);
+  await Promise.all(deferred);
+  assert.equal(calls.length, 1);
+  assert.equal(recorded.length, 1);
+  const row = recorded[0];
+  assert.equal(row.userId, 'u-1');
+  assert.equal(row.mode, 'polish');
+  assert.equal(row.appCategory, 'chat');
+  assert.equal(row.audioSeconds, 12);
+  assert.equal(row.speechSeconds, 9.5);
+  assert.equal(row.clientVersion, '1.4.0');
+  assert.equal(row.promptTokens, 420);
+  assert.equal(row.outputTokens, 30);
+  assert.equal(row.httpStatus, 200);
+  assert.equal(row.costUsdMicros, 201);
+  assert.equal(typeof row.totalMs, 'number');
+});
+
+test('pending and restricted accounts get 403 with a distinct status and no upstream call', async () => {
+  for (const [status, code] of [['pending_approval', 'ACCOUNT_PENDING'], ['restricted', 'ACCOUNT_RESTRICTED']]) {
+    const { deps, calls, recorded } = userDeps({ status });
+    const res = await handleGeminiProxy(streamRequest(META), STREAM_PATH, deps);
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error.status, code);
+    assert.equal(calls.length, 0);
+    assert.equal(recorded.length, 0);
+  }
+});
+
+test('an invalid bearer token gets 401 even when a valid client key is sent', async () => {
+  const { deps, calls } = userDeps({ env: { GEMINI_API_KEY: 'server-key', SVARAM_CLIENT_KEY: 'ck' } });
+  const res = await handleGeminiProxy(
+    streamRequest({ authorization: 'Bearer nope', 'x-svaram-client-key': 'ck' }),
+    STREAM_PATH,
+    deps
+  );
+  assert.equal(res.status, 401);
+  assert.equal(calls.length, 0);
+});
+
+test('the daily limit blocks with 429 before calling upstream', async () => {
+  const { deps, calls } = userDeps({ used: 3600 });
+  const res = await handleGeminiProxy(streamRequest(META), STREAM_PATH, deps);
+  assert.equal(res.status, 429);
+  assert.equal((await res.json()).error.status, 'DAILY_LIMIT_REACHED');
+  assert.equal(calls.length, 0);
+});
+
+test('DAILY_LIMIT_SECONDS overrides the default limit', async () => {
+  const { deps, calls } = userDeps({ used: 100, env: { GEMINI_API_KEY: 'server-key', DAILY_LIMIT_SECONDS: '60' } });
+  const res = await handleGeminiProxy(streamRequest(META), STREAM_PATH, deps);
+  assert.equal(res.status, 429);
+  assert.equal(calls.length, 0);
+});
+
+test('REQUIRE_USER_AUTH rejects client-key-only callers', async () => {
+  const { deps, calls } = userDeps({
+    env: { GEMINI_API_KEY: 'server-key', SVARAM_CLIENT_KEY: 'ck', REQUIRE_USER_AUTH: '1' },
+  });
+  const res = await handleGeminiProxy(streamRequest({ 'x-svaram-client-key': 'ck' }), STREAM_PATH, deps);
+  assert.equal(res.status, 401);
+  assert.equal(calls.length, 0);
+});
+
+test('legacy client-key callers still work and record nothing', async () => {
+  const { deps, calls, recorded, deferred } = userDeps({ env: { GEMINI_API_KEY: 'server-key', SVARAM_CLIENT_KEY: 'ck' } });
+  const res = await handleGeminiProxy(streamRequest({ 'x-svaram-client-key': 'ck' }), STREAM_PATH, deps);
+  assert.equal(res.status, 200);
+  await res.text();
+  await Promise.all(deferred);
+  assert.equal(calls.length, 1);
+  assert.equal(recorded.length, 0);
+});
+
+test('upstream errors and network failures are recorded for signed-in users', async () => {
+  const failing = userDeps({ upstream: () => new Response('{"error":{}}', { status: 500, headers: { 'content-type': 'application/json' } }) });
+  const res = await handleGeminiProxy(streamRequest(META), STREAM_PATH, failing.deps);
+  assert.equal(res.status, 500);
+  await res.text();
+  await Promise.all(failing.deferred);
+  assert.equal(failing.recorded[0].httpStatus, 500);
+  assert.equal(failing.recorded[0].promptTokens, 0);
+
+  const offline = userDeps({ upstream: () => { throw new Error('down'); } });
+  const res2 = await handleGeminiProxy(streamRequest(META), STREAM_PATH, offline.deps);
+  assert.equal(res2.status, 502);
+  await Promise.all(offline.deferred);
+  assert.equal(offline.recorded[0].httpStatus, 502);
+});
+
+test('the signed-in /models list works without metering', async () => {
+  const { deps, calls, recorded } = userDeps();
+  const res = await handleGeminiProxy(
+    new Request(`${BASE}/models?pageSize=5`, { headers: { authorization: 'Bearer good' } }),
+    ['models'],
+    deps
+  );
+  assert.equal(res.status, 200);
+  assert.equal(calls.length, 1);
+  assert.equal(recorded.length, 0);
+});
