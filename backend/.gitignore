@@ -6,3 +6,5 @@ tsconfig.tsbuildinfo
 next-env.d.ts.bak
 # Keep the template tracked even though the root ignores .env.*
 !.env.local.example
+.vercel
+.env*
