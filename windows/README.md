@@ -1,42 +1,130 @@
 # Svaram for Windows (`windows/`)
 
-> **Status: Planned (Empty Blueprint).** Implementation is deferred until the active macOS build finishes hardening. When development starts, this folder will operate as a **100% self-contained Windows application workspace** building standalone from inside `windows/`.
+> **Status: In development (Windows MVP).** This folder is a **100% self-contained .NET 10 and WinUI 3 workspace** targeting Windows 11 (22H2+, x64 and arm64), matching the behavior, design tokens, and pipeline parity of `../macos/`.
 
 ---
 
-## Target Stack & Self-Contained Layout
+## Target Stack
 
-- **Framework:** Native C# on .NET 9 with WinUI 3, with local `.sln` / `.csproj` and packaging manifests inside `windows/`. Development runs on Windows 11 ARM; release testing runs on an x64 machine.
-- **Platform services:** WASAPI capture, Media Foundation AAC encoding, a `WH_KEYBOARD_LL` hook with `Ctrl+Win` held as the default hotkey (`Right Alt` optional), UI Automation for context, and `SendInput` with `Ctrl+V` for paste.
-- **AI:** Prompts are built by the Svaram Cloud proxy, so the Windows client only sends audio, mode, app category, nearby text, dictionary terms, and script preference.
-- **Visual Parity:** Copy light and dark color tokens, the Inter type scale, the 5-bar waveform squircle `.ico`, and the 43 Lucide icons listed in `icons/manifest.json` from [`../design-system/`](../design-system/README.md) into `Frontend/Design/` and `Resources/`.
+| Topic | Decision |
+| :--- | :--- |
+| Runtime | .NET 10 LTS (`net10.0` for portable libraries/tests, `net10.0-windows10.0.22621.0` for Windows projects) |
+| UI framework | WinUI 3 on Windows App SDK 2.0 stable (`2.0.1`), unpackaged, `WindowsAppSDKSelfContained=true` |
+| Minimum OS | Windows 11 22H2 or later, `x64` and `arm64` |
+| Prompts | `POST /api/v1/compose` (`kind` `dictate`, `smart_transform`, `transform`) via Svaram Cloud; no prompt builder on Windows |
+| Output cleanup | Port `ResponseParser`, `MarkdownSanitizer`, `ContentFidelityGuard`, and `sanitizeFinalOutput` to C# and prove against macOS-exported goldens |
+| Audio codec | 16 kHz mono capture for VAD and duration; upload AAC-LC ADTS at 48 kHz mono 96 kbps via Media Foundation AAC encoder, with WAV fallback |
+| Default hotkey | `Ctrl + Win` pressed together toggles dictation (`Ctrl + Win`, `Right Alt`, `Right Ctrl` options) |
+| Client key | Injected at build from `SVARAM_CLIENT_KEY` or `%USERPROFILE%\.config\svaram\client-key` into assembly metadata; never committed |
+| Settings and data | `%LocalAppData%\Svaram\` holding `settings.json` (`svaram.*` keys matching macOS `UserDefaults`), `history.json`, `usage.json`, `studio-draft.txt`, using macOS JSON field names |
+| Distribution | `build_app.ps1` publishes self-contained build, installs per user to `%LocalAppData%\Programs\Svaram`, adds Start menu shortcut; release zip plus SHA-256 |
+| Dependencies | Windows App SDK, `CommunityToolkit.Mvvm`, `Microsoft.Windows.CsWin32`, xUnit v3 (`Concentus` only if an Opus spike warrants it) |
+
+---
+
+## Workspace Tree
 
 ```text
 windows/
+├── AGENTS.md                    # agent rules for this folder
 ├── README.md
-├── Svaram.sln
-├── Packaging/                    # `.ico` app icons, MSIX / installer manifests
+├── Svaram.slnx                  # full solution (portable + WinUI/Platform projects)
+├── Svaram.Portable.slnx         # portable net10.0 solution (buildable/testable on any OS)
+├── global.json                  # pins the .NET 10 SDK band (10.0.100, latestFeature)
+├── Directory.Build.props        # nullable, warnings as errors, LangVersion latest, v1.2.1
+├── Directory.Packages.props     # central package versions
+├── .editorconfig                # file-scoped namespaces, var rules, naming, analyzer severities
+├── build_app.ps1                # build, test gate, publish, install, launch (Phase 5)
+├── Packaging/                   # app.manifest (PerMonitorV2, asInvoker), Svaram.ico, installer script
 ├── Sources/
-│   ├── App/                      # Application entry point, tray icon, dispatcher setup
+│   ├── App/                     # Svaram.App: WinUI exe, composition root, tray, windows, --validate-ui
 │   ├── Backend/
-│   │   ├── Models/               # Output modes, presets, context models
-│   │   ├── Stores/               # Local JSON stores + DPAPI storage for the account session
-│   │   ├── State/                # Observable coordinator bridging UI & services
-│   │   ├── Audio/                # Event-driven 16kHz WASAPI shared-mode PCM capture & VAD
-│   │   ├── AI/                   # Svaram Cloud client and SSE parser (prompts are built server-side)
-│   │   └── System/               # `WH_KEYBOARD_LL` hotkey hook (AltGr filter), UI Automation & UIPI paste guard
+│   │   ├── Models/              # Svaram.Models        net10.0
+│   │   ├── Stores/              # Svaram.Stores        net10.0
+│   │   ├── AI/                  # Svaram.AI            net10.0 (compose client, SSE, parser, sanitizer)
+│   │   ├── Audio/               # Svaram.Audio         net10.0 (WAV, VAD, meter math, interfaces)
+│   │   ├── System/              # Svaram.System        net10.0 (hotkey state machine, categorizer, sanitizers, interfaces)
+│   │   ├── State/               # Svaram.State         net10.0 (AppState coordinator)
+│   │   └── Platform/            # Svaram.Platform      net10.0-windows (WASAPI, MF AAC, hook, UIA, paste, sounds)
 │   ├── Frontend/
-│   │   ├── Design/               # XAML ResourceDictionaries (`SvaramTokens.xaml`, `SvaramIcons.xaml`)
-│   │   ├── Components/           # Reusable markdown renderer, mode matrix, 5-bar waveform mark
-│   │   └── Features/             # Shell, FloatingPill (`WS_EX_NOACTIVATE`), Studio, Transcripts, Vocabulary, Preferences, Guide
-│   └── Resources/                # Local bundled `.ttf` font copies
-└── Tests/                        # Isolated xUnit / UI automation suites
+│   │   ├── Design/              # Svaram.Design        WinUI library (generated SvaramTokens.xaml, SvaramIcons.xaml)
+│   │   ├── Components/          # Svaram.Components    WinUI library
+│   │   └── Features/            # Svaram.Features      WinUI library (Shell, FloatingPill, Studio, Transcripts, Vocabulary, Preferences, Guide)
+│   └── Resources/               # Fonts/Inter-Variable.ttf, OFL-Inter.txt, sound cues
+├── Tests/
+│   ├── Svaram.Tests/            # net10.0 xUnit v3, runs on macOS, Linux and Windows
+│   ├── Svaram.Platform.Tests/   # net10.0-windows xUnit v3, Windows only
+│   └── Fixtures/                # goldens exported from macOS (gzipped JSON)
+├── Scripts/                     # parity and latency runners, icon generation
+└── ui/                          # --validate-ui PNG baselines and README
 ```
 
 ---
 
-## Feature & Quality Parities to Match macOS
+## Commands per Host
 
-- **Non-Activating HUD Pill:** Topmost no-activate overlay (`WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`) preserving foreground focus.
-- **Privacy & Injection Safety:** Exclude password inputs (`IsPassword`, `ES_PASSWORD`), strip URL tokens, guard elevated UIPI targets with clipboard toast fallback, and store the account session exclusively via DPAPI.
-- **Consumer Copy:** Keep settings labeled cleanly as **Svaram Cloud Service** with **Check Connection** parity against [`design-system/README.md`](../design-system/README.md).
+### Any Host (macOS, Linux, Windows with .NET 10 SDK)
+
+```bash
+cd windows
+dotnet restore Svaram.Portable.slnx
+dotnet build Svaram.Portable.slnx -c Debug
+dotnet test Svaram.Portable.slnx
+dotnet restore Svaram.slnx
+```
+
+### Windows 11 Host Only (x64 or arm64)
+
+```powershell
+cd windows
+dotnet restore Svaram.slnx
+dotnet build Svaram.slnx -c Debug              # or -p:Platform=ARM64 / -p:Platform=x64
+dotnet test Tests/Svaram.Tests
+dotnet test Tests/Svaram.Platform.Tests
+dotnet run --project Sources/App -- --validate-ui
+pwsh ./build_app.ps1
+```
+
+---
+
+## Parity Matrix
+
+| Area | macOS source | Windows target | Windows specifics | Proof |
+| :--- | :--- | :--- | :--- | :--- |
+| Dictation lifecycle | `Backend/State/AppState.swift`, `AppState+VoiceSession.swift` | `Svaram.State/AppState*.cs` | Same states, timings, queueing (newest owns the pill, older ones paste in order), retry held in memory only | Ported lifecycle tests with fakes |
+| Hotkey | `Backend/System/GlobalHotkeyService.swift` | `Svaram.System/HotkeyStateMachine.cs` + `Svaram.Platform/KeyboardHook.cs` | `WH_KEYBOARD_LL` on its own thread; `0.25s` flutter guard; another key within `0.8s` cancels; Esc cancels only while listening and passes through; AltGr fake `LCtrl` filtered by scan code; masking key `0xE8` sent before Win or Alt release so Start menu and menu bars do not open | State machine tests on any OS; hook tests on Windows |
+| Capture and VAD | `Backend/Audio/AudioCaptureService.swift`, `AudioCodec.swift` | `Svaram.Audio/*`, `Svaram.Platform/WasapiCapture.cs` | WASAPI shared, event driven, mix format resampled to 16 kHz mono int16; meter every `33ms` in dBFS; voiced when past `0.22s` and avg `> -42` or peak `> -28` for 3 frames; `4.0s` silence abort; PCM check RMS `350`, peak `1200`, 3 windows of `50ms`; `0.25s` trailing silence; device loss raises "Microphone stream interrupted"; denied access deep-links `ms-settings:privacy-microphone` | VAD goldens from macOS WAV fixtures |
+| Encoding | `AudioCodec.compressPCMToAACADTS` | `Svaram.Platform/MediaFoundationAac.cs` | Upsample to 48 kHz, encode 96 kbps, write ADTS headers; on failure send WAV | Round trip decode test; live spike |
+| Network | `Backend/AI/GeminiService.swift`, `GeminiStreamParser.swift` | `Svaram.AI/ComposeClient.cs`, `SseParser.cs` | `POST /api/v1/compose`; headers `X-Svaram-Client-Key`, `User-Agent: Svaram/<ver> (Windows; <arch>)` where `<arch>` is `x64` or `arm64`, `X-Svaram-Mode`, `X-Svaram-App-Category`, `X-Svaram-Audio-Seconds`, `X-Svaram-Speech-Seconds`, `X-Svaram-Client-Version`; `HEAD /api/v1/gemini/models?pageSize=1` prewarm at start and every `20s` while recording; timeouts `90s` and `120s`; one retry after `0.6s` (`2.0s` for 429) on 408, 429, 5xx, dropped or timed-out connections; backup request on a second `SocketsHttpHandler` after `2.5s` without text or past expected finish plus `2.5s`; both cancelled and one fresh retry at `8s` plus upload bytes over 100,000 | Mock handler tests ported from `HedgedRequestTests`, `PipelineReliabilityTests` |
+| Output cleanup | `ResponseParser.swift`, `MarkdownSanitizer.swift`, `ContentFidelityGuard.swift`, `AppState+VoiceSession.sanitizeFinalOutput` | `Svaram.AI/ResponseParser.cs`, `MarkdownSanitizer.cs`, `ContentFidelityGuard.cs` | Pure string code | Post-processing goldens exported from Swift |
+| Modes and presets | `Models/OutputMode.swift`, `ModeStylePresets.swift` | `Svaram.Models` | Same raw values, titles, descriptions, preset texts | Preset golden (every string equal) |
+| Context | `AccessibilityBridge+Context.swift`, `Models/AppContext.swift` | `Svaram.System/AppCategorizer.cs`, `ContextSanitizer.cs`, `Svaram.Platform/UiaContextReader.cs` | Foreground HWND, process path, `FileDescription` as app name, lowercase exe as `bundleId`; UWP apps under `ApplicationFrameHost.exe` resolved to the real AUMID; UI Automation on a dedicated STA thread with a `180ms` budget; `TextPattern` selection capped at 1,200 characters and balanced surrounding text; `IsPassword` skips text; Windows exe table added to the macOS keyword categorizer | Categorizer table tests; UIA tests on Windows |
+| Paste | `AccessibilityBridge+Paste.swift` | `Svaram.Platform/TextInserter.cs`, `ClipboardTransaction.cs`, `ForegroundGuard.cs` | Write text (excluded from clipboard history and cloud clipboard), wait up to `240ms` for hotkey modifiers to rise, restore the saved target window if focus moved, `SendInput` Ctrl+V; elevated target (UIPI) or failed focus copies to clipboard and the pill says so; restore earlier clipboard after `500ms` only when the setting is on and the sequence number is unchanged | Policy tests on any OS; paste tests into Notepad on Windows |
+| Self paste | `deliverOutput` | same in `AppState` | Studio dictations insert into the editor, never paste, never show the pill | Lifecycle tests |
+| Stores | `Backend/Stores/*` | `Svaram.Stores` | Atomic write (temp file then `File.Replace`); retention sweep; 200-item cap; starter seed; dictionary seed and banned-string filter | Store tests with temp folders |
+| Usage and cost | `Models/UsageModels.swift`, `ExchangeRateService.swift` | `Svaram.Models`, `Svaram.AI` | Same estimator constants and the two exchange rate URLs | Pricing tests ported from `ModelsAndPricingTests` |
+| Tokens and icons | `design-system/scripts/sync-tokens.mjs` | `Svaram.Design/SvaramTokens.xaml`, `SvaramIcons.xaml` | New generator output: Light and Dark `ThemeDictionaries`, fixed `hud` brushes, radii, spacing, type ramp, Lucide geometry with stroke kept at `1.5` regardless of scale | `sync-tokens.mjs --check` covers the new files |
+| Shell | `Frontend/Features/Shell/*` | `Svaram.Features/Shell` | Custom title bar (`ExtendsContentIntoTitleBar`) with brand left, centered tab track, `WPM · ₹ today` and help right; `1100x720`, minimum `900x600`, remembered frame | Snapshot |
+| Pill | `Frontend/Features/FloatingPill/*` | `Svaram.Features/FloatingPill` + `Svaram.Platform/NoActivateWindow.cs` | `WS_EX_NOACTIVATE`, `WS_EX_TOOLWINDOW`, `WS_EX_TOPMOST`, shown with `SW_SHOWNOACTIVATE`, bottom center of the monitor holding the cursor, above the taskbar; fixed dark `hud` colors in every theme | Snapshot plus manual focus test |
+| Studio, Transcripts, Vocabulary, Preferences, Setup | `Frontend/Features/*` | `Svaram.Features/*` | Shortcuts `Ctrl+Shift+D`, `Ctrl+Shift+F`, `Ctrl+Shift+C`; editor is `RichEditBox` so model edits go through the document and `Ctrl+Z` undoes them; Setup rows are Microphone, Pasting (explains elevated apps), Shortcut, Try it | Snapshots matching each macOS PNG |
+| Tray and menus | `App/SvaramApp.swift` status item | `Svaram.App/TrayIcon.cs` | `Shell_NotifyIcon`; items Start or stop dictation, Preview floating pill, Open Svaram, Default output style, Toggle floating pill, Svaram Setup, Quit Svaram | Manual |
+| Copy rules | `PlainLanguageCopyTests`, `consumerCopyLint` in `UIContractTests` | `Svaram.Tests/CopyLintTests.cs` | Same banned word list; all user strings live in one `Strings.cs` | Lint test |
+| UI harness | `App/UIValidationHarness.swift` | `Svaram.App --validate-ui` | Isolated temp storage, monitors off, renders the 17 macOS screens with `RenderTargetBitmap` to `windows/ui/` | PNGs reviewed against `macos/ui/` |
+
+---
+
+## Testing Plan
+
+| Level | Where | Tool | Bar |
+| :--- | :--- | :--- | :--- |
+| Unit | `Svaram.Tests`, any host | xUnit, FakeTimeProvider, fake `HttpMessageHandler` | Every Swift test in the ported area has a C# twin with a `Parity` trait |
+| Golden parity | `Svaram.Tests/Goldens`, any host | Fixtures exported from Swift | Byte-equal output for every post-processing and preset case |
+| Property | `Svaram.Tests/Properties`, any host | FsCheck.Xunit (test-only package) | 1,000 cases per property, no exceptions |
+| Mutation | `Svaram.AI`, `Svaram.System`, `Svaram.State` at the end of Phase 1 | Stryker.NET (dotnet tool) | Mutation score at least 70% |
+| Coverage | All portable projects | coverlet | Line coverage at least 85%, branch at least 75%; hotkey state machine and response parser at 100% branch |
+| Contract | `Svaram.Tests/Contract` | Recorded SSE streams from compose, including error shapes | All proxy statuses in `backend/README.md` mapped to the macOS error copy |
+| Live smoke | Opt-in with `SVARAM_LIVE=1` | Real compose call with the client key | One dictate, one transform, one smart transform succeed |
+| Platform integration | `Svaram.Platform.Tests`, Windows | xUnit with `Interactive` trait | WASAPI open and close, AAC decodable, hook state, paste into a test window |
+| UI snapshot | `--validate-ui`, Windows | RenderTargetBitmap | 17 PNGs, reviewed against `macos/ui/` |
+| Stress and latency | `windows/Scripts`, Windows | Console runners | Phase 4 gate numbers |
+| Manual matrix | Founder, Windows | Checklist in Phase 4 | 98% insertion success |

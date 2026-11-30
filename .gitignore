@@ -18,3 +18,12 @@ macos/dmg_staging/
 
 # Local AI/hook caches
 .impeccable/
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+windows/ui/*.received.png
+.mono/
+.local/share/NuGet/
