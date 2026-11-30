@@ -78,6 +78,8 @@ export async function assertAdminAction(originHeader?: string | null): Promise<A
     try {
       const allowedOrigins = [
         'https://svaram.app',
+        'https://svaram-admin-console.vercel.app',
+        ...(getServerEnv().APP_BASE_URL ? [new URL(getServerEnv().APP_BASE_URL!).origin] : []),
         'http://localhost:3000',
         'http://127.0.0.1:3000',
       ];
