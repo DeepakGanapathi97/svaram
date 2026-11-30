@@ -25,5 +25,9 @@ obj/
 *.user
 TestResults/
 windows/ui/*.received.png
+# Agent sandbox home caches (sandbox HOME is the working directory)
 .mono/
-.local/share/NuGet/
+.local/
+.nuget/
+.dotnet/
+windows/**/Library/
