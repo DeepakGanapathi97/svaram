@@ -85,21 +85,100 @@ public actor GeminiService {
         return defaultBackendBaseURL
     }
 
-    private let session: URLSession
+    /// When to send a backup copy of a slow request; whichever answer finishes first is used.
+    public struct HedgePolicy: Sendable, Equatable {
+        /// Send a backup when no text has arrived after this long.
+        public var firstTokenDelaySeconds: Double
+        /// Extra time allowed after the expected finish before a stalled stream gets a backup.
+        public var completionGraceSeconds: Double
+        /// Typical streaming speed, used to estimate when a response should be done.
+        public var outputTokensPerSecond: Double
 
-    public init(session: URLSession? = nil) {
+        /// When neither the request nor its backup has produced text by this point (plus upload time),
+        /// both are cancelled and one retry goes out on a new connection.
+        public var stallDeadlineSeconds: Double
+
+        public init(
+            firstTokenDelaySeconds: Double,
+            completionGraceSeconds: Double,
+            outputTokensPerSecond: Double,
+            stallDeadlineSeconds: Double = 8
+        ) {
+            self.firstTokenDelaySeconds = firstTokenDelaySeconds
+            self.completionGraceSeconds = completionGraceSeconds
+            self.outputTokensPerSecond = outputTokensPerSecond
+            self.stallDeadlineSeconds = stallDeadlineSeconds
+        }
+
+        public var isEnabled: Bool { firstTokenDelaySeconds > 0 }
+
+        /// Allows upload time at about 800 kbps, so a 5-minute recording on a slow link is not cut off.
+        public func stallDeadline(uploadBytes: Int) -> Double {
+            stallDeadlineSeconds + Double(max(0, uploadBytes)) / 100_000
+        }
+
+        /// Measured on 2026-11-30: normal responses finish in 1.2 to 2.8 s; stalls ran 5 to 9.5 s.
+        public static let `default` = HedgePolicy(firstTokenDelaySeconds: 2.5, completionGraceSeconds: 2.5, outputTokensPerSecond: 150)
+        public static let disabled = HedgePolicy(firstTokenDelaySeconds: 0, completionGraceSeconds: 0, outputTokensPerSecond: 150)
+    }
+
+    private var session: URLSession
+    /// Separate connection pool for backup requests: when one HTTP/2 connection stalls, a backup sent
+    /// over that same connection stalls with it.
+    private let backupSession: URLSession
+    /// Makes brand-new connection pools for backups and retries, because a stalled pool can stall
+    /// every request sent through it. Nil when a test injects fixed sessions.
+    private let freshSessionFactory: (@Sendable () -> URLSession)?
+    private let hedgePolicy: HedgePolicy
+    private let clientKey: String?
+
+    /// Header the hosted proxy checks to accept a request from a Svaram build.
+    public static let clientKeyHeader = "X-Svaram-Client-Key"
+
+    /// The key `build_app.sh` embeds in Info.plist (from `SVARAM_CLIENT_KEY` or `~/.config/svaram/client_key`).
+    /// The environment variable wins so local runs can use it without a bundle.
+    public static var bundledClientKey: String? {
+        let env = ProcessInfo.processInfo.environment["SVARAM_CLIENT_KEY"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let env, !env.isEmpty { return env }
+        let plist = (Bundle.main.object(forInfoDictionaryKey: "SvaramClientKey") as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (plist?.isEmpty == false) ? plist : nil
+    }
+
+    public init(
+        session: URLSession? = nil,
+        backupSession: URLSession? = nil,
+        hedgePolicy: HedgePolicy = .default,
+        clientKey: String? = GeminiService.bundledClientKey,
+        freshSessionFactory: (@Sendable () -> URLSession)? = nil
+    ) {
+        self.hedgePolicy = hedgePolicy
+        self.clientKey = clientKey
         if let customSession = session {
             self.session = customSession
+            self.backupSession = backupSession ?? customSession
+            self.freshSessionFactory = freshSessionFactory
         } else {
-            let config = URLSessionConfiguration.default
-            config.timeoutIntervalForRequest = Self.defaultRequestTimeout
-            config.timeoutIntervalForResource = Self.defaultResourceTimeout
-            config.httpShouldUsePipelining = true
-            config.requestCachePolicy = .reloadIgnoringLocalCacheData
-            config.urlCache = nil
-            config.httpAdditionalHeaders = ["Accept-Encoding": "gzip, deflate"]
-            self.session = URLSession(configuration: config)
+            self.session = URLSession(configuration: Self.makeSessionConfiguration())
+            self.backupSession = backupSession ?? URLSession(configuration: Self.makeSessionConfiguration())
+            if let freshSessionFactory {
+                self.freshSessionFactory = freshSessionFactory
+            } else if backupSession == nil {
+                self.freshSessionFactory = { @Sendable in URLSession(configuration: GeminiService.makeSessionConfiguration()) }
+            } else {
+                self.freshSessionFactory = nil
+            }
         }
+    }
+
+    private static func makeSessionConfiguration() -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = defaultRequestTimeout
+        config.timeoutIntervalForResource = defaultResourceTimeout
+        config.httpShouldUsePipelining = true
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        config.httpAdditionalHeaders = ["Accept-Encoding": "gzip, deflate"]
+        return config
     }
 
     public func prewarmConnection(apiKey: String = "") {
@@ -113,6 +192,7 @@ public actor GeminiService {
             guard let proxyUrl = URL(string: "\(Self.backendBaseURL.absoluteString)/models?pageSize=1") else { return }
             request = URLRequest(url: proxyUrl)
             request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
+            if let clientKey { request.setValue(clientKey, forHTTPHeaderField: Self.clientKeyHeader) }
         }
         request.httpMethod = "HEAD"
         session.dataTask(with: request).resume()
@@ -146,6 +226,7 @@ public actor GeminiService {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
+        if let clientKey { request.setValue(clientKey, forHTTPHeaderField: Self.clientKeyHeader) }
 
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
@@ -274,8 +355,11 @@ public actor GeminiService {
             userText: userInstruction,
             responseMimeType: responseMimeType,
             responseSchema: responseSchema,
-            temperature: isSmartOrStyled ? 0.2 : 0.0,
+            // Zero temperature: the same dictation should format the same way every time.
+            temperature: 0.0,
             disableThinking: true,
+            // About 3 output tokens per second of speech for a transcript, 6 when the reply also formats it.
+            expectedOutputTokens: Int((resolvedDuration ?? 30) * (isSmartOrStyled ? 6.5 : 3.5)),
             onStreamDecision: streamDecisionHandler
         )
 
@@ -298,10 +382,16 @@ public actor GeminiService {
             formatted: parsed.structuredOutput,
             mode: effectiveFallbackMode
         ) ? parsed.originalTranscript : parsed.structuredOutput
+        let finalOutput = effectiveFallbackMode == .direct
+            ? guardedOutput
+            : SmartPromptBuilder.joinChatGreeting(
+                SmartPromptBuilder.stripUnspokenFraming(guardedOutput, source: parsed.originalTranscript),
+                decision: parsed.actionTag
+            )
 
         return (
             originalTranscript: parsed.originalTranscript,
-            structuredOutput: guardedOutput,
+            structuredOutput: finalOutput,
             actionTag: parsed.actionTag,
             displayStatus: parsed.displayStatus,
             usage: usageMeta
@@ -350,7 +440,7 @@ public actor GeminiService {
             userText: wrappedSource,
             responseMimeType: "application/json",
             responseSchema: Self.envelopeResponseSchema,
-            temperature: 0.2,
+            temperature: 0.0,
             disableThinking: true
         )
 
@@ -369,10 +459,13 @@ public actor GeminiService {
             appContext: appContext
         )
 
-        let finalText = SmartPromptBuilder.stripJSONArtifactsIfNeeded(
-            SmartPromptBuilder.sanitizeOutput(parsed.structuredOutput, allowMarkdownStars: allowStars),
-            allowMarkdownStars: allowStars
-        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalText = SmartPromptBuilder.joinChatGreeting(SmartPromptBuilder.stripUnspokenFraming(
+            SmartPromptBuilder.stripJSONArtifactsIfNeeded(
+                SmartPromptBuilder.sanitizeOutput(parsed.structuredOutput, allowMarkdownStars: allowStars),
+                allowMarkdownStars: allowStars
+            ),
+            source: sourceText
+        ), decision: parsed.actionTag).trimmingCharacters(in: .whitespacesAndNewlines)
 
         return (
             transformedText: finalText.isEmpty ? sourceText : finalText,
@@ -477,6 +570,14 @@ public actor GeminiService {
     }
 
     /// Dropped connections and timeouts are worth one retry; cancellation and offline are not.
+    /// A rate-limited proxy (429) needs longer than a dropped connection before the retry.
+    public static func retryDelaySeconds(for error: Error) -> Double {
+        if let serviceError = error as? GeminiServiceError, case .apiError(429, _) = serviceError {
+            return 2.0
+        }
+        return transientRetryDelaySeconds
+    }
+
     public static func isTransient(error: Error) -> Bool {
         if let serviceError = error as? GeminiServiceError, case .apiError(let status, _) = serviceError {
             return isTransient(statusCode: status)
@@ -504,25 +605,121 @@ public actor GeminiService {
         responseSchema: [String: any Sendable]? = nil,
         temperature: Double? = nil,
         disableThinking: Bool = false,
+        expectedOutputTokens: Int = 400,
         onStreamDecision: (@Sendable (String) -> Void)? = nil
     ) async throws -> (text: String, usage: GeminiUsageMetadata?) {
-        do {
-            return try await performGenerateContent(
+        let attempt: @Sendable (RequestProgress?, URLSession) async throws -> (text: String, usage: GeminiUsageMetadata?) = { [self] progress, requestSession in
+            try await self.performGenerateContent(
                 apiKey: apiKey, modelId: modelId, systemInstruction: systemInstruction,
                 base64Audio: base64Audio, audioMimeType: audioMimeType, userText: userText,
                 responseMimeType: responseMimeType, responseSchema: responseSchema,
-                temperature: temperature, disableThinking: disableThinking, onStreamDecision: onStreamDecision
-            )
-        } catch where Self.isTransient(error: error) && !Task.isCancelled {
-            NSLog("[Svaram][GeminiService] transient failure (%@); retrying once", String(describing: error))
-            try await Task.sleep(nanoseconds: UInt64(Self.transientRetryDelaySeconds * 1_000_000_000))
-            return try await performGenerateContent(
-                apiKey: apiKey, modelId: modelId, systemInstruction: systemInstruction,
-                base64Audio: base64Audio, audioMimeType: audioMimeType, userText: userText,
-                responseMimeType: responseMimeType, responseSchema: responseSchema,
-                temperature: temperature, disableThinking: disableThinking, onStreamDecision: onStreamDecision
+                temperature: temperature, disableThinking: disableThinking,
+                progress: progress, requestSession: requestSession, onStreamDecision: onStreamDecision
             )
         }
+        let uploadBytes = (base64Audio?.utf8.count ?? 0) * 3 / 4
+        do {
+            return try await hedged(expectedOutputTokens: expectedOutputTokens, uploadBytes: uploadBytes, attempt: attempt)
+        } catch where Self.isTransient(error: error) && !Task.isCancelled {
+            NSLog("[Svaram][GeminiService] transient failure (%@); retrying once", String(describing: error))
+            try await Task.sleep(nanoseconds: UInt64(Self.retryDelaySeconds(for: error) * 1_000_000_000))
+            let retrySession = makeFreshSession()
+            defer { releaseFreshSession(retrySession) }
+            return try await attempt(nil, retrySession)
+        }
+    }
+
+    private enum HedgeOutcome: Sendable {
+        case answer(text: String, usage: GeminiUsageMetadata?, fromBackup: Bool)
+        case skipped
+    }
+
+    /// Runs the request; if it is slow to start or stalls past its expected finish, sends one backup
+    /// copy and returns whichever completes first. Errors from the first request are never duplicated.
+    private func makeFreshSession() -> URLSession {
+        freshSessionFactory?() ?? backupSession
+    }
+
+    private func releaseFreshSession(_ fresh: URLSession) {
+        if fresh !== backupSession && fresh !== session { fresh.finishTasksAndInvalidate() }
+    }
+
+    private func hedged(
+        expectedOutputTokens: Int,
+        uploadBytes: Int,
+        attempt: @escaping @Sendable (RequestProgress?, URLSession) async throws -> (text: String, usage: GeminiUsageMetadata?)
+    ) async throws -> (text: String, usage: GeminiUsageMetadata?) {
+        let policy = hedgePolicy
+        let primarySession = session
+        guard policy.isEnabled else { return try await attempt(nil, primarySession) }
+        let progress = RequestProgress()
+        let backupProgress = RequestProgress()
+        let backupSession = makeFreshSession()
+        defer { releaseFreshSession(backupSession) }
+        let deadline = policy.stallDeadline(uploadBytes: uploadBytes)
+
+        let winner: (text: String, usage: GeminiUsageMetadata?, fromBackup: Bool) = try await withThrowingTaskGroup(of: HedgeOutcome.self) { group in
+            group.addTask {
+                defer { progress.markSettled() }
+                let result = try await attempt(progress, primarySession)
+                return .answer(text: result.text, usage: result.usage, fromBackup: false)
+            }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(policy.firstTokenDelaySeconds * 1_000_000_000))
+                if progress.isSettled { return .skipped }
+                if progress.hasFirstToken {
+                    let expectedDecode = Double(max(1, expectedOutputTokens)) / max(1, policy.outputTokensPerSecond)
+                    let remaining = expectedDecode + policy.completionGraceSeconds - policy.firstTokenDelaySeconds
+                    if remaining > 0 {
+                        try await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+                    }
+                    if progress.isSettled { return .skipped }
+                }
+                NSLog("[Svaram][GeminiService] first request slow (firstToken=%@); sending backup request", progress.hasFirstToken ? "yes" : "no")
+                backupProgress.markStarted()
+                defer { backupProgress.markSettled() }
+                let result = try await attempt(backupProgress, backupSession)
+                return .answer(text: result.text, usage: result.usage, fromBackup: true)
+            }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(deadline * 1_000_000_000))
+                if progress.isSettled || progress.hasFirstToken || backupProgress.hasFirstToken {
+                    return .skipped
+                }
+                NSLog("[Svaram][GeminiService] no text after %.1fs from request or backup; cancelling both", deadline)
+                throw StallDeadlineExceeded()
+            }
+
+            var firstError: Error?
+            while let next = await group.nextResult() {
+                switch next {
+                case .success(.answer(let text, let usage, let fromBackup)):
+                    group.cancelAll()
+                    return (text, usage, fromBackup)
+                case .success(.skipped):
+                    continue
+                case .failure(let error) where error is StallDeadlineExceeded:
+                    group.cancelAll()
+                    throw URLError(.timedOut)
+                case .failure(let error):
+                    if firstError == nil && !(error is CancellationError) { firstError = error }
+                }
+                // Nothing left that can answer: stop the backup timer and the stall timer.
+                let backupInFlight = backupProgress.hasStarted && !backupProgress.isSettled
+                if progress.isSettled && !backupInFlight && firstError != nil {
+                    group.cancelAll()
+                }
+            }
+            throw firstError ?? CancellationError()
+        }
+        // The backup's fresh connection answered while the primary had sent nothing: the primary
+        // connection is likely stuck on a slow server, so the fresh one becomes the primary.
+        if winner.fromBackup && !progress.hasFirstToken && freshSessionFactory != nil && backupSession !== primarySession {
+            NSLog("[Svaram][GeminiService] backup connection won; switching to it for later requests")
+            session = backupSession
+            primarySession.invalidateAndCancel()
+        }
+        return (winner.text, winner.usage)
     }
 
     private func performGenerateContent(
@@ -536,6 +733,8 @@ public actor GeminiService {
         responseSchema: [String: any Sendable]? = nil,
         temperature: Double? = nil,
         disableThinking: Bool = false,
+        progress: RequestProgress? = nil,
+        requestSession: URLSession? = nil,
         onStreamDecision: (@Sendable (String) -> Void)? = nil
     ) async throws -> (text: String, usage: GeminiUsageMetadata?) {
         let encodedModel = modelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? modelId
@@ -551,6 +750,7 @@ public actor GeminiService {
             url = URL(string: "\(Self.backendBaseURL.absoluteString)/models/\(encodedModel):streamGenerateContent?alt=sse")!
             request = URLRequest(url: url)
             request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
+            if let clientKey { request.setValue(clientKey, forHTTPHeaderField: Self.clientKeyHeader) }
         }
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -583,7 +783,7 @@ public actor GeminiService {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let startReq = Date()
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await (requestSession ?? session).bytes(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw GeminiServiceError.apiError(0, "No network response received.")
         }
@@ -609,7 +809,10 @@ public actor GeminiService {
                 let chunk = GeminiStreamParser.parseCandidatesAndUsage(from: chunkData)
                 if let u = chunk.usage { sseUsage = u }
                 if !chunk.rawJoinedText.isEmpty {
-                    if firstTokenAt == nil { firstTokenAt = Date() }
+                    if firstTokenAt == nil {
+                        firstTokenAt = Date()
+                        progress?.markFirstToken()
+                    }
                     streamedParts.append(chunk.rawJoinedText)
                     if let decisionCallback = onStreamDecision, !emittedDecision {
                         streamedAccumulated += chunk.rawJoinedText
@@ -651,6 +854,8 @@ public actor GeminiService {
                     responseSchema: mentionsSchema ? nil : responseSchema,
                     temperature: temperature,
                     disableThinking: mentionsThinking ? false : disableThinking,
+                    progress: progress,
+                    requestSession: requestSession,
                     onStreamDecision: onStreamDecision
                 )
             }
@@ -687,4 +892,21 @@ public actor GeminiService {
 
         return (finalText, finalUsage)
     }
+}
+
+/// Shared state between a request and its possible backup.
+struct StallDeadlineExceeded: Error {}
+
+final class RequestProgress: @unchecked Sendable {
+    private let lock = NSLock()
+    private var firstToken = false
+    private var settled = false
+    private var started = false
+
+    var hasFirstToken: Bool { lock.lock(); defer { lock.unlock() }; return firstToken }
+    var isSettled: Bool { lock.lock(); defer { lock.unlock() }; return settled }
+    func markFirstToken() { lock.lock(); firstToken = true; lock.unlock() }
+    func markSettled() { lock.lock(); settled = true; lock.unlock() }
+    var hasStarted: Bool { lock.lock(); defer { lock.unlock() }; return started }
+    func markStarted() { lock.lock(); started = true; lock.unlock() }
 }

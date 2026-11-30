@@ -181,6 +181,8 @@ public struct UsageSummary: Sendable {
     public var audioDurationSeconds: Double
     public var totalTokens: Int
     public var totalWords: Int
+    /// Words from dictations with audio; typed text that was only formatted has no speaking pace.
+    public var spokenWords: Int
     public var estimatedCostUSD: Double
     public var sessionCount: Int
     public var polishedCount: Int
@@ -190,6 +192,7 @@ public struct UsageSummary: Sendable {
         audioDurationSeconds: Double = 0,
         totalTokens: Int = 0,
         totalWords: Int = 0,
+        spokenWords: Int? = nil,
         estimatedCostUSD: Double = 0,
         sessionCount: Int = 0,
         polishedCount: Int = 0,
@@ -198,6 +201,7 @@ public struct UsageSummary: Sendable {
         self.audioDurationSeconds = audioDurationSeconds
         self.totalTokens = totalTokens
         self.totalWords = totalWords
+        self.spokenWords = spokenWords ?? totalWords
         self.estimatedCostUSD = estimatedCostUSD
         self.sessionCount = sessionCount
         self.polishedCount = polishedCount
@@ -205,9 +209,9 @@ public struct UsageSummary: Sendable {
     }
 
     public var wordsPerMinute: Int {
-        guard audioDurationSeconds >= 1.0, totalWords > 0 else { return 0 }
+        guard audioDurationSeconds >= 1.0, spokenWords > 0 else { return 0 }
         let minutes = audioDurationSeconds / 60.0
-        return max(1, Int(round(Double(totalWords) / minutes)))
+        return max(1, Int(round(Double(spokenWords) / minutes)))
     }
 
     public var formattedWPM: String {

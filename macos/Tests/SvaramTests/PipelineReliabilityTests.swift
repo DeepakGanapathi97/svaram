@@ -209,6 +209,27 @@ struct PipelineReliabilityTests {
         }
     }
 
+    // MARK: Speed - every dictation records where its time went
+
+    @Test("Each dictation stores per-stage timings: encode, context, model, paste and total")
+    @MainActor
+    func dictationRecordsStageTimings() async throws {
+        try await withIsolatedAppState(geminiService: makePipelineMockGeminiService()) { state, _, _ in
+            state.autoPasteIntoActiveApp = false
+            let seeded = state.history.count
+            PipelineMockURLProtocol.reset(contentType: "text/event-stream") { _ in
+                (200, self.envelopeSSE(transcript: "ship it", decision: "Chat Message", formatted: "Ship it.", thoughts: 0))
+            }
+            state.processCapturedAudio(speechCapture())
+            await waitUntil(timeout: 5) { state.history.count == seeded + 1 && state.history.first?.stageTimings?["total"] != nil }
+            let timings = try #require(state.history.first?.stageTimings)
+            for stage in ["encode", "context", "model", "paste", "total"] {
+                #expect(timings[stage] != nil, "missing \(stage)")
+            }
+            #expect((timings["total"] ?? 0) >= (timings["model"] ?? 0))
+        }
+    }
+
     // MARK: P4 - a new dictation does not cancel the one still processing
 
     @Test("P4: Starting a new dictation leaves the in-flight one running")

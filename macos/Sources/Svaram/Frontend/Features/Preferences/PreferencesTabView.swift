@@ -6,6 +6,9 @@ import SvaramDesign
 public struct PreferencesTabView: View {
     @ObservedObject public var appState: AppState
 
+    /// Keeps cards readable when the window is very wide or full screen.
+    static let maxContentWidth: CGFloat = 1180
+
     public init(appState: AppState) {
         self.appState = appState
     }
@@ -13,9 +16,12 @@ public struct PreferencesTabView: View {
     public var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
+                // Most-used settings first: the shortcut and how text is pasted, then modes and look;
+                // usage, history and the connection status sit in the second column.
                 HStack(alignment: .top, spacing: SvaramTokens.spaceLg) {
                     VStack(spacing: SvaramTokens.spaceLg) {
-                        CloudServiceCardView(appState: appState)
+                        ShortcutIntegrationCardView(appState: appState)
+                            .id("hands_free_shortcut_section")
                         PromptModesCardView(appState: appState)
                         AppearanceCardView(appState: appState)
                     }
@@ -24,12 +30,13 @@ public struct PreferencesTabView: View {
                     VStack(spacing: SvaramTokens.spaceLg) {
                         UsageEstimatorCardView(appState: appState)
                             .id("usage_cost_estimator_section")
-                        ShortcutIntegrationCardView(appState: appState)
-                            .id("hands_free_shortcut_section")
                         HistoryRetentionCardView(appState: appState)
+                        CloudServiceCardView(appState: appState)
                     }
                     .frame(minWidth: 0, maxWidth: .infinity)
                 }
+                .frame(maxWidth: Self.maxContentWidth)
+                .frame(maxWidth: .infinity)
                 .padding(SvaramTokens.spaceXl)
             }
             .background(SvaramTokens.bgCanvas)

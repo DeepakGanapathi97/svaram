@@ -173,6 +173,7 @@ public struct StatusPillView: View {
         }
         .buttonStyle(.svaram(.circle, tone: .hud))
         .help("Finish speaking and paste")
+        .accessibilityLabel("Finish speaking and paste")
     }
 
     private var closeButton: some View {
@@ -187,6 +188,7 @@ public struct StatusPillView: View {
         }
         .buttonStyle(.svaram(.circle, tone: .hud))
         .help("Cancel")
+        .accessibilityLabel("Cancel dictation")
     }
 
     private var retryButton: some View {

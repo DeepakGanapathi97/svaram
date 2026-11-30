@@ -6,30 +6,32 @@ import SvaramDesign
 import SvaramComponents
 
 /// Top bar: brand on the left, the section tabs centered, and a quiet usage line plus help on the right.
+///
+/// The app window hosts the three parts as native toolbar items (so the window buttons line up with the
+/// brand and double-clicking empty space zooms like any Mac app). This composed view is the same bar
+/// for snapshot rendering, where there is no window toolbar.
 public struct TopCommandBarView: View {
     @ObservedObject public var appState: AppState
-    @ObservedObject public var audioService: AudioCaptureService
 
-    private let primaryTabs: [HubTab] = [.studio, .transcripts, .vocabulary, .preferences]
+    public static let height: CGFloat = 52
 
     public init(appState: AppState) {
         self.appState = appState
-        self.audioService = appState.audioService
     }
 
     public var body: some View {
         ZStack {
             HStack(spacing: SvaramTokens.spaceMd) {
-                // Room for the window's traffic lights (full-size content view)
-                Spacer().frame(width: 68)
-                brand
+                // Room for the window buttons
+                Spacer().frame(width: 76)
+                TopBarBrandView(appState: appState)
                 Spacer(minLength: SvaramTokens.spaceLg)
-                usageAndHelp
+                TopBarTrailingView(appState: appState)
             }
-            tabTrack
+            TopBarTabsView(appState: appState)
         }
         .padding(.trailing, SvaramTokens.spaceLg)
-        .frame(height: 56)
+        .frame(height: Self.height)
         .background(SvaramTokens.bgSurface)
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -37,8 +39,16 @@ public struct TopCommandBarView: View {
                 .frame(height: 1)
         }
     }
+}
 
-    private var brand: some View {
+public struct TopBarBrandView: View {
+    @ObservedObject public var appState: AppState
+
+    public init(appState: AppState) {
+        self.appState = appState
+    }
+
+    public var body: some View {
         Button {
             appState.selectedTab = .studio
         } label: {
@@ -52,8 +62,18 @@ public struct TopCommandBarView: View {
         .buttonStyle(.svaram(.text))
         .help("Go to Studio")
     }
+}
 
-    private var tabTrack: some View {
+public struct TopBarTabsView: View {
+    @ObservedObject public var appState: AppState
+
+    private let primaryTabs: [HubTab] = [.studio, .transcripts, .vocabulary, .preferences]
+
+    public init(appState: AppState) {
+        self.appState = appState
+    }
+
+    public var body: some View {
         HStack(spacing: 2) {
             ForEach(primaryTabs) { tab in
                 let isSelected = (appState.selectedTab == tab)
@@ -62,8 +82,12 @@ public struct TopCommandBarView: View {
                 } label: {
                     HStack(spacing: SvaramTokens.spaceSm) {
                         SvaramIcon(.named(tab.svaramIconName), size: SvaramTokens.iconSizeSmall)
-                        Text(tab.topBarTitle)
-                            .font(isSelected ? SvaramFonts.controlStrong : SvaramFonts.control)
+                        // Reserve the bold width so the track does not shift when the selection changes.
+                        ZStack {
+                            Text(tab.topBarTitle).font(SvaramFonts.controlStrong).hidden()
+                            Text(tab.topBarTitle)
+                                .font(isSelected ? SvaramFonts.controlStrong : SvaramFonts.control)
+                        }
                     }
                     .foregroundStyle(isSelected ? SvaramTokens.textPrimary : SvaramTokens.textSecondary)
                     .padding(.horizontal, SvaramTokens.spaceMd)
@@ -87,8 +111,16 @@ public struct TopCommandBarView: View {
                 .fill(SvaramTokens.bgRaised)
         )
     }
+}
 
-    private var usageAndHelp: some View {
+public struct TopBarTrailingView: View {
+    @ObservedObject public var appState: AppState
+
+    public init(appState: AppState) {
+        self.appState = appState
+    }
+
+    public var body: some View {
         HStack(spacing: SvaramTokens.spaceMd) {
             if appState.showDailyStatistics {
                 let today = appState.todayUsage

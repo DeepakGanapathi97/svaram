@@ -12,6 +12,7 @@ public enum UsageStore {
         var totalSecs: Double = 0
         var totalTokens: Int = 0
         var totalWords: Int = 0
+        var spokenWords: Int = 0
         var totalCost: Double = 0
         var polished = 0
         var direct = 0
@@ -21,6 +22,7 @@ public enum UsageStore {
             let audioTokens = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: e.audioDurationSeconds)
             totalTokens += (audioTokens + e.inputTokens + e.outputTokens)
             totalWords += e.wordCount
+            if e.audioDurationSeconds > 0 { spokenWords += e.wordCount }
             totalCost += e.estimatedCostUSD
             if e.isPolished {
                 polished += 1
@@ -33,6 +35,7 @@ public enum UsageStore {
             audioDurationSeconds: totalSecs,
             totalTokens: totalTokens,
             totalWords: totalWords,
+            spokenWords: spokenWords,
             estimatedCostUSD: totalCost,
             sessionCount: events.count,
             polishedCount: polished,

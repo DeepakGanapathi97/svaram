@@ -103,6 +103,24 @@ mkdir -p "${STAGE_APP}/Contents/Resources/Fonts"
 
 cp ".build/release/Svaram" "${STAGE_APP}/Contents/MacOS/Svaram"
 cp "Packaging/Info.plist" "${STAGE_APP}/Contents/Info.plist"
+# Client key for the hosted proxy: from SVARAM_CLIENT_KEY or an untracked file, never from the repo.
+CLIENT_KEY="${SVARAM_CLIENT_KEY:-}"
+CLIENT_KEY_SOURCE="environment"
+if [ -z "${CLIENT_KEY}" ]; then
+    for CLIENT_KEY_FILE in "${HOME}/.config/svaram/client-key" "${HOME}/.config/svaram/client_key"; do
+        if [ -f "${CLIENT_KEY_FILE}" ]; then
+            CLIENT_KEY="$(tr -d '[:space:]' < "${CLIENT_KEY_FILE}")"
+            CLIENT_KEY_SOURCE="${CLIENT_KEY_FILE}"
+            break
+        fi
+    done
+fi
+if [ -n "${CLIENT_KEY}" ]; then
+    /usr/libexec/PlistBuddy -c "Add :SvaramClientKey string ${CLIENT_KEY}" "${STAGE_APP}/Contents/Info.plist" >/dev/null
+    echo "==> Embedded proxy client key from ${CLIENT_KEY_SOURCE}"
+else
+    echo "==> No proxy client key found; the hosted proxy will refuse this build once its key check is on"
+fi
 cp "Packaging/Icons/AppIcon.icns" "${STAGE_APP}/Contents/Resources/AppIcon.icns"
 cp "Packaging/Icons/AppIcon-1024.png" "${STAGE_APP}/Contents/Resources/AppIcon.png"
 if [ -d "Sources/Svaram/Resources/Fonts" ]; then

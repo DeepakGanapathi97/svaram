@@ -20,12 +20,14 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
     public var promptTokens: Int?
     public var candidateTokens: Int?
     public var estimatedCostUSD: Double?
+    /// Milliseconds spent in each stage: encode, context, model, paste, total (from processing start).
+    public var stageTimings: [String: Int]?
 
     public enum CodingKeys: String, CodingKey {
         case id, timestamp, durationSeconds, activeMode, modelId, targetAppName
         case actionTag, targetBundleId, targetAppCategory, windowTitle, documentName
         case originalTranscript, variants, isShowingOriginal, latencyMs
-        case promptTokens, candidateTokens, estimatedCostUSD
+        case promptTokens, candidateTokens, estimatedCostUSD, stageTimings
     }
 
     public init(from decoder: Decoder) throws {
@@ -48,6 +50,7 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
         self.promptTokens = try c.decodeIfPresent(Int.self, forKey: .promptTokens)
         self.candidateTokens = try c.decodeIfPresent(Int.self, forKey: .candidateTokens)
         self.estimatedCostUSD = try c.decodeIfPresent(Double.self, forKey: .estimatedCostUSD)
+        self.stageTimings = try c.decodeIfPresent([String: Int].self, forKey: .stageTimings)
     }
 
     public init(
@@ -68,7 +71,8 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
         latencyMs: Int,
         promptTokens: Int? = nil,
         candidateTokens: Int? = nil,
-        estimatedCostUSD: Double? = nil
+        estimatedCostUSD: Double? = nil,
+        stageTimings: [String: Int]? = nil
     ) {
         self.id = id
         self.timestamp = timestamp
@@ -88,6 +92,7 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
         self.promptTokens = promptTokens
         self.candidateTokens = candidateTokens
         self.estimatedCostUSD = estimatedCostUSD
+        self.stageTimings = stageTimings
     }
 
     public var targetAppContext: ActiveAppContext {
@@ -169,6 +174,8 @@ public struct DictationRecord: Identifiable, Codable, Equatable, Sendable {
         let formatter = DateFormatter()
         formatter.dateFormat = "hh:mm a"
         let timeStr = formatter.string(from: timestamp)
+        // Typed text that was only formatted has no recording, so no duration.
+        guard durationSeconds > 0 else { return timeStr }
         let totalSecs = max(1, Int(round(durationSeconds)))
         let mins = totalSecs / 60
         let secs = totalSecs % 60

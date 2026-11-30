@@ -38,13 +38,13 @@ public enum PromptStructurePreset: String, CaseIterable, Codable, Identifiable, 
     public var subtitle: String {
         switch self {
         case .standardSpec:
-            return "Adapts structure to complexity: direct prose for simple asks, Goal/Constraints/Done for builds, and Role only when warranted."
+            return "Simple asks become one clear sentence; bigger tasks get the goal, the limits and how to check the result."
         case .directNoHeaders:
-            return "Produces a sharp, execution-ready AI prompt in clean prose without section headers or markdown stars."
+            return "A clear prompt written as plain sentences, with no headings."
         case .roleTaskConstraints:
-            return "Explicit persona-first preset: leads with a Work-as role/viewpoint, task, grounded constraints, and verification."
+            return "Starts by telling the AI who to act as, then gives the task, the limits and how to check the result."
         case .fullTechnicalSpec:
-            return "Senior engineering agent spec with root context, non-goals, implementation plan, and test verification."
+            return "A detailed brief for coding agents: background, what is out of scope, the steps and the tests to run."
         case .customTemplate:
             return "Use your own custom section headings and prompt structuring instructions below."
         }
@@ -168,10 +168,10 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable, Sendable {
             return [
                 ModeStylePreset(
                     id: "smart_auto",
-                    title: "Smart Contextual (Selective Context & Role Routing)",
+                    title: "Smart Contextual",
                     badge: "Recommended",
-                    subtitle: "Adapts conversion structure, tone, and specialist Role framing only when your immediate query and app context require it.",
-                    previewExample: "Simple asks stay concise prose; deep engineering specs add structure (and Role: only when warranted).",
+                    subtitle: "Formats your words for the app you are in: a prompt in AI tools, a message in chat, an email in Mail. Say what you want, like \"write an email\", and it does that instead.",
+                    previewExample: "A quick question stays a short sentence; a detailed request gets clear sections.",
                     systemInstruction: OutputMode.smartContextual.defaultSystemInstruction
                 )
             ]
@@ -179,7 +179,7 @@ public struct ModeStylePreset: Identifiable, Codable, Equatable, Sendable {
             return [
                 ModeStylePreset(
                     id: "verbatim",
-                    title: "Direct Verbatim",
+                    title: "Direct Transcript",
                     badge: "No Rewriting",
                     subtitle: "Pastes exactly what you said, with no rewriting, for the fastest result.",
                     previewExample: "I'm just testing how fast this transcription is.",

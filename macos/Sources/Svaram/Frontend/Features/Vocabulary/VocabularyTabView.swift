@@ -103,6 +103,7 @@ public struct VocabularyTabView: View {
                                 }
                                 .buttonStyle(.svaram(.text))
                                 .help("Remove term")
+                                .accessibilityLabel("Remove \(term)")
                             }
                             .padding(.horizontal, SvaramTokens.spaceXl)
                             .padding(.vertical, 6)

@@ -48,7 +48,7 @@ struct UIContractTests {
                 modeLabel: OutputMode.direct.title,
                 modeFullTitle: OutputMode.direct.title,
                 presetTitle: ModeStylePreset.presets(for: .direct).first?.title
-            ) == "Direct Transcript · Direct Verbatim"
+            ) == "Direct Transcript"
         )
 
         try await withIsolatedAppState { state, _, _ in

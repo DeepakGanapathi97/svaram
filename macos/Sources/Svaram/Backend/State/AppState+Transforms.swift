@@ -264,7 +264,7 @@ extension AppState {
                 }
 
                 let rec = DictationRecord(
-                    durationSeconds: Double(max(3, raw.split(separator: " ").count / 3)),
+                    durationSeconds: 0,
                     activeMode: mode,
                     modelId: GeminiModelInfo.transcriptionModelId,
                     targetAppName: currentContext.appName.isEmpty ? "Svaram Studio" : currentContext.appName,
@@ -303,10 +303,10 @@ extension AppState {
     }
 
     // MARK: - Business Cloud Service Connection Copy & Check (TCK-915)
-    public static let cloudServiceTitle = "Svaram Cloud Service"
+    public static let cloudServiceTitle = "Svaram Cloud"
     public static let cloudServiceSubtitle = "Ready out of the box with secure, low-latency voice processing."
-    public static let cloudServiceStatusLabel = "Cloud Service Active"
-    public static let cloudConnectionButtonTitle = "Check Connection"
+    public static let cloudServiceStatusLabel = "Connected and ready"
+    public static let cloudConnectionButtonTitle = "Check"
     public static let cloudConnectionReadyMessage = "All good. Connected and ready to dictate."
 
     public func checkCloudConnection() {

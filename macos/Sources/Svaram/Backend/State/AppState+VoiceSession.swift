@@ -19,6 +19,10 @@ struct PendingDictation {
 }
 
 extension AppState {
+    static func elapsedMs(since start: Date) -> Int {
+        max(0, Int(Date().timeIntervalSince(start) * 1000))
+    }
+
     public func finishVoiceSession() {
         guard !isFinishingSession else { return }
         statusResetTask?.cancel()
@@ -191,12 +195,15 @@ extension AppState {
 
                 let wavSnapshot = capture.wavData
                 let wavDuration = AudioCodec.pcmDurationSeconds(in: wavSnapshot) ?? capture.duration
+                let encodeStart = Date()
                 let preparedAudio = await Task.detached(priority: .userInitiated) { () -> (data: Data, mimeType: String) in
                     if let aacData = AudioCodec.compressPCMToAACADTS(wavData: wavSnapshot) {
                         return (aacData, "audio/aac")
                     }
                     return (wavSnapshot, "audio/wav")
                 }.value
+                let encodeMs = Self.elapsedMs(since: encodeStart)
+                let contextStart = Date()
                 if let pendingContextTask {
                     await pendingContextTask.value
                     // Take the enriched context only if no newer recording has replaced it.
@@ -222,6 +229,8 @@ extension AppState {
                     return
                 }
 
+                let contextMs = Self.elapsedMs(since: contextStart)
+                let modelStart = Date()
                 let result = try await self.geminiService.processAudio(
                     audioData: preparedAudio.data,
                     mimeType: preparedAudio.mimeType,
@@ -245,6 +254,7 @@ extension AppState {
 
                 guard !Task.isCancelled else { return }
 
+                let modelMs = Self.elapsedMs(since: modelStart)
                 let latencyMs = Int(Date().timeIntervalSince(startClock) * 1000)
                 let output = self.sanitizeFinalOutput(
                     result.structuredOutput,
@@ -291,7 +301,8 @@ extension AppState {
                     latencyMs: latencyMs,
                     promptTokens: metrics.promptTokens,
                     candidateTokens: metrics.candidateTokens,
-                    estimatedCostUSD: metrics.costUSD
+                    estimatedCostUSD: metrics.costUSD,
+                    stageTimings: ["encode": encodeMs, "context": contextMs, "model": modelMs]
                 )
                 self.prependHistory(record)
                 self.recordUsageEvent(
@@ -313,8 +324,10 @@ extension AppState {
                 }
                 guard !Task.isCancelled else { return }
 
+                let deliverStart = Date()
                 if job.target == .studio {
                     self.insertIntoStudioDraft(output)
+                    self.mergeStageTimings(for: record.id, ["paste": Self.elapsedMs(since: deliverStart), "total": Self.elapsedMs(since: startClock)])
                     if self.ownsPill(processingRunId) {
                         let tag = result.actionTag.trimmingCharacters(in: .whitespacesAndNewlines)
                         self.pillState = .completed(currentMode == .smartContextual && !tag.isEmpty ? "Added as \(tag)" : "Added to Studio")
@@ -326,6 +339,7 @@ extension AppState {
                 let statusMessage = result.displayStatus.isEmpty ? currentMode.completedStatusText : result.displayStatus
                 let updatesPill = self.ownsPill(processingRunId)
                 try await self.deliverOutput(output, statusMessage: statusMessage, context: currentContext, updatesPill: updatesPill)
+                self.mergeStageTimings(for: record.id, ["paste": Self.elapsedMs(since: deliverStart), "total": Self.elapsedMs(since: startClock)])
                 if updatesPill {
                     self.schedulePillReset(after: 2.2)
                 }
@@ -342,6 +356,11 @@ extension AppState {
                 }
             }
         }
+    }
+
+    /// A follow-up instruction needs at least one word; background noise often comes back as "3" or ".".
+    nonisolated public static func isMeaningfulFollowUp(_ speech: String) -> Bool {
+        speech.unicodeScalars.contains { CharacterSet.letters.contains($0) }
     }
 
     private func runEnhanceSessionBranch(
@@ -386,7 +405,7 @@ extension AppState {
         guard !Task.isCancelled else { return }
 
         let newSpeech = result.originalTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !newSpeech.isEmpty else {
+        guard Self.isMeaningfulFollowUp(newSpeech) else {
             self.audioService.playAbortSound()
             self.pillState = .resting
             self.activeContext = .empty
