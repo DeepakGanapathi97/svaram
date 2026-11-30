@@ -7,10 +7,12 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MACOS_DIR="$ROOT_DIR/macos"
+WINDOWS_DIR="$ROOT_DIR/windows"
 cd "$ROOT_DIR"
 
 SKIP_UI="${SKIP_UI:-0}"
 SKIP_BASELINE="${SKIP_BASELINE:-0}"
+SKIP_WINDOWS="${SKIP_WINDOWS:-0}"
 KEEP_UI_SNAPSHOTS="${KEEP_UI_SNAPSHOTS:-0}"
 LIVE_BENCH="${LIVE_BENCH:-0}"
 ZERO_OID="0000000000000000000000000000000000000000"
@@ -133,16 +135,49 @@ resolve_compare_ref() {
 
 BASELINE_SHA="$(resolve_compare_ref)"
 
+is_windows_relevant_path() {
+    case "$1" in
+        windows/*|design-system/*|macos/Sources/Svaram/Backend/*|macos/Tests/SvaramTests/WindowsGoldenExportTests.swift|scripts/check_windows_fixtures.sh)
+            return 0
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+windows_gate_required() {
+    if [ -z "${BASELINE_SHA:-}" ]; then
+        return 0
+    fi
+
+    local changed wt_unstaged wt_staged wt_untracked all_changed path
+    changed="$(git diff --name-only --no-renames "${BASELINE_SHA}...HEAD" 2>/dev/null || git diff --name-only --no-renames "${BASELINE_SHA}" HEAD 2>/dev/null || true)"
+    wt_unstaged="$(git diff --name-only --no-renames 2>/dev/null || true)"
+    wt_staged="$(git diff --name-only --no-renames --cached 2>/dev/null || true)"
+    wt_untracked="$(git ls-files --others --exclude-standard 2>/dev/null || true)"
+    all_changed="${changed}"$'\n'"${wt_unstaged}"$'\n'"${wt_staged}"$'\n'"${wt_untracked}"
+
+    while IFS= read -r path; do
+        [ -z "$path" ] && continue
+        if is_windows_relevant_path "$path"; then
+            return 0
+        fi
+    done <<< "$all_changed"
+
+    return 1
+}
+
 # ------------------------------------------------------------------------------
 # Step 1: Design System Token & Icon Parity Check
 # ------------------------------------------------------------------------------
-log_step "Step 1/6: Design System Token & Vector Icon Verification"
+log_step "Step 1/8: Design System Token & Vector Icon Verification"
 node "$ROOT_DIR/design-system/scripts/sync-tokens.mjs" --check
 
 # ------------------------------------------------------------------------------
 # Step 2: Isolated Native macOS Core Unit & Stress Suites
 # ------------------------------------------------------------------------------
-log_step "Step 2/6: Native macOS Unit & Stress Suites (cd macos && swift test)"
+log_step "Step 2/8: Native macOS Unit & Stress Suites (cd macos && swift test)"
 UNIT_LOG="$TMP_DIR/unit_tests.log"
 (cd "$MACOS_DIR" && swift test) 2>&1 | tee "$UNIT_LOG"
 if ! grep -Eq "Test run with [0-9]+ tests? in [0-9]+ suites? passed" "$UNIT_LOG"; then
@@ -153,22 +188,22 @@ fi
 # ------------------------------------------------------------------------------
 # Step 3: Node E2E Context & Polishing Verification
 # ------------------------------------------------------------------------------
-log_step "Step 3/6: E2E Sequence & Smart Polishing Specs"
+log_step "Step 3/8: E2E Sequence & Smart Polishing Specs"
 node "$MACOS_DIR/Tests/E2E/e2e-sequence-tests.spec.js"
 node "$MACOS_DIR/Tests/E2E/e2e-smart-polishing.spec.js"
 
 # ------------------------------------------------------------------------------
 # Step 4: Competitor & Workspace Hygiene Scrubbing Gate
 # ------------------------------------------------------------------------------
-log_step "Step 4/6: Competitor & Workspace Hygiene Gate"
+log_step "Step 4/8: Competitor & Workspace Hygiene Gate"
 COMP_PAT="wis""pr|whis""per flow|elo""quent"
-if git grep -iE "$COMP_PAT" -- macos/Sources macos/Tests/E2E macos/Scripts backend design-system scripts; then
-    echo "❌ Competitor string found in macos/, backend/, design-system/, or scripts/!" >&2
+if git grep -iE "$COMP_PAT" -- macos/Sources macos/Tests/E2E macos/Scripts backend design-system scripts windows ':!windows/Tests/Fixtures/*.gz'; then
+    echo "❌ Competitor string found in macos/, backend/, design-system/, scripts/, or windows/!" >&2
     exit 1
 fi
 # AGENTS.md is exempt: its section 5 names the knowledge vault so agents sync documents into it.
 VAULT_PAT="Sec""ond Brain|obsid""ian vault|\.obsid""ian/|docs/01-"
-if git grep -iE "$VAULT_PAT" -- README.md backend design-system macos/README.md windows android ':!scripts/verify_pre_push.sh'; then
+if git grep -iE "$VAULT_PAT" -- README.md backend design-system macos/README.md windows android ':!scripts/verify_pre_push.sh' ':!windows/Tests/Fixtures/*.gz'; then
     echo "❌ External vault or retired docs reference found in repository documentation/scripts!" >&2
     exit 1
 fi
@@ -177,7 +212,7 @@ echo "✓ Cleanliness check passed (0 competitor hits, 0 vault/retired-doc leaks
 # ------------------------------------------------------------------------------
 # Step 5: Ephemeral UI Snapshot Validation (--validate-ui)
 # ------------------------------------------------------------------------------
-log_step "Step 5/6: UI Render Validation (cd macos && swift run Svaram --validate-ui)"
+log_step "Step 5/8: UI Render Validation (cd macos && swift run Svaram --validate-ui)"
 if [ "$SKIP_UI" = "1" ]; then
     echo "↷ Skipped UI render validation (SKIP_UI=1)."
 else
@@ -220,7 +255,7 @@ fi
 # ------------------------------------------------------------------------------
 # Step 6: Release Build + Baseline vs. Current Latency & Token Parity Gate
 # ------------------------------------------------------------------------------
-log_step "Step 6/6: Release Build & Baseline Parity Gate (Compare vs ${BASELINE_SHA:0:7})"
+log_step "Step 6/8: Release Build & Baseline Parity Gate (Compare vs ${BASELINE_SHA:0:7})"
 (cd "$MACOS_DIR" && swift build -c release)
 CUR_BIN="$(cd "$MACOS_DIR" && swift build -c release --show-bin-path)"
 if [ ! -x "$CUR_BIN/Svaram" ]; then
@@ -331,6 +366,40 @@ if failures:
 
 print("\n✓ All prompt sizes and per-feature latencies are within parity/improved bounds!")
 PY
+fi
+
+# ------------------------------------------------------------------------------
+# Step 7: Windows Portable Tests
+# ------------------------------------------------------------------------------
+WINDOWS_REQUIRED=0
+if windows_gate_required; then
+    WINDOWS_REQUIRED=1
+fi
+
+log_step "Step 7/8: Windows Portable Tests (cd windows && dotnet test Svaram.Portable.slnx)"
+if [ "$SKIP_WINDOWS" = "1" ]; then
+    echo "⚠️  WARNING: SKIP_WINDOWS=1 is set — skipping Windows portable tests! Do NOT push Windows or shared changes without running them."
+elif [ "$WINDOWS_REQUIRED" -eq 0 ]; then
+    echo "↷ Skipped Windows portable tests (no changes touching windows/, design-system/, macos/Sources/Svaram/Backend/, WindowsGoldenExportTests.swift, or check_windows_fixtures.sh)."
+else
+    if ! command -v dotnet >/dev/null 2>&1; then
+        echo "❌ 'dotnet' is required for Windows portable tests but was not found on PATH." >&2
+        echo "   Install the .NET 10 SDK with: brew install dotnet@10" >&2
+        exit 1
+    fi
+    (cd "$WINDOWS_DIR" && dotnet test Svaram.Portable.slnx)
+fi
+
+# ------------------------------------------------------------------------------
+# Step 8: Windows Parity Fixtures
+# ------------------------------------------------------------------------------
+log_step "Step 8/8: Windows Parity Fixtures (./scripts/check_windows_fixtures.sh)"
+if [ "$SKIP_WINDOWS" = "1" ]; then
+    echo "⚠️  WARNING: SKIP_WINDOWS=1 is set — skipping Windows parity fixtures! Do NOT push Windows or shared changes without verifying golden parity."
+elif [ "$WINDOWS_REQUIRED" -eq 0 ]; then
+    echo "↷ Skipped Windows parity fixtures (no changes touching windows/, design-system/, macos/Sources/Svaram/Backend/, WindowsGoldenExportTests.swift, or check_windows_fixtures.sh)."
+else
+    "$ROOT_DIR/scripts/check_windows_fixtures.sh"
 fi
 
 # ------------------------------------------------------------------------------
