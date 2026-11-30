@@ -4,13 +4,13 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 interface RouteContext {
-  params: {
+  params: Promise<{
     platform: string;
-  };
+  }>;
 }
 
-export async function GET(req: Request, { params }: RouteContext): Promise<Response> {
-  const platform = params.platform.toLowerCase();
+export async function GET(req: Request, context: RouteContext): Promise<Response> {
+  const platform = (await context.params).platform.toLowerCase();
   const url = new URL(req.url);
 
   switch (platform) {

@@ -1,6 +1,6 @@
 // Health check for the Gemini proxy. Answers locally and never calls upstream.
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {

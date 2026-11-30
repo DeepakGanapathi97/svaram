@@ -3,19 +3,16 @@
 
 import { handleGeminiProxy } from '@/lib/server/gemini-proxy';
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type Ctx = { params: { path?: string[] } };
+type Ctx = { params: Promise<{ path?: string[] }> };
 
-export async function GET(req: Request, { params }: Ctx) {
-  return handleGeminiProxy(req, params.path ?? []);
+async function handle(req: Request, ctx: Ctx) {
+  const { path } = await ctx.params;
+  return handleGeminiProxy(req, path ?? []);
 }
 
-export async function HEAD(req: Request, { params }: Ctx) {
-  return handleGeminiProxy(req, params.path ?? []);
-}
-
-export async function POST(req: Request, { params }: Ctx) {
-  return handleGeminiProxy(req, params.path ?? []);
-}
+export const GET = handle;
+export const HEAD = handle;
+export const POST = handle;

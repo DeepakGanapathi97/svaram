@@ -12,7 +12,7 @@ import { toErrorResponse } from '../../../../../../lib/server/errors';
 export const dynamic = 'force-dynamic';
 
 interface RouteContext {
-  params: { id: string } | Promise<{ id: string }>;
+  params: Promise<{ id: string }>;
 }
 
 export async function POST(req: NextRequest, context: RouteContext) {
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
 
   try {
     const authUser = await verifyAuth(req);
-    const resolvedParams = await Promise.resolve(context.params);
+    const resolvedParams = await context.params;
     const dictationId = resolvedParams.id;
 
     const rawBody = await req.json();

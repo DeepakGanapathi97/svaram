@@ -11,13 +11,14 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 interface UsersPageProps {
-  searchParams: {
+  searchParams: Promise<{
     search?: string;
     status?: string;
-  };
+  }>;
 }
 
-export default async function UsersPage({ searchParams }: UsersPageProps) {
+export default async function UsersPage(props: UsersPageProps) {
+  const searchParams = await props.searchParams;
   const users = await fetchAdminUserList({
     search: searchParams.search,
     status: searchParams.status,

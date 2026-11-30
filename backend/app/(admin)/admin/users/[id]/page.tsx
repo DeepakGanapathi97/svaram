@@ -16,12 +16,13 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 interface UserDetailPageProps {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
-export default async function UserDetailPage({ params }: UserDetailPageProps) {
+export default async function UserDetailPage(props: UserDetailPageProps) {
+  const params = await props.params;
   const detail = await fetchAdminUserDetail(params.id);
   if (!detail) {
     notFound();

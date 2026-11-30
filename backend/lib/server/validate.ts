@@ -94,13 +94,13 @@ export const MetricsRequestSchema = z
 
 export type MetricsRequest = z.infer<typeof MetricsRequestSchema>;
 
-export function validateSchema<TOut, TDef extends z.ZodTypeDef = z.ZodTypeDef, TIn = unknown>(
-  schema: z.ZodType<TOut, TDef, TIn>,
+export function validateSchema<TSchema extends z.ZodType>(
+  schema: TSchema,
   data: unknown
-): TOut {
+): z.output<TSchema> {
   const result = schema.safeParse(data);
   if (!result.success) {
-    const errorDetails = result.error.errors.map((e) => ({
+    const errorDetails = result.error.issues.map((e) => ({
       field: e.path.join('.'),
       message: e.message,
     }));

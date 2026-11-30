@@ -11,7 +11,7 @@ import { AppError, toErrorResponse } from '../../../../../lib/server/errors';
 export const dynamic = 'force-dynamic';
 
 interface RouteContext {
-  params: { id: string } | Promise<{ id: string }>;
+  params: Promise<{ id: string }>;
 }
 
 export async function GET(req: NextRequest, context: RouteContext) {
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
 
   try {
     const authUser = await verifyAuth(req);
-    const resolvedParams = await Promise.resolve(context.params);
+    const resolvedParams = await context.params;
     const topupId = resolvedParams.id;
 
     const db = getDbClient();

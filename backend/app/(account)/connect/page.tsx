@@ -8,15 +8,16 @@ export const metadata: Metadata = {
 };
 
 interface ConnectPageProps {
-  searchParams: {
+  searchParams: Promise<{
     code_challenge?: string;
     code_challenge_method?: string;
     platform?: string;
     ref?: string;
-  };
+  }>;
 }
 
-export default function ConnectPage({ searchParams }: ConnectPageProps) {
+export default async function ConnectPage(props: ConnectPageProps) {
+  const searchParams = await props.searchParams;
   const codeChallenge = searchParams.code_challenge?.trim();
   const codeChallengeMethod = searchParams.code_challenge_method?.trim() || 'S256';
   const platform = (searchParams.platform?.trim().toLowerCase() || 'macos') as 'macos' | 'android' | 'windows';

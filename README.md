@@ -11,7 +11,7 @@ Svaram turns your everyday speech into clean, polished writing or structured pro
 [![Platform](https://img.shields.io/badge/Active%20Platform-macOS-18181B?style=flat-square)](#downloads--installation)
 [![Zero Config](https://img.shields.io/badge/Setup-Ready%20Out%20of%20the%20Box-F59E0B?style=flat-square)](#why-svaram)
 
-[Downloads](#downloads--installation) • [How It Works](#how-it-works-in-3-seconds) • [What Svaram Does](#what-svaram-does-to-your-voice) • [Inside the App](#inside-the-app) • [Repository Layout](#repository-layout) • [FAQ](#frequently-asked-questions)
+[Downloads](#downloads--installation) • [How It Works](#how-it-works-in-3-seconds) • [What Svaram Does](#what-svaram-does-to-your-voice) • [Inside the App](#inside-the-app) • [Svaram Cloud](#how-svaram-cloud-works) • [Repository Layout](#repository-layout) • [FAQ](#frequently-asked-questions)
 
 </div>
 
@@ -121,6 +121,28 @@ Svaram is a calm workspace that follows your Mac's light or dark appearance, org
 
 ---
 
+## How Svaram Cloud Works
+
+Svaram needs no API key. By default the app sends each recording to **Svaram Cloud**, a small hosted service in Mumbai (`bom1`) that forwards it to Google's `gemini-3.5-flash-lite` model and streams the formatted text straight back. People who prefer their own Gemini key can save it in Preferences; it lives in the macOS Keychain and the app then talks to Google directly.
+
+```text
+Svaram for Mac ──HTTPS──▶ Svaram Cloud (Vercel, Mumbai) ──HTTPS──▶ Gemini 3.5 Flash-Lite
+                ◀──────────── formatted text, streamed ◀────────────
+```
+
+What Svaram Cloud does and does not do:
+
+| Topic | Behavior |
+| :--- | :--- |
+| Storage | Keeps no audio, prompts or results. Each request logs only its route, status, timing and whether a personal key was used. |
+| Scope | Accepts only the two calls the app makes (list models, stream one dictation) and only `gemini-3.5-flash-lite`. Every other path or model is refused before Google is contacted. |
+| Abuse limits | 60 requests per minute per network, 8 MB per request, and an app key checked on every call once enabled. |
+| Accounts (planned) | Sign up in the app, wait for approval, then use Svaram with per-user usage tracking. Not live yet. |
+
+Technical details, the full request contract and deploy steps are in [`backend/README.md`](backend/README.md).
+
+---
+
 ## Repository Layout
 
 Each platform lives in a **self-contained directory** so engineers or coding agents can build, test, and package any OS independently from inside its folder:
@@ -128,8 +150,8 @@ Each platform lives in a **self-contained directory** so engineers or coding age
 | Directory | Purpose | Details |
 | :--- | :--- | :--- |
 | [`macos/`](macos/README.md) | **Active native macOS app** (SwiftUI 6 + AppKit, SwiftPM, Modular `App` / `Frontend` / `Backend` targets) | Build, test & UI validation from `cd macos` |
-| [`backend/`](backend/README.md) | **Hosted Gemini proxy and web console** (Next.js 14 on Vercel `bom1`, edge proxy routes, Supabase-backed admin and account pages) | Install, test & build from `cd backend` |
-| [`design-system/`](design-system/README.md) | **Visual showcase & copy source of truth** (`tokens.json`, 31 SVG icons, fonts, brand mark, sync script) | Colors, typography, icon specs & OS copy guide |
+| [`backend/`](backend/README.md) | **Svaram Cloud** hosted Gemini proxy and web console (Next.js 16 on Vercel `bom1`, Node.js 24, Supabase-backed admin and account pages) | Install, test & build from `cd backend` |
+| [`design-system/`](design-system/README.md) | **Visual showcase & copy source of truth** (`tokens.json` light and dark, 43 Lucide icons, Inter, brand mark, sync script) | Colors, typography, icon specs & OS copy guide |
 | [`windows/`](windows/README.md) | **Planned Windows client** (deferred until macOS stabilizes) | Blueprint for future self-contained WinUI/WPF build |
 | [`android/`](android/README.md) | **Planned Android client** (deferred until macOS stabilizes) | Blueprint for future self-contained Kotlin/Compose build |
 
@@ -148,6 +170,19 @@ swift test
 
 (`./build_app.sh` compiles Release, signs with entitlements, swaps `/Applications/Svaram.app` cleanly, and launches it.)
 
+### Building Svaram Cloud (`backend/`)
+
+- **Prerequisites:** Node.js 24.
+
+```bash
+cd svaram/backend
+npm ci
+npm test
+npm run build
+```
+
+Pull requests run the same checks in GitHub Actions (`.github/workflows/backend.yml`); Vercel deploys `main` to production.
+
 ---
 
 ## Frequently Asked Questions
@@ -161,7 +196,7 @@ No. Svaram is strictly a <strong>voice-to-text and prompt formatting tool</stron
 <details>
 <summary><strong>Where is my data stored?</strong></summary>
 <br />
-Your settings, personal vocabulary dictionary, and recording history stay on your own device—never in a Svaram database. Audio is processed over HTTPS TLS with zero server retention. With <strong>Transcript History</strong>, macOS can automatically erase saved transcripts after 30 days, 7 days, 24 hours, or 1 hour.
+Your settings, personal vocabulary dictionary, and recording history stay on your own device—never in a Svaram database. Audio travels over HTTPS to Svaram Cloud and Google's Gemini API, and Svaram Cloud keeps none of it: no audio, prompts or results are stored on its servers. Google processes requests under the Gemini API terms. With <strong>Transcript History</strong>, macOS can automatically erase saved transcripts after 30 days, 7 days, 24 hours, or 1 hour.
 </details>
 
 <details>

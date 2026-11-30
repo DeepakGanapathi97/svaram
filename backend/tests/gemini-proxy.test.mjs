@@ -15,8 +15,10 @@ const BODY = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'hi' }]
 
 function makeDeps({ env = { GEMINI_API_KEY: 'server-key' }, limiter, upstream } = {}) {
   const calls = [];
+  const logs = [];
   const deps = {
     env,
+    log: (entry) => logs.push(entry),
     now: () => 1_000_000,
     limiter: limiter ?? new FixedWindowRateLimiter(60_000, 1000),
     fetch: async (url, init) => {
@@ -31,7 +33,7 @@ function makeDeps({ env = { GEMINI_API_KEY: 'server-key' }, limiter, upstream } 
       return new Response('{"models":[]}', { status: 200, headers: { 'content-type': 'application/json' } });
     },
   };
-  return { deps, calls };
+  return { deps, calls, logs };
 }
 
 function streamRequest(headers = {}, { query = '?alt=sse', body = BODY } = {}) {
@@ -249,4 +251,27 @@ test('constantTimeEqual compares exactly', async () => {
   assert.equal(await constantTimeEqual('abc', 'abd'), false);
   assert.equal(await constantTimeEqual('abc', 'abcd'), false);
   assert.equal(await constantTimeEqual('', 'a'), false);
+});
+
+test('logs one structured line per request without keys, IPs or bodies', async () => {
+  const env = { GEMINI_API_KEY: 'server-key', SVARAM_CLIENT_KEY: 'correct-horse' };
+  const { deps, logs } = makeDeps({ env });
+  await handleGeminiProxy(streamRequest({ 'X-Svaram-Client-Key': 'correct-horse' }), STREAM_PATH, deps);
+  await handleGeminiProxy(streamRequest(), STREAM_PATH, deps);
+  await handleGeminiProxy(new Request(`${BASE}/files`), ['files'], deps);
+  assert.equal(logs.length, 3);
+  assert.deepEqual(
+    logs.map((l) => [l.event, l.route, l.status]),
+    [
+      ['gemini_proxy', 'stream', 200],
+      ['gemini_proxy', 'stream', 401],
+      ['gemini_proxy', 'rejected', 404],
+    ]
+  );
+  assert.equal(typeof logs[0].ms, 'number');
+  assert.equal(logs[0].own_key, false);
+  const serialized = JSON.stringify(logs);
+  for (const secret of ['server-key', 'correct-horse', '1.1.1.1', 'hi']) {
+    assert.equal(serialized.includes(secret), false, secret);
+  }
 });

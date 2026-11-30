@@ -10,8 +10,8 @@
 // request must send a matching `X-Svaram-Client-Key` header. When it is unset the
 // server key is used without a caller check, so older app builds keep working.
 //
-// This module must stay free of Node-only APIs (edge runtime) and of imports, so
-// tests can load it directly with `node --test`.
+// This module uses only Web-standard APIs and has no imports, so tests can load
+// it directly with `node --test`.
 
 export const ALLOWED_MODEL = 'gemini-3.5-flash-lite';
 export const UPSTREAM_BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -31,11 +31,22 @@ export type ProxyEnv = {
   SVARAM_CLIENT_KEY?: string;
 };
 
+// One line per request for Vercel logs. Never holds keys, IPs, or request bodies.
+export type ProxyLogEntry = {
+  event: 'gemini_proxy';
+  route: 'models' | 'prewarm' | 'stream' | 'rejected';
+  method: string;
+  status: number;
+  ms: number;
+  own_key: boolean;
+};
+
 export type ProxyDeps = {
   env: ProxyEnv;
   fetch: typeof fetch;
   now: () => number;
   limiter: FixedWindowRateLimiter;
+  log?: (entry: ProxyLogEntry) => void;
 };
 
 export type ProxyOptions = {
@@ -97,8 +108,8 @@ export class FixedWindowRateLimiter {
   }
 }
 
-// One limiter per edge isolate. Isolates are not shared, so the limit is per
-// instance and best-effort; a Vercel Firewall rule is the global backstop.
+// One limiter per function instance. Instances are not shared, so the limit is
+// best-effort; a Vercel Firewall rule is the global backstop.
 const sharedLimiter = new FixedWindowRateLimiter();
 
 export function defaultDeps(): ProxyDeps {
@@ -110,6 +121,7 @@ export function defaultDeps(): ProxyDeps {
     fetch: (input, init) => fetch(input, init),
     now: () => Date.now(),
     limiter: sharedLimiter,
+    log: (entry) => console.log(JSON.stringify(entry)),
   };
 }
 
@@ -246,6 +258,27 @@ export async function handleGeminiProxy(
   deps: ProxyDeps = defaultDeps(),
   options: ProxyOptions = {}
 ): Promise<Response> {
+  const started = deps.now();
+  const outcome = { route: 'rejected' as ProxyLogEntry['route'] };
+  const response = await routeRequest(req, segments, deps, options, outcome);
+  deps.log?.({
+    event: 'gemini_proxy',
+    route: response.status === 404 || response.status === 405 ? 'rejected' : outcome.route,
+    method: req.method,
+    status: response.status,
+    ms: Math.max(0, deps.now() - started),
+    own_key: Boolean(req.headers.get('x-goog-api-key')?.trim()),
+  });
+  return response;
+}
+
+async function routeRequest(
+  req: Request,
+  segments: string[],
+  deps: ProxyDeps,
+  options: ProxyOptions,
+  outcome: { route: ProxyLogEntry['route'] }
+): Promise<Response> {
   const rate = deps.limiter.check(clientIp(req), deps.now());
   const rateHeaders = {
     'X-RateLimit-Limit': String(deps.limiter.limit),
@@ -263,6 +296,7 @@ export async function handleGeminiProxy(
   const resolved = resolveTarget(req.method, segments, search);
   if (!resolved.ok) return resolved.response;
   const { target } = resolved;
+  outcome.route = target.kind === 'models' && target.method === 'HEAD' ? 'prewarm' : target.kind;
 
   // HEAD /models is the client's connection prewarm: answer locally, spend no quota.
   if (target.kind === 'models' && target.method === 'HEAD') {

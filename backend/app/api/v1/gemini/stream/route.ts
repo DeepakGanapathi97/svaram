@@ -3,7 +3,7 @@
 
 import { ALLOWED_MODEL, handleGeminiProxy, jsonError } from '@/lib/server/gemini-proxy';
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {

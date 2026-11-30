@@ -4,6 +4,9 @@
   "functions": {
     "app/api/**/*": {
       "maxDuration": 60
+    },
+    "app/api/v1/gemini/**/*": {
+      "maxDuration": 120
     }
   }
 }

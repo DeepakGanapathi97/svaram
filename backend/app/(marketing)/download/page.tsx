@@ -9,12 +9,13 @@ export const metadata: Metadata = {
 };
 
 interface DownloadPageProps {
-  searchParams: {
+  searchParams: Promise<{
     waitlist?: string;
-  };
+  }>;
 }
 
-export default function DownloadPage({ searchParams }: DownloadPageProps) {
+export default async function DownloadPage(props: DownloadPageProps) {
+  const searchParams = await props.searchParams;
   const showWindowsWaitlistBanner = searchParams.waitlist === 'windows';
 
   return (

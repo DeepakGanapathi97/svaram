@@ -29,7 +29,7 @@ export function isConfiguredAdminEmail(email?: string | null): boolean {
  * so attackers cannot distinguish between nonexistent paths and admin paths.
  */
 export async function requireAdminSession(): Promise<AdminSession> {
-  const supabase = createClient();
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();

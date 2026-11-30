@@ -3,7 +3,7 @@
 
 import { handleGeminiProxy } from '@/lib/server/gemini-proxy';
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
