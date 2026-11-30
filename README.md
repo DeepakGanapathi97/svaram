@@ -128,6 +128,7 @@ Each platform lives in a **self-contained directory** so engineers or coding age
 | Directory | Purpose | Details |
 | :--- | :--- | :--- |
 | [`macos/`](macos/README.md) | **Active native macOS app** (SwiftUI 6 + AppKit, SwiftPM, Modular `App` / `Frontend` / `Backend` targets) | Build, test & UI validation from `cd macos` |
+| [`backend/`](backend/README.md) | **Hosted Gemini proxy and web console** (Next.js 14 on Vercel `bom1`, edge proxy routes, Supabase-backed admin and account pages) | Install, test & build from `cd backend` |
 | [`design-system/`](design-system/README.md) | **Visual showcase & copy source of truth** (`tokens.json`, 31 SVG icons, fonts, brand mark, sync script) | Colors, typography, icon specs & OS copy guide |
 | [`windows/`](windows/README.md) | **Planned Windows client** (deferred until macOS stabilizes) | Blueprint for future self-contained WinUI/WPF build |
 | [`android/`](android/README.md) | **Planned Android client** (deferred until macOS stabilizes) | Blueprint for future self-contained Kotlin/Compose build |

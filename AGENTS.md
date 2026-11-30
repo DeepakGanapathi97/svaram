@@ -8,6 +8,7 @@ Apply the `self-contained-app-monorepo` skill (`/Users/deepakganapathi/.gemini/c
 
 1. **Strict Self-Containment per Platform:**
    - `macos/` is the active, 100% self-contained macOS Swift Package & Application workspace (`macos/Package.swift`, `macos/build_app.sh`, `macos/Packaging/`, `macos/Sources/Svaram/`, `macos/Tests/`, `macos/Scripts/`, `macos/ui/`). Entering `cd macos` must build, test, validate UI, and package `/Applications/Svaram.app` without referencing sibling or parent directories.
+   - `backend/` is the self-contained Next.js workspace behind the hosted Gemini proxy (`backend/package.json`, `backend/package-lock.json`, `backend/vercel.json`, `backend/app/`, `backend/lib/`, `backend/tests/`). The Vercel project `svaram-admin-console` builds it as its Root Directory. Entering `cd backend` must install (`npm ci`), test (`npm test`), and build (`npm run build`) without referencing sibling or parent directories. Never commit `.env*` files other than `backend/.env.local.example`.
    - `windows/` and `android/` remain clean stub folders containing only their `README.md` blueprints until their respective implementations begin.
 2. **Feature + Frontend/Backend Layer Segregation (Compiler-Enforced via SwiftPM Targets):**
    - Keep `macos/Sources/Svaram/` strictly separated into separate SwiftPM library targets (`SvaramModels`, `SvaramStores`, `SvaramAudio`, `SvaramAI`, `SvaramSystem`, `SvaramState`, `SvaramDesign`, `SvaramComponents`, `SvaramFeatures`, `SvaramResources`, re-exported as `SvaramCore` from `App/`).
