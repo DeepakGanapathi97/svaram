@@ -18,6 +18,7 @@
 // usage-meter module, so tests can load it directly with `node --test`.
 
 import { costUsdMicros, meterStream, parseClientMeta, type ClientMeta, type TokenUsage } from './usage-meter.ts';
+import { PROMPT_VERSION, geminiBody, parseComposeRequest, usageMode } from './prompts/compose.ts';
 
 export const ALLOWED_MODEL = 'gemini-3.5-flash-lite';
 export const UPSTREAM_BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -71,7 +72,7 @@ export type ProxyUsers = {
 // One line per request for Vercel logs. Never holds keys, IPs, or request bodies.
 export type ProxyLogEntry = {
   event: 'gemini_proxy';
-  route: 'models' | 'prewarm' | 'stream' | 'rejected';
+  route: 'models' | 'prewarm' | 'stream' | 'compose' | 'rejected';
   method: string;
   status: number;
   ms: number;
@@ -94,6 +95,8 @@ export type ProxyDeps = {
 export type ProxyOptions = {
   // Replaces the request's query string, for legacy alias routes.
   search?: URLSearchParams;
+  // POST /api/v1/compose: the client sends parameters and the server builds the prompt.
+  compose?: boolean;
 };
 
 type Target =
@@ -371,11 +374,18 @@ async function routeRequest(
     });
   }
 
-  const search = options.search ?? new URL(req.url).searchParams;
-  const resolved = resolveTarget(req.method, segments, search);
-  if (!resolved.ok) return resolved.response;
-  const { target } = resolved;
-  outcome.route = target.kind === 'models' && target.method === 'HEAD' ? 'prewarm' : target.kind;
+  let target: Target;
+  if (options.compose) {
+    if (req.method !== 'POST') return jsonError(405, 'METHOD_NOT_ALLOWED', 'Use POST for compose.', { Allow: 'POST' });
+    target = { kind: 'stream', url: `${UPSTREAM_BASE}/models/${ALLOWED_MODEL}:streamGenerateContent?alt=sse` };
+    outcome.route = 'compose';
+  } else {
+    const search = options.search ?? new URL(req.url).searchParams;
+    const resolved = resolveTarget(req.method, segments, search);
+    if (!resolved.ok) return resolved.response;
+    target = resolved.target;
+    outcome.route = target.kind === 'models' && target.method === 'HEAD' ? 'prewarm' : target.kind;
+  }
 
   // HEAD /models is the client's connection prewarm: answer locally, spend no quota.
   if (target.kind === 'models' && target.method === 'HEAD') {
@@ -397,6 +407,7 @@ async function routeRequest(
   });
 
   let body: string | undefined;
+  let composeMode: string | null = null;
   if (target.kind === 'stream') {
     // The daily-limit lookup runs while the audio body is still uploading.
     const [read, used] = await Promise.all([
@@ -408,11 +419,18 @@ async function routeRequest(
       return jsonError(429, 'DAILY_LIMIT_REACHED', 'You have reached today\'s dictation limit. It resets at midnight IST.', rateHeaders);
     }
     body = read.body;
+    if (options.compose) {
+      const parsed = parseComposeRequest(JSON.parse(read.body));
+      if (!parsed.ok) return jsonError(400, 'INVALID_ARGUMENT', parsed.message);
+      body = geminiBody(parsed.request);
+      composeMode = usageMode(parsed.request);
+    }
     upstreamHeaders.set('Content-Type', 'application/json');
     upstreamHeaders.set('Accept', 'text/event-stream');
   }
 
-  const meta = parseClientMeta(req.headers);
+  const headerMeta = parseClientMeta(req.headers);
+  const meta = { ...headerMeta, mode: headerMeta.mode ?? composeMode };
   const requestId = crypto.randomUUID();
   // Returns the insert task; callers hand it to deps.defer exactly once.
   const record = (httpStatus: number, usage: TokenUsage | null, ttfbMs: number | null): Promise<unknown> => {
@@ -449,6 +467,7 @@ async function routeRequest(
   const ttfbMs = Math.max(0, deps.now() - started);
 
   const headers = new Headers(rateHeaders);
+  if (options.compose) headers.set('X-Svaram-Prompt-Version', PROMPT_VERSION);
   const upstreamType = upstream.headers.get('content-type') || '';
   if (upstreamType.includes('text/event-stream')) {
     headers.set('Content-Type', 'text/event-stream; charset=utf-8');

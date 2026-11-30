@@ -414,3 +414,75 @@ test('the signed-in /models list works without metering', async () => {
   assert.equal(calls.length, 1);
   assert.equal(recorded.length, 0);
 });
+
+// ---- compose: server-built prompts ----
+
+import { compose as composePrompt } from '../lib/server/prompts/compose.ts';
+
+const AUDIO_B64 = 'UklGRi'.padEnd(200, 'A');
+function composeRequest(payload, headers = {}) {
+  return new Request('https://proxy.test/api/v1/compose', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-real-ip': '2.2.2.2', authorization: 'Bearer good', ...headers },
+    body: JSON.stringify(payload),
+  });
+}
+
+test('compose builds the Gemini request server-side and meters it with the request mode', async () => {
+  const { deps, calls, recorded, deferred } = userDeps();
+  const params = { mode: 'polish', appContext: { appName: 'Slack', category: 'Messaging / Chat' }, dictionaryTerms: ['Svaram'], audioDurationSeconds: 6 };
+  const res = await handleGeminiProxy(composeRequest({ kind: 'dictate', params, audio: { mimeType: 'audio/aac', data: AUDIO_B64 } }), [], deps, { compose: true });
+  assert.equal(res.status, 200);
+  assert.ok(res.headers.get('x-svaram-prompt-version'));
+  await res.text();
+  await Promise.all(deferred);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /gemini-3\.5-flash-lite:streamGenerateContent\?alt=sse$/);
+  const sent = JSON.parse(calls[0].init.body);
+  const expected = composePrompt('dictate', params);
+  assert.equal(sent.systemInstruction.parts[0].text, expected.systemInstruction);
+  assert.deepEqual(sent.contents[0].parts[0], { inline_data: { mime_type: 'audio/aac', data: AUDIO_B64 } });
+  assert.equal(sent.contents[0].parts[1].text, expected.userText);
+  assert.deepEqual(sent.generationConfig, expected.generationConfig);
+  assert.equal(recorded[0].mode, 'polish');
+});
+
+test('compose rejects bad requests without calling upstream', async () => {
+  const { deps, calls } = userDeps();
+  const cases = [
+    { kind: 'chat', params: {} },
+    { kind: 'dictate', params: { mode: 'polish' } },
+    { kind: 'dictate', params: { mode: 'shout' }, audio: { mimeType: 'audio/aac', data: AUDIO_B64 } },
+    { kind: 'dictate', params: {}, audio: { mimeType: 'video/mp4', data: AUDIO_B64 } },
+    { kind: 'transform', params: { mode: 'formal' } },
+  ];
+  for (const payload of cases) {
+    const res = await handleGeminiProxy(composeRequest(payload), [], deps, { compose: true });
+    assert.equal(res.status, 400, JSON.stringify(payload));
+  }
+  const get = await handleGeminiProxy(new Request('https://proxy.test/api/v1/compose', { headers: { authorization: 'Bearer good' } }), [], deps, { compose: true });
+  assert.equal(get.status, 405);
+  assert.equal(calls.length, 0);
+});
+
+test('compose text transforms carry the source text and stay within limits', async () => {
+  const { deps, calls } = userDeps();
+  const long = 'x'.repeat(50_000);
+  const res = await handleGeminiProxy(composeRequest({ kind: 'transform', params: { mode: 'formal', sourceText: long } }), [], deps, { compose: true });
+  assert.equal(res.status, 200);
+  await res.text();
+  const sent = JSON.parse(calls[0].init.body);
+  assert.equal(sent.contents[0].parts.length, 1);
+  assert.ok(sent.contents[0].parts[0].text.includes('x'.repeat(40_000)));
+  assert.ok(!sent.contents[0].parts[0].text.includes('x'.repeat(40_001)));
+});
+
+test('compose still requires sign-in when REQUIRE_USER_AUTH is set', async () => {
+  const { deps, calls } = userDeps({ env: { GEMINI_API_KEY: 'k', SVARAM_CLIENT_KEY: 'ck', REQUIRE_USER_AUTH: '1' } });
+  const res = await handleGeminiProxy(
+    composeRequest({ kind: 'transform', params: { mode: 'formal', sourceText: 'hi' } }, { authorization: '', 'x-svaram-client-key': 'ck' }),
+    [], deps, { compose: true }
+  );
+  assert.equal(res.status, 401);
+  assert.equal(calls.length, 0);
+});
