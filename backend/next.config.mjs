@@ -21,6 +21,12 @@ const nextConfig = {
       },
     ],
   },
+  // The wallet-era marketing, pricing, account and download pages are retired until the
+  // pilot website is rebuilt; send old links to the home page.
+  async redirects() {
+    return ['/pricing', '/download/:path*', '/download', '/privacy', '/terms', '/refunds', '/delivery', '/contact', '/account/:path*', '/account', '/pay/:path*']
+      .map((source) => ({ source, destination: '/', permanent: false }));
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },

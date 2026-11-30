@@ -1,9 +1,8 @@
 import React from 'react';
-import localFont from 'next/font/local';
 import { AdminNav } from './AdminNav';
+import { inter } from './font';
 import './admin.css';
 
-const inter = localFont({ src: '../../app/fonts/Inter-Variable.ttf', weight: '100 900', display: 'swap' });
 
 export function AdminShell({
   email,

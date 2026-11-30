@@ -17,5 +17,8 @@ export async function GET(request: Request) {
   }
 
   // Return to login with error if exchange fails
-  return NextResponse.redirect(new URL('/login?error=auth_failed', requestUrl.origin));
+  const retry = new URL('/login', requestUrl.origin);
+  retry.searchParams.set('error', 'auth_failed');
+  retry.searchParams.set('next', safeNext);
+  return NextResponse.redirect(retry);
 }

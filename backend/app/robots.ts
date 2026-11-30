@@ -6,9 +6,9 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/admin/', '/api/', '/connect', '/pay/'],
+        disallow: ['/admin/', '/api/', '/connect', '/login'],
       },
     ],
-    sitemap: 'https://svaram.app/sitemap.xml',
+    sitemap: 'https://svaram-admin-console.vercel.app/sitemap.xml',
   };
 }

@@ -1,75 +1,43 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
+const description =
+  'A Mac app that turns what you say into finished text or an AI prompt, in English, Hinglish or Tinglish. Private pilot.';
+
 export const metadata: Metadata = {
-  metadataBase: new URL('https://svaram.app'),
+  metadataBase: new URL('https://svaram-admin-console.vercel.app'),
   title: {
-    default: 'Svaram · Voice-to-Text for India',
+    default: 'Svaram',
     template: '%s · Svaram',
   },
-  description:
-    'Proprietary voice-to-text with prepaid wallet for India. Instant cursor insertion in every app, Indian English and Hinglish tuning, and ₹1/minute pricing.',
-  keywords: [
-    'voice typing',
-    'dictation',
-    'speech to text',
-    'voice to text',
-    'India voice typing',
-    'Hinglish dictation',
-    'prepaid voice wallet',
-    'macOS voice typing',
-    'Android voice typing',
-  ],
+  description,
   authors: [{ name: 'Svaram' }],
   creator: 'Svaram',
   openGraph: {
     type: 'website',
     locale: 'en_IN',
-    url: 'https://svaram.app',
     siteName: 'Svaram',
-    title: 'Svaram · Voice-to-Text for India',
-    description:
-      'Proprietary voice-to-text with prepaid wallet for India. Instant cursor insertion in every app, Indian English and Hinglish tuning, and ₹1/minute pricing.',
-    images: ['/og-image.png'],
+    title: 'Svaram',
+    description,
   },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Svaram · Voice-to-Text for India',
-    description:
-      'Proprietary voice-to-text with prepaid wallet for India. Instant cursor insertion in every app, Indian English and Hinglish tuning, and ₹1/minute pricing.',
-    images: ['/og-image.png'],
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
+  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0c0a09',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#F7F6F3' },
+    { media: '(prefers-color-scheme: dark)', color: '#141312' },
+  ],
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+// Pages bring their own theme (`.sv-theme`) and self-hosted Inter; nothing loads from Google Fonts.
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark scroll-smooth">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body className="min-h-screen bg-[var(--surface-canvas,#0c0a09)] text-[var(--text-primary,#f5f5f4)] antialiased selection:bg-amber-500/20 selection:text-amber-200">
-        {children}
-      </body>
+    <html lang="en">
+      <body className="min-h-screen antialiased">{children}</body>
     </html>
   );
 }
