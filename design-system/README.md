@@ -19,7 +19,7 @@ The visual source of truth for Svaram on macOS, Windows and Android: color token
 | `icons/manifest.json` | Svaram icon names mapped to Lucide files, shared by every platform |
 | `fonts/Inter-Variable.ttf` | Inter variable font (weights 100 to 900, optical size), SIL OFL 1.1 (`fonts/OFL-Inter.txt`) |
 | `brand/svaram-icon.svg`, `brand/svaram-icon-1024.png` | App icon master |
-| `scripts/sync-tokens.mjs` | Contrast audit, then generates `SvaramTokens.swift` and `SvaramIcons.swift` for macOS |
+| `scripts/sync-tokens.mjs` | Contrast audit, then generates `SvaramTokens.{swift,xaml}`, `SvaramIcons.{swift,xaml}`, and `svaram-tokens.css` |
 
 ## Color
 
@@ -86,8 +86,20 @@ A warm obsidian squircle (`#22201C` to `#121110`) with five rounded bars. Four a
 | Platform | Local copy | Sync | Status |
 | :--- | :--- | :--- | :--- |
 | macOS (SwiftUI + AppKit) | `macos/Sources/Svaram/Frontend/Design/{SvaramTokens,SvaramIcons}.swift`, `macos/Sources/Svaram/Resources/Fonts/Inter-Variable.ttf` | `node design-system/scripts/sync-tokens.mjs` (`--check` in the pre-push gate) | Active |
-| Windows (WinUI 3) | Resource dictionaries for light and dark themes, Lucide paths, bundled Inter | Generate from `tokens.json` and `icons/manifest.json` when the Windows build starts | Planned |
+| Windows (WinUI 3) | `windows/Sources/Frontend/Design/{SvaramTokens,SvaramIcons}.xaml`, `windows/Sources/Resources/Fonts/Inter-Variable.ttf` | `node design-system/scripts/sync-tokens.mjs` (`--check` covers both XAML files) | Active |
 | Android (Jetpack Compose) | `Color.kt` light and dark schemes, `Type.kt` with Inter, VectorDrawables from Lucide | Generate from `tokens.json` and `icons/manifest.json` when the Android build starts | Planned |
+
+### Windows XAML naming convention
+
+`sync-tokens.mjs` emits two WinUI 3 `ResourceDictionary` files under `windows/Sources/Frontend/Design/` using `Sv` PascalCase keys (converting any 8-digit CSS `#RRGGBBAA` or `rgba()` alpha values to XAML `#AARRGGBB`):
+
+- **`SvaramTokens.xaml`**:
+  - `ThemeDictionaries` `"Light"` and `"Dark"`: `<Color x:Key="Sv<Group><Role>Color">` and `<SolidColorBrush x:Key="Sv<Group><Role>Brush">` for every semantic token (for example `SvBgCanvasColor`, `SvBgCanvasBrush`).
+  - `ThemeDictionaries` `"HighContrast"`: every semantic `Sv<Group><Role>Brush` mapped to `{ThemeResource SystemColor...Color}` (`Window`, `WindowText`, `Highlight`, `HighlightText`, `GrayText`, `ButtonFace`).
+  - Fixed pill tokens: `SvHud<Role>Color` and `SvHud<Role>Brush` outside `ThemeDictionaries`.
+  - Metrics & motion: `CornerRadius` (`SvRadiusCard`..`SvRadiusPill`), `x:Double` spacing (`SvSpacingXs`..`SvSpacingXxxl`), icon metrics (`SvIconStroke`, `SvIconSmall`, `SvIconDefault`), `x:String` `TimeSpan` durations (`SvMotionFast`, `SvMotionStandard`, `SvMotionSmooth`), and four `x:Double` Bezier points (`SvMotionEaseX1`, `SvMotionEaseY1`, `SvMotionEaseX2`, `SvMotionEaseY2`).
+  - Typography: `FontFamily` (`SvFontFamily` -> `ms-appx:///Fonts/Inter-Variable.ttf#Inter`), plus `x:Double` `SvType<Name>Size`, `SvType<Name>LineHeight`, and `FontWeight` `SvType<Name>Weight` (`Normal`, `Medium`, `SemiBold`).
+- **`SvaramIcons.xaml`**: one `<x:String x:Key="SvIcon<PascalName>">` per manifest icon holding `24x24` Lucide Path mini-language geometry (`M`, `L`, `C`, `Z` commands, arcs pre-converted to cubics).
 
 ## Consumer copy
 
