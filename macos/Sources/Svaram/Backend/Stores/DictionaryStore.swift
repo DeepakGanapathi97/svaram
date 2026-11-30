@@ -56,7 +56,9 @@ public enum DictionaryStore {
     }
 
     public static func canInsert(_ raw: String, existing: [String]) -> String? {
-        guard let valid = sanitize([raw]).first, !existing.contains(valid) else {
+        // Case-only duplicates ("svaram" next to "Svaram") would send the model two spellings.
+        guard let valid = sanitize([raw]).first,
+              !existing.contains(where: { $0.caseInsensitiveCompare(valid) == .orderedSame }) else {
             return nil
         }
         return valid

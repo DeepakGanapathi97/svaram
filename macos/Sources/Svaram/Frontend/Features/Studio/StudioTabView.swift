@@ -39,7 +39,9 @@ public struct StudioTabView: View {
                 .frame(maxHeight: .infinity)
         }
         .padding(SvaramTokens.spaceLg)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Full screen keeps the draft and rail together instead of stretching edge to edge.
+        .frame(maxWidth: 1320, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(SvaramTokens.bgCanvas)
         .confirmationDialog("Clear the Studio draft?", isPresented: $model.isConfirmingClear) {
             Button("Clear Draft", role: .destructive) { appState.clearStudioDraft() }
@@ -98,6 +100,7 @@ public struct StudioTabView: View {
                 }
                 .buttonStyle(.svaram)
                 .help("Edit how \(appState.selectedMode.title) formats your speech")
+                .accessibilityLabel("Edit \(appState.selectedMode.title) instructions")
             }
             .frame(height: 32)
         }
@@ -152,9 +155,8 @@ public struct StudioTabView: View {
                 .font(SvaramFonts.reading)
                 .foregroundStyle(SvaramTokens.textMuted)
             VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
-                hintRow(keys: ["⌘", "⇧", "D"], text: "Dictate into this draft")
-                hintRow(keys: [appState.selectedHotkey.pillBadge], text: "Dictate straight into any other app")
-                hintRow(keys: ["Insert"], text: "Bring back a recent dictation from the right")
+                hintRow(keys: ["⌘", "Shift", "D"], text: "Dictate into this draft")
+                hintRow(keys: [appState.selectedHotkey.pillBadge], text: "Dictate here, or into any other app you are typing in")
             }
         }
     }
@@ -164,7 +166,7 @@ public struct StudioTabView: View {
             HStack(spacing: 3) {
                 ForEach(keys, id: \.self) { StudioKeycap($0) }
             }
-            .frame(minWidth: 84, alignment: .leading)
+            .frame(minWidth: 112, alignment: .leading)
             Text(text)
                 .font(SvaramFonts.control)
                 .foregroundStyle(SvaramTokens.textMuted)
@@ -183,7 +185,7 @@ public struct StudioTabView: View {
                 secondaryButton(
                     title: appState.isQuickTransforming ? "Formatting" : (hasSelection ? "Format selection" : "Format all"),
                     icon: .feather,
-                    help: "Rewrite \(hasSelection ? "the selection" : "the whole draft") as \(appState.selectedMode.title). Undo with ⌘Z (⌘⇧F)"
+                    help: "Rewrite \(hasSelection ? "the selection" : "the whole draft") as \(appState.selectedMode.title). Undo with ⌘Z (⌘ Shift F)"
                 ) {
                     appState.formatStudioDraft()
                 }
@@ -193,7 +195,7 @@ public struct StudioTabView: View {
                 secondaryButton(
                     title: appState.studioDraftCopied ? "Copied" : "Copy",
                     icon: appState.studioDraftCopied ? .check : .copy,
-                    help: "Copy the whole draft (⌘⇧C)"
+                    help: "Copy the whole draft (⌘ Shift C)"
                 ) {
                     appState.copyStudioDraft()
                 }
@@ -226,7 +228,7 @@ public struct StudioTabView: View {
             }
             .buttonStyle(.svaram(.rounded(SvaramTokens.controlRadius)))
             .keyboardShortcut("d", modifiers: [.command, .shift])
-            .help("Finish and add to the draft (⌘⇧D)")
+            .help("Finish and add to the draft (⌘ Shift D)")
 
             meter(isLive: true)
 
@@ -253,7 +255,7 @@ public struct StudioTabView: View {
             .keyboardShortcut("d", modifiers: [.command, .shift])
             .disabled(isRecordingElsewhere)
             .opacity(isRecordingElsewhere ? 0.5 : 1)
-            .help("Dictate into the draft (⌘⇧D)")
+            .help("Dictate into the draft (⌘ Shift D)")
 
             meter(isLive: false)
         }
@@ -265,9 +267,6 @@ public struct StudioTabView: View {
             SvaramIcon(icon, size: SvaramTokens.iconSizeDefault)
             Text(title)
                 .font(SvaramFonts.bodyStrong)
-            Text("⌘⇧D")
-                .font(SvaramFonts.caption)
-                .opacity(0.6)
         }
         .foregroundStyle(SvaramTokens.textOnAccent)
         .padding(.horizontal, SvaramTokens.spaceLg)
@@ -296,7 +295,20 @@ public struct StudioTabView: View {
 
     @ViewBuilder
     private var sessionStatus: some View {
-        if isStudioSession {
+        if isStudioRecording {
+            // The pill never shows for Studio, so the page itself says it is listening,
+            // whichever shortcut started it.
+            HStack(spacing: SvaramTokens.spaceSm) {
+                Circle()
+                    .fill(SvaramTokens.accentBase)
+                    .frame(width: 8, height: 8)
+                Text("Listening")
+                    .font(SvaramFonts.controlStrong)
+                    .foregroundStyle(SvaramTokens.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        } else if isStudioSession {
             switch appState.pillState {
             case .processing(let message):
                 HStack(spacing: SvaramTokens.spaceSm) {
@@ -339,7 +351,9 @@ public struct StudioTabView: View {
         } else {
             HStack(spacing: 6) {
                 StudioKeycap(appState.selectedHotkey.pillBadge)
-                Text("in any other app")
+                Text("works here and in any other app")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
             .font(SvaramFonts.control)
             .foregroundStyle(SvaramTokens.textMuted)

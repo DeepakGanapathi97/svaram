@@ -232,6 +232,18 @@ extension AppState {
         }
     }
 
+    /// Adds timings measured after the record was saved (paste and total) and logs the breakdown.
+    internal func mergeStageTimings(for id: UUID, _ extra: [String: Int]) {
+        guard let index = history.firstIndex(where: { $0.id == id }) else { return }
+        var timings = history[index].stageTimings ?? [:]
+        timings.merge(extra) { _, new in new }
+        history[index].stageTimings = timings
+        saveHistory()
+        let order = ["encode", "context", "model", "paste", "total"]
+        let line = order.compactMap { key in timings[key].map { "\(key)=\($0)ms" } }.joined(separator: " ")
+        NSLog("[Svaram][Timing] %@", line)
+    }
+
     public func prependHistory(_ record: DictationRecord) {
         let now = Date()
         let cutoff = historyRetention.maxAgeSeconds

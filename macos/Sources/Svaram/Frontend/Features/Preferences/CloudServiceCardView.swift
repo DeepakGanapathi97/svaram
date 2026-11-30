@@ -13,27 +13,21 @@ public struct CloudServiceCardView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: SvaramTokens.spaceMd) {
-            VStack(alignment: .leading, spacing: SvaramTokens.spaceXs) {
-                Text(AppState.cloudServiceTitle)
-                    .font(SvaramFonts.cardTitle)
-                    .foregroundStyle(SvaramTokens.textPrimary)
-                Text(AppState.cloudServiceSubtitle)
-                    .font(SvaramFonts.sans(12, weight: .regular))
-                    .foregroundStyle(SvaramTokens.textSecondary)
-            }
-
+        // A status line, not a setting: one row with a quiet check button.
+        VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
             HStack(spacing: SvaramTokens.spaceSm) {
                 Circle()
                     .fill(SvaramTokens.statusSuccess)
                     .frame(width: 6, height: 6)
-
-                Text(AppState.cloudServiceStatusLabel)
-                    .font(SvaramFonts.controlStrong)
-                    .foregroundStyle(SvaramTokens.textPrimary)
-
-                Spacer()
-
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AppState.cloudServiceTitle)
+                        .font(SvaramFonts.bodyStrong)
+                        .foregroundStyle(SvaramTokens.textPrimary)
+                    Text(AppState.cloudServiceStatusLabel)
+                        .font(SvaramFonts.caption)
+                        .foregroundStyle(SvaramTokens.textSecondary)
+                }
+                Spacer(minLength: SvaramTokens.spaceSm)
                 Button {
                     appState.checkCloudConnection()
                 } label: {
@@ -44,32 +38,22 @@ public struct CloudServiceCardView: View {
                                 .scaleEffect(0.68)
                         }
                         Text(AppState.cloudConnectionButtonTitle)
-                            .font(SvaramFonts.controlStrong)
+                            .font(SvaramFonts.control)
                     }
-                    .foregroundStyle(SvaramTokens.bgSurface)
+                    .foregroundStyle(SvaramTokens.textPrimary)
                     .padding(.horizontal, SvaramTokens.spaceMd)
-                    .frame(height: 32)
-                    .background(
+                    .frame(height: 30)
+                    .overlay(
                         RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                            .fill(SvaramTokens.textPrimary)
+                            .strokeBorder(SvaramTokens.borderStrong, lineWidth: 1)
                     )
                 }
-                .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .inverse))
+                .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius)))
             }
-            .padding(.horizontal, SvaramTokens.spaceMd)
-            .padding(.vertical, SvaramTokens.spaceSm)
-            .background(
-                RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                    .fill(SvaramTokens.bgInset)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: SvaramTokens.controlRadius, style: .continuous)
-                    .strokeBorder(SvaramTokens.borderHairline, lineWidth: 1)
-            )
 
             statusBanner
         }
-        .svaramPreferencesCard()
+        .svaramPreferencesCard(padding: SvaramTokens.spaceMd)
     }
 
     @ViewBuilder

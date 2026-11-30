@@ -278,6 +278,21 @@ public enum MarkdownSanitizer {
         return result
     }
 
+    private static let doubledMarkerRegex = try? NSRegularExpression(pattern: #"(?m)^([ \t]*)[-•·][ \t]+[•·][ \t]+"#)
+    private static let colonDashRegex = try? NSRegularExpression(pattern: #"(?m):-[ \t]*$"#)
+
+    /// Fixes list markers the model sometimes doubles ("- • Item") or glues to a colon ("requirements:-").
+    public static func normalizeListMarkers(_ text: String) -> String {
+        var result = text
+        for (regex, template) in [(doubledMarkerRegex, "$1- "), (colonDashRegex, ":")] {
+            guard let regex else { continue }
+            result = regex.stringByReplacingMatches(
+                in: result, options: [], range: NSRange(location: 0, length: result.utf16.count), withTemplate: template
+            )
+        }
+        return result
+    }
+
     public static func sanitizeOutput(
         _ text: String,
         allowMarkdownStars: Bool = false
@@ -297,6 +312,7 @@ public enum MarkdownSanitizer {
             }
         }
         result = stripUnauthorizedMarkdownStars(result, allowMarkdownStars: allowMarkdownStars)
+        result = normalizeListMarkers(result)
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

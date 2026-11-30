@@ -401,12 +401,14 @@ struct PromptBuilderAndSanitizerTests {
         )
         #expect(!defaultSmart.contains("<custom_instructions>"))
 
-        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .short, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 1700)
-        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .keyPoints, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 1850)
-        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .long, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 1850)
-        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .polish, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 2000)
-        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .formal, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 2250)
-        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .structuredPrompt, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 2650)
+        // Budgets raised on 2026-11-30 after live quality tuning (Polish fillers and corrections, Formal
+        // register, Long faithfulness, currency and lakh rules): about 100 to 150 tokens per named mode.
+        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .short, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 1900)
+        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .keyPoints, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 2000)
+        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .long, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 2500)
+        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .polish, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 2400)
+        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .formal, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 2900)
+        #expect(SmartPromptBuilder.buildSystemInstruction(mode: .structuredPrompt, skipPolishing: false, appContext: antigravityCtx, dictionaryTerms: []).count <= 2850)
 
         let smartInst = OutputMode.smartContextual.defaultSystemInstruction
         if let decRange = smartInst.range(of: "\"decision\""),

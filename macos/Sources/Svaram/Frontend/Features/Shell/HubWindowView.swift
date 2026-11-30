@@ -6,14 +6,19 @@ import SvaramDesign
 /// Root Hub window assembling Svaram's Top Command Bar and Warm Stone Light workspace tabs.
 public struct HubWindowView: View {
     @ObservedObject public var appState: AppState
+    /// The app window shows the bar as native toolbar items; snapshots draw it inline.
+    private let showsTopBar: Bool
 
-    public init(appState: AppState) {
+    public init(appState: AppState, showsTopBar: Bool = true) {
         self.appState = appState
+        self.showsTopBar = showsTopBar
     }
 
     public var body: some View {
         VStack(spacing: 0) {
-            TopCommandBarView(appState: appState)
+            if showsTopBar {
+                TopCommandBarView(appState: appState)
+            }
 
             Group {
                 switch appState.selectedTab {

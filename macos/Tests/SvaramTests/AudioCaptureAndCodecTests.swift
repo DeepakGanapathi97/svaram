@@ -64,6 +64,19 @@ struct AudioCaptureAndCodecTests {
         #expect(AudioCaptureService.pcmDurationSeconds(in: Data("not_a_wav".utf8)) == nil)
     }
 
+    /// Stress test (2026-11-30): with variable bitrate, quiet stretches encode to tiny frames, the
+    /// provider's bitrate-based length estimate ran short, and the last second of speech was dropped
+    /// ("for a cache", "macOS fourteen"). Constant bitrate keeps bytes proportional to duration.
+    @Test("AAC is constant bitrate, so loud speech then silence still sizes to its full duration")
+    func aacIsConstantBitrate() throws {
+        let loud = (0..<16_000).map { i in Int16(9000.0 * sin(2.0 * .pi * 330.0 * Double(i) / 16000.0) + Double((i * 7919) % 2000) - 1000) }
+        let quiet = [Int16](repeating: 0, count: 32_000)
+        let aac = try #require(AudioCaptureService.compressPCMToAACADTS(wavData: makeSyntheticWAV(samples: loud + quiet)))
+        let expectedBytes = 24_000.0 * 3.0 / 8.0
+        #expect(Double(aac.count) > expectedBytes * 0.85, "got \(aac.count) bytes, expected about \(Int(expectedBytes))")
+        #expect(Double(aac.count) < expectedBytes * 1.2, "got \(aac.count) bytes, expected about \(Int(expectedBytes))")
+    }
+
     @Test("In-RAM ADTS AAC 24 kbps compression ratio, ADTS headers & error guards")
     func aacAdtsCompression() throws {
         let oneSecSine = (0..<16_000).map { i in Int16(8000.0 * sin(2.0 * .pi * 440.0 * Double(i) / 16000.0)) }

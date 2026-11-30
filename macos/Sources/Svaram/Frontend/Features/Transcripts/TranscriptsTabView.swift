@@ -69,6 +69,7 @@ public struct TranscriptsTabView: View {
                             .foregroundStyle(SvaramTokens.textSecondary)
                     }
                     .buttonStyle(.svaram(.text))
+                    .accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, SvaramTokens.spaceMd)

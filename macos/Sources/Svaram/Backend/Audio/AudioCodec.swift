@@ -303,6 +303,14 @@ public enum AudioCodec {
                 AudioConverterSetProperty(conv, kAudioConverterEncodeBitRate, UInt32(MemoryLayout<UInt32>.size), &targetBitrate)
                 var quality = UInt32(kAudioConverterQuality_High)
                 AudioConverterSetProperty(conv, kAudioConverterCodecQuality, UInt32(MemoryLayout<UInt32>.size), &quality)
+                // Constant bitrate: ADTS has no length header, so decoders estimate duration from the
+                // early frames' bitrate. With variable bitrate that estimate runs short and the
+                // last second of speech was dropped. Constant bitrate keeps the estimate exact.
+                var controlMode = UInt32(kAudioCodecBitRateControlMode_Constant)
+                AudioConverterSetProperty(conv, kAudioCodecPropertyBitRateControlMode, UInt32(MemoryLayout<UInt32>.size), &controlMode)
+                // Converter properties only take effect once the file re-reads its converter config.
+                var nullConfig: CFPropertyList? = nil
+                ExtAudioFileSetProperty(ext, kExtAudioFileProperty_ConverterConfig, UInt32(MemoryLayout<CFPropertyList?>.size), &nullConfig)
             }
 
             let totalFrames = UInt32(pcmCount / bytesPerFrame)

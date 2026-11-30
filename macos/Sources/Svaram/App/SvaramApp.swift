@@ -32,6 +32,7 @@ public struct SvaramMain {
 @MainActor
 public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private var hubWindow: NSWindow?
+    private var toolbarController: HubToolbarController?
     private var pillController: StatusPillWindowController?
     private var statusItem: NSStatusItem?
     private var modeMenu: NSMenu?
@@ -97,12 +98,21 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
 
+        let viewMenuItem = NSMenuItem()
+        mainMenu.addItem(viewMenuItem)
+        let viewMenu = NSMenu(title: "View")
+        viewMenuItem.submenu = viewMenu
+        let fullScreenItem = viewMenu.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        fullScreenItem.keyEquivalentModifierMask = [.command, .control]
+
         let windowMenuItem = NSMenuItem()
         mainMenu.addItem(windowMenuItem)
         let windowMenu = NSMenu(title: "Window")
         windowMenuItem.submenu = windowMenu
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        NSApp.windowsMenu = windowMenu
 
         let helpMenuItem = NSMenuItem()
         mainMenu.addItem(helpMenuItem)
@@ -127,23 +137,40 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
             return
         }
 
-        let contentView = HubWindowView(appState: AppState.shared)
+        let contentView = HubWindowView(appState: AppState.shared, showsTopBar: false)
         let hostingController = NSHostingController(rootView: contentView)
+        // The window owns its size; SwiftUI must not shrink it to the content's minimum.
+        hostingController.sizingOptions = []
 
+        // Open at a size that fits the screen (at most 90% of it), then restore the user's last size.
+        let visible = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let width = min(1100, (visible.width * 0.9).rounded())
+        let height = min(720, (visible.height * 0.9).rounded())
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        window.minSize = NSSize(width: 960, height: 660)
-        window.title = ""
+        window.minSize = NSSize(width: 900, height: 600)
+        window.title = "Svaram"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = SvaramTokens.nsBgCanvas
-        window.appearance = NSAppearance(named: .aqua)
+        window.titlebarSeparatorStyle = .line
+        // The title bar area shows the surface color; the appearance follows NSApp (System, Light or Dark).
+        window.backgroundColor = SvaramTokens.nsBgSurface
+        window.collectionBehavior.insert(.fullScreenPrimary)
         window.contentViewController = hostingController
+        window.setContentSize(NSSize(width: width, height: height))
+
+        // Native toolbar: window buttons align with the brand, empty space drags and double-click zooms.
+        let toolbarController = HubToolbarController(appState: AppState.shared)
+        window.toolbar = toolbarController.makeToolbar()
+        window.toolbarStyle = .unified
+        self.toolbarController = toolbarController
+
         window.center()
+        window.setFrameAutosaveName("SvaramMainWindow")
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.orderFrontRegardless()
@@ -334,5 +361,63 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
         }
         source.resume()
         terminationSignalSource = source
+    }
+}
+
+// MARK: - Hub toolbar
+
+/// Hosts the brand, the section tabs (centered) and the usage/help controls as native toolbar items.
+@MainActor
+final class HubToolbarController: NSObject, NSToolbarDelegate {
+    private static let brandId = NSToolbarItem.Identifier("svaram.brand")
+    private static let tabsId = NSToolbarItem.Identifier("svaram.tabs")
+    private static let trailingId = NSToolbarItem.Identifier("svaram.trailing")
+
+    private let appState: AppState
+
+    init(appState: AppState) {
+        self.appState = appState
+    }
+
+    func makeToolbar() -> NSToolbar {
+        let toolbar = NSToolbar(identifier: "SvaramHubToolbar")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = false
+        toolbar.centeredItemIdentifiers = [Self.tabsId]
+        return toolbar
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [Self.brandId, .flexibleSpace, Self.tabsId, .flexibleSpace, Self.trailingId]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+        item.isBordered = false
+        switch itemIdentifier {
+        case Self.brandId:
+            item.view = hosting(TopBarBrandView(appState: appState))
+            item.label = "Svaram"
+        case Self.tabsId:
+            item.view = hosting(TopBarTabsView(appState: appState))
+            item.label = "Sections"
+        case Self.trailingId:
+            item.view = hosting(TopBarTrailingView(appState: appState))
+            item.label = "Usage and help"
+        default:
+            return nil
+        }
+        return item
+    }
+
+    private func hosting<V: View>(_ view: V) -> NSView {
+        let host = NSHostingView(rootView: view)
+        host.sizingOptions = [.intrinsicContentSize]
+        return host
     }
 }

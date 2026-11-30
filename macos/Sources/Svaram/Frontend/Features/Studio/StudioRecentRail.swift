@@ -131,6 +131,7 @@ struct StudioRecentRail: View {
                 }
                 .buttonStyle(.svaram)
                 .help("Copy")
+                .accessibilityLabel(isCopied ? "Copied" : "Copy")
             }
         }
         .padding(.horizontal, SvaramTokens.spaceLg)
