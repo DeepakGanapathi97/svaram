@@ -6,4 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="../Models/Svaram.Models.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Svaram.Tests" />
+  </ItemGroup>
 </Project>

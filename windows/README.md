@@ -89,7 +89,7 @@ pwsh ./build_app.ps1
 
 GitHub Actions (`.github/workflows/windows.yml`) runs three jobs on pushes to `main` and pull requests touching `windows/`, `design-system/`, `scripts/check_windows_fixtures.sh`, `macos/Tests/SvaramTests/WindowsGoldenExportTests.swift`, or `.github/workflows/windows.yml`:
 
-- `portable` (`ubuntu-latest`): runs `dotnet test Svaram.Portable.slnx -c Release --collect "XPlat Code Coverage"` and uploads `TestResults`.
+- `portable` (`ubuntu-latest`): runs `dotnet test Svaram.Portable.slnx -c Release --collect "XPlat Code Coverage" --settings Tests/coverlet.runsettings` and uploads `TestResults`.
 - `tokens` (`ubuntu-latest`, Node.js 24): runs `node design-system/scripts/sync-tokens.mjs --check`.
 - `windows` (`windows-latest` / `x64` and `windows-11-arm` / `arm64`, `fail-fast: false`): builds `Svaram.slnx` in `Release`, runs `Tests/Svaram.Tests`, and runs `Tests/Svaram.Platform.Tests` excluding `Category=Interactive` (with `--validate-ui` snapshot upload queued for Phase 3).
 
