@@ -144,9 +144,18 @@ public sealed partial class AppState
         _hotkeySource.PromoteToLockedRequested += OnHotkeyPromoteToLockedRequested;
         _hotkeySource.StopRequested += OnHotkeyStopRequested;
         _hotkeySource.CancelRequested += OnHotkeyCancelRequested;
-        _hotkeySource.StartMonitoring(
-            isRecording: () => _audioCapture.IsRecording,
-            isSessionActive: IsSessionActiveForHotkey);
+        try
+        {
+            _hotkeySource.StartMonitoring(
+                isRecording: () => _audioCapture.IsRecording,
+                isSessionActive: IsSessionActiveForHotkey);
+            _isHotkeyHookInstalled = true;
+        }
+        catch (Exception)
+        {
+            _isHotkeyHookInstalled = false;
+            EmitLog("hotkey_hook_failed");
+        }
     }
 
     private void UnbindHotkeyCallbacks()
@@ -282,6 +291,15 @@ public sealed partial class AppState
             {
                 return;
             }
+
+            await _uiDispatcher.InvokeAsync(() =>
+            {
+                if (!_disposed)
+                {
+                    OnPropertyChanged(nameof(IsMicrophonePermissionGranted));
+                    OnPropertyChanged(nameof(SetupSteps));
+                }
+            }, CancellationToken.None).ConfigureAwait(false);
 
             if (permission != MicrophonePermissionState.Granted)
             {

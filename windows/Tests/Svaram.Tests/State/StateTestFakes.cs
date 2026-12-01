@@ -52,7 +52,8 @@ internal sealed class StateTestHarness : IDisposable
                 {
                     Logs.Add(entry);
                 }
-            });
+            },
+            exchangeRateService: ExchangeRateService);
 
         State.PropertyChanged += (_, args) =>
         {
@@ -92,6 +93,7 @@ internal sealed class StateTestHarness : IDisposable
     public FakeClipboard Clipboard { get; } = new();
     public FakeForegroundWatcher ForegroundWatcher { get; } = new();
     public FakeProcessInfo ProcessInfo { get; } = new();
+    public FakeExchangeRateService ExchangeRateService { get; } = new();
     public List<StateLogEvent> Logs { get; } = [];
     public List<PillIndicatorState> PillTransitions { get; } = [];
     public List<bool> FloatingPillVisibilityTransitions { get; } = [];
@@ -197,6 +199,9 @@ internal sealed class FakeComposeClient : IComposeClient
     public Func<int, RecordedComposeAudioCall, Action<string>?, CancellationToken, Task<ComposeDictationResult>>? ProcessAudioHandler { get; set; }
     public Func<int, RecordedSmartTransformCall, CancellationToken, Task<ComposeSmartTransformResult>>? SmartTransformHandler { get; set; }
     public Func<int, RecordedTransformCall, CancellationToken, Task<string>>? TransformHandler { get; set; }
+    public Func<TimeSpan, CancellationToken, Task<IReadOnlyList<string>>>? VerifyConnectivityHandler { get; set; }
+    public TimeSpan? LastConnectivityCheckTimeout { get; private set; }
+    public int VerifyConnectivityCount { get; private set; }
 
     public Task PrewarmConnectionAsync(CancellationToken cancellationToken = default)
     {
@@ -205,7 +210,20 @@ internal sealed class FakeComposeClient : IComposeClient
     }
 
     public Task<IReadOnlyList<string>> VerifyBackendConnectivityAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<string>>([GeminiModelInfo.DefaultModelId]);
+        VerifyBackendConnectivityAsync(TimeSpan.FromSeconds(PipelineDefaults.DefaultRequestTimeoutSeconds), cancellationToken);
+
+    public Task<IReadOnlyList<string>> VerifyBackendConnectivityAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        LastConnectivityCheckTimeout = timeout;
+        VerifyConnectivityCount++;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (VerifyConnectivityHandler is not null)
+        {
+            return VerifyConnectivityHandler(timeout, cancellationToken);
+        }
+
+        return Task.FromResult<IReadOnlyList<string>>([GeminiModelInfo.DefaultModelId]);
+    }
 
     public Task<ComposeDictationResult> ProcessAudioAsync(
         ReadOnlyMemory<byte> audioData,
@@ -491,6 +509,7 @@ internal sealed class FakeHotkeySource : IHotkeySource
 
     public bool AreTriggerModifiersDown { get; set; }
     public bool IsMonitoring { get; private set; }
+    public Exception? StartMonitoringException { get; set; }
 
     public event EventHandler? StartRequested;
     public event EventHandler? PromoteToLockedRequested;
@@ -499,6 +518,11 @@ internal sealed class FakeHotkeySource : IHotkeySource
 
     public void StartMonitoring(Func<bool> isRecording, Func<bool> isSessionActive)
     {
+        if (StartMonitoringException is not null)
+        {
+            throw StartMonitoringException;
+        }
+
         IsMonitoring = true;
         _machine = new HotkeyStateMachine(SelectedHotkey, isRecording, isSessionActive);
     }
@@ -711,4 +735,23 @@ internal sealed class FakeProcessInfo : IProcessInfo
     public HashSet<int> ElevatedProcessIds { get; } = [];
 
     public bool IsProcessElevated(int processId) => ElevatedProcessIds.Contains(processId);
+}
+
+internal sealed class FakeExchangeRateService : IExchangeRateService
+{
+    public int CallCount { get; private set; }
+    public ExchangeRateResult? NextResult { get; set; } = new(87.25, "ExchangeRate-API");
+    public Func<CancellationToken, Task<ExchangeRateResult?>>? FetchHandler { get; set; }
+
+    public Task<ExchangeRateResult?> FetchUsdToInrRateAsync(CancellationToken cancellationToken = default)
+    {
+        CallCount++;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (FetchHandler is not null)
+        {
+            return FetchHandler(cancellationToken);
+        }
+
+        return Task.FromResult(NextResult);
+    }
 }

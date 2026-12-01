@@ -16,21 +16,16 @@ public sealed partial class AppState
     private bool _showDailyStatistics = true;
     private AppearancePreference _appearance = AppearancePreference.System;
     private HistoryRetentionOption _historyRetention = HistoryRetentionOption.SevenDays;
-    private UsageCurrency _selectedCurrency = UsageCurrencyExtensions.DefaultCurrency();
-    private double _usdToInrRate = PipelineDefaults.DefaultUsdToInrRate;
     private IReadOnlyDictionary<string, string> _customPrompts = new Dictionary<string, string>(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, string> _selectedModePresets = new Dictionary<string, string>(StringComparer.Ordinal);
     private IReadOnlyList<string> _dictionaryTerms = [];
     private IReadOnlyList<DictationRecord> _history = [];
-    private IReadOnlyList<UsageEvent> _usageHistory = [];
 
     private HubTab _selectedTab = HubTab.Transcripts;
     private string _historySearchQuery = string.Empty;
     private PillIndicatorState _pillState = PillIndicatorState.Resting;
     private ActiveAppContext _activeContext = EmptyWindowsContext;
     private string _lastOutputText = string.Empty;
-    private bool _hasCompletedSetup;
-    private bool _hasDictatedOnce;
     private string _studioDraft = string.Empty;
     private (int Location, int Length)? _studioSelection;
     private DictationTarget _activeDictationTarget = DictationTarget.External;
@@ -217,32 +212,6 @@ public sealed partial class AppState
         }
     }
 
-    /// <summary>Gets or sets the display currency for usage estimates.</summary>
-    public UsageCurrency SelectedCurrency
-    {
-        get => _selectedCurrency;
-        set
-        {
-            if (SetProperty(ref _selectedCurrency, value))
-            {
-                _settingsStore.SetSelectedCurrency(value);
-            }
-        }
-    }
-
-    /// <summary>Gets or sets the cached USD-to-INR exchange rate.</summary>
-    public double UsdToInrRate
-    {
-        get => _usdToInrRate;
-        set
-        {
-            if (SetProperty(ref _usdToInrRate, value))
-            {
-                _settingsStore.SetUsdToInrRate(value);
-            }
-        }
-    }
-
     /// <summary>Gets or sets custom mode instructions keyed by output mode raw value.</summary>
     public IReadOnlyDictionary<string, string> CustomPrompts
     {
@@ -296,13 +265,6 @@ public sealed partial class AppState
                 OnPropertyChanged(nameof(FilteredHistory));
             }
         }
-    }
-
-    /// <summary>Gets the persisted usage telemetry events.</summary>
-    public IReadOnlyList<UsageEvent> UsageHistory
-    {
-        get => _usageHistory;
-        private set => SetProperty(ref _usageHistory, value);
     }
 
     /// <summary>Gets or sets the transcript search query.</summary>
@@ -383,26 +345,6 @@ public sealed partial class AppState
             using (_processingLock.EnterScope())
             {
                 return _inFlightProcessingRunIds.Count > 0;
-            }
-        }
-    }
-
-    /// <summary>Gets whether initial setup has completed.</summary>
-    public bool HasCompletedSetup
-    {
-        get => _hasCompletedSetup;
-        private set => SetProperty(ref _hasCompletedSetup, value);
-    }
-
-    /// <summary>Gets whether the user has completed at least one dictation.</summary>
-    public bool HasDictatedOnce
-    {
-        get => _hasDictatedOnce;
-        private set
-        {
-            if (SetProperty(ref _hasDictatedOnce, value))
-            {
-                _settingsStore.SetHasDictatedOnce(value);
             }
         }
     }
