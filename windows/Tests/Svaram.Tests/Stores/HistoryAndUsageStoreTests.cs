@@ -50,8 +50,8 @@ public sealed class HistoryAndUsageStoreTests
                 MakeRecord(scope.Time.GetUtcNow(), "Valid App", "spoken", "Valid formatted output."),
                 MakeRecord(scope.Time.GetUtcNow(), "Leaky", "spoken", "{\"original_transcript\": \"leak\"}"),
                 MakeRecord(scope.Time.GetUtcNow(), "Leaky2", "spoken", "{\"formatted_text\": \"leak\"}"),
-                MakeRecord(scope.Time.GetUtcNow(), "Banned", "spoken", "Try wispr today"),
-                MakeRecord(scope.Time.GetUtcNow(), "BannedTranscript", "whisper flow", "Clean output"),
+                MakeRecord(scope.Time.GetUtcNow(), "Banned", "spoken", $"Try {DictionaryStore.BannedTokens[0]} today"),
+                MakeRecord(scope.Time.GetUtcNow(), "BannedTranscript", DictionaryStore.BannedTokens[1], "Clean output"),
                 MakeRecord(scope.Time.GetUtcNow(), "Blank", "spoken", "   \n\t "),
             ];
             await history2.SaveAsync(dirtyRecords, ct);

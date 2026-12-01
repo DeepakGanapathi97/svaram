@@ -62,7 +62,8 @@ public sealed class DictionaryAndDraftStoreTests
         using TempStorageScope scope = new();
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        string json = """{"svara.dictionaryTerms":["  CoreAudio  ","wispr","Gemini 3.8 Flash","CoreAudio"]}""";
+        string bannedTerm = DictionaryStore.BannedTokens[0];
+        string json = $$"""{"svara.dictionaryTerms":["  CoreAudio  ","{{JsonEncodedText.Encode(bannedTerm).Value}}","Gemini 3.8 Flash","CoreAudio"]}""";
         await File.WriteAllTextAsync(scope.Paths.SettingsFilePath, json, Encoding.UTF8, ct);
 
         await using JsonSettingsStore settings = new(scope.Paths, scope.Time);

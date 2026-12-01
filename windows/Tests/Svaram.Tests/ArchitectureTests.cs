@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Svaram.Stores;
 using Xunit;
 
 namespace Svaram.Tests;
@@ -225,6 +226,89 @@ public sealed class ArchitectureTests
         Assert.True(
             missingPortable.Length == 0 && extraPortable.Length == 0,
             $"Solution 'Svaram.Portable.slnx' must list exactly the 6 portable projects and 'Tests/Svaram.Tests/Svaram.Tests.csproj'. Missing: [{string.Join(", ", missingPortable)}]. Extra: [{string.Join(", ", extraPortable)}].");
+    }
+
+    /// <summary>Asserts no non-fixture file in windows/ contains literal competitor terms checked by the pre-push hygiene gate.</summary>
+    [Fact]
+    public void WindowsTreeContainsNoLiteralCompetitorNames()
+    {
+        string windowsRoot = FindWindowsRoot();
+        string[] forbiddenTerms = [.. DictionaryStore.BannedTokens, string.Concat("elo", "quent")];
+        HashSet<string> excludedDirectories = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "bin",
+            "obj",
+            "TestResults",
+        };
+        HashSet<string> binaryExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".gz", ".png", ".ico", ".ttf", ".otf", ".wav", ".mp3", ".m4a",
+            ".aac", ".zip", ".dll", ".exe", ".pdb", ".winmd", ".pri", ".xbf",
+        };
+
+        List<string> hits = [];
+        foreach (string filePath in EnumerateHygieneFiles(windowsRoot, windowsRoot, excludedDirectories, binaryExtensions))
+        {
+            string relativePath = Path.GetRelativePath(windowsRoot, filePath).Replace('\\', '/');
+            string[] lines = File.ReadAllLines(filePath);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                foreach (string term in forbiddenTerms)
+                {
+                    if (line.Contains(term, StringComparison.OrdinalIgnoreCase))
+                    {
+                        hits.Add($"{relativePath}:{i + 1}");
+                        break;
+                    }
+                }
+            }
+        }
+
+        Assert.True(
+            hits.Count == 0,
+            $"Found literal competitor terms in windows/: {string.Join(", ", hits)}");
+    }
+
+    private static IEnumerable<string> EnumerateHygieneFiles(
+        string windowsRoot,
+        string directory,
+        HashSet<string> excludedDirectories,
+        HashSet<string> binaryExtensions)
+    {
+        foreach (string filePath in Directory.EnumerateFiles(directory))
+        {
+            string fileName = Path.GetFileName(filePath);
+            string ext = Path.GetExtension(filePath);
+            if (string.Equals(fileName, ".DS_Store", StringComparison.OrdinalIgnoreCase)
+                || binaryExtensions.Contains(ext))
+            {
+                continue;
+            }
+
+            string relativePath = Path.GetRelativePath(windowsRoot, filePath).Replace('\\', '/');
+            if (relativePath.StartsWith("Tests/Fixtures/", StringComparison.OrdinalIgnoreCase)
+                && ext.Equals(".gz", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            yield return filePath;
+        }
+
+        foreach (string subDir in Directory.EnumerateDirectories(directory))
+        {
+            string name = Path.GetFileName(subDir);
+            if (name.StartsWith('.') || excludedDirectories.Contains(name))
+            {
+                continue;
+            }
+
+            foreach (string nested in EnumerateHygieneFiles(windowsRoot, subDir, excludedDirectories, binaryExtensions))
+            {
+                yield return nested;
+            }
+        }
     }
 
     private static string FindWindowsRoot()
