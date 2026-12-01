@@ -81,7 +81,7 @@ public static partial class ContextSanitizer
         return collapsed[..cutEnd].Trim() + "...";
     }
 
-    /// <summary>Strips query/fragment tokens from URLs or paths and retains at most the final two path segments.</summary>
+    /// <summary>Strips query tokens from paths and query/fragment tokens from URLs, retaining at most the final two path segments.</summary>
     // macOS: AccessibilityBridge.sanitizeDocumentName
     public static string SanitizeDocumentName(string? rawDocument)
     {
@@ -357,7 +357,9 @@ public static partial class ContextSanitizer
         string working = StripWin32DevicePrefix(rawDoc);
         bool isDrivePath = IsDriveLetterPath(working);
         bool isUncPath = working.StartsWith(@"\\", StringComparison.Ordinal);
-        bool hasBackslash = rawDoc.Contains('\\', StringComparison.Ordinal);
+        bool hasMultiCharScheme = SchemePrefixRegex().Match(rawDoc) is { Success: true } schemeMatch
+            && schemeMatch.Groups[1].Length >= 2;
+        bool hasBackslash = !hasMultiCharScheme && rawDoc.Contains('\\', StringComparison.Ordinal);
 
         if (!isDrivePath && !isUncPath && !hasBackslash)
         {
@@ -366,7 +368,8 @@ public static partial class ContextSanitizer
         }
 
         string normalized = working.Replace('\\', '/');
-        int cutoff = normalized.IndexOfAny(['?', '#']);
+        // Windows: keep '#' in plain filesystem paths (for example C# folders); fragments only belong to URLs.
+        int cutoff = normalized.IndexOf('?');
         string withoutQuery = cutoff >= 0 ? normalized[..cutoff] : normalized;
 
         if (IsDriveLetterPath(withoutQuery))

@@ -563,20 +563,21 @@ public sealed class SettingsStoreTests
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         // 1. Out-of-order flush: v1 pauses before write, v2 mutates concurrently, final file must hold v2.
-        await using (JsonSettingsStore store = new(scope.Paths, scope.Time))
-        {
-            TaskCompletionSource enteredWrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            TaskCompletionSource releaseWrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            int writeCount = 0;
-            store.BeforeAtomicWriteAsyncForTesting = async _ =>
+        TaskCompletionSource enteredWrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource releaseWrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int writeCount = 0;
+        TestFileSystemHooks writeHooks = new(
+            beforeWrite: async _ =>
             {
                 if (Interlocked.Increment(ref writeCount) == 1)
                 {
                     enteredWrite.TrySetResult();
                     await releaseWrite.Task;
                 }
-            };
+            });
 
+        await using (JsonSettingsStore store = new(scope.Paths, scope.Time, defaultRegion: null, writeHooks))
+        {
             store.SetAutoPaste(false);
             store.SetSelectedMode(OutputMode.Polish);
             Task firstFlush = store.FlushAsync(ct);
@@ -604,16 +605,17 @@ public sealed class SettingsStoreTests
             Encoding.UTF8,
             ct);
 
-        await using (JsonSettingsStore store = new(scope.Paths, scope.Time))
-        {
-            TaskCompletionSource enteredRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            TaskCompletionSource releaseRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            store.AfterDiskReadAsyncForTesting = async _ =>
+        TaskCompletionSource enteredRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource releaseRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TestFileSystemHooks readHooks = new(
+            afterRead: async _ =>
             {
                 enteredRead.TrySetResult();
                 await releaseRead.Task;
-            };
+            });
 
+        await using (JsonSettingsStore store = new(scope.Paths, scope.Time, defaultRegion: null, readHooks))
+        {
             Task loadTask = store.LoadAsync(ct);
             await enteredRead.Task;
 
@@ -634,15 +636,16 @@ public sealed class SettingsStoreTests
         using TempStorageScope scope = new();
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        await using JsonSettingsStore store = new(scope.Paths, scope.Time);
         TaskCompletionSource enteredWrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource releaseWrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        store.BeforeAtomicWriteAsyncForTesting = async _ =>
-        {
-            enteredWrite.TrySetResult();
-            await releaseWrite.Task;
-        };
+        TestFileSystemHooks hooks = new(
+            beforeWrite: async _ =>
+            {
+                enteredWrite.TrySetResult();
+                await releaseWrite.Task;
+            });
 
+        await using JsonSettingsStore store = new(scope.Paths, scope.Time, defaultRegion: null, hooks);
         store.SetAutoPaste(false);
         Task holdingFlush = store.FlushAsync(ct);
         await enteredWrite.Task;
@@ -654,6 +657,20 @@ public sealed class SettingsStoreTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waitingFlush);
         releaseWrite.TrySetResult();
         await holdingFlush;
+    }
+
+    /// <summary>Verifies internal constructor rejects null IFileSystemHooks and NoOpFileSystemHooks completes immediately.</summary>
+    [Fact]
+    public async Task InternalHooksConstructorValidatesNullAndNoOpHooksCompleteSynchronously()
+    {
+        using TempStorageScope scope = new();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        Assert.Throws<ArgumentNullException>(() => new JsonSettingsStore(scope.Paths, scope.Time, defaultRegion: null, fileSystemHooks: null!));
+        Assert.True(NoOpFileSystemHooks.Instance.OnAfterDiskReadAsync(ct).IsCompletedSuccessfully);
+        Assert.True(NoOpFileSystemHooks.Instance.OnBeforeAtomicWriteAsync(ct).IsCompletedSuccessfully);
+        await NoOpFileSystemHooks.Instance.OnAfterDiskReadAsync(ct);
+        await NoOpFileSystemHooks.Instance.OnBeforeAtomicWriteAsync(ct);
     }
 
     /// <summary>Verifies direct MigrateLegacyKeysIfNeeded, PurgeDeprecatedKeys, missing RemoveKey, empty FlushAsync, and concurrent DisposeAsync.</summary>
@@ -715,5 +732,16 @@ public sealed class SettingsStoreTests
             Assert.True(reloaded.TryGetString("custom.unicode", out string? scalar));
             Assert.Equal(unicodeA + " " + unicodeB, scalar);
         }
+    }
+
+    private sealed class TestFileSystemHooks(
+        Func<CancellationToken, Task>? afterRead = null,
+        Func<CancellationToken, Task>? beforeWrite = null) : IFileSystemHooks
+    {
+        public Task OnAfterDiskReadAsync(CancellationToken cancellationToken) =>
+            afterRead is not null ? afterRead(cancellationToken) : Task.CompletedTask;
+
+        public Task OnBeforeAtomicWriteAsync(CancellationToken cancellationToken) =>
+            beforeWrite is not null ? beforeWrite(cancellationToken) : Task.CompletedTask;
     }
 }

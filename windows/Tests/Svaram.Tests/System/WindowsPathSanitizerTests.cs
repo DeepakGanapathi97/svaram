@@ -41,11 +41,22 @@ public sealed class WindowsPathSanitizerTests
         Assert.Equal("svaram/App.cs", ContextSanitizer.SanitizeDocumentName(raw31));
     }
 
-    /// <summary>Verifies drive-letter paths, UNC paths, Windows file URLs, spaces, Unicode folders, and drive-only roots.</summary>
+    /// <summary>Verifies drive-letter paths, UNC paths, Windows file URLs, plain-path hashes, spaces, Unicode folders, and drive-only roots.</summary>
     [Theory]
     [InlineData(@"C:\Users\Dev\Projects\svaram\App.cs", "svaram/App.cs")]
     [InlineData(@"C:\Users\Dev\Projects\svaram\App.cs?token=1#section-2", "svaram/App.cs")]
-    [InlineData(@"C:\Users\Dev\Projects\svaram\App.cs#section-2", "svaram/App.cs")]
+    [InlineData(@"C:\Users\Dev\Projects\svaram\App.cs#section-2", "svaram/App.cs#section-2")]
+    [InlineData(@"C:\Users\Dev\Projects\C#\App.cs", "C#/App.cs")]
+    [InlineData(@"C:\Users\Dev\Projects\C#\App.cs?token=1#section-2", "C#/App.cs")]
+    [InlineData(@"d:/Users/dev/Projects/C#/App.cs", "C#/App.cs")]
+    [InlineData(@"\\fileserver\share\C#\App.cs", "C#/App.cs")]
+    [InlineData(@"\\fileserver\C#", "C#")]
+    [InlineData(@"Projects\C#\App.cs", "C#/App.cs")]
+    [InlineData(@"C#\App.cs", "C#/App.cs")]
+    [InlineData("Projects/C#/App.cs", "C#/App.cs")]
+    [InlineData(@"C:\Users\अतिथि\C#\दस्तावेज़#1.md", "C#/दस्तावेज़#1.md")]
+    [InlineData(@"C:\Users\name\C#\ఫైల్#2.txt", "C#/ఫైల్#2.txt")]
+    [InlineData("\\\\fileserver\\share\\C#\\🚀#notes_e\u0301.md", "C#/🚀#notes_e\u0301.md")]
     [InlineData(@"d:/Users/dev/Projects/svaram/App.cs", "svaram/App.cs")]
     [InlineData(@"C:\App.cs", "App.cs")]
     [InlineData(@"C:\", "/")]
@@ -65,6 +76,10 @@ public sealed class WindowsPathSanitizerTests
     [InlineData(@"\\.\C:\Users\Dev\Projects\svaram\App.cs", "svaram/App.cs")]
     [InlineData("file:///C:/Users/Dev/Projects/svaram/App.cs", "svaram/App.cs")]
     [InlineData("file:///C:/Users/Dev/Projects/svaram/App.cs?token=1#frag", "svaram/App.cs")]
+    [InlineData("file:///C:/Users/Dev/Projects/svaram/App.cs#section-2", "svaram/App.cs")]
+    [InlineData("file:///C:/Users/Dev/Projects/C%23/App.cs#section-2", "C#/App.cs")]
+    [InlineData("file:Docs/Spec.md#section-2", "Docs/Spec.md")]
+    [InlineData("https://github.com/org/repo/C%23/App.cs#L10", "C#/App.cs")]
     [InlineData(@"file:///C:\Users\Dev\Projects\svaram\App.cs", "svaram/App.cs")]
     [InlineData("file:///C:/App.cs", "App.cs")]
     [InlineData("file:///C:/", "/")]
@@ -133,6 +148,49 @@ public sealed class WindowsPathSanitizerTests
         Assert.DoesNotContain("SecretShare", result, StringComparison.Ordinal);
         Assert.DoesNotContain("token=secret", result, StringComparison.Ordinal);
         Assert.False(result.Length >= 2 && result[1] == ':');
+    }
+
+    /// <summary>Property test verifying plain Windows paths retain '#' segments while file and web URLs strip fragments.</summary>
+    [Property(MaxTest = 1000)]
+    public void PlainWindowsPathsPreserveHashesWhileUrlsStripFragments(
+        string? rawFolder,
+        string? rawFile,
+        byte mode)
+    {
+        string folder = SanitizePlainHashSegment(rawFolder, "C#");
+        string file = SanitizePlainHashSegment(rawFile, "App#1.cs");
+
+        string plainInput = (mode % 3) switch
+        {
+            0 => $@"C:\Users\SecretPerson\{folder}\{file}",
+            1 => $@"\\SecretServer\SecretShare\{folder}\{file}",
+            _ => $@"workspace\{folder}\{file}",
+        };
+
+        string plainResult = ContextSanitizer.SanitizeDocumentName(plainInput);
+        Assert.Equal(plainResult, ContextSanitizer.SanitizeDocumentName(plainResult));
+        string expectedPlain = $"{folder}/{file}";
+        if (expectedPlain.Length <= ContextSanitizer.DefaultMaxDocumentNameLength)
+        {
+            Assert.Equal(expectedPlain, plainResult);
+        }
+
+        Assert.Equal(plainResult, ContextSanitizer.SanitizeDocumentName($"{plainInput}?token=secret#frag"));
+
+        string urlInput = (mode % 2) == 0
+            ? $"file:///C:/Users/SecretPerson/folder/{file}#frag"
+            : $"https://example.com/folder/{file}#frag";
+        string urlResult = ContextSanitizer.SanitizeDocumentName(urlInput);
+        Assert.Equal(urlResult, ContextSanitizer.SanitizeDocumentName(urlResult));
+        Assert.DoesNotContain("#frag", urlResult, StringComparison.Ordinal);
+        Assert.DoesNotContain('#', urlResult);
+    }
+
+    private static string SanitizePlainHashSegment(string? candidate, string fallback)
+    {
+        string baseValue = SanitizeSegment(candidate, fallback);
+        string bounded = baseValue.Length > 40 ? baseValue[..40].Trim() : baseValue;
+        return bounded.Length == 0 ? fallback : $"{bounded}#";
     }
 
     private static string SanitizeSegment(string? candidate, string fallback)

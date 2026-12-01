@@ -28,6 +28,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     ];
 
     private readonly IStoragePaths _paths;
+    private readonly IFileSystemHooks _fileSystemHooks;
     private readonly TimeProvider _timeProvider;
     private readonly RegionInfo? _defaultRegion;
     private readonly Lock _stateLock = new();
@@ -45,17 +46,23 @@ public sealed class JsonSettingsStore : ISettingsStore
     private Task? _scheduledSaveTask;
     private Task? _disposeTask;
 
-    internal Func<CancellationToken, Task>? AfterDiskReadAsyncForTesting { get; set; }
-
-    internal Func<CancellationToken, Task>? BeforeAtomicWriteAsyncForTesting { get; set; }
-
     /// <summary>Initializes a JSON settings store backed by the given paths and clock.</summary>
     public JsonSettingsStore(
         IStoragePaths paths,
         TimeProvider? timeProvider = null,
         RegionInfo? defaultRegion = null)
+        : this(paths, timeProvider, defaultRegion, NoOpFileSystemHooks.Instance)
+    {
+    }
+
+    internal JsonSettingsStore(
+        IStoragePaths paths,
+        TimeProvider? timeProvider,
+        RegionInfo? defaultRegion,
+        IFileSystemHooks fileSystemHooks)
     {
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
+        _fileSystemHooks = fileSystemHooks ?? throw new ArgumentNullException(nameof(fileSystemHooks));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _defaultRegion = defaultRegion;
         _debounceTimer = _timeProvider.CreateTimer(
@@ -89,10 +96,7 @@ public sealed class JsonSettingsStore : ISettingsStore
                 _timeProvider,
                 cancellationToken).ConfigureAwait(false);
 
-            if (AfterDiskReadAsyncForTesting is { } afterRead)
-            {
-                await afterRead(cancellationToken).ConfigureAwait(false);
-            }
+            await _fileSystemHooks.OnAfterDiskReadAsync(cancellationToken).ConfigureAwait(false);
 
             lock (_stateLock)
             {
@@ -620,10 +624,7 @@ public sealed class JsonSettingsStore : ISettingsStore
                     }
                 }
 
-                if (BeforeAtomicWriteAsyncForTesting is { } beforeWrite)
-                {
-                    await beforeWrite(cancellationToken).ConfigureAwait(false);
-                }
+                await _fileSystemHooks.OnBeforeAtomicWriteAsync(cancellationToken).ConfigureAwait(false);
 
                 byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, StoresJsonContext.Default.DictionaryStringJsonElement);
                 await AtomicFile.WriteBytesAsync(_paths.SettingsFilePath, bytes, cancellationToken).ConfigureAwait(false);

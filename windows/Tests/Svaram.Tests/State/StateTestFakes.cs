@@ -656,13 +656,17 @@ internal sealed class FakeClipboard : IClipboard
 
     public ClipboardSnapshot? CurrentSnapshot { get; set; }
     public List<(string Text, bool ExcludeFromHistory)> WrittenTexts { get; } = [];
+    public int CaptureSnapshotCount { get; private set; }
     public int RestoreCount { get; private set; }
     public Func<string, bool, CancellationToken, Task<uint>>? SetTextHandler { get; set; }
 
     public uint GetSequenceNumber() => SequenceNumber;
 
-    public Task<ClipboardSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(CurrentSnapshot);
+    public Task<ClipboardSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default)
+    {
+        CaptureSnapshotCount++;
+        return Task.FromResult(CurrentSnapshot);
+    }
 
     public Task<uint> SetTextAsync(string text, bool excludeFromHistory = true, CancellationToken cancellationToken = default)
     {
