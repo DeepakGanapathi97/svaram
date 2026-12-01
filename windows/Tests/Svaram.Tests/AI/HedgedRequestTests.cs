@@ -39,7 +39,7 @@ public sealed class HedgedRequestTests
         using ComposeClient client = new(primaryHandler: handler, hedgePolicy: policy, timeProvider: time);
 
         DateTimeOffset start = time.GetUtcNow();
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(2.0), ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
@@ -66,7 +66,7 @@ public sealed class HedgedRequestTests
         HedgePolicy policy = new(firstTokenDelaySeconds: 0.3, completionGraceSeconds: 5, outputTokensPerSecond: 150);
         using ComposeClient client = new(primaryHandler: handler, hedgePolicy: policy, timeProvider: time);
 
-        ComposeDictationResult result = await client.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        ComposeDictationResult result = await client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         Assert.Contains("only answer", result.StructuredOutput, StringComparison.Ordinal);
 
         time.Advance(TimeSpan.FromMilliseconds(500));
@@ -89,7 +89,7 @@ public sealed class HedgedRequestTests
         using ComposeClient client = new(primaryHandler: handler, hedgePolicy: policy, timeProvider: time);
 
         await Assert.ThrowsAsync<ComposeServiceException>(() =>
-            client.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct));
+            client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct));
 
         time.Advance(TimeSpan.FromMilliseconds(400));
         await Task.Yield();
@@ -120,7 +120,7 @@ public sealed class HedgedRequestTests
         using ComposeClient client = new(primaryHandler: primary, backupHandler: backup, hedgePolicy: policy, timeProvider: time);
 
         DateTimeOffset start = time.GetUtcNow();
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(3.0), ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
@@ -188,13 +188,15 @@ public sealed class HedgedRequestTests
             timeProvider: time);
 
         DateTimeOffset start = time.GetUtcNow();
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
+        await time.WaitForTimerAsync(TimeSpan.FromSeconds(6.0), ct);
+        await time.WaitForTimerAsync(d => d > TimeSpan.FromSeconds(1.2) && d < TimeSpan.FromSeconds(1.3), ct);
         time.Advance(TimeSpan.FromSeconds(0.2));
 
         await backupArrived.Task.WaitAsync(ct);
-        await time.WaitForTimerAsync(TimeSpan.FromSeconds(6.0), ct);
+        await time.WaitForTimerCountAsync(TimeSpan.FromSeconds(6.0), expectedCount: 2, ct);
         time.Advance(TimeSpan.FromSeconds(1.1)); // 0.2 + 1.1 = 1.3s > 0.6 + 64044/100000 (1.24044s)
 
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
@@ -246,7 +248,7 @@ public sealed class HedgedRequestTests
             hedgePolicy: policy,
             timeProvider: time))
         {
-            Task<ComposeDictationResult> task1 = client.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+            Task<ComposeDictationResult> task1 = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
             await initialPrimaryArrived.Task.WaitAsync(ct);
             await time.WaitForTimerAsync(TimeSpan.FromSeconds(3.0), ct);
             await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
@@ -255,7 +257,7 @@ public sealed class HedgedRequestTests
             Assert.Contains("fresh pool", res1.StructuredOutput, StringComparison.Ordinal);
 
             // Second call must go straight to the promoted backup pool without touching initialPrimary.
-            ComposeDictationResult res2 = await client.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+            ComposeDictationResult res2 = await client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
             Assert.Contains("fresh pool", res2.StructuredOutput, StringComparison.Ordinal);
 
             Assert.Equal(1, initialPrimary.RequestCount);
@@ -296,8 +298,9 @@ public sealed class HedgedRequestTests
             hedgePolicy: policy,
             timeProvider: promoTime);
 
-        Task<ComposeDictationResult> promoTask = seededClient.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<ComposeDictationResult> promoTask = seededClient.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await seededPrimaryArrived.Task.WaitAsync(ct);
+        await promoTime.WaitForTimerAsync(TimeSpan.FromSeconds(3.0), ct);
         await promoTime.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         promoTime.Advance(TimeSpan.FromSeconds(0.2));
         Assert.Equal("promoted seeded backup", (await promoTask).StructuredOutput);
@@ -336,12 +339,14 @@ public sealed class HedgedRequestTests
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5, outputTokensPerSecond: 150),
             timeProvider: time);
 
-        Task<ComposeDictationResult> winTask = loserDisposalClient.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<ComposeDictationResult> winTask = loserDisposalClient.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await fastPrimaryArrived.Task.WaitAsync(ct);
+        await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.5), ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time.Advance(TimeSpan.FromSeconds(0.2));
 
         await slowBackupArrived.Task.WaitAsync(ct);
+        await time.WaitForTimerAsync(TimeSpan.FromSeconds(2.0), ct);
         time.Advance(TimeSpan.FromSeconds(0.3)); // primary reaches 0.5s while backup is still delayed to 2.2s
 
         ComposeDictationResult winRes = await winTask;
@@ -391,7 +396,7 @@ public sealed class HedgedRequestTests
             hedgePolicy: HedgePolicy.Disabled,
             timeProvider: time);
 
-        await withKey.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        await withKey.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         Assert.Equal("test-client-key", handler.RecordedRequests[^1].TryGetHeader("X-Svaram-Client-Key"));
         Assert.Null(handler.RecordedRequests[^1].TryGetHeader("x-goog-api-key"));
 
@@ -401,7 +406,7 @@ public sealed class HedgedRequestTests
             hedgePolicy: HedgePolicy.Disabled,
             timeProvider: time);
 
-        await withoutKey.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        await withoutKey.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         Assert.Null(handler.RecordedRequests[^1].TryGetHeader("X-Svaram-Client-Key"));
     }
 
@@ -429,7 +434,7 @@ public sealed class HedgedRequestTests
         });
         using ComposeClient client429 = new(primaryHandler: handler429, freshHandlerFactory: () => retry429, hedgePolicy: HedgePolicy.Disabled, timeProvider: time429);
 
-        Task<ComposeDictationResult> task429 = client429.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<ComposeDictationResult> task429 = client429.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await time429.WaitForTimerAsync(TimeSpan.FromSeconds(2.0), ct);
         time429.Advance(TimeSpan.FromSeconds(2.0));
 
@@ -461,7 +466,7 @@ public sealed class HedgedRequestTests
                 return ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("ok after transport"));
             });
             using ComposeClient c = new(primaryHandler: h, freshHandlerFactory: () => retryH, hedgePolicy: HedgePolicy.Disabled, timeProvider: time);
-            Task<ComposeDictationResult> t = c.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+            Task<ComposeDictationResult> t = c.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
             await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
             time.Advance(TimeSpan.FromSeconds(0.6));
 
@@ -484,7 +489,7 @@ public sealed class HedgedRequestTests
             return ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("ok after 408"));
         });
         using ComposeClient c408 = new(primaryHandler: h408, freshHandlerFactory: () => retry408, hedgePolicy: HedgePolicy.Disabled, timeProvider: time408);
-        Task<ComposeDictationResult> t408 = c408.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<ComposeDictationResult> t408 = c408.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await time408.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
         time408.Advance(TimeSpan.FromSeconds(0.6));
 
@@ -502,14 +507,28 @@ public sealed class HedgedRequestTests
         // Scenario 1: Primary sends first SSE token at 0.1s then stalls mid-stream; backup fires after expectedFinish + grace and wins!
         byte[] firstTokenChunk = Encoding.UTF8.GetBytes("""data: {"candidates":[{"content":{"parts":[{"text":"partial "}]}}]}""" + "\n\n");
         byte[] stalledSecondChunk = Encoding.UTF8.GetBytes("""data: {"candidates":[{"content":{"parts":[{"text":"late"}]}}]}""" + "\n\n");
+        TaskCompletionSource primaryArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource firstChunkConsumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource backupArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        using FakeHttpMessageHandler primary = new(time, (_, _) => ScriptedHttpResponse.Sse(
-        [
-            new ScriptedStreamChunk(firstTokenChunk, TimeSpan.FromMilliseconds(100)),
-            new ScriptedStreamChunk(stalledSecondChunk, TimeSpan.FromSeconds(10)),
-        ]));
-        using FakeHttpMessageHandler backup = new(time, (_, _) =>
-            ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("backup complete")));
+        using FakeHttpMessageHandler primary = new(time, (_, _) => new ScriptedHttpResponse
+        {
+            StatusCode = HttpStatusCode.OK,
+            ContentType = "text/event-stream; charset=utf-8",
+            OnRequestReceived = _ => primaryArrived.TrySetResult(),
+            Chunks =
+            [
+                new ScriptedStreamChunk(firstTokenChunk, TimeSpan.FromMilliseconds(100), () => firstChunkConsumed.TrySetResult()),
+                new ScriptedStreamChunk(stalledSecondChunk, TimeSpan.FromSeconds(10)),
+            ],
+        });
+        using FakeHttpMessageHandler backup = new(time, (_, _) => new ScriptedHttpResponse
+        {
+            StatusCode = HttpStatusCode.OK,
+            ContentType = "application/json",
+            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("backup complete")))],
+            OnRequestReceived = _ => backupArrived.TrySetResult(),
+        });
 
         HedgePolicy policy = new(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 0.3, outputTokensPerSecond: 150, stallDeadlineSeconds: 8.0);
         using ComposeClient client = new(primaryHandler: primary, backupHandler: backup, hedgePolicy: policy, timeProvider: time);
@@ -521,21 +540,83 @@ public sealed class HedgedRequestTests
             appContext: ActiveAppContext.Empty,
             cancellationToken: ct);
 
+        await primaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromMilliseconds(100), ct);
+        await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
+        await time.WaitForTimerAsync(d => d > TimeSpan.FromSeconds(8.0) && d < TimeSpan.FromSeconds(9.0), ct);
         time.Advance(TimeSpan.FromMilliseconds(100)); // firstTokenChunk arrives; second chunk starts 10s delay
+        await firstChunkConsumed.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(10), ct);
         time.Advance(TimeSpan.FromMilliseconds(100)); // 0.2s firstToken timer fires; schedules remaining ~147ms grace timer
         await time.WaitForTimerAsync(d => d > TimeSpan.FromMilliseconds(100) && d < TimeSpan.FromMilliseconds(250), ct);
         time.Advance(TimeSpan.FromMilliseconds(200));
+        await backupArrived.Task.WaitAsync(ct);
 
         ComposeDictationResult result = await task;
         Assert.Equal("backup complete", result.StructuredOutput);
         Assert.Equal(1, primary.RequestCount);
         Assert.Equal(1, backup.RequestCount);
 
+        // Scenario 1b: SmartContextual synchronizes directly on the client's first-token decision status callback before advancing time.
+        TestTimeProvider smartTime = new();
+        TaskCompletionSource smartPrimaryArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource smartDecisionObserved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource smartBackupArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        byte[] smartFirstTokenChunk = Encoding.UTF8.GetBytes("""data: {"candidates":[{"content":{"parts":[{"text":"{\"original_transcript\":\"hi\",\"decision\":\"Chat Message\","}]}}]}""" + "\n\n");
+        byte[] smartStalledChunk = Encoding.UTF8.GetBytes("""data: {"candidates":[{"content":{"parts":[{"text":"\"formatted_text\":\"late\"}"}]}}]}""" + "\n\n");
+
+        using FakeHttpMessageHandler smartPrimary = new(smartTime, (_, _) => new ScriptedHttpResponse
+        {
+            StatusCode = HttpStatusCode.OK,
+            ContentType = "text/event-stream; charset=utf-8",
+            OnRequestReceived = _ => smartPrimaryArrived.TrySetResult(),
+            Chunks =
+            [
+                new ScriptedStreamChunk(smartFirstTokenChunk, TimeSpan.FromMilliseconds(100)),
+                new ScriptedStreamChunk(smartStalledChunk, TimeSpan.FromSeconds(10)),
+            ],
+        });
+        using FakeHttpMessageHandler smartBackup = new(smartTime, (_, _) => new ScriptedHttpResponse
+        {
+            StatusCode = HttpStatusCode.OK,
+            ContentType = "application/json",
+            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("""{"original_transcript":"hi","decision":"Chat Message","formatted_text":"Hi team."}""")))],
+            OnRequestReceived = _ => smartBackupArrived.TrySetResult(),
+        });
+        using ComposeClient smartClient = new(primaryHandler: smartPrimary, backupHandler: smartBackup, hedgePolicy: policy, timeProvider: smartTime);
+
+        Task<ComposeDictationResult> smartTask = smartClient.ProcessAudioAsync(
+            SpeechWav,
+            audioDurationSeconds: 2.0,
+            mode: OutputMode.SmartContextual,
+            appContext: ActiveAppContext.Empty,
+            onStatusUpdate: status =>
+            {
+                if (status.Contains("Chat Message", StringComparison.Ordinal))
+                {
+                    smartDecisionObserved.TrySetResult();
+                }
+            },
+            cancellationToken: ct);
+
+        await smartPrimaryArrived.Task.WaitAsync(ct);
+        await smartTime.WaitForTimerAsync(TimeSpan.FromMilliseconds(100), ct);
+        await smartTime.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
+        await smartTime.WaitForTimerAsync(d => d > TimeSpan.FromSeconds(8.0) && d < TimeSpan.FromSeconds(9.0), ct);
+        smartTime.Advance(TimeSpan.FromMilliseconds(100));
+        await smartDecisionObserved.Task.WaitAsync(ct);
+        await smartTime.WaitForTimerAsync(TimeSpan.FromSeconds(10), ct);
+        smartTime.Advance(TimeSpan.FromMilliseconds(100));
+        await smartTime.WaitForTimerAsync(d => d > TimeSpan.FromMilliseconds(100) && d < TimeSpan.FromMilliseconds(250), ct);
+        smartTime.Advance(TimeSpan.FromMilliseconds(200));
+        await smartBackupArrived.Task.WaitAsync(ct);
+        Assert.Equal("Hi team.", (await smartTask).StructuredOutput);
+
         // Scenario 2: Primary takes 1.0s; backup starts at 0.2s and fails immediately with 503; primary still wins without error!
         TestTimeProvider time2 = new();
         TaskCompletionSource primary2Arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource backup2Arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource backup2Disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using FakeHttpMessageHandler primarySlowOk = new(time2, (_, _) => new ScriptedHttpResponse
         {
             InitialDelay = TimeSpan.FromSeconds(1.0),
@@ -544,8 +625,14 @@ public sealed class HedgedRequestTests
             Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("primary survived backup 503")))],
             OnRequestReceived = _ => primary2Arrived.TrySetResult(),
         });
-        using FakeHttpMessageHandler backupFastErr = new(time2, (_, _) =>
-            ScriptedHttpResponse.Json(HttpStatusCode.ServiceUnavailable, """{"error":{"code":503,"message":"unavailable"}}"""));
+        using FakeHttpMessageHandler backupFastErr = new(time2, (_, _) => new ScriptedHttpResponse
+        {
+            StatusCode = HttpStatusCode.ServiceUnavailable,
+            ContentType = "application/json",
+            Chunks = [new ScriptedStreamChunk("""{"error":{"code":503,"message":"unavailable"}}"""u8.ToArray())],
+            OnRequestReceived = _ => backup2Arrived.TrySetResult(),
+            OnResponseDisposed = () => backup2Disposed.TrySetResult(),
+        });
 
         using ComposeClient client2 = new(
             primaryHandler: primarySlowOk,
@@ -553,11 +640,13 @@ public sealed class HedgedRequestTests
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5.0, outputTokensPerSecond: 150),
             timeProvider: time2);
 
-        Task<ComposeDictationResult> task2 = client2.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<ComposeDictationResult> task2 = client2.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primary2Arrived.Task.WaitAsync(ct);
+        await time2.WaitForTimerAsync(TimeSpan.FromSeconds(1.0), ct);
         await time2.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time2.Advance(TimeSpan.FromSeconds(0.2)); // backup starts and fails immediately; primary keeps running
-        await Task.Yield();
+        await backup2Arrived.Task.WaitAsync(ct);
+        await backup2Disposed.Task.WaitAsync(ct);
         time2.Advance(TimeSpan.FromSeconds(0.8)); // primary completes at 1.0s
 
         Assert.Equal("primary survived backup 503", (await task2).StructuredOutput);
@@ -571,10 +660,19 @@ public sealed class HedgedRequestTests
 
         // 1. Primary fails with 503 after backup already started -> backup wins with 200 and emits decision tag.
         TestTimeProvider time1 = new();
+        TaskCompletionSource primary1Arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource primary1Disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource backup1Arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
         List<string> decisionStatuses = [];
-        using FakeHttpMessageHandler primaryLate503 = new(time1, (_, _) =>
-            ScriptedHttpResponse.Json(HttpStatusCode.ServiceUnavailable, """{"error":{"message":"late 503"}}""", initialDelay: TimeSpan.FromSeconds(0.3)));
+        using FakeHttpMessageHandler primaryLate503 = new(time1, (_, _) => new ScriptedHttpResponse
+        {
+            InitialDelay = TimeSpan.FromSeconds(0.3),
+            StatusCode = HttpStatusCode.ServiceUnavailable,
+            ContentType = "application/json",
+            Chunks = [new ScriptedStreamChunk("""{"error":{"message":"late 503"}}"""u8.ToArray())],
+            OnRequestReceived = _ => primary1Arrived.TrySetResult(),
+            OnResponseDisposed = () => primary1Disposed.TrySetResult(),
+        });
         using FakeHttpMessageHandler backupSlowerOk = new(time1, (_, _) => new ScriptedHttpResponse
         {
             InitialDelay = TimeSpan.FromSeconds(0.3),
@@ -592,15 +690,19 @@ public sealed class HedgedRequestTests
 
         Task<ComposeDictationResult> t1 = client1.ProcessAudioAsync(
             SpeechWav,
+            audioDurationSeconds: 2.0,
             mode: OutputMode.SmartContextual,
             appContext: ActiveAppContext.Empty,
             onStatusUpdate: decisionStatuses.Add,
             cancellationToken: ct);
+        await primary1Arrived.Task.WaitAsync(ct);
+        await time1.WaitForTimerAsync(TimeSpan.FromSeconds(0.3), ct);
         await time1.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time1.Advance(TimeSpan.FromSeconds(0.2));
         await backup1Arrived.Task.WaitAsync(ct);
+        await time1.WaitForTimerCountAsync(TimeSpan.FromSeconds(0.3), expectedCount: 2, ct);
         time1.Advance(TimeSpan.FromSeconds(0.1)); // primary fails at 0.3s while backup is at 0.1s of 0.3s
-        await Task.Yield();
+        await primary1Disposed.Task.WaitAsync(ct);
         time1.Advance(TimeSpan.FromSeconds(0.2)); // backup succeeds at 0.5s
 
         ComposeDictationResult res1 = await t1;
@@ -609,9 +711,18 @@ public sealed class HedgedRequestTests
 
         // 2. Primary fails with 400 after backup started, and backup also fails with 503 -> surfaces 400 without retry.
         TestTimeProvider time2 = new();
+        TaskCompletionSource primary2Arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource primary2Disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource backup2Arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        using FakeHttpMessageHandler primaryLate400 = new(time2, (_, _) =>
-            ScriptedHttpResponse.Json(HttpStatusCode.BadRequest, """{"error":{"code":400,"message":"bad payload","status":"INVALID_ARGUMENT"}}""", initialDelay: TimeSpan.FromSeconds(0.3)));
+        using FakeHttpMessageHandler primaryLate400 = new(time2, (_, _) => new ScriptedHttpResponse
+        {
+            InitialDelay = TimeSpan.FromSeconds(0.3),
+            StatusCode = HttpStatusCode.BadRequest,
+            ContentType = "application/json",
+            Chunks = [new ScriptedStreamChunk("""{"error":{"code":400,"message":"bad payload","status":"INVALID_ARGUMENT"}}"""u8.ToArray())],
+            OnRequestReceived = _ => primary2Arrived.TrySetResult(),
+            OnResponseDisposed = () => primary2Disposed.TrySetResult(),
+        });
         using FakeHttpMessageHandler backupLate503 = new(time2, (_, _) => new ScriptedHttpResponse
         {
             InitialDelay = TimeSpan.FromSeconds(0.3),
@@ -627,12 +738,15 @@ public sealed class HedgedRequestTests
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5.0, outputTokensPerSecond: 150),
             timeProvider: time2);
 
-        Task<ComposeDictationResult> t2 = client2.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<ComposeDictationResult> t2 = client2.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        await primary2Arrived.Task.WaitAsync(ct);
+        await time2.WaitForTimerAsync(TimeSpan.FromSeconds(0.3), ct);
         await time2.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time2.Advance(TimeSpan.FromSeconds(0.2));
         await backup2Arrived.Task.WaitAsync(ct);
+        await time2.WaitForTimerCountAsync(TimeSpan.FromSeconds(0.3), expectedCount: 2, ct);
         time2.Advance(TimeSpan.FromSeconds(0.1));
-        await Task.Yield();
+        await primary2Disposed.Task.WaitAsync(ct);
         time2.Advance(TimeSpan.FromSeconds(0.2));
 
         ComposeServiceException ex2 = await Assert.ThrowsAsync<ComposeServiceException>(() => t2);
@@ -654,7 +768,7 @@ public sealed class HedgedRequestTests
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5.0, outputTokensPerSecond: 150),
             timeProvider: time3);
 
-        Task<ComposeDictationResult> t3 = client3.ProcessAudioAsync(SpeechWav, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: userCts.Token);
+        Task<ComposeDictationResult> t3 = client3.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: userCts.Token);
         await p3Arrived.Task.WaitAsync(ct);
         await time3.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time3.Advance(TimeSpan.FromSeconds(0.2));
@@ -687,6 +801,7 @@ public sealed class HedgedRequestTests
 
         Task<ComposeSmartTransformResult> smartTask = client4.SmartTransformTextAsync("hi", ActiveAppContext.Empty, cancellationToken: ct);
         await smartPrimaryArrived.Task.WaitAsync(ct);
+        await time4.WaitForTimerAsync(TimeSpan.FromSeconds(5.0), ct);
         await time4.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time4.Advance(TimeSpan.FromSeconds(0.2));
         ComposeSmartTransformResult smartRes = await smartTask;

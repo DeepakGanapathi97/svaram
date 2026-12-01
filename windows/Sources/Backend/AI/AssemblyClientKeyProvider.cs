@@ -2,15 +2,15 @@ using System.Reflection;
 
 namespace Svaram.AI;
 
-/// <summary>Reads the client key from assembly metadata <c>SvaramClientKey</c> first and then <c>SVARAM_CLIENT_KEY</c>.</summary>
+/// <summary>Reads the client key from <c>SVARAM_CLIENT_KEY</c> first and falls back to <c>SvaramClientKey</c> assembly metadata, matching macOS.</summary>
 public sealed class AssemblyClientKeyProvider : IClientKeyProvider
 {
     /// <summary>Assembly metadata key embedded by build scripts.</summary>
     // Windows: Injected via <AssemblyMetadata Include="SvaramClientKey" ... /> at build time.
     public const string ClientKeyMetadataKey = "SvaramClientKey";
 
-    /// <summary>Environment variable name checked when assembly metadata does not specify a client key.</summary>
-    // macOS: GeminiService.bundledClientKey reads SVARAM_CLIENT_KEY
+    /// <summary>Environment variable name checked before assembly metadata so local runs can override without a bundle.</summary>
+    // macOS: GeminiService.bundledClientKey reads SVARAM_CLIENT_KEY first
     public const string ClientKeyEnvironmentVariable = "SVARAM_CLIENT_KEY";
 
     private readonly Assembly? _metadataAssembly;
@@ -34,34 +34,27 @@ public sealed class AssemblyClientKeyProvider : IClientKeyProvider
     /// <inheritdoc />
     public string? GetClientKey()
     {
+        string? envValue = _environmentVariableReader(ClientKeyEnvironmentVariable)?.Trim();
+        if (!string.IsNullOrEmpty(envValue))
+        {
+            return envValue;
+        }
+
         if (_metadataAssembly is not null)
         {
-            string? explicitMeta = ReadFromAssembly(_metadataAssembly);
-            if (explicitMeta is not null)
-            {
-                return explicitMeta;
-            }
+            return ReadFromAssembly(_metadataAssembly);
         }
-        else
+
+        if (Assembly.GetEntryAssembly() is Assembly entryAssembly)
         {
-            if (Assembly.GetEntryAssembly() is Assembly entryAssembly)
+            string? entryMeta = ReadFromAssembly(entryAssembly);
+            if (entryMeta is not null)
             {
-                string? entryMeta = ReadFromAssembly(entryAssembly);
-                if (entryMeta is not null)
-                {
-                    return entryMeta;
-                }
-            }
-
-            string? libraryMeta = ReadFromAssembly(typeof(AssemblyClientKeyProvider).Assembly);
-            if (libraryMeta is not null)
-            {
-                return libraryMeta;
+                return entryMeta;
             }
         }
 
-        string? envValue = _environmentVariableReader(ClientKeyEnvironmentVariable)?.Trim();
-        return string.IsNullOrEmpty(envValue) ? null : envValue;
+        return ReadFromAssembly(typeof(AssemblyClientKeyProvider).Assembly);
     }
 
     private static string? ReadFromAssembly(Assembly assembly)

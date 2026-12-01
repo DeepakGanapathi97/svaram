@@ -49,22 +49,22 @@ public sealed class ComposeClientTests
 
         // 1. Empty audio guard (>1024 for WAV, >64 for AAC) and unsupported MIME check
         ComposeServiceException emptyEx = await Assert.ThrowsAsync<ComposeServiceException>(() =>
-            client.ProcessAudioAsync(boundaryShortWav, mimeType: "audio/wav", mode: OutputMode.SmartContextual, appContext: IdeContext, dictionaryTerms: ["Svaram"], cancellationToken: ct));
+            client.ProcessAudioAsync(boundaryShortWav, audioDurationSeconds: 0.0, mimeType: "audio/wav", mode: OutputMode.SmartContextual, appContext: IdeContext, dictionaryTerms: ["Svaram"], cancellationToken: ct));
         Assert.Equal(ComposeErrorKind.EmptyAudio, emptyEx.Kind);
         Assert.Equal("No audio was captured. Press your shortcut key to speak.", emptyEx.ConsumerMessage);
 
         ComposeServiceException emptyAacEx = await Assert.ThrowsAsync<ComposeServiceException>(() =>
-            client.ProcessAudioAsync(boundaryShortAac, mimeType: "audio/aac", mode: OutputMode.SmartContextual, appContext: IdeContext, cancellationToken: ct));
+            client.ProcessAudioAsync(boundaryShortAac, audioDurationSeconds: 0.0, mimeType: "audio/aac", mode: OutputMode.SmartContextual, appContext: IdeContext, cancellationToken: ct));
         Assert.Equal(ComposeErrorKind.EmptyAudio, emptyAacEx.Kind);
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            client.ProcessAudioAsync(new byte[100], mimeType: "video/mp4", mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct));
+            client.ProcessAudioAsync(new byte[100], audioDurationSeconds: 0.0, mimeType: "video/mp4", mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct));
         Assert.Empty(handler.RecordedRequests);
 
         // 1025-byte WAV and 65-byte AAC pass the minimum guard.
         scenario = 4;
-        Assert.Equal("min bytes ok", (await client.ProcessAudioAsync(boundaryMinWav, mimeType: "audio/wav", mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct)).StructuredOutput);
-        Assert.Equal("min bytes ok", (await client.ProcessAudioAsync(boundaryMinAac, mimeType: "audio/aac", mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct)).StructuredOutput);
+        Assert.Equal("min bytes ok", (await client.ProcessAudioAsync(boundaryMinWav, audioDurationSeconds: 0.0, mimeType: "audio/wav", mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct)).StructuredOutput);
+        Assert.Equal("min bytes ok", (await client.ProcessAudioAsync(boundaryMinAac, audioDurationSeconds: 0.0, mimeType: "audio/aac", mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct)).StructuredOutput);
 
         // 2. Connectivity check GET {base}/api/v1/gemini/models?pageSize=1
         scenario = 0;
@@ -87,6 +87,7 @@ public sealed class ComposeClientTests
         scenario = 2;
         ComposeDictationResult audioResult = await client.ProcessAudioAsync(
             validVoiceWav,
+            audioDurationSeconds: 1.0,
             mimeType: "audio/wav",
             mode: OutputMode.SmartContextual,
             skipPolishing: false,
@@ -110,11 +111,25 @@ public sealed class ComposeClientTests
         scenario = 3;
         int requestsBefore400 = handler.RequestCount;
         ComposeServiceException badReqEx = await Assert.ThrowsAsync<ComposeServiceException>(() =>
-            client.ProcessAudioAsync(validVoiceWav, mimeType: "audio/wav", mode: OutputMode.Direct, skipPolishing: true, appContext: IdeContext, cancellationToken: ct));
+            client.ProcessAudioAsync(validVoiceWav, audioDurationSeconds: 1.0, mimeType: "audio/wav", mode: OutputMode.Direct, skipPolishing: true, appContext: IdeContext, cancellationToken: ct));
         Assert.Equal(400, badReqEx.HttpStatusCode);
         Assert.Equal("INVALID_ARGUMENT", badReqEx.ErrorStatus);
         Assert.Equal("Service error (400): Unknown field thinkingConfig", badReqEx.ConsumerMessage);
         Assert.Equal(requestsBefore400 + 1, handler.RequestCount);
+    }
+
+    /// <summary>Verifies ProcessAudioAsync requires audioDurationSeconds as a non-nullable required double with no 30-second fallback.</summary>
+    [Fact]
+    public void ProcessAudioAsyncRequiresAudioDurationSecondsWithNoDefaultFallback()
+    {
+        System.Reflection.MethodInfo? method = typeof(ComposeClient).GetMethod(nameof(ComposeClient.ProcessAudioAsync));
+        Assert.NotNull(method);
+        System.Reflection.ParameterInfo? durationParam = method
+            .GetParameters()
+            .FirstOrDefault(p => string.Equals(p.Name, "audioDurationSeconds", StringComparison.Ordinal));
+        Assert.NotNull(durationParam);
+        Assert.Equal(typeof(double), durationParam.ParameterType);
+        Assert.False(durationParam.HasDefaultValue);
     }
 
     /// <summary>Ports GeminiServiceTests.xmlIsolationAndTextTransforms for compose transform/smart_transform flows.</summary>
@@ -369,7 +384,7 @@ public sealed class ComposeClientTests
         phase = 2;
         byte[] wavBytes = MakeSyntheticWav(16_000);
         ComposeServiceException schemaEx = await Assert.ThrowsAsync<ComposeServiceException>(() =>
-            client.ProcessAudioAsync(wavBytes, mode: OutputMode.SmartContextual, appContext: IdeContext, cancellationToken: ct));
+            client.ProcessAudioAsync(wavBytes, audioDurationSeconds: 1.0, mode: OutputMode.SmartContextual, appContext: IdeContext, cancellationToken: ct));
         Assert.Equal(400, schemaEx.HttpStatusCode);
         Assert.Equal(3, handler.RequestCount);
 
@@ -533,7 +548,7 @@ public sealed class ComposeClientTests
             timeProvider: time);
 
         byte[] wav = MakeSyntheticWav(16_000);
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(wav, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
+        Task<ComposeDictationResult> task = client.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
 
         if (RetryPolicy.IsTransient(statusCode))
         {
@@ -593,7 +608,7 @@ public sealed class ComposeClientTests
             hedgePolicy: HedgePolicy.Disabled,
             timeProvider: time1);
 
-        Task<ComposeDictationResult> recoverTask = client.ProcessAudioAsync(wav, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
+        Task<ComposeDictationResult> recoverTask = client.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
         await req1Entered.Task.WaitAsync(ct);
         await time1.WaitForTimerAsync(TimeSpan.FromSeconds(90), ct);
         time1.Advance(TimeSpan.FromSeconds(90));
@@ -633,13 +648,14 @@ public sealed class ComposeClientTests
             timeProvider: time2);
 
         DateTimeOffset start = time2.GetUtcNow();
-        Task<ComposeDictationResult> hangTask = hangingClient.ProcessAudioAsync(wav, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
+        Task<ComposeDictationResult> hangTask = hangingClient.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
         await hang1Entered.Task.WaitAsync(ct);
         await time2.WaitForTimerAsync(TimeSpan.FromSeconds(90), ct);
         time2.Advance(TimeSpan.FromSeconds(90));
         await time2.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
         time2.Advance(TimeSpan.FromSeconds(0.6));
         await hang2Entered.Task.WaitAsync(ct);
+        await time2.WaitForTimerAsync(TimeSpan.FromSeconds(90), ct);
         time2.Advance(TimeSpan.FromSeconds(29.4));
 
         ComposeServiceException timeoutEx = await Assert.ThrowsAsync<ComposeServiceException>(() => hangTask);
@@ -649,6 +665,9 @@ public sealed class ComposeClientTests
 
         // 3. 120s total timeout expiring during retry backoff delay throws Timeout without issuing retry.
         TestTimeProvider time3 = new();
+        TaskCompletionSource primary3Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource firstTokenConsumed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource primary3Disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource backup3Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int retryCalls3 = 0;
         byte[] firstToken = Encoding.UTF8.GetBytes("""data: {"candidates":[{"content":{"parts":[{"text":"part1"}]}}]}""" + "\n\n");
@@ -656,9 +675,11 @@ public sealed class ComposeClientTests
         {
             StatusCode = HttpStatusCode.OK,
             ContentType = "text/event-stream",
+            OnRequestReceived = _ => primary3Entered.TrySetResult(),
+            OnResponseDisposed = () => primary3Disposed.TrySetResult(),
             Chunks =
             [
-                new ScriptedStreamChunk(firstToken, TimeSpan.FromSeconds(1)),
+                new ScriptedStreamChunk(firstToken, TimeSpan.FromSeconds(1), () => firstTokenConsumed.TrySetResult()),
                 new ScriptedStreamChunk([], TimeSpan.FromSeconds(88)),
             ],
             ThrowMidStream = new IOException("late drop"),
@@ -689,9 +710,11 @@ public sealed class ComposeClientTests
             mode: OutputMode.Direct,
             appContext: IdeContext,
             cancellationToken: ct);
+        await primary3Entered.Task.WaitAsync(ct);
         await time3.WaitForTimerAsync(TimeSpan.FromSeconds(1), ct);
         await time3.WaitForTimerAsync(TimeSpan.FromSeconds(2.5), ct);
         time3.Advance(TimeSpan.FromSeconds(1)); // T = 1s: primary first token arrives before 2.5s firstTokenDelay
+        await firstTokenConsumed.Task.WaitAsync(ct);
         await time3.WaitForTimerAsync(TimeSpan.FromSeconds(88), ct);
         time3.Advance(TimeSpan.FromSeconds(1.5)); // T = 2.5s: RunBackupAsync wakes, sees HasFirstToken, sleeps ~29.55s
         await time3.WaitForTimerAsync(d => d > TimeSpan.FromSeconds(29) && d < TimeSpan.FromSeconds(30), ct);
@@ -699,7 +722,7 @@ public sealed class ComposeClientTests
         await backup3Entered.Task.WaitAsync(ct);
         await time3.WaitForTimerAsync(TimeSpan.FromSeconds(87.0), ct);
         time3.Advance(TimeSpan.FromSeconds(57.0)); // T = 89.5s: primary fails mid-stream at T=89s
-        await Task.Yield();
+        await primary3Disposed.Task.WaitAsync(ct);
         time3.Advance(TimeSpan.FromSeconds(30.1)); // T = 119.6s: backup returns 429; retry backoff 0.6s starts
         await time3.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
         time3.Advance(TimeSpan.FromSeconds(0.5)); // T = 120.1s: total 120s timeout fires during retry backoff
@@ -737,6 +760,7 @@ public sealed class ComposeClientTests
 
         ComposeDictationResult unicodeRes = await splitClient.ProcessAudioAsync(
             MakeSyntheticWav(16_000),
+            audioDurationSeconds: 1.0,
             mode: OutputMode.SmartContextual,
             appContext: IdeContext,
             cancellationToken: ct);
@@ -757,6 +781,7 @@ public sealed class ComposeClientTests
 
         Task<ComposeDictationResult> cancelTask = cancelClient.ProcessAudioAsync(
             MakeSyntheticWav(16_000),
+            audioDurationSeconds: 1.0,
             mode: OutputMode.SmartContextual,
             appContext: IdeContext,
             onStatusUpdate: s =>
@@ -782,6 +807,7 @@ public sealed class ComposeClientTests
 
         Task<ComposeDictationResult> backoffTask = backoffClient.ProcessAudioAsync(
             MakeSyntheticWav(16_000),
+            audioDurationSeconds: 1.0,
             mode: OutputMode.Direct,
             appContext: IdeContext,
             cancellationToken: backoffCts.Token);
@@ -794,7 +820,7 @@ public sealed class ComposeClientTests
         using CancellationTokenSource preCanceled = new();
         preCanceled.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => backoffClient.VerifyBackendConnectivityAsync(preCanceled.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => backoffClient.ProcessAudioAsync(MakeSyntheticWav(16_000), cancellationToken: preCanceled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => backoffClient.ProcessAudioAsync(MakeSyntheticWav(16_000), audioDurationSeconds: 1.0, cancellationToken: preCanceled.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => backoffClient.SmartTransformTextAsync("hi", cancellationToken: preCanceled.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => backoffClient.TransformTextAsync("hi", OutputMode.Polish, cancellationToken: preCanceled.Token));
         Assert.Equal(1, backoffHandler.RequestCount);
@@ -880,11 +906,11 @@ public sealed class ComposeClientTests
         byte[] wav = MakeSyntheticWav(16_000);
 
         step = 0;
-        ComposeDictationResult emailRes = await client.ProcessAudioAsync(wav, mode: OutputMode.SmartContextual, appContext: IdeContext, cancellationToken: ct);
+        ComposeDictationResult emailRes = await client.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.SmartContextual, appContext: IdeContext, cancellationToken: ct);
         Assert.Equal("We need two more weeks.", emailRes.StructuredOutput);
 
         step = 1;
-        ComposeDictationResult chatRes = await client.ProcessAudioAsync(wav, mode: OutputMode.SmartContextual, appContext: IdeContext, cancellationToken: ct);
+        ComposeDictationResult chatRes = await client.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.SmartContextual, appContext: IdeContext, cancellationToken: ct);
         Assert.Equal("Hey Rahul, can you push the build tonight?", chatRes.StructuredOutput);
     }
 
@@ -956,7 +982,7 @@ public sealed class ComposeClientTests
 
         byte[] wav = MakeSyntheticWav(16_000);
         step = 0;
-        Task<ComposeDictationResult> t429 = client.ProcessAudioAsync(wav, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
+        Task<ComposeDictationResult> t429 = client.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(2.0), ct);
         time.Advance(TimeSpan.FromSeconds(2.0));
         ComposeServiceException exDate = await Assert.ThrowsAsync<ComposeServiceException>(() => t429);
@@ -964,12 +990,12 @@ public sealed class ComposeClientTests
 
         step = 1;
         ComposeServiceException exPastDate = await Assert.ThrowsAsync<ComposeServiceException>(() =>
-            client.ProcessAudioAsync(wav, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct));
+            client.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct));
         Assert.Equal(TimeSpan.Zero, exPastDate.RetryAfter);
 
         step = 2;
         ComposeServiceException emptySseEx = await Assert.ThrowsAsync<ComposeServiceException>(() =>
-            client.ProcessAudioAsync(wav, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct));
+            client.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct));
         Assert.Equal(ComposeErrorKind.EmptyModelOutput, emptySseEx.Kind);
 
         step = 3;
@@ -978,11 +1004,11 @@ public sealed class ComposeClientTests
 
         step = 4;
         ComposeServiceException directHttpEx = await Assert.ThrowsAsync<ComposeServiceException>(() =>
-            client.ProcessAudioAsync(wav, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct));
+            client.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct));
         Assert.Equal(400, directHttpEx.HttpStatusCode);
 
         step = 5;
-        Task<ComposeDictationResult> directTimeoutTask = client.ProcessAudioAsync(wav, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
+        Task<ComposeDictationResult> directTimeoutTask = client.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
         time.Advance(TimeSpan.FromSeconds(0.6));
         ComposeServiceException directTimeoutEx = await Assert.ThrowsAsync<ComposeServiceException>(() => directTimeoutTask);
@@ -990,6 +1016,7 @@ public sealed class ComposeClientTests
 
         // 2. Concurrent requests: request 1 promotes backup pool while request 2 is still in flight on old primary -> both succeed cleanly!
         TestTimeProvider concurrentTime = new();
+        TaskCompletionSource req1OnOldPrimary = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource req2OnOldPrimary = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int oldPrimaryCalls = 0;
         using FakeHttpMessageHandler oldPrimary = new(concurrentTime, (_, _) =>
@@ -997,7 +1024,14 @@ public sealed class ComposeClientTests
             int n = Interlocked.Increment(ref oldPrimaryCalls);
             if (n == 1)
             {
-                return ScriptedHttpResponse.Json(HttpStatusCode.OK, MakeGeminiCandidateJson("slow 1"), initialDelay: TimeSpan.FromSeconds(3.0));
+                return new ScriptedHttpResponse
+                {
+                    InitialDelay = TimeSpan.FromSeconds(3.0),
+                    StatusCode = HttpStatusCode.OK,
+                    ContentType = "application/json",
+                    Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(MakeGeminiCandidateJson("slow 1")))],
+                    OnRequestReceived = _ => req1OnOldPrimary.TrySetResult(),
+                };
             }
 
             return new ScriptedHttpResponse
@@ -1022,10 +1056,13 @@ public sealed class ComposeClientTests
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5.0, outputTokensPerSecond: 150),
             timeProvider: concurrentTime);
 
-        Task<ComposeDictationResult> c1 = concurrentClient.ProcessAudioAsync(wav, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
-        Task<ComposeDictationResult> c2 = concurrentClient.ProcessAudioAsync(wav, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
+        Task<ComposeDictationResult> c1 = concurrentClient.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
+        Task<ComposeDictationResult> c2 = concurrentClient.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, mode: OutputMode.Direct, appContext: IdeContext, cancellationToken: ct);
+        await req1OnOldPrimary.Task.WaitAsync(ct);
         await req2OnOldPrimary.Task.WaitAsync(ct);
-        await concurrentTime.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
+        await concurrentTime.WaitForTimerAsync(TimeSpan.FromSeconds(3.0), ct);
+        await concurrentTime.WaitForTimerAsync(TimeSpan.FromSeconds(0.5), ct);
+        await concurrentTime.WaitForTimerCountAsync(TimeSpan.FromSeconds(0.2), expectedCount: 2, ct);
         concurrentTime.Advance(TimeSpan.FromSeconds(0.2));
 
         ComposeDictationResult r1 = await c1;
@@ -1040,7 +1077,7 @@ public sealed class ComposeClientTests
         concurrentClient.Dispose();
         await concurrentClient.PrewarmConnectionAsync(ct);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => concurrentClient.VerifyBackendConnectivityAsync(ct));
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => concurrentClient.ProcessAudioAsync(wav, cancellationToken: ct));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => concurrentClient.ProcessAudioAsync(wav, audioDurationSeconds: 1.0, cancellationToken: ct));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => concurrentClient.SmartTransformTextAsync("hi", cancellationToken: ct));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => concurrentClient.TransformTextAsync("hi", OutputMode.Polish, cancellationToken: ct));
     }

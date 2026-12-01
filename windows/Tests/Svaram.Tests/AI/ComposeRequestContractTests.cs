@@ -233,33 +233,39 @@ public sealed class ComposeRequestContractTests
         Assert.Equal("general", AppCategoryHeader.FromContext(null));
     }
 
-    /// <summary>Verifies AssemblyClientKeyProvider reads SvaramClientKey assembly metadata before SVARAM_CLIENT_KEY env var and trims whitespace.</summary>
+    /// <summary>Verifies AssemblyClientKeyProvider prefers SVARAM_CLIENT_KEY env var over SvaramClientKey assembly metadata and trims whitespace, matching macOS.</summary>
     [Fact]
-    public void AssemblyClientKeyProviderPrefersAssemblyMetadataThenEnvironmentVariable()
+    [Trait("Parity", "GeminiService.bundledClientKey")]
+    public void AssemblyClientKeyProviderPrefersEnvironmentVariableThenAssemblyMetadata()
     {
         Assembly asmWithKey = CreateAssemblyWithClientKey("  meta-client-key  ");
         Assembly asmBlankKey = CreateAssemblyWithClientKey("   ");
         Assembly asmNoKey = typeof(ComposeRequestContractTests).Assembly;
 
-        AssemblyClientKeyProvider metaWins = new(
+        AssemblyClientKeyProvider envWins = new(
             asmWithKey,
-            name => name == "SVARAM_CLIENT_KEY" ? "env-client-key" : null);
-        Assert.Equal("meta-client-key", metaWins.GetClientKey());
-
-        AssemblyClientKeyProvider blankMetaFallsBackToEnv = new(
-            asmBlankKey,
             name => name == "SVARAM_CLIENT_KEY" ? "  env-client-key  " : null);
-        Assert.Equal("env-client-key", blankMetaFallsBackToEnv.GetClientKey());
+        Assert.Equal("env-client-key", envWins.GetClientKey());
 
-        AssemblyClientKeyProvider noMetaFallsBackToEnv = new(
+        AssemblyClientKeyProvider blankEnvFallsBackToMeta = new(
+            asmWithKey,
+            name => name == "SVARAM_CLIENT_KEY" ? "   " : null);
+        Assert.Equal("meta-client-key", blankEnvFallsBackToMeta.GetClientKey());
+
+        AssemblyClientKeyProvider missingEnvFallsBackToMeta = new(
+            asmWithKey,
+            _ => null);
+        Assert.Equal("meta-client-key", missingEnvFallsBackToMeta.GetClientKey());
+
+        AssemblyClientKeyProvider noMetaUsesEnv = new(
             asmNoKey,
             name => name == "SVARAM_CLIENT_KEY" ? "env-only-key" : null);
-        Assert.Equal("env-only-key", noMetaFallsBackToEnv.GetClientKey());
+        Assert.Equal("env-only-key", noMetaUsesEnv.GetClientKey());
 
-        AssemblyClientKeyProvider emptyEverywhere = new(
-            asmNoKey,
+        AssemblyClientKeyProvider blankEverywhere = new(
+            asmBlankKey,
             _ => "   ");
-        Assert.Null(emptyEverywhere.GetClientKey());
+        Assert.Null(blankEverywhere.GetClientKey());
 
         AssemblyClientKeyProvider missingEverywhere = new(
             asmNoKey,

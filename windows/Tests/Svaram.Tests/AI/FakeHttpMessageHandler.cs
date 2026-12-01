@@ -12,7 +12,7 @@ internal sealed class TestTimeProvider : TimeProvider
     private readonly FakeTimeProvider _inner = new();
     private readonly Lock _gate = new();
     private readonly List<TrackedTimer> _activeTimers = [];
-    private readonly List<(Func<TimeSpan, bool> Predicate, TaskCompletionSource Waiter)> _waiters = [];
+    private readonly List<(Func<TimeSpan, bool> Predicate, int RequiredCount, TaskCompletionSource Waiter)> _waiters = [];
 
     public override TimeZoneInfo LocalTimeZone => _inner.LocalTimeZone;
 
@@ -27,21 +27,25 @@ internal sealed class TestTimeProvider : TimeProvider
     public void Advance(TimeSpan delta) => _inner.Advance(delta);
 
     public Task WaitForTimerAsync(TimeSpan expectedDueTime, CancellationToken cancellationToken = default) =>
-        WaitForTimerAsync(due => due == expectedDueTime, cancellationToken);
+        WaitForTimerCountAsync(due => due == expectedDueTime, expectedCount: 1, cancellationToken);
 
-    public Task WaitForTimerAsync(Func<TimeSpan, bool> predicate, CancellationToken cancellationToken = default)
+    public Task WaitForTimerAsync(Func<TimeSpan, bool> predicate, CancellationToken cancellationToken = default) =>
+        WaitForTimerCountAsync(predicate, expectedCount: 1, cancellationToken);
+
+    public Task WaitForTimerCountAsync(TimeSpan expectedDueTime, int expectedCount, CancellationToken cancellationToken = default) =>
+        WaitForTimerCountAsync(due => due == expectedDueTime, expectedCount, cancellationToken);
+
+    public Task WaitForTimerCountAsync(Func<TimeSpan, bool> predicate, int expectedCount, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(predicate);
+        ArgumentOutOfRangeException.ThrowIfLessThan(expectedCount, 1);
         cancellationToken.ThrowIfCancellationRequested();
 
         lock (_gate)
         {
-            foreach (TrackedTimer timer in _activeTimers)
+            if (CountMatchingActiveTimers(predicate) >= expectedCount)
             {
-                if (timer.IsActive && predicate(timer.DueTime))
-                {
-                    return Task.CompletedTask;
-                }
+                return Task.CompletedTask;
             }
 
             TaskCompletionSource waiter = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -64,13 +68,27 @@ internal sealed class TestTimeProvider : TimeProvider
                     TaskScheduler.Default);
             }
 
-            _waiters.Add((predicate, waiter));
+            _waiters.Add((predicate, expectedCount, waiter));
             return waiter.Task;
         }
     }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
         new TrackedTimer(this, callback, state, dueTime, period);
+
+    private int CountMatchingActiveTimers(Func<TimeSpan, bool> predicate)
+    {
+        int count = 0;
+        foreach (TrackedTimer timer in _activeTimers)
+        {
+            if (timer.IsActive && predicate(timer.DueTime))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
 
     private void OnTimerChanged(TrackedTimer timer, TimeSpan dueTime, TimeSpan period, bool alreadyFired)
     {
@@ -97,7 +115,7 @@ internal sealed class TestTimeProvider : TimeProvider
             {
                 for (int i = _waiters.Count - 1; i >= 0; i--)
                 {
-                    if (_waiters[i].Predicate(dueTime))
+                    if (CountMatchingActiveTimers(_waiters[i].Predicate) >= _waiters[i].RequiredCount)
                     {
                         toNotify ??= [];
                         toNotify.Add(_waiters[i].Waiter);
@@ -223,7 +241,7 @@ internal sealed record RecordedHttpRequest(
 }
 
 /// <summary>Represents a scripted response chunk with an optional simulated delay via <see cref="TimeProvider"/>.</summary>
-internal sealed record ScriptedStreamChunk(byte[] Bytes, TimeSpan Delay = default);
+internal sealed record ScriptedStreamChunk(byte[] Bytes, TimeSpan Delay = default, Action? OnConsumed = null);
 
 /// <summary>Represents a scripted HTTP outcome for a single request in <see cref="FakeHttpMessageHandler"/>.</summary>
 internal sealed class ScriptedHttpResponse
@@ -500,6 +518,8 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
                     await stream.WriteAsync(chunk.Bytes, cancellationToken).ConfigureAwait(false);
                     await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
+
+                chunk.OnConsumed?.Invoke();
             }
 
             if (_throwMidStream is not null && (_throwAfterChunks is null || _throwAfterChunks >= _chunks.Count))
@@ -591,6 +611,7 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
                     {
                         _chunkIndex++;
                         _chunkOffset = 0;
+                        current.OnConsumed?.Invoke();
                     }
 
                     return toCopy;
@@ -598,6 +619,7 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
 
                 _chunkIndex++;
                 _chunkOffset = 0;
+                current.OnConsumed?.Invoke();
             }
 
             if (_throwMidStream is not null && (_throwAfterChunks is null || _throwAfterChunks >= _chunks.Count))

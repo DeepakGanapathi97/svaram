@@ -12,7 +12,7 @@ namespace Svaram.AI;
 
 /// <summary>Streams dictation and text transform requests through Svaram Cloud with hedging, retry, and connection pooling.</summary>
 // macOS: GeminiService
-public sealed partial class ComposeClient : IDisposable
+public sealed partial class ComposeClient : IComposeClient, IDisposable
 {
     /// <summary>Default Svaram Cloud host base URI for Windows compose and proxy requests.</summary>
     public static Uri DefaultBaseUri { get; } = new("https://svaram-admin-console.vercel.app");
@@ -200,8 +200,8 @@ public sealed partial class ComposeClient : IDisposable
     // macOS: GeminiService.processAudio
     public async Task<ComposeDictationResult> ProcessAudioAsync(
         ReadOnlyMemory<byte> audioData,
+        double audioDurationSeconds,
         string mimeType = "audio/wav",
-        double? audioDurationSeconds = null,
         double? speechDurationSeconds = null,
         OutputMode mode = OutputMode.SmartContextual,
         bool skipPolishing = false,
@@ -249,7 +249,10 @@ public sealed partial class ComposeClient : IDisposable
             ? tag => onStatusUpdate?.Invoke($"{appName} • {tag}")
             : null;
 
-        double resolvedDuration = audioDurationSeconds is double d && double.IsFinite(d) && d >= 0.0 ? d : 30.0;
+        double? validatedDuration = double.IsFinite(audioDurationSeconds) && audioDurationSeconds >= 0.0
+            ? audioDurationSeconds
+            : null;
+        double resolvedDuration = validatedDuration ?? 0.0;
         int expectedOutputTokens = (int)Math.Min(int.MaxValue, resolvedDuration * (isSmartOrStyled ? 6.5 : 3.5));
 
         ComposeRequest composeRequest = ComposeRequest.Dictate(
@@ -262,13 +265,13 @@ public sealed partial class ComposeClient : IDisposable
             customInstruction: customSystemInstruction ?? string.Empty,
             includeCursorContext: includeCursorContext,
             enableDynamicPersona: enableDynamicPersona,
-            audioDurationSeconds: audioDurationSeconds);
+            audioDurationSeconds: validatedDuration);
 
         ActiveAppContext headerContext = includeCursorContext ? effectiveContext : effectiveContext.WithoutCursorContext();
         ComposeRawResponse response = await ExecuteComposeWithRetryAsync(
             composeRequest,
             headerContext,
-            audioDurationSeconds,
+            validatedDuration,
             speechDurationSeconds,
             expectedOutputTokens,
             uploadBytes: audioData.Length,
@@ -654,193 +657,84 @@ public sealed partial class ComposeClient : IDisposable
                 operationToken).ConfigureAwait(false);
         }
 
-        RequestProgress primaryProgress = new();
-        RequestProgress backupProgress = new();
         PoolLease? backupLease = null;
         bool isDedicatedBackupSlot = false;
-        TimeSpan deadline = _hedgePolicy.GetStallDeadline(uploadBytes);
-
-        using CancellationTokenSource hedgeCts = CancellationTokenSource.CreateLinkedTokenSource(operationToken);
-
-        Task<HedgeOutcome> primaryTask = RunPrimaryAsync();
-        Task<HedgeOutcome> backupTask = RunBackupAsync();
-        Task<HedgeOutcome> stallTask = RunStallWatchdogAsync();
-
-        HedgeOutcome? winner = null;
-        Exception? firstError = null;
-        bool stallExceeded = false;
+        HedgeCoordinator.HedgeWinner<ComposeRawResponse> winner;
 
         try
         {
-            await foreach (Task<HedgeOutcome> completed in Task.WhenEach(primaryTask, backupTask, stallTask).ConfigureAwait(false))
+            try
             {
-                if (completed.IsCanceled)
-                {
-                    continue;
-                }
-
-                if (completed.IsFaulted)
-                {
-                    Exception failure = completed.Exception!.InnerException ?? completed.Exception;
-                    if (failure is StallDeadlineExceededException)
+                winner = await HedgeCoordinator.ExecuteAsync(
+                    runPrimaryAsync: (progress, ct) => SendAttemptAsync(
+                        buildRequest,
+                        primaryPool,
+                        progress,
+                        onStreamDecision,
+                        attemptNumber: 1,
+                        fromBackup: false,
+                        ct),
+                    runBackupAsync: (progress, ct) =>
                     {
-                        stallExceeded = true;
-                        await hedgeCts.CancelAsync().ConfigureAwait(false);
-                        break;
-                    }
-
-                    if (failure is OperationCanceledException && hedgeCts.IsCancellationRequested && !operationToken.IsCancellationRequested)
-                    {
-                        continue;
-                    }
-
-                    firstError ??= failure;
-                }
-                else
-                {
-                    HedgeOutcome outcome = await completed.ConfigureAwait(false);
-                    if (outcome.HasAnswer)
-                    {
-                        winner = outcome;
-                        await hedgeCts.CancelAsync().ConfigureAwait(false);
-                        break;
-                    }
-                }
-
-                bool backupInFlight = backupProgress.HasStarted && !backupProgress.IsSettled;
-                if (primaryProgress.IsSettled && !backupInFlight && firstError is not null)
-                {
-                    await hedgeCts.CancelAsync().ConfigureAwait(false);
-                    break;
-                }
+                        (backupLease, isDedicatedBackupSlot) = AcquireBackupLease(primaryPool);
+                        EmitLog("compose_hedge_backup", _timeProvider.GetUtcNow());
+                        return SendAttemptAsync(
+                            buildRequest,
+                            backupLease.Pool,
+                            progress,
+                            onStreamDecision,
+                            attemptNumber: 1,
+                            fromBackup: true,
+                            ct);
+                    },
+                    policy: _hedgePolicy,
+                    expectedOutputTokens: expectedOutputTokens,
+                    uploadBytes: uploadBytes,
+                    timeProvider: _timeProvider,
+                    onStallCanceled: () => EmitLog("compose_stall_cancel", _timeProvider.GetUtcNow()),
+                    operationToken: operationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                primaryLease.Dispose();
+                backupLease?.Dispose();
             }
         }
-        finally
-        {
-            await hedgeCts.CancelAsync().ConfigureAwait(false);
-            await AwaitAllQuietlyAsync(primaryTask, backupTask, stallTask).ConfigureAwait(false);
-            primaryLease.Dispose();
-            backupLease?.Dispose();
-        }
-
-        if (winner is { HasAnswer: true, Response: not null } winningOutcome)
+        catch
         {
             if (backupLease is not null)
             {
-                HandlerPool backupPool = backupLease.Pool;
-                bool backupWonWhilePrimaryQuiet = winningOutcome.FromBackup
-                    && !primaryProgress.HasFirstToken
-                    && !ReferenceEquals(backupPool, primaryPool)
-                    && _freshHandlerFactory is not null;
-
-                if (backupWonWhilePrimaryQuiet)
-                {
-                    PromoteBackupPool(primaryPool, backupPool);
-                }
-                else
-                {
-                    ReleaseBackupPool(backupPool, isDedicatedBackupSlot);
-                }
+                ReleaseBackupPool(backupLease.Pool, isDedicatedBackupSlot);
             }
 
-            return winningOutcome.Response;
+            throw;
         }
 
         if (backupLease is not null)
         {
-            ReleaseBackupPool(backupLease.Pool, isDedicatedBackupSlot);
-        }
+            HandlerPool backupPool = backupLease.Pool;
+            bool backupWonWhilePrimaryQuiet = winner.FromBackup
+                && !winner.PrimaryHadFirstToken
+                && !ReferenceEquals(backupPool, primaryPool)
+                && _freshHandlerFactory is not null;
 
-        operationToken.ThrowIfCancellationRequested();
-
-        if (stallExceeded)
-        {
-            EmitLog("compose_stall_cancel", _timeProvider.GetUtcNow());
-            throw ComposeServiceException.Timeout($"Request stalled past {deadline.TotalSeconds:0.0}s deadline.");
-        }
-
-        throw firstError ?? new OperationCanceledException(operationToken);
-
-        async Task<HedgeOutcome> RunPrimaryAsync()
-        {
-            try
+            if (backupWonWhilePrimaryQuiet)
             {
-                ComposeRawResponse res = await SendAttemptAsync(
-                    buildRequest,
-                    primaryPool,
-                    primaryProgress,
-                    onStreamDecision,
-                    attemptNumber: 1,
-                    fromBackup: false,
-                    hedgeCts.Token).ConfigureAwait(false);
-                return HedgeOutcome.FromAnswer(res, fromBackup: false);
+                PromoteBackupPool(primaryPool, backupPool);
             }
-            finally
+            else
             {
-                primaryProgress.MarkSettled();
+                ReleaseBackupPool(backupPool, isDedicatedBackupSlot);
             }
         }
 
-        async Task<HedgeOutcome> RunBackupAsync()
-        {
-            await Task.Delay(TimeSpan.FromSeconds(_hedgePolicy.FirstTokenDelaySeconds), _timeProvider, hedgeCts.Token).ConfigureAwait(false);
-            if (primaryProgress.IsSettled)
-            {
-                return HedgeOutcome.Skipped;
-            }
-
-            if (primaryProgress.HasFirstToken)
-            {
-                double expectedDecode = Math.Max(1, expectedOutputTokens) / Math.Max(1.0, _hedgePolicy.OutputTokensPerSecond);
-                double remaining = expectedDecode + _hedgePolicy.CompletionGraceSeconds - _hedgePolicy.FirstTokenDelaySeconds;
-                if (remaining > 0.0)
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(remaining), _timeProvider, hedgeCts.Token).ConfigureAwait(false);
-                }
-
-                if (primaryProgress.IsSettled)
-                {
-                    return HedgeOutcome.Skipped;
-                }
-            }
-
-            (backupLease, isDedicatedBackupSlot) = AcquireBackupLease(primaryPool);
-            EmitLog("compose_hedge_backup", _timeProvider.GetUtcNow());
-            backupProgress.MarkStarted();
-            try
-            {
-                ComposeRawResponse res = await SendAttemptAsync(
-                    buildRequest,
-                    backupLease.Pool,
-                    backupProgress,
-                    onStreamDecision,
-                    attemptNumber: 1,
-                    fromBackup: true,
-                    hedgeCts.Token).ConfigureAwait(false);
-                return HedgeOutcome.FromAnswer(res, fromBackup: true);
-            }
-            finally
-            {
-                backupProgress.MarkSettled();
-            }
-        }
-
-        async Task<HedgeOutcome> RunStallWatchdogAsync()
-        {
-            await Task.Delay(deadline, _timeProvider, hedgeCts.Token).ConfigureAwait(false);
-            if (primaryProgress.IsSettled || primaryProgress.HasFirstToken || backupProgress.HasFirstToken)
-            {
-                return HedgeOutcome.Skipped;
-            }
-
-            throw new StallDeadlineExceededException();
-        }
+        return winner.Response;
     }
 
     private async Task<ComposeRawResponse> SendAttemptAsync(
         Func<HttpRequestMessage> buildRequest,
         HandlerPool pool,
-        RequestProgress? progress,
+        HedgeCoordinator.RequestProgress? progress,
         Action<string>? onStreamDecision,
         int attemptNumber,
         bool fromBackup,
@@ -970,6 +864,11 @@ public sealed partial class ComposeClient : IDisposable
         {
             EmitLog("compose_error", start, httpStatusCode: 408, attemptCount: attemptNumber, fromBackup: fromBackup);
             throw ComposeServiceException.Timeout("The request timed out after 90 seconds.", oce);
+        }
+        catch (OperationCanceledException oce) when (!attemptCancellationToken.IsCancellationRequested && HasTimeoutException(oce))
+        {
+            EmitLog("compose_error", start, httpStatusCode: 408, attemptCount: attemptNumber, fromBackup: fromBackup);
+            throw ComposeServiceException.Timeout("The request timed out.", oce);
         }
     }
 
@@ -1268,18 +1167,6 @@ public sealed partial class ComposeClient : IDisposable
             new Uri($"{baseString}/api/v1/gemini/models?pageSize=1", UriKind.Absolute));
     }
 
-    private static async Task AwaitAllQuietlyAsync(params Task[] tasks)
-    {
-        try
-        {
-            await Task.WhenAll(tasks).ConfigureAwait(false);
-        }
-        catch
-        {
-            // Loser cancellations and fallback errors are handled by the caller.
-        }
-    }
-
     [GeneratedRegex(@"^\d{1,4}(\.\d{1,4}){0,3}$", RegexOptions.CultureInvariant)]
     private static partial Regex ClientVersionRegex();
 
@@ -1387,32 +1274,5 @@ public sealed partial class ComposeClient : IDisposable
                 Pool.ReleaseLease();
             }
         }
-    }
-
-    private sealed class RequestProgress
-    {
-        private int _firstToken;
-        private int _settled;
-        private int _started;
-
-        public bool HasFirstToken => Volatile.Read(ref _firstToken) != 0;
-        public bool IsSettled => Volatile.Read(ref _settled) != 0;
-        public bool HasStarted => Volatile.Read(ref _started) != 0;
-
-        public void MarkFirstToken() => Volatile.Write(ref _firstToken, 1);
-        public void MarkSettled() => Volatile.Write(ref _settled, 1);
-        public void MarkStarted() => Volatile.Write(ref _started, 1);
-    }
-
-    private sealed class StallDeadlineExceededException : Exception
-    {
-    }
-
-    private readonly record struct HedgeOutcome(bool HasAnswer, ComposeRawResponse? Response, bool FromBackup)
-    {
-        public static HedgeOutcome Skipped => new(false, null, false);
-
-        public static HedgeOutcome FromAnswer(ComposeRawResponse response, bool fromBackup) =>
-            new(true, response, fromBackup);
     }
 }
