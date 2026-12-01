@@ -8,6 +8,8 @@
   <Folder Name="/Sources/App/">
     <Project Path="Sources/App/Svaram.App.csproj">
       <Platform Solution="*|Any CPU" Project="x64" />
+      <Platform Solution="*|ARM64" Project="ARM64" />
+      <Platform Solution="*|x64" Project="x64" />
     </Project>
   </Folder>
   <Folder Name="/Sources/Backend/">

@@ -12,6 +12,8 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <ApplicationManifest>../../Packaging/app.manifest</ApplicationManifest>
+    <!-- WinUI XAML compiler emits undocumented public members (e.g., AddOtherProvider, InitializeComponent) that fail GenerateDocumentationFile + TreatWarningsAsErrors. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

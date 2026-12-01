@@ -78,20 +78,21 @@ dotnet restore Svaram.slnx
 ```powershell
 cd windows
 dotnet restore Svaram.slnx
-dotnet build Svaram.slnx -c Debug              # or -p:Platform=ARM64 / -p:Platform=x64
-dotnet test Tests/Svaram.Tests
-dotnet test Tests/Svaram.Platform.Tests
+dotnet build Svaram.slnx -c Debug                                  # or -p:Platform=x64 / -p:Platform=ARM64
+dotnet build Sources/App/Svaram.App.csproj -c Release -r win-x64   # or -r win-arm64 (unpackaged WinUI 3 + Windows App SDK)
+dotnet test Tests/Svaram.Tests -c Release
+dotnet test Tests/Svaram.Platform.Tests -c Release
 dotnet run --project Sources/App -- --validate-ui
 pwsh ./build_app.ps1
 ```
 
 ### CI
 
-GitHub Actions (`.github/workflows/windows.yml`) runs three jobs on pushes to `main` and pull requests touching `windows/`, `design-system/`, `scripts/check_windows_fixtures.sh`, `macos/Tests/SvaramTests/WindowsGoldenExportTests.swift`, or `.github/workflows/windows.yml`:
+GitHub Actions (`.github/workflows/windows.yml`) runs three jobs on manual `workflow_dispatch`, pushes to `main` or `feat/**`, and pull requests touching `windows/**`, `design-system/**`, `scripts/check_windows_fixtures.sh`, `macos/Tests/SvaramTests/WindowsGoldenExportTests.swift`, or `.github/workflows/windows.yml`:
 
 - `portable` (`ubuntu-latest`): runs `dotnet test Svaram.Portable.slnx -c Release --collect "XPlat Code Coverage" --settings Tests/coverlet.runsettings` and uploads `TestResults`.
 - `tokens` (`ubuntu-latest`, Node.js 24): runs `node design-system/scripts/sync-tokens.mjs --check`.
-- `windows` (`windows-latest` / `x64` and `windows-11-arm` / `arm64`, `fail-fast: false`): builds `Svaram.slnx` in `Release`, runs `Tests/Svaram.Tests`, and runs `Tests/Svaram.Platform.Tests` excluding `Category=Interactive` (with `--validate-ui` snapshot upload queued for Phase 3).
+- `windows` (`windows-latest` / `win-x64` and `windows-11-arm` / `win-arm64`, `fail-fast: false`): runs `dotnet build Sources/App/Svaram.App.csproj -c Release -r win-<arch>`, `dotnet test Tests/Svaram.Tests -c Release`, and `dotnet test Tests/Svaram.Platform.Tests -c Release --filter "Category!=Interactive"` (with `--validate-ui` snapshot upload queued for Phase 3).
 
 ---
 
