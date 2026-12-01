@@ -11,6 +11,9 @@ public interface IComposeClient
     /// <summary>Checks backend connectivity and returns available Gemini model identifiers.</summary>
     Task<IReadOnlyList<string>> VerifyBackendConnectivityAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Checks backend connectivity with an explicit timeout and returns available Gemini model identifiers.</summary>
+    Task<IReadOnlyList<string>> VerifyBackendConnectivityAsync(TimeSpan timeout, CancellationToken cancellationToken = default);
+
     /// <summary>Processes captured speech audio through <c>POST /api/v1/compose</c> with a required duration.</summary>
     Task<ComposeDictationResult> ProcessAudioAsync(
         ReadOnlyMemory<byte> audioData,

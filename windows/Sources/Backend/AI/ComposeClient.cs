@@ -135,17 +135,28 @@ public sealed partial class ComposeClient : IComposeClient, IDisposable
         }
     }
 
+    /// <summary>Short UI-bound timeout used by Preferences connectivity checks.</summary>
+    public static readonly TimeSpan DefaultConnectivityCheckTimeout = TimeSpan.FromSeconds(10);
+
     /// <summary>Checks backend connectivity and returns available Gemini model identifiers.</summary>
     // macOS: GeminiService.verifyBackendConnectivity (Windows uses pageSize=1 per proxy contract)
-    public async Task<IReadOnlyList<string>> VerifyBackendConnectivityAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<string>> VerifyBackendConnectivityAsync(CancellationToken cancellationToken = default) =>
+        VerifyBackendConnectivityAsync(
+            TimeSpan.FromSeconds(PipelineDefaults.DefaultRequestTimeoutSeconds),
+            cancellationToken);
+
+    /// <summary>Checks backend connectivity with an explicit timeout and returns available Gemini model identifiers.</summary>
+    // macOS: GeminiService.verifyBackendConnectivity (Windows Preferences Check uses a 10s UI-bound timeout)
+    public async Task<IReadOnlyList<string>> VerifyBackendConnectivityAsync(
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
         cancellationToken.ThrowIfCancellationRequested();
 
         DateTimeOffset start = _timeProvider.GetUtcNow();
-        using CancellationTokenSource timeoutCts = new(
-            TimeSpan.FromSeconds(PipelineDefaults.DefaultRequestTimeoutSeconds),
-            _timeProvider);
+        using CancellationTokenSource timeoutCts = new(timeout, _timeProvider);
         using CancellationTokenSource linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
             timeoutCts.Token);

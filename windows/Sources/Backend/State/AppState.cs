@@ -40,6 +40,9 @@ public sealed partial class AppState : ObservableObject, IDisposable
     private readonly IProcessInfo _processInfo;
     private readonly TimeProvider _timeProvider;
     private readonly IUiDispatcher _uiDispatcher;
+    private readonly IExchangeRateService? _exchangeRateService;
+    private readonly bool _ownsExchangeRateService;
+    private readonly bool _enableSystemMonitors;
     private readonly Action<StateLogEvent>? _logSink;
 
     private readonly CancellationTokenSource _disposeCts = new();
@@ -100,7 +103,8 @@ public sealed partial class AppState : ObservableObject, IDisposable
         TimeProvider timeProvider,
         IUiDispatcher uiDispatcher,
         bool enableSystemMonitors = true,
-        Action<StateLogEvent>? logSink = null)
+        Action<StateLogEvent>? logSink = null,
+        IExchangeRateService? exchangeRateService = null)
     {
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         _historyStore = historyStore ?? throw new ArgumentNullException(nameof(historyStore));
@@ -119,7 +123,18 @@ public sealed partial class AppState : ObservableObject, IDisposable
         _processInfo = processInfo ?? throw new ArgumentNullException(nameof(processInfo));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _uiDispatcher = uiDispatcher ?? throw new ArgumentNullException(nameof(uiDispatcher));
+        _enableSystemMonitors = enableSystemMonitors;
         _logSink = logSink;
+        if (exchangeRateService is not null)
+        {
+            _exchangeRateService = exchangeRateService;
+            _ownsExchangeRateService = false;
+        }
+        else if (enableSystemMonitors)
+        {
+            _exchangeRateService = new DefaultExchangeRateService(_timeProvider);
+            _ownsExchangeRateService = true;
+        }
 
         StopTailPaddingSeconds = enableSystemMonitors ? DefaultStopTailPaddingSeconds : 0.0;
 
@@ -135,6 +150,16 @@ public sealed partial class AppState : ObservableObject, IDisposable
         ToggleStudioDictationCommand = new RelayCommand(ToggleStudioDictation);
         CreateCardFromQuickTextCommand = new RelayCommand(CreateCardFromQuickText, () => !IsQuickTransforming && !string.IsNullOrWhiteSpace(QuickComposeText));
         FlushStudioDraftCommand = new RelayCommand(FlushStudioDraft);
+        NavigateToShortcutSettingsCommand = new RelayCommand(NavigateToShortcutSettings);
+        NavigateToUsageSettingsCommand = new RelayCommand(NavigateToUsageSettings);
+        CheckCloudConnectionCommand = new RelayCommand(CheckCloudConnection);
+        RefreshExchangeRateCommand = new RelayCommand(() => RefreshExchangeRate(force: true));
+        ResetUsageCommand = new RelayCommand(ResetUsage);
+        ClearHistoryCommand = new RelayCommand(ClearHistory);
+        OpenSetupCommand = new RelayCommand(OpenSetup);
+        CompleteSetupCommand = new RelayCommand(CompleteSetup);
+        AddDictionaryTermFromUiCommand = new RelayCommand(AddDictionaryTermFromUi);
+        RemoveDictionaryTermCommand = new RelayCommand<string>(RemoveDictionaryTerm);
 
         HydrateSettingsFromStore(notify: false);
         BindHotkeyCallbacks();
@@ -144,6 +169,8 @@ public sealed partial class AppState : ObservableObject, IDisposable
         {
             _audioCapture.RefreshPermissionState();
             _foregroundWatcher.StartMonitoring();
+            ScheduleMidnightUsageRefresh();
+            StartRetentionSweepTimer();
         }
     }
 
@@ -182,6 +209,36 @@ public sealed partial class AppState : ObservableObject, IDisposable
 
     /// <summary>Gets the command that flushes Studio's draft to disk immediately.</summary>
     public IRelayCommand FlushStudioDraftCommand { get; }
+
+    /// <summary>Gets the command that switches to Preferences and scrolls to shortcut settings.</summary>
+    public IRelayCommand NavigateToShortcutSettingsCommand { get; }
+
+    /// <summary>Gets the command that switches to Preferences and scrolls to usage settings.</summary>
+    public IRelayCommand NavigateToUsageSettingsCommand { get; }
+
+    /// <summary>Gets the command that checks Svaram Cloud connectivity.</summary>
+    public IRelayCommand CheckCloudConnectionCommand { get; }
+
+    /// <summary>Gets the command that forces a live USD-to-INR exchange rate refresh.</summary>
+    public IRelayCommand RefreshExchangeRateCommand { get; }
+
+    /// <summary>Gets the command that clears usage history totals.</summary>
+    public IRelayCommand ResetUsageCommand { get; }
+
+    /// <summary>Gets the command that clears all saved transcript history.</summary>
+    public IRelayCommand ClearHistoryCommand { get; }
+
+    /// <summary>Gets the command that opens the onboarding Setup view.</summary>
+    public IRelayCommand OpenSetupCommand { get; }
+
+    /// <summary>Gets the command that completes Setup and switches to Studio.</summary>
+    public IRelayCommand CompleteSetupCommand { get; }
+
+    /// <summary>Gets the command that adds <see cref="NewDictionaryWord"/> to the dictionary.</summary>
+    public IRelayCommand AddDictionaryTermFromUiCommand { get; }
+
+    /// <summary>Gets the command that removes the supplied dictionary term.</summary>
+    public IRelayCommand<string> RemoveDictionaryTermCommand { get; }
 
     /// <summary>Loads persisted settings, history, usage events, vocabulary, and Studio draft from disk.</summary>
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -232,6 +289,18 @@ public sealed partial class AppState : ObservableObject, IDisposable
         }
 
         _audioCapture.RefreshPermissionState();
+        await _uiDispatcher.InvokeAsync(() =>
+        {
+            if (!_disposed)
+            {
+                OnPropertyChanged(nameof(IsMicrophonePermissionGranted));
+                OnPropertyChanged(nameof(SetupSteps));
+                if (_enableSystemMonitors)
+                {
+                    RefreshExchangeRate(force: false);
+                }
+            }
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -256,7 +325,16 @@ public sealed partial class AppState : ObservableObject, IDisposable
         CancelAndDispose(ref _copiedResetCts);
         CancelAndDispose(ref _studioCopiedResetCts);
         CancelAndDispose(ref _quickFormatCts);
+        DisposeMidnightRefreshTimer();
+        DisposeRetentionSweepTimer();
+        CancelAndDispose(ref _exchangeRateCts);
+        CancelAndDispose(ref _cloudCheckCts);
         CancelAllTransformTasksOnDispose();
+
+        if (_ownsExchangeRateService && _exchangeRateService is IDisposable disposableFx)
+        {
+            disposableFx.Dispose();
+        }
 
         using (_processingLock.EnterScope())
         {
@@ -298,6 +376,7 @@ public sealed partial class AppState : ObservableObject, IDisposable
         _editingMode = _selectedMode;
         _draftInstructionText = Instruction(_selectedMode);
         _hotkeySource.SelectedHotkey = _selectedHotkey;
+        HydrateExchangeRateStatusFromStore();
 
         if (notify)
         {

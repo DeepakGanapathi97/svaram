@@ -1,5 +1,4 @@
 using Svaram.Models;
-using Svaram.Stores;
 
 namespace Svaram.State;
 
@@ -25,51 +24,6 @@ public sealed partial class AppState
         }
 
         await _settingsStore.FlushAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Prepends a dictation record, applies retention pruning and the 200-item cap, and saves asynchronously.</summary>
-    public void PrependHistory(DictationRecord record)
-    {
-        ArgumentNullException.ThrowIfNull(record);
-        History = _historyStore.Prepend(History, record, HistoryRetention);
-        QueueSaveHistory();
-    }
-
-    /// <summary>Removes expired history entries under the current <see cref="HistoryRetention"/> window.</summary>
-    public void PurgeExpiredHistory()
-    {
-        IReadOnlyList<DictationRecord> pruned = _historyStore.PurgeExpired(History, HistoryRetention, out bool changed);
-        if (changed)
-        {
-            History = pruned;
-            QueueSaveHistory();
-        }
-    }
-
-    /// <summary>Appends a usage telemetry event capped at 1,000 items and persists asynchronously.</summary>
-    public void RecordUsageEvent(
-        double audioDurationSeconds,
-        int inputTokens,
-        int outputTokens,
-        int wordCount = 0,
-        bool isPolished = false,
-        string modelStt = GeminiModelInfo.TranscriptionModelId,
-        string? modelRewriter = null,
-        double estimatedCostUsd = 0)
-    {
-        UsageEvent usageEvent = UsageEvent.Create(
-            timeProvider: _timeProvider,
-            audioDurationSeconds: audioDurationSeconds,
-            inputTokens: inputTokens,
-            outputTokens: outputTokens,
-            wordCount: wordCount,
-            isPolished: isPolished,
-            modelStt: modelStt,
-            modelRewriter: modelRewriter,
-            estimatedCostUsd: estimatedCostUsd);
-
-        UsageHistory = UsageStore.Append(UsageHistory, usageEvent);
-        QueueSaveUsageHistory();
     }
 
     /// <summary>Writes the current Studio draft to disk immediately.</summary>
