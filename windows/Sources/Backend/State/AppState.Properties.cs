@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Svaram.Models;
 using Svaram.Stores;
 
@@ -39,6 +40,14 @@ public sealed partial class AppState
     private bool _isPromptEditorExpanded;
     private bool _isLoadingStudioDraft;
     private bool _canRetryLastDictation;
+    private Guid? _transformingRecordId;
+    private IReadOnlySet<Guid> _transformingRecordIdsSnapshot = new ReadOnlySet<Guid>(new HashSet<Guid>());
+    private Guid? _pendingDeleteRecordId;
+    private Guid? _copiedRecordId;
+    private Guid? _selectedTranscriptRecordId;
+    private string _quickComposeText = string.Empty;
+    private bool _isQuickTransforming;
+    private bool _studioDraftCopied;
 
     /// <summary>Occurs when <see cref="ShouldShowFloatingPill"/> changes.</summary>
     public event Action<bool>? FloatingPillVisibilityChanged;
@@ -404,9 +413,15 @@ public sealed partial class AppState
         get => _studioDraft;
         set
         {
-            if (SetProperty(ref _studioDraft, value ?? string.Empty) && !_isLoadingStudioDraft)
+            if (SetProperty(ref _studioDraft, value ?? string.Empty))
             {
-                ScheduleStudioDraftSave();
+                ClearStudioDraftCommand.NotifyCanExecuteChanged();
+                CopyStudioDraftCommand.NotifyCanExecuteChanged();
+                FormatStudioDraftCommand.NotifyCanExecuteChanged();
+                if (!_isLoadingStudioDraft)
+                {
+                    ScheduleStudioDraftSave();
+                }
             }
         }
     }
@@ -474,4 +489,98 @@ public sealed partial class AppState
     /// <summary>Resolves the effective system instruction for <paramref name="mode"/>.</summary>
     public string Instruction(OutputMode mode) =>
         SettingsResolver.ResolvedInstruction(mode, SelectedModePresets, PromptStructurePreset, CustomPrompts);
+
+    /// <summary>Gets the identifier of the most recently started transforming or enhancing record.</summary>
+    public Guid? TransformingRecordId
+    {
+        get
+        {
+            using (_transformLock.EnterScope())
+            {
+                return _transformingRecordId;
+            }
+        }
+    }
+
+    /// <summary>Gets the set of history record identifiers currently rewriting or enhancing.</summary>
+    public IReadOnlySet<Guid> TransformingRecordIds
+    {
+        get
+        {
+            using (_transformLock.EnterScope())
+            {
+                return _transformingRecordIdsSnapshot;
+            }
+        }
+    }
+
+    /// <summary>Gets the history record identifier currently recording a voice Enhance follow-up.</summary>
+    public Guid? EnhancingRecordId
+    {
+        get => _enhancingRecordId;
+        private set => SetProperty(ref _enhancingRecordId, value);
+    }
+
+    /// <summary>Gets or sets the history record identifier awaiting delete confirmation in the UI.</summary>
+    public Guid? PendingDeleteRecordId
+    {
+        get => _pendingDeleteRecordId;
+        set => SetProperty(ref _pendingDeleteRecordId, value);
+    }
+
+    /// <summary>Gets the history record identifier whose text was recently copied.</summary>
+    public Guid? CopiedRecordId
+    {
+        get
+        {
+            using (_transformLock.EnterScope())
+            {
+                return _copiedRecordId;
+            }
+        }
+    }
+
+    /// <summary>Gets or sets the currently selected record identifier in the Transcripts tab.</summary>
+    public Guid? SelectedTranscriptRecordId
+    {
+        get => _selectedTranscriptRecordId;
+        set => SetProperty(ref _selectedTranscriptRecordId, value);
+    }
+
+    /// <summary>Gets or sets the text entered into Studio's Quick Compose field.</summary>
+    public string QuickComposeText
+    {
+        get => _quickComposeText;
+        set
+        {
+            if (SetProperty(ref _quickComposeText, value ?? string.Empty))
+            {
+                CreateCardFromQuickTextCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>Gets whether a Studio Format or Quick Compose request is currently running.</summary>
+    public bool IsQuickTransforming
+    {
+        get
+        {
+            using (_transformLock.EnterScope())
+            {
+                return _isQuickTransforming;
+            }
+        }
+    }
+
+    /// <summary>Gets whether the Studio draft was recently copied to the clipboard.</summary>
+    public bool StudioDraftCopied
+    {
+        get
+        {
+            using (_transformLock.EnterScope())
+            {
+                return _studioDraftCopied;
+            }
+        }
+    }
 }

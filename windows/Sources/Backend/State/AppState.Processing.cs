@@ -26,9 +26,13 @@ public sealed partial class AppState
             ActiveContext = ActiveAppContext.Studio;
         }
 
+        Guid? targetEnhanceId = EnhancingRecordId;
+        EnhancingRecordId = null;
+        BeginEnhanceTransformState(targetEnhanceId);
+
         PendingDictation job = MakePendingDictation(capture);
-        PillState = PillIndicatorState.Processing(InitialProcessingStatus(_enhancingRecordId, job.Mode, job.Context));
-        StartProcessing(job, _enhancingRecordId, pendingContextTask: null);
+        PillState = PillIndicatorState.Processing(InitialProcessingStatus(targetEnhanceId, job.Mode, job.Context));
+        StartProcessing(job, targetEnhanceId, pendingContextTask: null);
     }
 
     /// <summary>Retries the last failed dictation held in memory and clears it on success.</summary>
@@ -137,6 +141,14 @@ public sealed partial class AppState
             _inFlightProcessingRunIds.Add(processingRunId);
         }
 
+        if (targetEnhanceId is not null)
+        {
+            using (_transformLock.EnterScope())
+            {
+                _activeEnhanceRunId = processingRunId;
+            }
+        }
+
         Task runTask = ProcessDictationRunAsync(job, targetEnhanceId, pendingContextTask, processingRunId, previousTask, startClock, runCts);
         using (_processingLock.EnterScope())
         {
@@ -166,6 +178,19 @@ public sealed partial class AppState
 
         try
         {
+            if (targetEnhanceId is { } checkEnhanceId && !ContainsHistoryRecord(checkEnhanceId))
+            {
+                await _uiDispatcher.InvokeAsync(() =>
+                {
+                    if (OwnsPill(processingRunId))
+                    {
+                        ActiveContext = EmptyWindowsContext;
+                        PillState = PillIndicatorState.Resting;
+                    }
+                }, CancellationToken.None).ConfigureAwait(false);
+                return;
+            }
+
             byte[] wavSnapshot = job.Capture.WavData.ToArray();
             double wavDuration = WavCodec.PcmDurationSeconds(wavSnapshot) ?? job.Capture.Duration;
 
@@ -194,6 +219,21 @@ public sealed partial class AppState
             int contextMs = ElapsedMs(contextStart);
 
             ActiveAppContext currentContext = resolvedJob.Context;
+            if (targetEnhanceId is { } enhanceId)
+            {
+                await RunEnhanceSessionBranchAsync(
+                    targetId: enhanceId,
+                    preparedAudio: preparedAudio,
+                    wavDuration: wavDuration,
+                    captureDuration: job.Capture.Duration,
+                    dictionaryTerms: resolvedJob.DictionaryTerms,
+                    currentContext: currentContext,
+                    processingRunId: processingRunId,
+                    startClock: startClock,
+                    cancellationToken: runCts.Token).ConfigureAwait(false);
+                return;
+            }
+
             ActiveAppContext composeContext = NormalizeContextForCompose(currentContext);
             OutputMode currentMode = resolvedJob.Mode;
             bool shouldSkip = currentMode == OutputMode.Direct;
@@ -243,7 +283,9 @@ public sealed partial class AppState
                     if (OwnsPill(processingRunId))
                     {
                         PillState = PillIndicatorState.Error("Nothing came back. Try again");
-                        SchedulePillReset(TimeSpan.FromSeconds(EmptyOutputPillResetSeconds));
+                        ReleaseProcessingOwnershipAndSchedulePillReset(
+                            processingRunId,
+                            TimeSpan.FromSeconds(EmptyOutputPillResetSeconds));
                     }
                 }, CancellationToken.None).ConfigureAwait(false);
                 return;
@@ -331,7 +373,9 @@ public sealed partial class AppState
                             ? SystemStrings.FormatAddedAsTag(tag)
                             : SystemStrings.AddedToStudio;
                         PillState = PillIndicatorState.Completed(status);
-                        SchedulePillReset(TimeSpan.FromSeconds(StudioCompletedPillResetSeconds));
+                        ReleaseProcessingOwnershipAndSchedulePillReset(
+                            processingRunId,
+                            TimeSpan.FromSeconds(StudioCompletedPillResetSeconds));
                     }
                 }, CancellationToken.None).ConfigureAwait(false);
 
@@ -365,7 +409,9 @@ public sealed partial class AppState
 
                 if (OwnsPill(processingRunId))
                 {
-                    SchedulePillReset(TimeSpan.FromSeconds(ExternalCompletedPillResetSeconds));
+                    ReleaseProcessingOwnershipAndSchedulePillReset(
+                        processingRunId,
+                        TimeSpan.FromSeconds(ExternalCompletedPillResetSeconds));
                 }
             }, CancellationToken.None).ConfigureAwait(false);
 
@@ -398,12 +444,28 @@ public sealed partial class AppState
                     double resetSeconds = CanRetryLastDictation
                         ? RetryableErrorPillResetSeconds
                         : NonRetryableErrorPillResetSeconds;
-                    SchedulePillReset(TimeSpan.FromSeconds(resetSeconds));
+                    ReleaseProcessingOwnershipAndSchedulePillReset(
+                        processingRunId,
+                        TimeSpan.FromSeconds(resetSeconds));
                 }
             }, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
+            if (targetEnhanceId is { } finishedEnhanceId)
+            {
+                try
+                {
+                    await _uiDispatcher.InvokeAsync(
+                        () => ClearEnhanceTransformState(finishedEnhanceId, processingRunId),
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                    ClearEnhanceTransformState(finishedEnhanceId, processingRunId);
+                }
+            }
+
             using (_processingLock.EnterScope())
             {
                 _inFlightProcessingRunIds.Remove(processingRunId);

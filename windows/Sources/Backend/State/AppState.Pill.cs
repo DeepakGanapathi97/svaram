@@ -39,6 +39,21 @@ public sealed partial class AppState
         && _micPermissionTask is null
         && !_isFinishingSession;
 
+    private void ReleaseProcessingOwnershipAndSchedulePillReset(Guid processingRunId, TimeSpan delay)
+    {
+        using (_processingLock.EnterScope())
+        {
+            if (_activeProcessingRunId == processingRunId)
+            {
+                _activeProcessingRunId = null;
+                _activeProcessingTask = null;
+                _activeProcessingCts = null;
+            }
+        }
+
+        SchedulePillReset(delay);
+    }
+
     private void SchedulePillReset(TimeSpan delay)
     {
         CancelAndDispose(ref _statusResetCts);

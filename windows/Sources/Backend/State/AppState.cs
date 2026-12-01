@@ -45,11 +45,15 @@ public sealed partial class AppState : ObservableObject, IDisposable
     private readonly CancellationTokenSource _disposeCts = new();
     private readonly Lock _processingLock = new();
     private readonly Lock _storageTaskLock = new();
+    private readonly Lock _transformLock = new();
     private readonly SemaphoreSlim _historySaveGate = new(1, 1);
     private readonly SemaphoreSlim _usageSaveGate = new(1, 1);
     private readonly SemaphoreSlim _studioDraftSaveGate = new(1, 1);
     private readonly HashSet<Guid> _inFlightProcessingRunIds = [];
     private readonly HashSet<Task> _pendingStorageTasks = [];
+    private readonly Dictionary<Guid, CancellationTokenSource> _activeTransformCts = [];
+    private readonly Dictionary<Guid, Guid> _activeTransformTokens = [];
+    private readonly HashSet<Guid> _transformingRecordIds = [];
 
     private TaskCompletionSource _allDictationsIdleTcs = CreateCompletedIdleTcs();
 
@@ -58,6 +62,8 @@ public sealed partial class AppState : ObservableObject, IDisposable
     private Guid? _currentVoiceSessionId;
     private Guid? _activeProcessingRunId;
     private Guid? _enhancingRecordId;
+    private Guid? _activeEnhanceTargetId;
+    private Guid? _activeEnhanceRunId;
     private Task? _activeProcessingTask;
     private Task? _micPermissionTask;
     private Task<ActiveAppContext?>? _contextCaptureTask;
@@ -68,6 +74,9 @@ public sealed partial class AppState : ObservableObject, IDisposable
     private CancellationTokenSource? _startSessionCts;
     private CancellationTokenSource? _tailPaddingCts;
     private CancellationTokenSource? _studioDraftSaveCts;
+    private CancellationTokenSource? _copiedResetCts;
+    private CancellationTokenSource? _studioCopiedResetCts;
+    private CancellationTokenSource? _quickFormatCts;
     private CancellationTokenSource? _activeProcessingCts;
     private bool _disposed;
 
@@ -120,6 +129,12 @@ public sealed partial class AppState : ObservableObject, IDisposable
         ToggleVoiceSessionFromUiCommand = new RelayCommand(ToggleVoiceSessionFromUi);
         RetryLastFailedDictationCommand = new RelayCommand(RetryLastFailedDictation, () => CanRetryLastDictation);
         PreviewFloatingPillCommand = new RelayCommand(() => PreviewFloatingPill());
+        ClearStudioDraftCommand = new RelayCommand(ClearStudioDraft, () => StudioDraft.Length > 0);
+        CopyStudioDraftCommand = new RelayCommand(CopyStudioDraft, () => !string.IsNullOrWhiteSpace(StudioDraft));
+        FormatStudioDraftCommand = new RelayCommand(FormatStudioDraft, () => !IsQuickTransforming && !string.IsNullOrWhiteSpace(StudioDraft));
+        ToggleStudioDictationCommand = new RelayCommand(ToggleStudioDictation);
+        CreateCardFromQuickTextCommand = new RelayCommand(CreateCardFromQuickText, () => !IsQuickTransforming && !string.IsNullOrWhiteSpace(QuickComposeText));
+        FlushStudioDraftCommand = new RelayCommand(FlushStudioDraft);
 
         HydrateSettingsFromStore(notify: false);
         BindHotkeyCallbacks();
@@ -149,6 +164,24 @@ public sealed partial class AppState : ObservableObject, IDisposable
 
     /// <summary>Gets the command that briefly previews the floating pill.</summary>
     public IRelayCommand PreviewFloatingPillCommand { get; }
+
+    /// <summary>Gets the command that clears Studio's draft and selection.</summary>
+    public IRelayCommand ClearStudioDraftCommand { get; }
+
+    /// <summary>Gets the command that copies the trimmed Studio draft to the clipboard.</summary>
+    public IRelayCommand CopyStudioDraftCommand { get; }
+
+    /// <summary>Gets the command that formats Studio's selection or whole draft using the active mode.</summary>
+    public IRelayCommand FormatStudioDraftCommand { get; }
+
+    /// <summary>Gets the command that starts, cancels, or finishes a Studio dictation.</summary>
+    public IRelayCommand ToggleStudioDictationCommand { get; }
+
+    /// <summary>Gets the command that turns <see cref="QuickComposeText"/> into a transcript card.</summary>
+    public IRelayCommand CreateCardFromQuickTextCommand { get; }
+
+    /// <summary>Gets the command that flushes Studio's draft to disk immediately.</summary>
+    public IRelayCommand FlushStudioDraftCommand { get; }
 
     /// <summary>Loads persisted settings, history, usage events, vocabulary, and Studio draft from disk.</summary>
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
@@ -220,6 +253,10 @@ public sealed partial class AppState : ObservableObject, IDisposable
         CancelAndDispose(ref _startSessionCts);
         CancelAndDispose(ref _tailPaddingCts);
         CancelAndDispose(ref _studioDraftSaveCts);
+        CancelAndDispose(ref _copiedResetCts);
+        CancelAndDispose(ref _studioCopiedResetCts);
+        CancelAndDispose(ref _quickFormatCts);
+        CancelAllTransformTasksOnDispose();
 
         using (_processingLock.EnterScope())
         {

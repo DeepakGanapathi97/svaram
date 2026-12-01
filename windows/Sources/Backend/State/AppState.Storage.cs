@@ -283,4 +283,37 @@ public sealed partial class AppState
             durationMs: merged.TryGetValue("total", out int totalMs) ? totalMs : null,
             stageTimingsMs: merged.AsReadOnly());
     }
+
+    internal bool ContainsHistoryRecord(Guid recordId) =>
+        TryGetHistoryRecord(recordId, out _);
+
+    internal bool TryGetHistoryRecord(Guid recordId, out DictationRecord? record)
+    {
+        IReadOnlyList<DictationRecord> list = History;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i].Id == recordId)
+            {
+                record = list[i];
+                return true;
+            }
+        }
+
+        record = null;
+        return false;
+    }
+
+    internal void ReplaceHistoryRecord(Guid recordId, Func<DictationRecord, DictationRecord> updater)
+    {
+        List<DictationRecord> updated = [.. History];
+        for (int i = 0; i < updated.Count; i++)
+        {
+            if (updated[i].Id == recordId)
+            {
+                updated[i] = updater(updated[i]);
+                History = updated.AsReadOnly();
+                return;
+            }
+        }
+    }
 }
