@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 import SvaramCore
@@ -463,6 +464,98 @@ struct WindowsGoldenExportTests {
         let usageSummaryCases: [UsageSummaryCase]
         let sampleDictationRecord: DictationRecord
         let sampleUsageEvent: UsageEvent
+    }
+
+    struct AudioPayload: Codable, Equatable {
+        struct SegmentSpec: Codable, Equatable {
+            let kind: String
+            let count: Int
+            let value: Int?
+            let period: Int?
+            let offset: Int?
+            let step: Int?
+            let amplitude: Double?
+            let frequencyHz: Double?
+            let sampleRateHz: Double?
+
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(kind, forKey: .kind)
+                try c.encode(count, forKey: .count)
+                try c.encode(value, forKey: .value)
+                try c.encode(period, forKey: .period)
+                try c.encode(offset, forKey: .offset)
+                try c.encode(step, forKey: .step)
+                try c.encode(amplitude, forKey: .amplitude)
+                try c.encode(frequencyHz, forKey: .frequencyHz)
+                try c.encode(sampleRateHz, forKey: .sampleRateHz)
+            }
+        }
+
+        struct ChunkSpec: Codable, Equatable {
+            let fourCC: String
+            let payloadHex: String
+        }
+
+        struct WavGeneratorSpec: Codable, Equatable {
+            let rawHex: String?
+            let sampleRateHz: UInt32
+            let channels: UInt16
+            let byteRateOverride: UInt32?
+            let extraChunksBeforeData: [ChunkSpec]
+            let segments: [SegmentSpec]
+            let extraChunksAfterData: [ChunkSpec]
+            let declaredDataSizeOverride: UInt32?
+            let trailingRawHex: String?
+            let truncateToBytes: Int?
+            let omitDataChunk: Bool
+
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(rawHex, forKey: .rawHex)
+                try c.encode(sampleRateHz, forKey: .sampleRateHz)
+                try c.encode(channels, forKey: .channels)
+                try c.encode(byteRateOverride, forKey: .byteRateOverride)
+                try c.encode(extraChunksBeforeData, forKey: .extraChunksBeforeData)
+                try c.encode(segments, forKey: .segments)
+                try c.encode(extraChunksAfterData, forKey: .extraChunksAfterData)
+                try c.encode(declaredDataSizeOverride, forKey: .declaredDataSizeOverride)
+                try c.encode(trailingRawHex, forKey: .trailingRawHex)
+                try c.encode(truncateToBytes, forKey: .truncateToBytes)
+                try c.encode(omitDataChunk, forKey: .omitDataChunk)
+            }
+        }
+
+        struct ChunkOffsetEntry: Codable, Equatable {
+            let sizeOffset: Int
+            let payloadOffset: Int
+            let payloadSize: Int
+        }
+
+        struct ExpectedAudioMetrics: Codable, Equatable {
+            let hasAudibleSpeech: Bool
+            let pcmDurationSeconds: Double?
+            let appendTrailingSilenceLength: Int
+            let appendTrailingSilenceSha256: String
+            let findDataChunk: ChunkOffsetEntry?
+
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(hasAudibleSpeech, forKey: .hasAudibleSpeech)
+                try c.encode(pcmDurationSeconds, forKey: .pcmDurationSeconds)
+                try c.encode(appendTrailingSilenceLength, forKey: .appendTrailingSilenceLength)
+                try c.encode(appendTrailingSilenceSha256, forKey: .appendTrailingSilenceSha256)
+                try c.encode(findDataChunk, forKey: .findDataChunk)
+            }
+        }
+
+        struct Case: Codable, Equatable {
+            let id: String
+            let generator: WavGeneratorSpec
+            let expected: ExpectedAudioMetrics
+        }
+
+        let cases: [Case]
     }
 
     // MARK: - Post-Processing Fixture Fixtures
@@ -1740,6 +1833,339 @@ struct WindowsGoldenExportTests {
         )
     }
 
+    // MARK: - Audio Fixture
+
+    static func deterministicSin(_ theta: Double) -> Double {
+        let x2 = theta * theta
+        var term = theta
+        var sum = theta
+        for k in 1...10 {
+            term = -term * x2 / Double((2 * k) * (2 * k + 1))
+            sum += term
+        }
+        return sum
+    }
+
+    static func deterministicSineSample(index: Int, amplitude: Double, frequencyHz: Double, sampleRateHz: Double) -> Int16 {
+        let cycles = (Double(index) * frequencyHz) / sampleRateHz
+        let whole = Int64(cycles)
+        let frac = cycles - Double(whole)
+        let sign: Double
+        var u: Double
+        if frac >= 0.5 {
+            sign = -1.0
+            u = frac - 0.5
+        } else {
+            sign = 1.0
+            u = frac
+        }
+        if u > 0.25 {
+            u = 0.5 - u
+        }
+        let theta = u * (2.0 * Double.pi)
+        let value = amplitude * sign * deterministicSin(theta)
+        let clamped = max(-32768.0, min(32767.0, value))
+        return Int16(clamped)
+    }
+
+    static func dataFromHex(_ hex: String) -> Data {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(hex.count / 2)
+        var idx = hex.startIndex
+        while idx < hex.endIndex {
+            let next = hex.index(idx, offsetBy: 2)
+            let byte = UInt8(hex[idx..<next], radix: 16)!
+            bytes.append(byte)
+            idx = next
+        }
+        return Data(bytes)
+    }
+
+    static func hexFromData(_ data: Data) -> String {
+        data.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func sha256Hex(_ data: Data) -> String {
+        let digest = SHA256.hash(data: data)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func synthesizeAudioWav(_ spec: AudioPayload.WavGeneratorSpec) -> Data {
+        if let rawHex = spec.rawHex {
+            return dataFromHex(rawHex)
+        }
+
+        var samples: [Int16] = []
+        for seg in spec.segments {
+            switch seg.kind {
+            case "constant":
+                let val = Int16(seg.value ?? 0)
+                samples.append(contentsOf: repeatElement(val, count: seg.count))
+            case "moduloNoise":
+                let period = seg.period ?? 300
+                let offset = seg.offset ?? 150
+                let step = seg.step ?? 1
+                for i in 0..<seg.count {
+                    samples.append(Int16(((i * step) % period) - offset))
+                }
+            case "sine":
+                let amp = seg.amplitude ?? 0.0
+                let freq = seg.frequencyHz ?? 400.0
+                let sr = seg.sampleRateHz ?? Double(spec.sampleRateHz)
+                for i in 0..<seg.count {
+                    samples.append(deterministicSineSample(index: i, amplitude: amp, frequencyHz: freq, sampleRateHz: sr))
+                }
+            case "impulse":
+                let period = max(1, seg.period ?? 800)
+                let val = Int16(seg.value ?? 0)
+                for i in 0..<seg.count {
+                    samples.append((i % period == 0) ? val : 0)
+                }
+            default:
+                preconditionFailure("Unknown audio segment kind: \(seg.kind)")
+            }
+        }
+
+        var pcmData = Data(capacity: samples.count * 2)
+        for s in samples {
+            var le = s.littleEndian
+            withUnsafeBytes(of: &le) { pcmData.append(contentsOf: $0) }
+        }
+
+        var body = Data("WAVE".utf8)
+        body.append(Data("fmt ".utf8))
+        var fmtSize = UInt32(16).littleEndian
+        withUnsafeBytes(of: &fmtSize) { body.append(contentsOf: $0) }
+        var audioFormat = UInt16(1).littleEndian
+        var numChannels = spec.channels.littleEndian
+        var sampleRate = spec.sampleRateHz.littleEndian
+        let computedByteRate = spec.sampleRateHz * UInt32(spec.channels) * 2
+        var byteRate = (spec.byteRateOverride ?? computedByteRate).littleEndian
+        var blockAlign = (spec.channels * 2).littleEndian
+        var bitsPerSample = UInt16(16).littleEndian
+        withUnsafeBytes(of: &audioFormat) { body.append(contentsOf: $0) }
+        withUnsafeBytes(of: &numChannels) { body.append(contentsOf: $0) }
+        withUnsafeBytes(of: &sampleRate) { body.append(contentsOf: $0) }
+        withUnsafeBytes(of: &byteRate) { body.append(contentsOf: $0) }
+        withUnsafeBytes(of: &blockAlign) { body.append(contentsOf: $0) }
+        withUnsafeBytes(of: &bitsPerSample) { body.append(contentsOf: $0) }
+
+        func appendChunk(_ chunk: AudioPayload.ChunkSpec) {
+            let payload = dataFromHex(chunk.payloadHex)
+            body.append(Data(chunk.fourCC.utf8))
+            var sz = UInt32(payload.count).littleEndian
+            withUnsafeBytes(of: &sz) { body.append(contentsOf: $0) }
+            body.append(payload)
+            if payload.count % 2 != 0 {
+                body.append(0)
+            }
+        }
+
+        for chunk in spec.extraChunksBeforeData {
+            appendChunk(chunk)
+        }
+
+        if !spec.omitDataChunk {
+            body.append(Data("data".utf8))
+            var dataSize = (spec.declaredDataSizeOverride ?? UInt32(pcmData.count)).littleEndian
+            withUnsafeBytes(of: &dataSize) { body.append(contentsOf: $0) }
+            body.append(pcmData)
+            if pcmData.count % 2 != 0 {
+                body.append(0)
+            }
+        }
+
+        for chunk in spec.extraChunksAfterData {
+            appendChunk(chunk)
+        }
+
+        if let trailingHex = spec.trailingRawHex {
+            body.append(dataFromHex(trailingHex))
+        }
+
+        var wav = Data("RIFF".utf8)
+        var riffSize = UInt32(body.count).littleEndian
+        withUnsafeBytes(of: &riffSize) { wav.append(contentsOf: $0) }
+        wav.append(body)
+
+        if let limit = spec.truncateToBytes, limit < wav.count {
+            return wav.subdata(in: 0..<limit)
+        }
+        return wav
+    }
+
+    static func makeSegment(
+        kind: String,
+        count: Int,
+        value: Int? = nil,
+        period: Int? = nil,
+        offset: Int? = nil,
+        step: Int? = nil,
+        amplitude: Double? = nil,
+        frequencyHz: Double? = nil,
+        sampleRateHz: Double? = nil
+    ) -> AudioPayload.SegmentSpec {
+        AudioPayload.SegmentSpec(
+            kind: kind,
+            count: count,
+            value: value,
+            period: period,
+            offset: offset,
+            step: step,
+            amplitude: amplitude,
+            frequencyHz: frequencyHz,
+            sampleRateHz: sampleRateHz
+        )
+    }
+
+    static func makeWavSpec(
+        rawHex: String? = nil,
+        sampleRateHz: UInt32 = 16_000,
+        channels: UInt16 = 1,
+        byteRateOverride: UInt32? = nil,
+        extraChunksBeforeData: [AudioPayload.ChunkSpec] = [],
+        segments: [AudioPayload.SegmentSpec] = [],
+        extraChunksAfterData: [AudioPayload.ChunkSpec] = [],
+        declaredDataSizeOverride: UInt32? = nil,
+        trailingRawHex: String? = nil,
+        truncateToBytes: Int? = nil,
+        omitDataChunk: Bool = false
+    ) -> AudioPayload.WavGeneratorSpec {
+        AudioPayload.WavGeneratorSpec(
+            rawHex: rawHex,
+            sampleRateHz: sampleRateHz,
+            channels: channels,
+            byteRateOverride: byteRateOverride,
+            extraChunksBeforeData: extraChunksBeforeData,
+            segments: segments,
+            extraChunksAfterData: extraChunksAfterData,
+            declaredDataSizeOverride: declaredDataSizeOverride,
+            trailingRawHex: trailingRawHex,
+            truncateToBytes: truncateToBytes,
+            omitDataChunk: omitDataChunk
+        )
+    }
+
+    static func buildAudioPayload() -> AudioPayload {
+        let oddFllrHex = hexFromData(Data([0x7F, 0x7F, 0x7F]))
+        let oddInfoData = Data("artist data track 1!".utf8)
+        let oddInfoHex = hexFromData(oddInfoData)
+        let spoofListHex = hexFromData(Data(repeating: 0x7F, count: 64) + oddInfoData)
+
+        let rawPcmVoicedSamples = (0..<2400).map { i in
+            deterministicSineSample(index: i, amplitude: 6000.0, frequencyHz: 400.0, sampleRateHz: 16_000.0)
+        }
+        var rawPcmVoicedBytes = Data(capacity: rawPcmVoicedSamples.count * 2)
+        for s in rawPcmVoicedSamples {
+            var le = s.littleEndian
+            withUnsafeBytes(of: &le) { rawPcmVoicedBytes.append(contentsOf: $0) }
+        }
+
+        let specs: [(String, AudioPayload.WavGeneratorSpec)] = [
+            ("silence_1s", makeWavSpec(segments: [makeSegment(kind: "constant", count: 16_000, value: 0)])),
+            ("low_noise_2s", makeWavSpec(segments: [makeSegment(kind: "moduloNoise", count: 32_000, period: 300, offset: 150, step: 1)])),
+            ("sine_quiet_amp200_1s", makeWavSpec(segments: [makeSegment(kind: "sine", count: 16_000, amplitude: 200.0, frequencyHz: 400.0, sampleRateHz: 16_000.0)])),
+            ("sine_rms_pass_peak_fail_amp1000_1s", makeWavSpec(segments: [makeSegment(kind: "sine", count: 16_000, amplitude: 1000.0, frequencyHz: 400.0, sampleRateHz: 16_000.0)])),
+            ("sine_boundary_amp1201_1s", makeWavSpec(segments: [makeSegment(kind: "sine", count: 16_000, amplitude: 1201.0, frequencyHz: 400.0, sampleRateHz: 16_000.0)])),
+            ("sine_audible_amp8000_1s", makeWavSpec(segments: [makeSegment(kind: "sine", count: 16_000, amplitude: 8000.0, frequencyHz: 400.0, sampleRateHz: 16_000.0)])),
+            ("sine_loud_amp24000_1s", makeWavSpec(segments: [makeSegment(kind: "sine", count: 16_000, amplitude: 24000.0, frequencyHz: 440.0, sampleRateHz: 16_000.0)])),
+            ("impulse_peak_pass_rms_fail_1s", makeWavSpec(segments: [makeSegment(kind: "impulse", count: 16_000, value: 5000, period: 800)])),
+            ("speech_like_bursts", makeWavSpec(segments: [
+                makeSegment(kind: "constant", count: 4000, value: 0),
+                makeSegment(kind: "sine", count: 3200, amplitude: 6000.0, frequencyHz: 320.0, sampleRateHz: 16_000.0),
+                makeSegment(kind: "constant", count: 2400, value: 0),
+                makeSegment(kind: "sine", count: 3200, amplitude: 7000.0, frequencyHz: 440.0, sampleRateHz: 16_000.0),
+                makeSegment(kind: "constant", count: 3200, value: 0),
+            ])),
+            ("two_isolated_windows_under_three", makeWavSpec(segments: [
+                makeSegment(kind: "sine", count: 800, amplitude: 6000.0, frequencyHz: 400.0, sampleRateHz: 16_000.0),
+                makeSegment(kind: "constant", count: 3200, value: 0),
+                makeSegment(kind: "sine", count: 800, amplitude: 6000.0, frequencyHz: 400.0, sampleRateHz: 16_000.0),
+                makeSegment(kind: "constant", count: 3200, value: 0),
+            ])),
+            ("exactly_three_windows_2400", makeWavSpec(segments: [makeSegment(kind: "sine", count: 2400, amplitude: 5000.0, frequencyHz: 400.0, sampleRateHz: 16_000.0)])),
+            ("chime_length_burst_under_022s", makeWavSpec(segments: [
+                makeSegment(kind: "sine", count: 2800, amplitude: 9000.0, frequencyHz: 660.0, sampleRateHz: 16_000.0),
+                makeSegment(kind: "constant", count: 16_000, value: 0),
+            ])),
+            ("short_burst_400_samples", makeWavSpec(segments: [makeSegment(kind: "constant", count: 400, value: 15_000)])),
+            ("spoofed_data_in_list_chunk", makeWavSpec(
+                extraChunksBeforeData: [
+                    .init(fourCC: "FLLR", payloadHex: oddFllrHex),
+                    .init(fourCC: "LIST", payloadHex: spoofListHex),
+                ],
+                segments: [makeSegment(kind: "constant", count: 16_000, value: 0)]
+            )),
+            ("odd_chunks_before_voiced_data", makeWavSpec(
+                extraChunksBeforeData: [
+                    .init(fourCC: "FLLR", payloadHex: oddFllrHex),
+                    .init(fourCC: "INFO", payloadHex: oddInfoHex),
+                ],
+                segments: [makeSegment(kind: "sine", count: 16_000, amplitude: 8000.0, frequencyHz: 400.0, sampleRateHz: 16_000.0)]
+            )),
+            ("fmt_48khz_byte_rate", makeWavSpec(
+                sampleRateHz: 48_000,
+                channels: 1,
+                segments: [makeSegment(kind: "sine", count: 48_000, amplitude: 4000.0, frequencyHz: 440.0, sampleRateHz: 48_000.0)]
+            )),
+            ("fmt_zero_byte_rate_fallback", makeWavSpec(
+                byteRateOverride: 0,
+                segments: [makeSegment(kind: "constant", count: 16_000, value: 0)]
+            )),
+            ("trailing_junk_chunk_after_data", makeWavSpec(
+                segments: [makeSegment(kind: "sine", count: 2400, amplitude: 6000.0, frequencyHz: 400.0, sampleRateHz: 16_000.0)],
+                extraChunksAfterData: [.init(fourCC: "JUNK", payloadHex: hexFromData(Data(repeating: 0xAA, count: 100)))]
+            )),
+            ("empty_data_chunk_with_trailing_voiced_bytes", makeWavSpec(
+                segments: [],
+                trailingRawHex: hexFromData(rawPcmVoicedBytes)
+            )),
+            ("spoofed_data_fallback_without_real_data", makeWavSpec(
+                extraChunksBeforeData: [.init(fourCC: "LIST", payloadHex: spoofListHex)],
+                trailingRawHex: hexFromData(Data(repeating: 0x11, count: 100)),
+                omitDataChunk: true
+            )),
+            ("truncated_declared_data_size", makeWavSpec(
+                segments: [makeSegment(kind: "constant", count: 1600, value: 0)],
+                declaredDataSizeOverride: 999_999
+            )),
+            ("truncated_header_20_bytes", makeWavSpec(
+                segments: [makeSegment(kind: "constant", count: 100, value: 0)],
+                truncateToBytes: 20
+            )),
+            ("truncated_header_43_bytes", makeWavSpec(
+                segments: [makeSegment(kind: "constant", count: 100, value: 0)],
+                truncateToBytes: 43
+            )),
+            ("header_only_44_bytes", makeWavSpec(segments: [])),
+            ("empty_bytes", makeWavSpec(rawHex: "")),
+            ("not_a_wav_text", makeWavSpec(rawHex: hexFromData(Data("not_a_wav".utf8)))),
+        ]
+
+        let cases = specs.map { id, spec in
+            let wav = synthesizeAudioWav(spec)
+            let speech = AudioCodec.hasAudibleSpeech(in: wav)
+            let duration = AudioCodec.pcmDurationSeconds(in: wav)
+            let padded = AudioCodec.appendTrailingSilence(to: wav, seconds: 0.25)
+            let chunk = AudioCodec.findDataChunk(in: wav).map {
+                AudioPayload.ChunkOffsetEntry(sizeOffset: $0.sizeOffset, payloadOffset: $0.payloadOffset, payloadSize: $0.payloadSize)
+            }
+            return AudioPayload.Case(
+                id: id,
+                generator: spec,
+                expected: AudioPayload.ExpectedAudioMetrics(
+                    hasAudibleSpeech: speech,
+                    pcmDurationSeconds: duration,
+                    appendTrailingSilenceLength: padded.count,
+                    appendTrailingSilenceSha256: sha256Hex(padded),
+                    findDataChunk: chunk
+                )
+            )
+        }
+
+        return AudioPayload(cases: cases)
+    }
+
     static func makeEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
@@ -1787,6 +2213,13 @@ struct WindowsGoldenExportTests {
         #expect(mod1.sampleUsageEvent.timestamp == mod2.sampleUsageEvent.timestamp)
         #expect(mod1.sampleUsageEvent.estimatedCostUSD == mod2.sampleUsageEvent.estimatedCostUSD)
 
+        let aud1 = Self.buildAudioPayload()
+        let aud2 = Self.buildAudioPayload()
+        #expect(aud1.cases.count >= 20)
+        #expect(aud1.cases.contains { $0.expected.hasAudibleSpeech })
+        #expect(aud1.cases.contains { !$0.expected.hasAudibleSpeech })
+        #expect(aud1 == aud2)
+
         let encoder = Self.makeEncoder()
         let ppBytes1 = try encoder.encode(pp1)
         let ppBytes2 = try encoder.encode(pp2)
@@ -1796,13 +2229,16 @@ struct WindowsGoldenExportTests {
         let ctxBytes2 = try encoder.encode(ctx2)
         let modBytes1 = try encoder.encode(mod1)
         let modBytes2 = try encoder.encode(mod2)
+        let audBytes1 = try encoder.encode(aud1)
+        let audBytes2 = try encoder.encode(aud2)
 
         #expect(ppBytes1 == ppBytes2)
         #expect(mpBytes1 == mpBytes2)
         #expect(ctxBytes1 == ctxBytes2)
         #expect(modBytes1 == modBytes2)
+        #expect(audBytes1 == audBytes2)
 
-        for data in [ppBytes1, mpBytes1, ctxBytes1, modBytes1] {
+        for data in [ppBytes1, mpBytes1, ctxBytes1, modBytes1, audBytes1] {
             let text = try #require(String(data: data, encoding: .utf8))
             #expect(!text.contains("\r\n"))
         }
@@ -1815,11 +2251,13 @@ struct WindowsGoldenExportTests {
         let mp = Self.buildModesAndPresetsPayload()
         let ctx = Self.buildContextPayload()
         let mod = try await Self.buildModelsPayload()
+        let aud = Self.buildAudioPayload()
 
         #expect(pp.cases.count >= 600)
         #expect(!mp.modes.isEmpty)
         #expect(ctx.categorizeCases.count >= 120)
         #expect(mod.geminiPricingCases.count >= 30)
+        #expect(aud.cases.count >= 20)
 
         guard let outDir = ProcessInfo.processInfo.environment["SVARAM_WINDOWS_GOLDENS"],
               !outDir.isEmpty else {
@@ -1834,5 +2272,6 @@ struct WindowsGoldenExportTests {
         try encoder.encode(mp).write(to: dirURL.appendingPathComponent("modes-and-presets.json"))
         try encoder.encode(ctx).write(to: dirURL.appendingPathComponent("context.json"))
         try encoder.encode(mod).write(to: dirURL.appendingPathComponent("models.json"))
+        try encoder.encode(aud).write(to: dirURL.appendingPathComponent("audio.json"))
     }
 }

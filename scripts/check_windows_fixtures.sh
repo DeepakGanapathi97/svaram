@@ -43,6 +43,7 @@ FIXTURE_NAMES=(
     "modes-and-presets.json"
     "context.json"
     "models.json"
+    "audio.json"
 )
 
 for name in "${FIXTURE_NAMES[@]}"; do
