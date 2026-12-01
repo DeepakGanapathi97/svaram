@@ -165,16 +165,38 @@ internal sealed record RecordedComposeAudioCall(
     bool IncludeCursorContext,
     bool EnableDynamicPersona);
 
+internal sealed record RecordedSmartTransformCall(
+    string SourceText,
+    ActiveAppContext? AppContext,
+    IReadOnlyList<string>? DictionaryTerms,
+    bool IncludeCursorContext,
+    bool EnableDynamicPersona);
+
+internal sealed record RecordedTransformCall(
+    string SourceText,
+    OutputMode TargetMode,
+    string CustomSystemInstruction,
+    ActiveAppContext? AppContext,
+    IReadOnlyList<string>? DictionaryTerms,
+    bool IncludeCursorContext,
+    bool EnableDynamicPersona);
+
 internal sealed class FakeComposeClient : IComposeClient
 {
     private readonly Lock _sync = new();
     private int _callCounter;
+    private int _smartCallCounter;
+    private int _transformCallCounter;
     private int _prewarmCount;
 
     public int PrewarmCount => Volatile.Read(ref _prewarmCount);
     public List<RecordedComposeAudioCall> ProcessAudioCalls { get; } = [];
+    public List<RecordedSmartTransformCall> SmartTransformCalls { get; } = [];
+    public List<RecordedTransformCall> TransformCalls { get; } = [];
 
     public Func<int, RecordedComposeAudioCall, Action<string>?, CancellationToken, Task<ComposeDictationResult>>? ProcessAudioHandler { get; set; }
+    public Func<int, RecordedSmartTransformCall, CancellationToken, Task<ComposeSmartTransformResult>>? SmartTransformHandler { get; set; }
+    public Func<int, RecordedTransformCall, CancellationToken, Task<string>>? TransformHandler { get; set; }
 
     public Task PrewarmConnectionAsync(CancellationToken cancellationToken = default)
     {
@@ -240,8 +262,33 @@ internal sealed class FakeComposeClient : IComposeClient
         IReadOnlyList<string>? dictionaryTerms = null,
         bool includeCursorContext = true,
         bool enableDynamicPersona = true,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(new ComposeSmartTransformResult(sourceText, OutputMode.SmartContextual.GetTitle(), OutputMode.SmartContextual.GetCompletedStatusText(), null, null));
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        RecordedSmartTransformCall call = new(
+            sourceText,
+            appContext,
+            dictionaryTerms?.ToArray(),
+            includeCursorContext,
+            enableDynamicPersona);
+        lock (_sync)
+        {
+            SmartTransformCalls.Add(call);
+        }
+
+        int idx = Interlocked.Increment(ref _smartCallCounter);
+        if (SmartTransformHandler is not null)
+        {
+            return SmartTransformHandler(idx, call, cancellationToken);
+        }
+
+        return Task.FromResult(new ComposeSmartTransformResult(
+            sourceText,
+            OutputMode.SmartContextual.GetTitle(),
+            OutputMode.SmartContextual.GetCompletedStatusText(),
+            null,
+            null));
+    }
 
     public Task<string> TransformTextAsync(
         string sourceText,
@@ -251,8 +298,30 @@ internal sealed class FakeComposeClient : IComposeClient
         IReadOnlyList<string>? dictionaryTerms = null,
         bool includeCursorContext = true,
         bool enableDynamicPersona = true,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(sourceText);
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        RecordedTransformCall call = new(
+            sourceText,
+            targetMode,
+            customSystemInstruction,
+            appContext,
+            dictionaryTerms?.ToArray(),
+            includeCursorContext,
+            enableDynamicPersona);
+        lock (_sync)
+        {
+            TransformCalls.Add(call);
+        }
+
+        int idx = Interlocked.Increment(ref _transformCallCounter);
+        if (TransformHandler is not null)
+        {
+            return TransformHandler(idx, call, cancellationToken);
+        }
+
+        return Task.FromResult(sourceText);
+    }
 }
 
 internal sealed class FakeAudioCapture : IAudioCapture
@@ -564,6 +633,7 @@ internal sealed class FakeClipboard : IClipboard
     public ClipboardSnapshot? CurrentSnapshot { get; set; }
     public List<(string Text, bool ExcludeFromHistory)> WrittenTexts { get; } = [];
     public int RestoreCount { get; private set; }
+    public Func<string, bool, CancellationToken, Task<uint>>? SetTextHandler { get; set; }
 
     public uint GetSequenceNumber() => SequenceNumber;
 
@@ -572,6 +642,11 @@ internal sealed class FakeClipboard : IClipboard
 
     public Task<uint> SetTextAsync(string text, bool excludeFromHistory = true, CancellationToken cancellationToken = default)
     {
+        if (SetTextHandler is not null)
+        {
+            return SetTextHandler(text, excludeFromHistory, cancellationToken);
+        }
+
         uint next;
         lock (_sync)
         {

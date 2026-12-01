@@ -98,7 +98,8 @@ public sealed partial class AppState
         }
 
         ActiveContext = EmptyWindowsContext;
-        _enhancingRecordId = null;
+        ClearEnhanceTransformState(_activeEnhanceTargetId);
+        EnhancingRecordId = null;
         PillState = PillIndicatorState.Resting;
         EmitLog("voice_session_cancelled");
     }
@@ -129,7 +130,8 @@ public sealed partial class AppState
         _audioCapture.Cancel();
         _soundCues.Abort();
         ActiveContext = EmptyWindowsContext;
-        _enhancingRecordId = null;
+        ClearEnhanceTransformState(_activeEnhanceTargetId);
+        EnhancingRecordId = null;
         PillState = PillIndicatorState.Error("Didn't catch that");
         EmitLog("voice_session_no_speech");
         SchedulePillReset(TimeSpan.FromSeconds(NoSpeechPillResetSeconds));
@@ -225,6 +227,7 @@ public sealed partial class AppState
 
         cancellationToken.ThrowIfCancellationRequested();
         CancelAndDispose(ref _statusResetCts);
+        ClearEnhanceTransformState(_activeEnhanceTargetId);
 
         Guid sessionId = Guid.NewGuid();
         _currentVoiceSessionId = sessionId;
@@ -293,7 +296,7 @@ public sealed partial class AppState
                     CancelAndDispose(ref _contextCaptureCts);
                     _contextCaptureTask = null;
                     _currentVoiceSessionId = null;
-                    _enhancingRecordId = null;
+                    EnhancingRecordId = null;
                     PillState = PillIndicatorState.Error("Microphone permission required");
                     SchedulePillReset(TimeSpan.FromSeconds(MicErrorPillResetSeconds));
                 }, CancellationToken.None).ConfigureAwait(false);
@@ -351,7 +354,7 @@ public sealed partial class AppState
                 CancelAndDispose(ref _contextCaptureCts);
                 _contextCaptureTask = null;
                 _currentVoiceSessionId = null;
-                _enhancingRecordId = null;
+                EnhancingRecordId = null;
                 PillState = PillIndicatorState.Error(ex.Message);
                 SchedulePillReset(TimeSpan.FromSeconds(MicErrorPillResetSeconds));
             }, CancellationToken.None).ConfigureAwait(false);
@@ -460,6 +463,7 @@ public sealed partial class AppState
 
         cancellationToken.ThrowIfCancellationRequested();
         CancelAndDispose(ref _statusResetCts);
+        ClearEnhanceTransformState(_activeEnhanceTargetId);
         CancelAndDispose(ref _prewarmKeepaliveCts);
         CancelAndDispose(ref _micPermissionCts);
         CancelAndDispose(ref _startSessionCts);
@@ -521,8 +525,9 @@ public sealed partial class AppState
             {
                 CancelAndDispose(ref _contextCaptureCts);
                 _contextCaptureTask = null;
+                ClearEnhanceTransformState(_activeEnhanceTargetId);
                 ActiveContext = EmptyWindowsContext;
-                _enhancingRecordId = null;
+                EnhancingRecordId = null;
                 PillState = PillIndicatorState.Error(ex.Message);
                 SchedulePillReset(TimeSpan.FromSeconds(NonRetryableErrorPillResetSeconds));
             }, CancellationToken.None).ConfigureAwait(false);
@@ -535,8 +540,9 @@ public sealed partial class AppState
             {
                 CancelAndDispose(ref _contextCaptureCts);
                 _contextCaptureTask = null;
+                ClearEnhanceTransformState(_activeEnhanceTargetId);
                 ActiveContext = EmptyWindowsContext;
-                _enhancingRecordId = null;
+                EnhancingRecordId = null;
                 PillState = PillIndicatorState.Resting;
                 return;
             }
@@ -546,8 +552,9 @@ public sealed partial class AppState
                 _soundCues.Abort();
                 CancelAndDispose(ref _contextCaptureCts);
                 _contextCaptureTask = null;
+                ClearEnhanceTransformState(_activeEnhanceTargetId);
                 ActiveContext = EmptyWindowsContext;
-                _enhancingRecordId = null;
+                EnhancingRecordId = null;
                 PillState = PillIndicatorState.Resting;
                 EmitLog("voice_session_short_tap");
                 return;
@@ -560,8 +567,9 @@ public sealed partial class AppState
                 _soundCues.Abort();
                 CancelAndDispose(ref _contextCaptureCts);
                 _contextCaptureTask = null;
+                ClearEnhanceTransformState(_activeEnhanceTargetId);
                 ActiveContext = EmptyWindowsContext;
-                _enhancingRecordId = null;
+                EnhancingRecordId = null;
                 PillState = PillIndicatorState.Error("Didn't catch that");
                 EmitLog("voice_session_no_speech");
                 SchedulePillReset(TimeSpan.FromSeconds(NoSpeechPillResetSeconds));
@@ -570,8 +578,9 @@ public sealed partial class AppState
 
             _soundCues.Completion();
 
-            Guid? targetEnhanceId = _enhancingRecordId;
-            _enhancingRecordId = null;
+            Guid? targetEnhanceId = EnhancingRecordId;
+            EnhancingRecordId = null;
+            BeginEnhanceTransformState(targetEnhanceId);
 
             Task<ActiveAppContext?>? pendingContextTask = _contextCaptureTask;
             _contextCaptureTask = null;

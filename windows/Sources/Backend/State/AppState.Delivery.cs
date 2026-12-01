@@ -6,12 +6,8 @@ namespace Svaram.State;
 public sealed partial class AppState
 {
     /// <summary>Inserts text into Studio's draft at the current selection or appends a new paragraph.</summary>
-    public void InsertIntoStudioDraft(string text)
-    {
-        (string draft, int cursor) = StudioDraftEditor.Insert(text, StudioDraft, StudioSelection);
-        StudioDraft = draft;
-        StudioSelection = (cursor, 0);
-    }
+    public void InsertIntoStudioDraft(string text) =>
+        InsertIntoStudioDraftCore(text);
 
     private async Task DeliverOutputAsync(
         string output,
