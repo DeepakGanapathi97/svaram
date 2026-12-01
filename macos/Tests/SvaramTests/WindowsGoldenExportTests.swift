@@ -4,10 +4,18 @@ import Testing
 import SvaramCore
 @testable import SvaramState
 
-/// Exports macOS post-processing, mode/preset, context, and model goldens for the Windows port.
-/// Writes only when `SVARAM_WINDOWS_GOLDENS` names an output directory:
+/// Exports macOS post-processing, mode/preset, context, model, and audio goldens for the Windows port.
+/// Skipped during standard `swift test` runs so building 3,000+ cases on `@MainActor` does not starve
+/// parallel UI/state tests. Runs only when `SVARAM_WINDOWS_GOLDENS` is set, verifying determinism
+/// across two exports to temporary directories before writing files to `SVARAM_WINDOWS_GOLDENS`:
 ///   cd macos && SVARAM_WINDOWS_GOLDENS=/abs/path/dir swift test --filter WindowsGoldenExport
-@Suite("Windows golden export", .serialized)
+/// Or verify/regenerate the committed fixtures via:
+///   ./scripts/check_windows_fixtures.sh [--write]
+@Suite(
+    "Windows golden export",
+    .serialized,
+    .enabled(if: ProcessInfo.processInfo.environment["SVARAM_WINDOWS_GOLDENS"] != nil)
+)
 struct WindowsGoldenExportTests {
     // MARK: - Payloads
 
@@ -2244,14 +2252,13 @@ struct WindowsGoldenExportTests {
         }
     }
 
-    @Test("Export Windows goldens when SVARAM_WINDOWS_GOLDENS is set")
     @MainActor
-    func exportGoldens() async throws {
-        let pp = try await Self.buildPostProcessingPayload()
-        let mp = Self.buildModesAndPresetsPayload()
-        let ctx = Self.buildContextPayload()
-        let mod = try await Self.buildModelsPayload()
-        let aud = Self.buildAudioPayload()
+    static func writeAllGoldens(to directory: URL) async throws -> [String] {
+        let pp = try await buildPostProcessingPayload()
+        let mp = buildModesAndPresetsPayload()
+        let ctx = buildContextPayload()
+        let mod = try await buildModelsPayload()
+        let aud = buildAudioPayload()
 
         #expect(pp.cases.count >= 600)
         #expect(!mp.modes.isEmpty)
@@ -2259,19 +2266,55 @@ struct WindowsGoldenExportTests {
         #expect(mod.geminiPricingCases.count >= 30)
         #expect(aud.cases.count >= 20)
 
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let encoder = makeEncoder()
+        let files: [(String, Data)] = try [
+            ("post-processing.json", encoder.encode(pp)),
+            ("modes-and-presets.json", encoder.encode(mp)),
+            ("context.json", encoder.encode(ctx)),
+            ("models.json", encoder.encode(mod)),
+            ("audio.json", encoder.encode(aud)),
+        ]
+        for (filename, data) in files {
+            let text = try #require(String(data: data, encoding: .utf8))
+            #expect(!text.contains("\r\n"))
+            try data.write(to: directory.appendingPathComponent(filename), options: .atomic)
+        }
+        return files.map(\.0)
+    }
+
+    @Test("Export Windows goldens when SVARAM_WINDOWS_GOLDENS is set")
+    @MainActor
+    func exportGoldens() async throws {
+        let fm = FileManager.default
+        let scratchRoot = fm.temporaryDirectory.appendingPathComponent(
+            "svaram_windows_goldens_verify_\(UUID().uuidString)",
+            isDirectory: true
+        )
+        defer { try? fm.removeItem(at: scratchRoot) }
+
+        let firstDir = scratchRoot.appendingPathComponent("pass1", isDirectory: true)
+        let secondDir = scratchRoot.appendingPathComponent("pass2", isDirectory: true)
+        let firstFiles = try await Self.writeAllGoldens(to: firstDir)
+        let secondFiles = try await Self.writeAllGoldens(to: secondDir)
+        #expect(firstFiles == secondFiles)
+
+        for filename in firstFiles {
+            let firstData = try Data(contentsOf: firstDir.appendingPathComponent(filename))
+            let secondData = try Data(contentsOf: secondDir.appendingPathComponent(filename))
+            #expect(firstData == secondData, "Exported fixture \(filename) was not deterministic across two passes")
+        }
+
         guard let outDir = ProcessInfo.processInfo.environment["SVARAM_WINDOWS_GOLDENS"],
               !outDir.isEmpty else {
             return
         }
 
         let dirURL = URL(fileURLWithPath: outDir, isDirectory: true)
-        try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
-
-        let encoder = Self.makeEncoder()
-        try encoder.encode(pp).write(to: dirURL.appendingPathComponent("post-processing.json"))
-        try encoder.encode(mp).write(to: dirURL.appendingPathComponent("modes-and-presets.json"))
-        try encoder.encode(ctx).write(to: dirURL.appendingPathComponent("context.json"))
-        try encoder.encode(mod).write(to: dirURL.appendingPathComponent("models.json"))
-        try encoder.encode(aud).write(to: dirURL.appendingPathComponent("audio.json"))
+        try fm.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        for filename in firstFiles {
+            let verifiedData = try Data(contentsOf: firstDir.appendingPathComponent(filename))
+            try verifiedData.write(to: dirURL.appendingPathComponent(filename), options: .atomic)
+        }
     }
 }

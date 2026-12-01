@@ -4,6 +4,8 @@
 
 ## Regenerate and Verify
 
+`WindowsGoldenExportTests` is skipped during normal `cd macos && swift test` runs and executes only when `SVARAM_WINDOWS_GOLDENS` is set. Every export run verifies determinism across two exports into temporary directories and compares every generated JSON file byte-for-byte before writing the output.
+
 Regenerate all five fixtures on macOS:
 
 ```bash
