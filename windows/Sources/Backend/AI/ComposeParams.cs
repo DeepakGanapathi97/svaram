@@ -38,7 +38,8 @@ public sealed record ComposeParams
         SkipPolishing = skipPolishing;
         AppContext = appContext ?? ComposeAppContext.From(null, includeCursorContext);
         DictionaryTerms = ClipDictionaryTerms(dictionaryTerms);
-        CustomInstruction = ComposeRequest.Clip(customInstruction, MaxCustomInstructionLength);
+        string normalizedCustom = customInstruction is null ? string.Empty : LineEndings.NormalizeToLf(customInstruction);
+        CustomInstruction = ComposeRequest.Clip(normalizedCustom, MaxCustomInstructionLength);
         IncludeCursorContext = includeCursorContext;
         EnableDynamicPersona = enableDynamicPersona;
         AudioDurationSeconds = audioDurationSeconds is double duration && double.IsFinite(duration) && duration >= 0.0

@@ -21,7 +21,7 @@ public static class StarterSeedData
             targetBundleId: "com.google.antigravity",
             targetAppCategory: "AI Assistant",
             originalTranscript: "in svaram ensure that the hands free shortcut quick dictation feature works seamlessly across macos and uses the single model gemini 3.5 flash lite pipeline",
-            structuredOutput: NormalizeLf("""
+            structuredOutput: LineEndings.NormalizeToLf("""
                 Role: Work as a Senior macOS Swift Engineer specializing in Accessibility and low-latency audio pipelines.
 
                 Objective: Ensure Svaram's hands-free shortcut and Quick Dictation pipeline operate reliably across macOS on the single-model Gemini 3.5 Flash-Lite architecture.
@@ -39,7 +39,7 @@ public static class StarterSeedData
                 "In Svaram, ensure that the hands-free shortcut Quick Dictation feature works seamlessly across macOS and uses the single-model Gemini 3.5 Flash-Lite pipeline.")
             .WithVariant(
                 OutputMode.KeyPoints,
-                NormalizeLf("""
+                LineEndings.NormalizeToLf("""
                     • Verify Svaram hands-free Quick Dictation shortcut on macOS.
                     • Enforce single-model Gemini 3.5 Flash-Lite processing pipeline.
                     • Guarantee low-latency direct auto-paste at the cursor.
@@ -70,7 +70,7 @@ public static class StarterSeedData
             targetBundleId: "com.apple.mail",
             targetAppCategory: "Email",
             originalTranscript: "hi team please find the update on svaram we have enabled smart contextual dictation on macos using gemini 3.5 flash lite everything is running smoothly and ready for deployment best regards",
-            structuredOutput: NormalizeLf("""
+            structuredOutput: LineEndings.NormalizeToLf("""
                 Hi Team,
 
                 Please find below the latest update regarding Svaram. We have successfully enabled Smart Contextual dictation across macOS using the Gemini 3.5 Flash-Lite pipeline.
@@ -83,7 +83,7 @@ public static class StarterSeedData
             timestamp: now.AddSeconds(-3600))
             .WithVariant(
                 OutputMode.KeyPoints,
-                NormalizeLf("""
+                LineEndings.NormalizeToLf("""
                     • Svaram update: Smart Contextual dictation successfully enabled on macOS.
                     • Powered by the Gemini 3.5 Flash-Lite pipeline with high accuracy.
                     • System is validated and ready for production deployment.
@@ -116,7 +116,7 @@ public static class StarterSeedData
             timestamp: now.AddSeconds(-14400))
             .WithVariant(
                 OutputMode.StructuredPrompt,
-                NormalizeLf("""
+                LineEndings.NormalizeToLf("""
                     Objective: Explain how Svaram converts everyday speech into intent-adapted prompts on Gemini 3.5 Flash-Lite with zero local battery drain.
 
                     Requirements & Constraints:
@@ -164,7 +164,4 @@ public static class StarterSeedData
 
         return [sampleEvent1, sampleEvent2];
     }
-
-    private static string NormalizeLf(string text) =>
-        text.Replace("\r\n", "\n", StringComparison.Ordinal);
 }

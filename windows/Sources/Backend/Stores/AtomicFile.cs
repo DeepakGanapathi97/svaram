@@ -19,10 +19,18 @@ public static class AtomicFile
         CancellationToken cancellationToken = default) =>
         WriteBytesAsync(filePath, bytes, beforeMove: null, cancellationToken);
 
+    internal static Task WriteBytesAsync(
+        string filePath,
+        ReadOnlyMemory<byte> bytes,
+        Action? beforeMove,
+        CancellationToken cancellationToken) =>
+        WriteBytesAsync(filePath, bytes, beforeMove, deleteTempFile: null, cancellationToken);
+
     internal static async Task WriteBytesAsync(
         string filePath,
         ReadOnlyMemory<byte> bytes,
         Action? beforeMove,
+        Action<string>? deleteTempFile,
         CancellationToken cancellationToken)
     {
         string tempPath = PrepareTempPath(filePath);
@@ -44,7 +52,7 @@ public static class AtomicFile
         }
         catch
         {
-            TryDeleteFile(tempPath);
+            TryDeleteFile(tempPath, deleteTempFile);
             throw;
         }
     }
@@ -139,14 +147,23 @@ public static class AtomicFile
     }
 
     /// <summary>Deletes the target file and any leftover ".tmp" file if present.</summary>
-    public static void DeleteIfExists(string filePath)
+    public static void DeleteIfExists(string filePath) =>
+        DeleteIfExists(filePath, deleteFile: null);
+
+    internal static void DeleteIfExists(string filePath, Action<string>? deleteFile)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        TryDeleteFile(filePath);
-        TryDeleteFile(filePath + ".tmp");
+        TryDeleteFile(filePath, deleteFile);
+        TryDeleteFile(filePath + ".tmp", deleteFile);
     }
 
-    internal static void PreserveCorruptFile(string filePath, TimeProvider timeProvider)
+    internal static void PreserveCorruptFile(string filePath, TimeProvider timeProvider) =>
+        PreserveCorruptFile(filePath, timeProvider, moveFile: null);
+
+    internal static void PreserveCorruptFile(
+        string filePath,
+        TimeProvider timeProvider,
+        Action<string, string>? moveFile)
     {
         if (!File.Exists(filePath))
         {
@@ -157,13 +174,27 @@ public static class AtomicFile
         string baseBackupPath = $"{filePath}.corrupt-{stamp}";
         string backupPath = baseBackupPath;
         int suffix = 1;
-        while (File.Exists(backupPath))
+        while (File.Exists(backupPath) || Directory.Exists(backupPath))
         {
             backupPath = $"{baseBackupPath}-{suffix}";
             suffix++;
         }
 
-        File.Move(filePath, backupPath);
+        try
+        {
+            if (moveFile is not null)
+            {
+                moveFile(filePath, backupPath);
+            }
+            else
+            {
+                File.Move(filePath, backupPath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Windows: Treat locked or access-denied backup moves like IOException and leave the corrupt file intact so data is never lost.
+        }
     }
 
     private static async Task<byte[]?> ReadBytesIfExistsAsync(
@@ -201,11 +232,26 @@ public static class AtomicFile
         return filePath + ".tmp";
     }
 
-    private static void TryDeleteFile(string path)
+    private static void TryDeleteFile(string path, Action<string>? deleteFile = null)
     {
-        if (File.Exists(path))
+        try
         {
-            File.Delete(path);
+            if (File.Exists(path))
+            {
+                if (deleteFile is not null)
+                {
+                    deleteFile(path);
+                }
+                else
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Windows: Cleanup of locked or read-only temp/target files can throw UnauthorizedAccessException or IOException;
+            // swallow both so primary failures propagate cleanly without masking.
         }
     }
 }

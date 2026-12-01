@@ -68,7 +68,7 @@ public static class SettingsResolver
             && customPrompts.TryGetValue(modeKey, out string? custom)
             && !string.IsNullOrWhiteSpace(custom))
         {
-            return custom.Trim();
+            return LineEndings.NormalizeToLf(custom).Trim();
         }
 
         IReadOnlyList<ModeStylePreset> presets = ModeStylePreset.PresetsFor(mode);
@@ -83,7 +83,7 @@ public static class SettingsResolver
         if (customPrompts.TryGetValue(modeKey, out string? fallbackCustom)
             && !string.IsNullOrWhiteSpace(fallbackCustom))
         {
-            return fallbackCustom.Trim();
+            return LineEndings.NormalizeToLf(fallbackCustom).Trim();
         }
 
         return mode.GetDefaultSystemInstruction();

@@ -222,7 +222,7 @@ public static class OutputModeExtensions
     };
 
     /// <summary>Returns the built-in default system instruction for the mode.</summary>
-    public static string GetDefaultSystemInstruction(this OutputMode mode) => mode switch
+    public static string GetDefaultSystemInstruction(this OutputMode mode) => LineEndings.NormalizeToLf(mode switch
     {
         OutputMode.SmartContextual => """
             Choose the leanest effective conversion technique (Clean Question, Agent Directive, Debug Brief, Code Review, Agent Spec, Chat Message, Executive Email, Structured Notes, or Polished Speech), resolve self-corrections, keep <target_context> symbols exact, omit Role: boilerplate unless warranted, emit zero markdown stars (`*`/`**`), and return ONLY JSON with keys "decision", "original_transcript", and "formatted_text".
@@ -265,5 +265,5 @@ public static class OutputModeExtensions
             3. Every sentence must trace back to a spoken point: restate and clarify, never interpret or sell, and never describe effects or feelings (fatigue, progress, consistency, convenience) the speaker did not mention. Output ONLY the expanded text.
             """,
         _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
-    };
+    });
 }

@@ -1,0 +1,63 @@
+# Enforce LF line endings for source, configuration, and runtime/test text assets
+# without renormalizing unrelated binary files.
+
+# .NET / Windows sources, projects, and XAML
+windows/**/*.cs text eol=lf
+*.cs text eol=lf
+*.xaml text eol=lf
+*.csproj text eol=lf
+*.slnx text eol=lf
+*.props text eol=lf
+*.targets text eol=lf
+*.manifest text eol=lf
+*.runsettings text eol=lf
+.editorconfig text eol=lf
+
+# PowerShell scripts remain CRLF-agnostic (native EOL handling)
+*.ps1 text
+
+# macOS and design-system sources
+macos/**/*.swift text eol=lf
+*.swift text eol=lf
+*.plist text eol=lf
+*.entitlements text eol=lf
+design-system/** text eol=lf
+
+# Scripts, JSON fixtures/configs, documentation, and backend web sources
+*.json text eol=lf
+*.md text eol=lf
+*.sh text eol=lf
+scripts/*.sh text eol=lf
+*.txt text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf
+*.svg text eol=lf
+*.sql text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+.env.local.example text eol=lf
+.vercelignore text eol=lf
+
+# Binary assets stay untouched (placed last so directory globs never renormalize them)
+*.gz binary !eol
+*.png binary !eol
+*.ico binary !eol
+*.icns binary !eol
+*.ttf binary !eol
+*.otf binary !eol
+*.wav binary !eol
+*.mp3 binary !eol
+*.m4a binary !eol
+*.aac binary !eol
+*.zip binary !eol
+*.dll binary !eol
+*.exe binary !eol
+*.pdb binary !eol
+*.winmd binary !eol
+*.pri binary !eol
+*.xbf binary !eol

@@ -1,6 +1,10 @@
 using System.Text.Json;
 using FsCheck.Xunit;
+using Microsoft.Extensions.Time.Testing;
+using Svaram.AI;
 using Svaram.Models;
+using Svaram.Stores;
+using Svaram.SystemServices;
 using Svaram.Tests.Fixtures;
 using Xunit;
 
@@ -254,5 +258,270 @@ public sealed class ModesAndPresetsGoldenTests
         {
             Assert.True(first);
         }
+    }
+
+    /// <summary>Scans every user-visible and server-bound string table and starter seed for stray carriage returns.</summary>
+    [Fact]
+    public void AllUserVisibleAndServerBoundStringsContainNoCarriageReturn()
+    {
+        foreach (OutputMode mode in OutputModeExtensions.AllCases)
+        {
+            AssertNoCarriageReturn($"{mode}.ToRawValue", mode.ToRawValue());
+            AssertNoCarriageReturn($"{mode}.GetId", mode.GetId());
+            AssertNoCarriageReturn($"{mode}.GetTitle", mode.GetTitle());
+            AssertNoCarriageReturn($"{mode}.GetShortLabel", mode.GetShortLabel());
+            AssertNoCarriageReturn($"{mode}.GetIconName", mode.GetIconName());
+            AssertNoCarriageReturn($"{mode}.GetSvaramIconName", mode.GetSvaramIconName());
+            AssertNoCarriageReturn($"{mode}.GetPickerDescription", mode.GetPickerDescription());
+            AssertNoCarriageReturn($"{mode}.GetStudioPickerDescription", mode.GetStudioPickerDescription());
+            AssertNoCarriageReturn($"{mode}.GetSummary", mode.GetSummary());
+            AssertNoCarriageReturn($"{mode}.GetProcessingStatusText", mode.GetProcessingStatusText());
+            AssertNoCarriageReturn($"{mode}.GetCompletedStatusText", mode.GetCompletedStatusText());
+            AssertNoCarriageReturn($"{mode}.GetCopiedStatusText", mode.GetCopiedStatusText());
+            AssertNoCarriageReturn($"{mode}.GetDefaultSystemInstruction", mode.GetDefaultSystemInstruction());
+
+            foreach (ModeStylePreset preset in ModeStylePreset.PresetsFor(mode))
+            {
+                string prefix = $"{mode}.Preset[{preset.Id}]";
+                AssertNoCarriageReturn($"{prefix}.Id", preset.Id);
+                AssertNoCarriageReturn($"{prefix}.Title", preset.Title);
+                AssertNoCarriageReturn($"{prefix}.Badge", preset.Badge);
+                AssertNoCarriageReturn($"{prefix}.Subtitle", preset.Subtitle);
+                AssertNoCarriageReturn($"{prefix}.PreviewExample", preset.PreviewExample);
+                AssertNoCarriageReturn($"{prefix}.SystemInstruction", preset.SystemInstruction);
+            }
+        }
+
+        foreach (PromptStructurePreset preset in PromptStructurePresetExtensions.AllCases)
+        {
+            AssertNoCarriageReturn($"{preset}.ToRawValue", preset.ToRawValue());
+            AssertNoCarriageReturn($"{preset}.GetId", preset.GetId());
+            AssertNoCarriageReturn($"{preset}.GetTitle", preset.GetTitle());
+            AssertNoCarriageReturn($"{preset}.GetBadge", preset.GetBadge());
+            AssertNoCarriageReturn($"{preset}.GetSubtitle", preset.GetSubtitle());
+            AssertNoCarriageReturn($"{preset}.GetPreviewExample", preset.GetPreviewExample());
+            AssertNoCarriageReturn($"{preset}.GetSystemInstruction", preset.GetSystemInstruction());
+        }
+
+        foreach (HotkeyOption option in HotkeyOptionExtensions.AllCases)
+        {
+            AssertNoCarriageReturn($"{option}.ToRawValue", option.ToRawValue());
+            AssertNoCarriageReturn($"{option}.GetId", option.GetId());
+            AssertNoCarriageReturn($"{option}.GetDisplayName", option.GetDisplayName());
+            AssertNoCarriageReturn($"{option}.GetPillBadge", option.GetPillBadge());
+            AssertNoCarriageReturn($"{option}.GetUsageHint", option.GetUsageHint());
+        }
+
+        foreach (AppearancePreference appearance in AppearancePreferenceExtensions.AllCases)
+        {
+            AssertNoCarriageReturn($"{appearance}.ToRawValue", appearance.ToRawValue());
+            AssertNoCarriageReturn($"{appearance}.GetId", appearance.GetId());
+            AssertNoCarriageReturn($"{appearance}.GetTitle", appearance.GetTitle());
+            AssertNoCarriageReturn($"{appearance}.GetSvaramIconName", appearance.GetSvaramIconName());
+        }
+
+        foreach (HistoryRetentionOption retention in HistoryRetentionOptionExtensions.AllCases)
+        {
+            AssertNoCarriageReturn($"{retention}.ToRawValue", retention.ToRawValue());
+            AssertNoCarriageReturn($"{retention}.GetId", retention.GetId());
+            AssertNoCarriageReturn($"{retention}.GetDisplayName", retention.GetDisplayName());
+            AssertNoCarriageReturn($"{retention}.GetSummaryDescription", retention.GetSummaryDescription());
+        }
+
+        foreach (HubTab tab in HubTabExtensions.AllCases)
+        {
+            AssertNoCarriageReturn($"{tab}.ToRawValue", tab.ToRawValue());
+            AssertNoCarriageReturn($"{tab}.GetId", tab.GetId());
+            AssertNoCarriageReturn($"{tab}.GetTopBarTitle", tab.GetTopBarTitle());
+            AssertNoCarriageReturn($"{tab}.GetSvaramIconName", tab.GetSvaramIconName());
+        }
+
+        foreach (SetupStepID stepId in SetupStepIDExtensions.AllCases)
+        {
+            AssertNoCarriageReturn($"{stepId}.ToRawValue", stepId.ToRawValue());
+            AssertNoCarriageReturn($"{stepId}.GetId", stepId.GetId());
+            AssertNoCarriageReturn($"{stepId}.GetTitle", stepId.GetTitle());
+            AssertNoCarriageReturn($"{stepId}.GetDetail", stepId.GetDetail());
+        }
+
+        foreach (SetupStep step in SetupStep.CreateDefaultSteps())
+        {
+            AssertNoCarriageReturn($"SetupStep[{step.Id}].Title", step.Title);
+            AssertNoCarriageReturn($"SetupStep[{step.Id}].Detail", step.Detail);
+        }
+
+        foreach (UsageCurrency currency in UsageCurrencyExtensions.AllCases)
+        {
+            AssertNoCarriageReturn($"{currency}.ToRawValue", currency.ToRawValue());
+            AssertNoCarriageReturn($"{currency}.GetId", currency.GetId());
+            AssertNoCarriageReturn($"{currency}.GetCode", currency.GetCode());
+            AssertNoCarriageReturn($"{currency}.GetSymbol", currency.GetSymbol());
+            AssertNoCarriageReturn($"{currency}.GetDisplayName", currency.GetDisplayName());
+        }
+
+        foreach (DictationTarget target in DictationTargetExtensions.AllCases)
+        {
+            AssertNoCarriageReturn($"{target}.ToRawValue", target.ToRawValue());
+        }
+
+        AssertNoCarriageReturn("GeminiModelInfo.DefaultModelId", GeminiModelInfo.DefaultModelId);
+        AssertNoCarriageReturn("GeminiModelInfo.TranscriptionModelId", GeminiModelInfo.TranscriptionModelId);
+        AssertNoCarriageReturn("GeminiModelInfo.RewritingModelId", GeminiModelInfo.RewritingModelId);
+        foreach (GeminiModelInfo model in GeminiModelInfo.SortedModels)
+        {
+            AssertNoCarriageReturn($"Model[{model.ModelId}].ModelId", model.ModelId);
+            AssertNoCarriageReturn($"Model[{model.ModelId}].DisplayName", model.DisplayName);
+            AssertNoCarriageReturn($"Model[{model.ModelId}].Badge", model.Badge);
+            AssertNoCarriageReturn($"Model[{model.ModelId}].Subtitle", model.Subtitle);
+        }
+
+        foreach ((string exe, string category) in WindowsAppCatalog.ExecutableCategories)
+        {
+            AssertNoCarriageReturn($"WindowsAppCatalog.Key[{exe}]", exe);
+            AssertNoCarriageReturn($"WindowsAppCatalog.Category[{exe}]", category);
+        }
+
+        foreach (string browser in WindowsAppCatalog.BrowserExecutables)
+        {
+            AssertNoCarriageReturn($"WindowsAppCatalog.Browser[{browser}]", browser);
+        }
+
+        AssertNoCarriageReturn("PipelineDefaults.DefaultBackendBaseUrl", PipelineDefaults.DefaultBackendBaseUrl.ToString());
+        foreach (Uri rateUrl in PipelineDefaults.ExchangeRateUrls)
+        {
+            AssertNoCarriageReturn("PipelineDefaults.ExchangeRateUrl", rateUrl.ToString());
+        }
+
+        AssertNoCarriageReturn("SystemStrings.AddedToStudio", SystemStrings.AddedToStudio);
+        AssertNoCarriageReturn("SystemStrings.CopiedElevatedTarget", SystemStrings.CopiedElevatedTarget);
+        AssertNoCarriageReturn("SystemStrings.CopiedFocusLost", SystemStrings.CopiedFocusLost);
+        AssertNoCarriageReturn("SystemStrings.FormatAddedAsTag", SystemStrings.FormatAddedAsTag("Prompt"));
+        AssertNoCarriageReturn("SystemStrings.FormatPastingIntoApp", SystemStrings.FormatPastingIntoApp("Notepad"));
+        AssertNoCarriageReturn("SystemStrings.FormatPastingIntoApp(null)", SystemStrings.FormatPastingIntoApp(null));
+
+        AssertNoCarriageReturn("ComposeServiceException.MissingClientKey", ComposeServiceException.MissingClientKey().ConsumerMessage);
+        AssertNoCarriageReturn("ComposeServiceException.EmptyAudio", ComposeServiceException.EmptyAudio().ConsumerMessage);
+        AssertNoCarriageReturn("ComposeServiceException.EmptyModelOutput", ComposeServiceException.EmptyModelOutput().ConsumerMessage);
+        AssertNoCarriageReturn("ComposeServiceException.ApiError", ComposeServiceException.ApiError(500, "Backend failure").ConsumerMessage);
+        AssertNoCarriageReturn("ComposeServiceException.Timeout", ComposeServiceException.Timeout("Stalled").ConsumerMessage);
+        AssertNoCarriageReturn("ComposeServiceException.NetworkError", ComposeServiceException.NetworkError("Offline").ConsumerMessage);
+
+        foreach (string term in DictionaryStore.DefaultTerms)
+        {
+            AssertNoCarriageReturn("DictionaryStore.DefaultTerm", term);
+        }
+
+        FakeTimeProvider fakeTime = new(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
+        foreach (DictationRecord seed in StarterSeedData.CreateDefaultStarterHistory(fakeTime))
+        {
+            AssertNoCarriageReturn($"StarterHistory[{seed.Id}].TargetAppName", seed.TargetAppName);
+            AssertNoCarriageReturn($"StarterHistory[{seed.Id}].TargetBundleId", seed.TargetBundleId);
+            AssertNoCarriageReturn($"StarterHistory[{seed.Id}].TargetAppCategory", seed.TargetAppCategory);
+            AssertNoCarriageReturn($"StarterHistory[{seed.Id}].WindowTitle", seed.WindowTitle);
+            AssertNoCarriageReturn($"StarterHistory[{seed.Id}].DocumentName", seed.DocumentName);
+            AssertNoCarriageReturn($"StarterHistory[{seed.Id}].OriginalTranscript", seed.OriginalTranscript);
+            AssertNoCarriageReturn($"StarterHistory[{seed.Id}].DisplayedText", seed.DisplayedText);
+            AssertNoCarriageReturn($"StarterHistory[{seed.Id}].ActionTag", seed.ActionTag);
+            foreach ((string variantKey, string variantValue) in seed.Variants)
+            {
+                AssertNoCarriageReturn($"StarterHistory[{seed.Id}].VariantKey[{variantKey}]", variantKey);
+                AssertNoCarriageReturn($"StarterHistory[{seed.Id}].Variant[{variantKey}]", variantValue);
+            }
+        }
+
+        foreach (UsageEvent usage in StarterSeedData.CreateDefaultStarterUsageEvents(fakeTime))
+        {
+            AssertNoCarriageReturn($"StarterUsage[{usage.Id}].ModelStt", usage.ModelStt);
+            AssertNoCarriageReturn($"StarterUsage[{usage.Id}].ModelRewriter", usage.ModelRewriter);
+        }
+    }
+
+    /// <summary>Verifies ModeStylePreset, SettingsResolver, and server-bound ComposeRequest instructions normalize CRLF and CR to LF.</summary>
+    [Fact]
+    public void ModeStylePresetAndResolvedInstructionsNormalizeCarriageReturns()
+    {
+        ModeStylePreset preset = new(
+            Id: "custom_lf_check",
+            Title: "Title\r\nLine",
+            Badge: "Badge\rTag",
+            Subtitle: "Sub\r\ntitle",
+            PreviewExample: "Preview\r\n1\r2",
+            SystemInstruction: "Line 1\r\nLine 2\rLine 3");
+
+        Assert.Equal("Title\nLine", preset.Title);
+        Assert.Equal("Badge\nTag", preset.Badge);
+        Assert.Equal("Sub\ntitle", preset.Subtitle);
+        Assert.Equal("Preview\n1\n2", preset.PreviewExample);
+        Assert.Equal("Line 1\nLine 2\nLine 3", preset.SystemInstruction);
+
+        ModeStylePreset updated = preset with { SystemInstruction = "Updated\r\nPrompt\rBody" };
+        Assert.Equal("Updated\nPrompt\nBody", updated.SystemInstruction);
+        Assert.Equal(preset with { SystemInstruction = "Updated\nPrompt\nBody" }, updated);
+
+        Dictionary<string, string> presetsMap = new(StringComparer.Ordinal) { ["formal"] = "custom_template" };
+        Dictionary<string, string> customMap = new(StringComparer.Ordinal) { ["formal"] = "  Keep short.\r\nUse numbers.\rEnd.  " };
+        string resolved = SettingsResolver.ResolvedInstruction(
+            OutputMode.Formal,
+            presetsMap,
+            PromptStructurePreset.StandardSpec,
+            customMap);
+        Assert.Equal("Keep short.\nUse numbers.\nEnd.", resolved);
+
+        ComposeRequest dictate = ComposeRequest.Dictate(
+            audioData: new byte[64],
+            mimeType: "audio/aac",
+            mode: OutputMode.Formal,
+            customInstruction: "First line\r\nSecond line\rThird line");
+        Assert.Equal("First line\nSecond line\nThird line", dictate.Params.CustomInstruction);
+        Assert.DoesNotContain("\r", dictate.ToJsonString(), StringComparison.Ordinal);
+
+        ComposeRequest transform = ComposeRequest.Transform(
+            sourceText: "spoken text",
+            targetMode: OutputMode.Polish,
+            customInstruction: "Rule A\r\nRule B");
+        Assert.Equal("Rule A\nRule B", transform.Params.CustomInstruction);
+        Assert.DoesNotContain("\r", transform.Params.CustomInstruction, StringComparison.Ordinal);
+    }
+
+    /// <summary>Verifies LineEndings.NormalizeToLf handles empty input, mixed line breaks, zero-allocation LF passthrough, and Unicode.</summary>
+    [Fact]
+    public void LineEndingsNormalizeToLfHandlesEdgeCasesAndUnicode()
+    {
+        Assert.Throws<ArgumentNullException>(() => LineEndings.NormalizeToLf(null!));
+        Assert.Equal(string.Empty, LineEndings.NormalizeToLf(string.Empty));
+
+        string alreadyLf = "line1\nline2\nनमस्ते తెలుగు 🚀 e\u0301";
+        Assert.Same(alreadyLf, LineEndings.NormalizeToLf(alreadyLf));
+
+        Assert.Equal("a\nb\nc\nd\n\ne", LineEndings.NormalizeToLf("a\r\nb\rc\nd\r\n\re"));
+        Assert.Equal("नमस्ते\nతెలుగు\n🚀 e\u0301", LineEndings.NormalizeToLf("नमस्ते\r\nతెలుగు\r🚀 e\u0301"));
+    }
+
+    /// <summary>Property test verifying LineEndings.NormalizeToLf never throws, emits no carriage returns, and is idempotent.</summary>
+    [Property(MaxTest = 1000)]
+    public void LineEndingsNormalizeToLfIsIdempotentAndEmitsNoCarriageReturns(string? rawText)
+    {
+        string input = rawText ?? string.Empty;
+        string once = LineEndings.NormalizeToLf(input);
+        string twice = LineEndings.NormalizeToLf(once);
+
+        Assert.Equal(once, twice);
+        Assert.DoesNotContain("\r", once, StringComparison.Ordinal);
+        if (!input.Contains('\r', StringComparison.Ordinal))
+        {
+            Assert.Same(input, once);
+        }
+    }
+
+    private static void AssertNoCarriageReturn(string sourceName, string? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        Assert.False(
+            value.Contains('\r', StringComparison.Ordinal),
+            $"String '{sourceName}' contains an unexpected '\\r' carriage return character.");
     }
 }

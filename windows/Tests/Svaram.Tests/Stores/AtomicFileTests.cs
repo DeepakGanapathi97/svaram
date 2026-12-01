@@ -258,7 +258,7 @@ public sealed class AtomicFileTests
         Assert.DoesNotContain(Directory.GetFiles(scope.RootDirectory, "*.corrupt-*"), f => f.Contains("studio-draft", StringComparison.Ordinal));
     }
 
-    /// <summary>Verifies synchronous WriteBytes cleans up its .tmp file when moving onto a directory fails.</summary>
+    /// <summary>Verifies synchronous WriteBytes cleans up its .tmp file when moving onto a directory fails with IOException or UnauthorizedAccessException.</summary>
     [Fact]
     public void SyncWriteBytesFailureCleansTempFile()
     {
@@ -266,7 +266,194 @@ public sealed class AtomicFileTests
         string directoryTarget = Path.Combine(scope.RootDirectory, "blocked");
         Directory.CreateDirectory(directoryTarget);
 
-        Assert.ThrowsAny<IOException>(() => AtomicFile.WriteBytes(directoryTarget, "abc"u8));
+        // Windows: File.Move(..., overwrite: true) onto an existing directory throws UnauthorizedAccessException (ERROR_ACCESS_DENIED), whereas Unix throws IOException.
+        Exception? ex = Record.Exception(() => AtomicFile.WriteBytes(directoryTarget, "abc"u8));
+        Assert.NotNull(ex);
+        Assert.True(
+            ex is IOException or UnauthorizedAccessException,
+            $"Expected IOException or UnauthorizedAccessException, got {ex.GetType().FullName}.");
         Assert.False(File.Exists(directoryTarget + ".tmp"));
+        Assert.True(Directory.Exists(directoryTarget));
+    }
+
+    /// <summary>Verifies async WriteBytesAsync cleans up its .tmp file when moving onto a directory fails with IOException or UnauthorizedAccessException.</summary>
+    [Fact]
+    public async Task AsyncWriteBytesFailureOntoDirectoryCleansTempFile()
+    {
+        using TempStorageScope scope = new();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string directoryTarget = Path.Combine(scope.RootDirectory, "blocked_async");
+        Directory.CreateDirectory(directoryTarget);
+
+        // Windows: File.Move(..., overwrite: true) onto an existing directory throws UnauthorizedAccessException (ERROR_ACCESS_DENIED), whereas Unix throws IOException.
+        Exception? ex = await Record.ExceptionAsync(
+            () => AtomicFile.WriteBytesAsync(directoryTarget, "abc"u8.ToArray(), ct));
+        Assert.NotNull(ex);
+        Assert.True(
+            ex is IOException or UnauthorizedAccessException,
+            $"Expected IOException or UnauthorizedAccessException, got {ex.GetType().FullName}.");
+        Assert.False(File.Exists(directoryTarget + ".tmp"));
+        Assert.True(Directory.Exists(directoryTarget));
+    }
+
+    /// <summary>Verifies UnauthorizedAccessException before move removes .tmp and leaves previously committed file intact.</summary>
+    [Fact]
+    public async Task AsyncWriteBytesUnauthorizedAccessBeforeMoveCleansTempFileAndPreservesOriginal()
+    {
+        using TempStorageScope scope = new();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await AtomicFile.WriteTextAsync(scope.Paths.StudioDraftFilePath, "committed-v1", ct);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AtomicFile.WriteBytesAsync(
+            scope.Paths.StudioDraftFilePath,
+            Encoding.UTF8.GetBytes("staged-v2"),
+            beforeMove: () => throw new UnauthorizedAccessException("simulated access denied"),
+            ct));
+
+        Assert.False(File.Exists(scope.Paths.StudioDraftFilePath + ".tmp"));
+        Assert.Equal("committed-v1", await AtomicFile.ReadTextOrEmptyAsync(scope.Paths.StudioDraftFilePath, scope.Time, ct));
+    }
+
+    /// <summary>Verifies corrupt-file quarantine skips pre-existing directories matching the backup path without throwing.</summary>
+    [Fact]
+    public async Task PreserveCorruptFileSkipsDirectoryCollisionAtBackupPath()
+    {
+        using TempStorageScope scope = new(new DateTimeOffset(2026, 11, 30, 16, 0, 0, TimeSpan.Zero));
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        await File.WriteAllTextAsync(scope.Paths.HistoryFilePath, "{ corrupt json", Encoding.UTF8, ct);
+        string collidingDirectory = scope.Paths.HistoryFilePath + ".corrupt-20261130160000";
+        Directory.CreateDirectory(collidingDirectory);
+
+        (List<DictationRecord>? decoded, bool fileExisted, bool wasCorrupt) = await AtomicFile.ReadJsonAsync(
+            scope.Paths.HistoryFilePath,
+            SvaramJsonContext.Default.ListDictationRecord,
+            scope.Time,
+            ct);
+
+        Assert.Null(decoded);
+        Assert.True(fileExisted);
+        Assert.True(wasCorrupt);
+        Assert.False(File.Exists(scope.Paths.HistoryFilePath));
+        Assert.True(Directory.Exists(collidingDirectory));
+        Assert.True(File.Exists(collidingDirectory + "-1"));
+    }
+
+    /// <summary>Verifies IOException and UnauthorizedAccessException during .tmp cleanup never mask the primary write failure.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AsyncWriteBytesCleanupFailuresNeverMaskPrimaryFailure(bool throwUnauthorizedAccess)
+    {
+        using TempStorageScope scope = new();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await AtomicFile.WriteTextAsync(scope.Paths.StudioDraftFilePath, "original-safe", ct);
+
+        List<string> deleteTargets = [];
+        InvalidOperationException primary = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            AtomicFile.WriteBytesAsync(
+                scope.Paths.StudioDraftFilePath,
+                Encoding.UTF8.GetBytes("staged-new"),
+                beforeMove: () => throw new InvalidOperationException("primary write abort"),
+                deleteTempFile: path =>
+                {
+                    deleteTargets.Add(path);
+                    throw throwUnauthorizedAccess
+                        ? new UnauthorizedAccessException("temp locked")
+                        : new IOException("temp busy");
+                },
+                ct));
+
+        Assert.Equal("primary write abort", primary.Message);
+        Assert.Single(deleteTargets);
+        Assert.Equal(scope.Paths.StudioDraftFilePath + ".tmp", deleteTargets[0]);
+        Assert.Equal("original-safe", await AtomicFile.ReadTextOrEmptyAsync(scope.Paths.StudioDraftFilePath, scope.Time, ct));
+    }
+
+    /// <summary>Verifies DeleteIfExists still attempts .tmp deletion when deleting the target raises IOException or UnauthorizedAccessException.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeleteIfExistsAttemptsTempCleanupWhenTargetDeleteFails(bool throwUnauthorizedAccess)
+    {
+        using TempStorageScope scope = new();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(scope.Paths.StudioDraftFilePath, "target", Encoding.UTF8, ct);
+        await File.WriteAllTextAsync(scope.Paths.StudioDraftFilePath + ".tmp", "temp", Encoding.UTF8, ct);
+
+        List<string> attempted = [];
+        AtomicFile.DeleteIfExists(
+            scope.Paths.StudioDraftFilePath,
+            path =>
+            {
+                attempted.Add(path);
+                if (string.Equals(path, scope.Paths.StudioDraftFilePath, StringComparison.Ordinal))
+                {
+                    throw throwUnauthorizedAccess
+                        ? new UnauthorizedAccessException("target access denied")
+                        : new IOException("target in use");
+                }
+
+                File.Delete(path);
+            });
+
+        Assert.Equal([scope.Paths.StudioDraftFilePath, scope.Paths.StudioDraftFilePath + ".tmp"], attempted);
+        Assert.False(File.Exists(scope.Paths.StudioDraftFilePath + ".tmp"));
+    }
+
+    /// <summary>Verifies corrupt-file quarantine leaves original bytes intact when move hits IOException or UnauthorizedAccessException.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PreserveCorruptFileHandlesMoveFailuresWithoutDataLoss(bool throwUnauthorizedAccess)
+    {
+        using TempStorageScope scope = new(new DateTimeOffset(2026, 11, 30, 16, 0, 0, TimeSpan.Zero));
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await File.WriteAllTextAsync(scope.Paths.HistoryFilePath, "{corrupt-bytes}", Encoding.UTF8, ct);
+
+        AtomicFile.PreserveCorruptFile(
+            scope.Paths.HistoryFilePath,
+            scope.Time,
+            (_, _) => throw (throwUnauthorizedAccess
+                ? new UnauthorizedAccessException("quarantine denied")
+                : new IOException("quarantine locked")));
+
+        Assert.True(File.Exists(scope.Paths.HistoryFilePath));
+        Assert.Equal("{corrupt-bytes}", await File.ReadAllTextAsync(scope.Paths.HistoryFilePath, Encoding.UTF8, ct));
+    }
+
+    /// <summary>Verifies WriteBytes onto a ReadOnly file cleans up .tmp and handles platform move rules without corrupting target data.</summary>
+    [Fact]
+    public async Task WriteBytesOntoReadOnlyTargetCleansTempFileAndPreservesConsistency()
+    {
+        using TempStorageScope scope = new();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await AtomicFile.WriteTextAsync(scope.Paths.StudioDraftFilePath, "keep-v1", ct);
+        File.SetAttributes(scope.Paths.StudioDraftFilePath, FileAttributes.ReadOnly);
+
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                // Windows: File.Move(..., overwrite: true) refuses to overwrite a ReadOnly target and throws UnauthorizedAccessException.
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                    AtomicFile.WriteTextAsync(scope.Paths.StudioDraftFilePath, "overwrite-v2", ct));
+                Assert.False(File.Exists(scope.Paths.StudioDraftFilePath + ".tmp"));
+                Assert.Equal("keep-v1", await File.ReadAllTextAsync(scope.Paths.StudioDraftFilePath, Encoding.UTF8, ct));
+            }
+            else
+            {
+                await AtomicFile.WriteTextAsync(scope.Paths.StudioDraftFilePath, "overwrite-v2", ct);
+                Assert.False(File.Exists(scope.Paths.StudioDraftFilePath + ".tmp"));
+                Assert.Equal("overwrite-v2", await File.ReadAllTextAsync(scope.Paths.StudioDraftFilePath, Encoding.UTF8, ct));
+            }
+        }
+        finally
+        {
+            if (File.Exists(scope.Paths.StudioDraftFilePath))
+            {
+                File.SetAttributes(scope.Paths.StudioDraftFilePath, FileAttributes.Normal);
+            }
+        }
     }
 }

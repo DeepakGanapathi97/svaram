@@ -80,8 +80,8 @@ public sealed class ArchitectureTests
                 AllowedReferences.TryGetValue(projectName, out HashSet<string>? expectedRefs),
                 $"Unexpected project '{projectName}' ({info.RelativePath}) is not listed in the architecture table.");
 
-            string[] missingRefs = expectedRefs.Except(info.ProjectReferences, StringComparer.Ordinal).OrderBy(x => x).ToArray();
-            string[] extraRefs = info.ProjectReferences.Except(expectedRefs, StringComparer.Ordinal).OrderBy(x => x).ToArray();
+            string[] missingRefs = expectedRefs.Except(info.ProjectReferences, StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+            string[] extraRefs = info.ProjectReferences.Except(expectedRefs, StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
             Assert.True(
                 missingRefs.Length == 0 && extraRefs.Length == 0,
@@ -220,8 +220,8 @@ public sealed class ArchitectureTests
             "Tests/Svaram.Tests/Svaram.Tests.csproj",
         };
 
-        string[] missingPortable = expectedPortable.Except(portableSolutionPaths, StringComparer.Ordinal).OrderBy(x => x).ToArray();
-        string[] extraPortable = portableSolutionPaths.Except(expectedPortable, StringComparer.Ordinal).OrderBy(x => x).ToArray();
+        string[] missingPortable = expectedPortable.Except(portableSolutionPaths, StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        string[] extraPortable = portableSolutionPaths.Except(expectedPortable, StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
         Assert.True(
             missingPortable.Length == 0 && extraPortable.Length == 0,

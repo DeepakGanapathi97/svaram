@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Svaram.AI;
 
 /// <summary>Coordinates hedged primary/backup attempts and stall deadlines without discarding settled winners.</summary>
@@ -214,7 +216,8 @@ internal static class HedgeCoordinator
         if (stallExceeded)
         {
             onStallCanceled?.Invoke();
-            throw ComposeServiceException.Timeout($"Request stalled past {deadline.TotalSeconds:0.0}s deadline.");
+            throw ComposeServiceException.Timeout(
+                string.Create(CultureInfo.InvariantCulture, $"Request stalled past {deadline.TotalSeconds:0.0}s deadline."));
         }
 
         throw firstError ?? new OperationCanceledException(operationToken);

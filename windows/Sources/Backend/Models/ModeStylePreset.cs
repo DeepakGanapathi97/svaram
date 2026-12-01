@@ -4,13 +4,42 @@ namespace Svaram.Models;
 
 /// <summary>Represents a selectable style preset for an <see cref="OutputMode"/>.</summary>
 public sealed record ModeStylePreset(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("title")] string Title,
-    [property: JsonPropertyName("badge")] string Badge,
-    [property: JsonPropertyName("subtitle")] string Subtitle,
-    [property: JsonPropertyName("previewExample")] string PreviewExample,
-    [property: JsonPropertyName("systemInstruction")] string SystemInstruction)
+    string Id,
+    string Title,
+    string Badge,
+    string Subtitle,
+    string PreviewExample,
+    string SystemInstruction)
 {
+    /// <summary>Gets the stable identifier of the preset.</summary>
+    [JsonPropertyName("id")]
+    public string Id { get; init => field = LineEndings.NormalizeToLf(value ?? string.Empty); } =
+        LineEndings.NormalizeToLf(Id ?? string.Empty);
+
+    /// <summary>Gets the display title of the preset.</summary>
+    [JsonPropertyName("title")]
+    public string Title { get; init => field = LineEndings.NormalizeToLf(value ?? string.Empty); } =
+        LineEndings.NormalizeToLf(Title ?? string.Empty);
+
+    /// <summary>Gets the short badge label of the preset.</summary>
+    [JsonPropertyName("badge")]
+    public string Badge { get; init => field = LineEndings.NormalizeToLf(value ?? string.Empty); } =
+        LineEndings.NormalizeToLf(Badge ?? string.Empty);
+
+    /// <summary>Gets the explanatory subtitle of the preset.</summary>
+    [JsonPropertyName("subtitle")]
+    public string Subtitle { get; init => field = LineEndings.NormalizeToLf(value ?? string.Empty); } =
+        LineEndings.NormalizeToLf(Subtitle ?? string.Empty);
+
+    /// <summary>Gets the preview example snippet of the preset.</summary>
+    [JsonPropertyName("previewExample")]
+    public string PreviewExample { get; init => field = LineEndings.NormalizeToLf(value ?? string.Empty); } =
+        LineEndings.NormalizeToLf(PreviewExample ?? string.Empty);
+
+    /// <summary>Gets the system instruction prompt sent when this preset is active.</summary>
+    [JsonPropertyName("systemInstruction")]
+    public string SystemInstruction { get; init => field = LineEndings.NormalizeToLf(value ?? string.Empty); } =
+        LineEndings.NormalizeToLf(SystemInstruction ?? string.Empty);
     private static readonly IReadOnlyList<ModeStylePreset> SmartContextualPresets =
     [
         new ModeStylePreset(

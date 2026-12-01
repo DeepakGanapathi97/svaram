@@ -32,7 +32,7 @@ internal sealed class TempStorageScope : IDisposable
                 Directory.Delete(RootDirectory, recursive: true);
             }
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best-effort temp cleanup.
         }

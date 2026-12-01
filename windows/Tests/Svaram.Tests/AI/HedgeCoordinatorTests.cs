@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Svaram.AI;
 using Xunit;
@@ -390,5 +391,49 @@ public sealed class HedgeCoordinatorTests
 
         callerCts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => raceTask);
+    }
+
+    /// <summary>Verifies stall timeout messages always format decimal durations using CultureInfo.InvariantCulture.</summary>
+    [Fact(Timeout = 5000)]
+    public async Task StallTimeoutMessageUsesInvariantCultureFormatting()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        CultureInfo previousCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+
+            RequestProgress primaryProgress = new();
+            RequestProgress backupProgress = new();
+            using CancellationTokenSource hedgeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+            TaskCompletionSource<HedgeOutcome> primaryTcs = new();
+            TaskCompletionSource<HedgeOutcome> backupTcs = new();
+            TaskCompletionSource<HedgeOutcome> stallTcs = new();
+            using CancellationTokenRegistration pReg = RegisterCancel(primaryTcs, hedgeCts.Token);
+            using CancellationTokenRegistration bReg = RegisterCancel(backupTcs, hedgeCts.Token);
+
+            Task<HedgeWinner> raceTask = HedgeCoordinator.CoordinateTasksAsync(
+                primaryTcs.Task,
+                backupTcs.Task,
+                stallTcs.Task,
+                primaryProgress,
+                backupProgress,
+                hedgeCts,
+                TimeSpan.FromSeconds(8.5),
+                onStallCanceled: null,
+                ct);
+
+            primaryProgress.MarkStarted();
+            backupProgress.MarkStarted();
+            stallTcs.SetException(new StallDeadlineExceededException());
+
+            ComposeServiceException ex = await Assert.ThrowsAsync<ComposeServiceException>(() => raceTask);
+            Assert.Equal("Service error (408): Request stalled past 8.5s deadline.", ex.ConsumerMessage);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 }

@@ -87,7 +87,7 @@ public static class PromptStructurePresetExtensions
     };
 
     /// <summary>Returns the preview example string for the preset.</summary>
-    public static string GetPreviewExample(this PromptStructurePreset preset) => preset switch
+    public static string GetPreviewExample(this PromptStructurePreset preset) => LineEndings.NormalizeToLf(preset switch
     {
         PromptStructurePreset.StandardSpec => "Objective: ...\nConstraints:\n- ...\nVerification: ... (adds Role: only when needed)",
         PromptStructurePreset.DirectNoHeaders => "Update SmartPromptBuilder.swift to infer dynamic agent personas and run swift test to verify...",
@@ -95,10 +95,10 @@ public static class PromptStructurePresetExtensions
         PromptStructurePreset.FullTechnicalSpec => "Title: ...\nRole & Stance: ...\nScope & Non-Goals: ...\nImplementation Plan:\n1. ...\nVerification: ...",
         PromptStructurePreset.CustomTemplate => "Uses your custom system instruction defined in the editor below.",
         _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, null),
-    };
+    });
 
     /// <summary>Returns the system instruction associated with the preset.</summary>
-    public static string GetSystemInstruction(this PromptStructurePreset preset) => preset switch
+    public static string GetSystemInstruction(this PromptStructurePreset preset) => LineEndings.NormalizeToLf(preset switch
     {
         PromptStructurePreset.StandardSpec => OutputMode.StructuredPrompt.GetDefaultSystemInstruction(),
         PromptStructurePreset.DirectNoHeaders => """
@@ -126,5 +126,5 @@ public static class PromptStructurePresetExtensions
             """,
         PromptStructurePreset.CustomTemplate => OutputMode.StructuredPrompt.GetDefaultSystemInstruction(),
         _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, null),
-    };
+    });
 }
