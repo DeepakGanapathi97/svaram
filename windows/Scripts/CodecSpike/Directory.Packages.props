@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Concentus" Version="2.2.3" />
+    <PackageVersion Include="Concentus.Oggfile" Version="1.0.7" />
+  </ItemGroup>
+</Project>
