@@ -24,7 +24,7 @@ public enum HotkeyOption: String, CaseIterable, Codable, Identifiable, Sendable 
     }
 
     public var usageHint: String {
-        "Press once to speak hands-free • Press again when done to paste"
+        "Hold to speak and release to finish • Double-tap to lock hands-free"
     }
 }
 

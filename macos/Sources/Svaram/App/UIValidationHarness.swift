@@ -52,7 +52,17 @@ enum UIValidationHarness {
         state.selectedMode = .polish
 
         assert(state.selectedModelId == "gemini-3.5-flash-lite", "Active model mismatch")
+        state.apiKey = "AIzaValidationDemoKey1234"
+        state.isApiKeySaved = true
+        state.fetchedRemoteModels = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.5-flash-lite"]
+        state.apiKeyVerificationState = .valid(3)
+        state.isModelListExpanded = true
         captureSnapshot(state: state, filename: "05_settings_model_selector_expanded.png", height: 820)
+        state.apiKey = ""
+        state.isApiKeySaved = false
+        state.fetchedRemoteModels = []
+        state.apiKeyVerificationState = .idle
+        state.isModelListExpanded = false
 
         state.isStylePresetsExpanded = true
         state.isPromptEditorExpanded = true

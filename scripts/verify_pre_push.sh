@@ -93,6 +93,7 @@ compile_parity_runner() {
         "$bench_src" \
         -framework AppKit -framework AVFoundation -framework AudioToolbox -framework Carbon \
         -framework ApplicationServices -framework Security -framework SwiftUI -framework CoreText \
+        -framework Speech -framework FoundationModels \
         -o "$out_bin"
 }
 
@@ -197,13 +198,13 @@ node "$MACOS_DIR/Tests/E2E/e2e-smart-polishing.spec.js"
 # ------------------------------------------------------------------------------
 log_step "Step 4/8: Competitor & Workspace Hygiene Gate"
 COMP_PAT="wis""pr|whis""per flow|elo""quent"
-if git grep -iE "$COMP_PAT" -- macos/Sources macos/Tests/E2E macos/Scripts backend design-system scripts windows ':!windows/Tests/Fixtures/*.gz'; then
-    echo "❌ Competitor string found in macos/, backend/, design-system/, scripts/, or windows/!" >&2
+if git grep -iE "$COMP_PAT" -- macos/Sources macos/Tests/E2E macos/Scripts design-system scripts windows ':!windows/Tests/Fixtures/*.gz'; then
+    echo "❌ Competitor string found in macos/, design-system/, scripts/, or windows/!" >&2
     exit 1
 fi
 # AGENTS.md is exempt: its section 5 names the knowledge vault so agents sync documents into it.
 VAULT_PAT="Sec""ond Brain|obsid""ian vault|\.obsid""ian/|docs/01-"
-if git grep -iE "$VAULT_PAT" -- README.md backend design-system macos/README.md windows android ':!scripts/verify_pre_push.sh' ':!windows/Tests/Fixtures/*.gz'; then
+if git grep -iE "$VAULT_PAT" -- README.md design-system macos/README.md windows android ':!scripts/verify_pre_push.sh' ':!windows/Tests/Fixtures/*.gz'; then
     echo "❌ External vault or retired docs reference found in repository documentation/scripts!" >&2
     exit 1
 fi

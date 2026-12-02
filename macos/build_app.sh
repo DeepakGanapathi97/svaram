@@ -80,6 +80,12 @@ echo "==> Compiling Svaram (Release arm64)..."
 swift build -c release
 RELEASE_BIN_PATH="$(swift build -c release --show-bin-path)"
 
+ENGINE_SCRIPT="$(cd .. && pwd)/engine/scripts/build_macos_engine.sh"
+ENGINE_RUNTIME="$(cd .. && pwd)/engine/.build/runtime"
+if [ -x "$ENGINE_SCRIPT" ]; then
+    "$ENGINE_SCRIPT"
+fi
+
 # Ensure macOS app icons exist
 if [ ! -f "Packaging/Icons/AppIcon.icns" ]; then
     echo "==> Generating Svaram macOS icons..."
@@ -99,9 +105,13 @@ trap cleanup_staging EXIT
 
 STAGE_APP="${STAGING_DIR}/${APP_NAME}.app"
 mkdir -p "${STAGE_APP}/Contents/MacOS"
+mkdir -p "${STAGE_APP}/Contents/Helpers"
 mkdir -p "${STAGE_APP}/Contents/Resources/Fonts"
 
 cp ".build/release/Svaram" "${STAGE_APP}/Contents/MacOS/Svaram"
+if [ -d "${ENGINE_RUNTIME:-}" ]; then
+    cp -R "${ENGINE_RUNTIME}/." "${STAGE_APP}/Contents/Helpers/"
+fi
 cp "Packaging/Info.plist" "${STAGE_APP}/Contents/Info.plist"
 cp "Packaging/Icons/AppIcon.icns" "${STAGE_APP}/Contents/Resources/AppIcon.icns"
 cp "Packaging/Icons/AppIcon-1024.png" "${STAGE_APP}/Contents/Resources/AppIcon.png"
@@ -128,7 +138,11 @@ rm -rf "$STAGING_DIR"
 STAGING_DIR=""
 
 echo "==> Signing $TARGET_APP with Packaging/Svaram.entitlements and stable designated requirement..."
-codesign --force --deep --entitlements "Packaging/Svaram.entitlements" --sign - -r="designated => identifier \"${BUNDLE_ID}\"" "$TARGET_APP"
+if [ -d "${TARGET_APP}/Contents/Helpers" ]; then
+    find "${TARGET_APP}/Contents/Helpers" -type f \( -name "*.dylib" -o -perm -111 \) -exec codesign --force --sign - {} \;
+fi
+codesign --force --entitlements "Packaging/Svaram.entitlements" --sign - -r="designated => identifier \"${BUNDLE_ID}\"" "$TARGET_APP"
+codesign --verify --deep --strict "$TARGET_APP"
 
 touch "$TARGET_APP"
 "$LSREGISTER" -f "$TARGET_APP" >/dev/null 2>&1 || true

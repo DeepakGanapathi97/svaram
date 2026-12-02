@@ -175,4 +175,36 @@ struct StudioWritingSurfaceTests {
         #expect(OutputMode.morePickerModes == [.keyPoints, .formal, .short, .long])
         #expect(Set(OutputMode.primaryPickerModes + OutputMode.morePickerModes) == Set(OutputMode.allCases))
     }
+
+    @Test("AppState hotkey wiring uses Push-to-Talk by default and promotes to Locked on double-tap")
+    @MainActor
+    func hotkeyPttAndDoubleTapPromoteInAppState() async throws {
+        try await withIsolatedAppState(geminiService: makeStudioMockGeminiService()) { state, _, _ in
+            state.apiKey = "test-key"
+            state.selectedTab = .studio
+
+            // External target shows floating pill in PTT mode and promotes to Locked when hotkey double-taps.
+            state.startVoiceSession(locked: false, target: .external)
+            #expect(state.pillState == .listeningPTT)
+            #expect(state.shouldShowFloatingPill)
+            state.hotkeyService.onPromoteToLockedMode?()
+            #expect(state.pillState == .listeningLocked)
+            #expect(state.shouldShowFloatingPill)
+
+            // Silent cancel clears back to resting cleanly.
+            state.hotkeyService.onCancelSilently?()
+            #expect(state.pillState == .resting)
+            #expect(!state.shouldShowFloatingPill)
+
+            // Studio target never shows floating pill across PTT -> Locked transitions.
+            state.startVoiceSession(locked: false, target: .studio)
+            #expect(state.pillState == .listeningPTT)
+            #expect(!state.shouldShowFloatingPill)
+            state.hotkeyService.onPromoteToLockedMode?()
+            #expect(state.pillState == .listeningLocked)
+            #expect(!state.shouldShowFloatingPill)
+            state.cancelVoiceSession(playAbortSound: false)
+            #expect(state.pillState == .resting)
+        }
+    }
 }

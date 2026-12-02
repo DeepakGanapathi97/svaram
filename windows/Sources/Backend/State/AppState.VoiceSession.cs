@@ -54,13 +54,16 @@ public sealed partial class AppState
 
     /// <summary>Cancels the active listening session, or cancels the newest processing run if invoked from the pill close button.</summary>
     // macOS: AppState.cancelVoiceSession
-    public void CancelVoiceSession()
+    public void CancelVoiceSession() => CancelVoiceSession(playAbortSound: true);
+
+    private void CancelVoiceSession(bool playAbortSound)
     {
         if (_disposed)
         {
             return;
         }
 
+        _hotkeySource.ResetInteractionState();
         bool wasRecording = _audioCapture.IsRecording;
         bool wasAwaitingPermission = _micPermissionTask is not null || _isStartingSession;
         bool wasProcessing = PillState.IsProcessing;
@@ -92,7 +95,7 @@ public sealed partial class AppState
         }
 
         _audioCapture.Cancel();
-        if (wasRecording || wasAwaitingPermission || wasProcessing)
+        if (playAbortSound && (wasRecording || wasAwaitingPermission || wasProcessing))
         {
             _soundCues.Abort();
         }
@@ -147,7 +150,7 @@ public sealed partial class AppState
         try
         {
             _hotkeySource.StartMonitoring(
-                isRecording: () => _audioCapture.IsRecording,
+                isRecording: () => _audioCapture.IsRecording && !_isFinishingSession,
                 isSessionActive: IsSessionActiveForHotkey);
             _isHotkeyHookInstalled = true;
         }
@@ -185,16 +188,16 @@ public sealed partial class AppState
     private bool IsSessionActiveForHotkey()
     {
         bool isListeningPill = PillState.IsListening;
-        return _audioCapture.IsRecording || _isStartingSession || _micPermissionTask is not null || isListeningPill;
+        return (_audioCapture.IsRecording && !_isFinishingSession) || _isStartingSession || _micPermissionTask is not null || isListeningPill;
     }
 
     private void OnHotkeyStartRequested(object? sender, EventArgs e) =>
-        _uiDispatcher.Enqueue(() => StartVoiceSession(locked: true));
+        _uiDispatcher.Enqueue(() => StartVoiceSession(locked: false));
 
     private void OnHotkeyPromoteToLockedRequested(object? sender, EventArgs e) =>
         _uiDispatcher.Enqueue(() =>
         {
-            if (_audioCapture.IsRecording)
+            if (_audioCapture.IsRecording || _isStartingSession || _micPermissionTask is not null || PillState == PillIndicatorState.ListeningPtt)
             {
                 PillState = PillIndicatorState.ListeningLocked;
             }
@@ -203,8 +206,11 @@ public sealed partial class AppState
     private void OnHotkeyStopRequested(object? sender, EventArgs e) =>
         _uiDispatcher.Enqueue(FinishVoiceSession);
 
-    private void OnHotkeyCancelRequested(object? sender, EventArgs e) =>
-        _uiDispatcher.Enqueue(CancelVoiceSession);
+    private void OnHotkeyCancelRequested(object? sender, EventArgs e)
+    {
+        bool silent = e is HotkeyCancelEventArgs { Silent: true };
+        _uiDispatcher.Enqueue(() => CancelVoiceSession(playAbortSound: !silent));
+    }
 
     private void OnAudioSilenceTimedOut(object? sender, EventArgs e) =>
         _uiDispatcher.Enqueue(() =>

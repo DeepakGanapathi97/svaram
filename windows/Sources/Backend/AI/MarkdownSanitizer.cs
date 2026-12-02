@@ -34,6 +34,10 @@ public static partial class MarkdownSanitizer
     private const string StarDanglingHeadingPattern = @"^([ \t]*)\*\*([A-Za-z][A-Za-z0-9 &/\-]{0,40}:)";
     private const string DoubledMarkerPattern = $@"{IcuLineStart}([ \t]*)[-•·][ \t]+[•·][ \t]+";
     private const string ColonDashPattern = $@":-[ \t]*{IcuLineEnd}";
+    private const string LeadingAIDashPattern = $@"{IcuLineStart}([ \t]*)[—–][ \t]+";
+    private const string PunctuationAIDashPattern = @"([.,:;!?])[ \t]*[—–][ \t]*";
+    private const string TrailingAIDashPattern = $@"[ \t]*[—–][ \t]*{IcuLineEnd}";
+    private const string InlineAIDashPattern = @"[ \t]*—[ \t]*|[ \t]+(?:–|--)[ \t]+";
     private const string SanitizeLineArtifactPattern = $@"{IcuLineStart}Line\s*\d+\+?\s*:\s*\[(ORIGINAL|DECISION):{IcuNonNewline}*?\]\s*{IcuLineEnd}";
     private const string SanitizeBareArtifactPattern = $@"{IcuLineStart}\[(ORIGINAL|DECISION):{IcuNonNewline}*?\]\s*{IcuLineEnd}";
 
@@ -280,6 +284,38 @@ public static partial class MarkdownSanitizer
         if (result.Contains(":-", StringComparison.Ordinal))
         {
             result = ColonDashRegex().Replace(result, ":");
+        }
+
+        return result;
+    }
+
+    /// <summary>Replaces AI-inserted em dashes, spaced en dashes, and spaced `--` dashes in prose while preserving code blocks.</summary>
+    // macOS: MarkdownSanitizer.stripAIDashes
+    public static string StripAIDashes(string text, bool allowAIDashes = false)
+    {
+        string safeText = text ?? string.Empty;
+        if (allowAIDashes
+            || (!safeText.Contains('—')
+                && !safeText.Contains('–')
+                && !safeText.Contains(" -- ", StringComparison.Ordinal)))
+        {
+            return safeText;
+        }
+
+        (string sentinelOpen, string sentinelClose) = SelectSentinels(safeText);
+        (string result, List<string> protectedTokens) = MaskProtectedCode(safeText, sentinelOpen, sentinelClose);
+
+        result = LeadingAIDashRegex().Replace(result, "$1- ");
+        result = PunctuationAIDashRegex().Replace(result, "$1 ");
+        result = TrailingAIDashRegex().Replace(result, string.Empty);
+        result = InlineAIDashRegex().Replace(result, ", ");
+
+        for (int tokenIdx = 0; tokenIdx < protectedTokens.Count; tokenIdx++)
+        {
+            result = result.Replace(
+                $"{sentinelOpen}{tokenIdx}{sentinelClose}",
+                protectedTokens[tokenIdx],
+                StringComparison.Ordinal);
         }
 
         return result;
@@ -673,6 +709,18 @@ public static partial class MarkdownSanitizer
 
     [GeneratedRegex(ColonDashPattern, RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     internal static partial Regex ColonDashRegex();
+
+    [GeneratedRegex(LeadingAIDashPattern, RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    internal static partial Regex LeadingAIDashRegex();
+
+    [GeneratedRegex(PunctuationAIDashPattern, RegexOptions.CultureInvariant)]
+    internal static partial Regex PunctuationAIDashRegex();
+
+    [GeneratedRegex(TrailingAIDashPattern, RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    internal static partial Regex TrailingAIDashRegex();
+
+    [GeneratedRegex(InlineAIDashPattern, RegexOptions.CultureInvariant)]
+    internal static partial Regex InlineAIDashRegex();
 
     [GeneratedRegex(SanitizeLineArtifactPattern, RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     internal static partial Regex SanitizeLineArtifactRegex();

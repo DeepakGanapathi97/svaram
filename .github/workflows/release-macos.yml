@@ -1,0 +1,102 @@
+name: release-macos
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to package and publish (must exist on main)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Resolve and validate release tag on main
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag format: $TAG" >&2
+            exit 1
+          fi
+          git fetch origin main --tags
+          TAG_SHA="$(git rev-parse "${TAG}^{commit}")"
+          if ! git merge-base --is-ancestor "$TAG_SHA" origin/main; then
+            echo "Release tag $TAG ($TAG_SHA) is not on main. Releases must be cut from main." >&2
+            exit 1
+          fi
+          git checkout "$TAG_SHA"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Verify design tokens and macOS tests
+        run: |
+          set -euo pipefail
+          node design-system/scripts/sync-tokens.mjs --check
+          (cd macos && swift test)
+          node macos/Tests/E2E/e2e-sequence-tests.spec.js
+          node macos/Tests/E2E/e2e-smart-polishing.spec.js
+
+      - name: Build, sign, and package Svaram macOS arm64 artifacts
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          INSTALL_STAGE="${RUNNER_TEMP}/svaram-install"
+          DMG_STAGE="${RUNNER_TEMP}/dmg_staging"
+          DIST_DIR="${GITHUB_WORKSPACE}/macos/dist"
+          rm -rf "$INSTALL_STAGE" "$DMG_STAGE" "$DIST_DIR"
+          mkdir -p "$INSTALL_STAGE" "$DMG_STAGE" "$DIST_DIR"
+
+          (cd macos && INSTALL_DIR="$INSTALL_STAGE" NO_LAUNCH=1 KEEP_DIST=1 ./build_app.sh)
+          APP_PATH="${INSTALL_STAGE}/Svaram.app"
+          codesign --verify --deep --strict "$APP_PATH"
+
+          ZIP_NAME="Svaram-${TAG}-macos-arm64.zip"
+          DMG_NAME="Svaram-${TAG}-macos-arm64.dmg"
+
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "${DIST_DIR}/${ZIP_NAME}"
+          cp -R "$APP_PATH" "${DMG_STAGE}/Svaram.app"
+          ln -s /Applications "${DMG_STAGE}/Applications"
+          hdiutil create -volname "Svaram" -srcfolder "$DMG_STAGE" -ov -format UDZO "${DIST_DIR}/${DMG_NAME}"
+
+          (cd "$DIST_DIR" && shasum -a 256 "${DMG_NAME}" "${ZIP_NAME}" > SHA256SUMS.txt)
+          cat "${DIST_DIR}/SHA256SUMS.txt"
+
+      - name: Upload artifacts to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          DIST_DIR="${GITHUB_WORKSPACE}/macos/dist"
+          DMG_PATH="${DIST_DIR}/Svaram-${TAG}-macos-arm64.dmg"
+          ZIP_PATH="${DIST_DIR}/Svaram-${TAG}-macos-arm64.zip"
+          SUMS_PATH="${DIST_DIR}/SHA256SUMS.txt"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$DMG_PATH" "$ZIP_PATH" "$SUMS_PATH" --clobber
+          else
+            gh release create "$TAG" "$DMG_PATH" "$ZIP_PATH" "$SUMS_PATH" \
+              --target main \
+              --title "Svaram ${TAG} (macOS Apple Silicon)" \
+              --generate-notes
+          fi

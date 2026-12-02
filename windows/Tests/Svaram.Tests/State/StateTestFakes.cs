@@ -545,9 +545,30 @@ internal sealed class FakeHotkeySource : IHotkeySource
         }
 
         HotkeyDecision decision = _machine.ProcessKeyEvent(keyEvent);
+        DispatchSimulatedDecision(decision);
+        return decision;
+    }
+
+    public HotkeyDecision SimulateDoubleTapTimeout(DateTimeOffset? timestamp = null)
+    {
+        if (_machine is null)
+        {
+            return default;
+        }
+
+        HotkeyDecision decision = _machine.ExpirePendingDoubleTap(timestamp);
+        DispatchSimulatedDecision(decision);
+        return decision;
+    }
+
+    public void ResetInteractionState() => _machine?.ResetInteractionState();
+
+    private void DispatchSimulatedDecision(HotkeyDecision decision)
+    {
         if (decision.Cancel)
         {
-            CancelRequested?.Invoke(this, EventArgs.Empty);
+            EventArgs args = decision.CancelSilently ? HotkeyCancelEventArgs.SilentCancel : HotkeyCancelEventArgs.LoudCancel;
+            CancelRequested?.Invoke(this, args);
         }
 
         if (decision.Stop)
@@ -563,8 +584,6 @@ internal sealed class FakeHotkeySource : IHotkeySource
         {
             PromoteToLockedRequested?.Invoke(this, EventArgs.Empty);
         }
-
-        return decision;
     }
 
     public void RaiseStartRequested() => StartRequested?.Invoke(this, EventArgs.Empty);

@@ -2,9 +2,9 @@ import Foundation
 import Testing
 import SvaramCore
 
-/// Exports the exact prompts the macOS client builds today, so Svaram Cloud's server-built prompts
+/// Exports the exact prompts the macOS client builds so the Windows C# prompt builder
 /// can be checked against them byte for byte. Writes only when SVARAM_PROMPT_GOLDENS names a file:
-///   SVARAM_PROMPT_GOLDENS=/abs/path/prompt-goldens.json swift test --filter PromptGoldenExport, then gzip -9 it into backend/tests/fixtures/
+///   ./scripts/check_windows_fixtures.sh --write updates windows/Tests/Fixtures/prompts.json.gz
 @Suite("Prompt golden export")
 struct PromptGoldenExportTests {
     static let contexts: [(String, ActiveAppContext)] = [

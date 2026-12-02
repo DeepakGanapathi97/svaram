@@ -169,5 +169,18 @@ public sealed class MarkdownSanitizerTests
 
         Assert.Equal("a b c *d d c b* a*", MarkdownSanitizer.SanitizeOutput("*a *b *c *d* d* c* b* a*"));
         Assert.Equal("a b c d d c b a*", MarkdownSanitizer.SanitizeOutput(MarkdownSanitizer.SanitizeOutput("*a *b *c *d* d* c* b* a*")));
+
+        // AI-inserted em dashes, spaced en dashes, and spaced `--` dashes convert naturally while preserving code spans.
+        Assert.Equal(
+            "The new policy, announced without warning, affects everyone.",
+            MarkdownSanitizer.StripAIDashes("The new policy — announced without warning — affects everyone."));
+        Assert.Equal(
+            "- First item\n- Second item",
+            MarkdownSanitizer.StripAIDashes("— First item\n– Second item"));
+        Assert.Equal(
+            "Keep `a — b` and ```swift\nlet diff = a -- b\n``` untouched, really.",
+            OutputCleanup.SanitizeFinalOutput(
+                "Keep `a — b` and ```swift\nlet diff = a -- b\n``` untouched — really.",
+                OutputMode.Polish));
     }
 }

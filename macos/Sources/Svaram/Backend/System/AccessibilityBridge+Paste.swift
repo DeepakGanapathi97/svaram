@@ -47,6 +47,10 @@ extension AccessibilityBridge {
         pasteboard.setString(text, forType: .string)
     }
 
+    public func readTextFromClipboard() -> String? {
+        pasteboard.string(forType: .string)
+    }
+
     // MARK: - Detect Virtual KeyCode for 'v'
     private func detectVKeyCode() -> CGKeyCode {
         if let cached = cachedVKeyCode {

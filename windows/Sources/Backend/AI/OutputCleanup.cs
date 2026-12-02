@@ -30,7 +30,8 @@ public static class OutputCleanup
 
         string sanitized = mode == OutputMode.Direct
             ? safeRaw
-            : MarkdownSanitizer.SanitizeOutput(safeRaw, allowMarkdownStars: allowStars);
+            : MarkdownSanitizer.StripAIDashes(
+                MarkdownSanitizer.SanitizeOutput(safeRaw, allowMarkdownStars: allowStars));
 
         return ResponseParser.StripJSONArtifactsIfNeeded(sanitized, allowMarkdownStars: allowStars).Trim();
     }

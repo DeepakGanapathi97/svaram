@@ -47,7 +47,11 @@ let package = Package(
         .target(
             name: "SvaramAI",
             dependencies: ["SvaramModels", "SvaramAudio"],
-            path: "Sources/Svaram/Backend/AI"
+            path: "Sources/Svaram/Backend/AI",
+            linkerSettings: [
+                .linkedFramework("Speech"),
+                .linkedFramework("FoundationModels")
+            ]
         ),
         .target(
             name: "SvaramSystem",
@@ -139,7 +143,9 @@ let package = Package(
                 .linkedFramework("AppKit"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("AudioToolbox"),
-                .linkedFramework("Security")
+                .linkedFramework("Security"),
+                .linkedFramework("Speech"),
+                .linkedFramework("FoundationModels")
             ]
         )
     ]

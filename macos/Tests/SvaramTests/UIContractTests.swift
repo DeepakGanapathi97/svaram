@@ -187,4 +187,62 @@ struct UIContractTests {
         #expect(resolvedFallback == mockAppBundle)
         #expect(resolvedFallback.url(forResource: "Inter-Variable", withExtension: "ttf", subdirectory: "Fonts") != nil)
     }
+
+    @Test("Frontend omits usage section, top-bar cost meter, and per-transcript cost labels")
+    func usageSectionRemovedFromUI() throws {
+        let frontendRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/Svaram/Frontend", isDirectory: true)
+        let usageCard = frontendRoot.appendingPathComponent("Features/Preferences/UsageEstimatorCardView.swift")
+        #expect(!FileManager.default.fileExists(atPath: usageCard.path))
+
+        let forbiddenTokens = [
+            "UsageEstimatorCardView",
+            "Show today's usage",
+            "Reset usage",
+            "Today (",
+            "All-Time (",
+            "formattedCost(",
+            "navigateToUsageSettings"
+        ]
+        let enumerator = FileManager.default.enumerator(at: frontendRoot, includingPropertiesForKeys: nil)
+        while let file = enumerator?.nextObject() as? URL {
+            guard file.pathExtension == "swift" else { continue }
+            let source = try String(contentsOf: file, encoding: .utf8)
+            for token in forbiddenTokens {
+                #expect(!source.contains(token), "\(file.lastPathComponent) unexpectedly contains \(token)")
+            }
+        }
+    }
+
+    @Test("Preferences gates Gemini key to Gemini engine, keeps engine selection unified, and allows collapsing catalog")
+    func preferencesUnifiedEngineAndCatalogContracts() throws {
+        let prefsRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/Svaram/Frontend/Features/Preferences", isDirectory: true)
+
+        let prefsTabSource = try String(contentsOf: prefsRoot.appendingPathComponent("PreferencesTabView.swift"), encoding: .utf8)
+        #expect(prefsTabSource.contains("if appState.transcriptionSource == .geminiCloud"))
+        #expect(prefsTabSource.contains("GeminiKeyCardView(appState: appState)"))
+        if let historyIdx = prefsTabSource.range(of: "HistoryRetentionCardView(appState: appState)"),
+           let appearanceIdx = prefsTabSource.range(of: "AppearanceCardView(appState: appState)") {
+            #expect(historyIdx.lowerBound < appearanceIdx.lowerBound)
+        } else {
+            Issue.record("Expected HistoryRetentionCardView and AppearanceCardView in PreferencesTabView")
+        }
+
+        let engineCardSource = try String(contentsOf: prefsRoot.appendingPathComponent("LocalEnginesCardView.swift"), encoding: .utf8)
+        #expect(!engineCardSource.contains("Text Formatting"))
+        #expect(!engineCardSource.contains("Speech: \\(appState.appleSpeechStatus"))
+        #expect(!engineCardSource.contains("Formatting: \\(appState.appleIntelligenceStatus"))
+        #expect(engineCardSource.contains("if appState.transcriptionSource == .localOpenSource {"))
+        #expect(engineCardSource.contains("if uiModel.isCatalogExpanded {"))
+        #expect(!engineCardSource.contains("uiModel.isCatalogExpanded = true"))
+        #expect(!engineCardSource.contains("uiModel.isCatalogExpanded = (newSource"))
+        #expect(!engineCardSource.contains("if uiModel.isCatalogExpanded || appState.transcriptionSource == .localOpenSource"))
+    }
 }

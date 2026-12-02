@@ -5,7 +5,7 @@ import SvaramState
 import SvaramDesign
 import SvaramComponents
 
-/// Top bar: brand on the left, the section tabs centered, and a quiet usage line plus help on the right.
+/// Top bar: brand on the left, the section tabs centered, and help on the right.
 ///
 /// The app window hosts the three parts as native toolbar items (so the window buttons line up with the
 /// brand and double-clicking empty space zooms like any Mac app). This composed view is the same bar
@@ -122,23 +122,6 @@ public struct TopBarTrailingView: View {
 
     public var body: some View {
         HStack(spacing: SvaramTokens.spaceMd) {
-            if appState.showDailyStatistics {
-                let today = appState.todayUsage
-                let costStr = today.formattedCost(currency: appState.selectedCurrency, usdToInrRate: appState.usdToInrRate)
-                let pace = today.wordsPerMinute > 0 ? "\(today.wordsPerMinute) WPM" : "No dictations"
-                Button {
-                    appState.navigateToUsageSettings()
-                } label: {
-                    Text(today.wordsPerMinute > 0 ? "\(pace) · \(costStr) today" : "\(pace) today")
-                        .font(SvaramFonts.caption.monospacedDigit())
-                        .foregroundStyle(SvaramTokens.textMuted)
-                        .padding(.horizontal, SvaramTokens.spaceXs)
-                        .frame(height: 28)
-                }
-                .buttonStyle(.svaram(.text))
-                .help("Usage and cost in Preferences")
-            }
-
             let isHelpSelected = (appState.selectedTab == .guide)
             Button {
                 appState.selectedTab = isHelpSelected ? .studio : .guide

@@ -360,7 +360,7 @@ public sealed class AiMutationKillerTests
         Assert.Equal("2.3.4", ComposeClient.ResolveClientVersion(plusMeta));
         Assert.Equal("3.1.0", ComposeClient.ResolveClientVersion(preMeta));
         Assert.Equal("4.2.7", ComposeClient.ResolveClientVersion(asmOnly));
-        Assert.Equal("1.2.1", ComposeClient.ResolveClientVersion(zeroAsm));
+        Assert.Equal("2.0.0", ComposeClient.ResolveClientVersion(zeroAsm));
         Assert.Equal("Svaram/2.3.4 (Windows; x64)", ComposeClient.FormatUserAgent(plusMeta, "x64"));
     }
 

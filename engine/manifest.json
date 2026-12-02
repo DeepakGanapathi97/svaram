@@ -1,0 +1,18 @@
+{
+  "transcribe_cpp": {
+    "version": "0.5.2",
+    "headers_url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.2/TranscribeCpp.xcframework.zip",
+    "headers_sha256": "7ce0c29c923bcd7e3b081d2f884e425c14aabc222fb27a530dead28e8e675615",
+    "macos_arm64_url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.2/transcribe-native-0.5.2-macos-arm64-metal.tar.gz",
+    "macos_arm64_sha256": "e61421afccf8fb3d93154e6c84b518b485fb45a06e33038628555d96f8e720f7",
+    "macos_x86_64_url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.2/transcribe-native-0.5.2-macos-x86_64-cpu.tar.gz",
+    "macos_x86_64_sha256": "f2aec2d32908ec471ace9fdebc595752117bdb23421837db9d9334263fb976e2"
+  },
+  "llama_cpp": {
+    "version": "b12927",
+    "macos_arm64_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12927/llama-b12927-bin-macos-arm64.tar.gz",
+    "macos_arm64_sha256": "6a1ddb4b73d89569138a81ac04e4646621cc12fb4484753f78f6b7069be965ab",
+    "macos_x86_64_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12927/llama-b12927-bin-macos-x64.tar.gz",
+    "macos_x86_64_sha256": "9b0909fcc6bd82867dad2e351d76d5bf2a01e9c8a0161c5a5f312c8ce64931f9"
+  }
+}

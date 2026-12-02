@@ -513,7 +513,7 @@ public sealed partial class ComposeClient : IComposeClient, IDisposable
             }
         }
 
-        return "1.2.1";
+        return "2.0.0";
     }
 
     internal static string FormatUserAgent(Assembly? versionAssembly = null, string? architecture = null)

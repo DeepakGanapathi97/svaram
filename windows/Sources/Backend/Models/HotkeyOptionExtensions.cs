@@ -70,6 +70,6 @@ public static class HotkeyOptionExtensions
     public static string GetUsageHint(this HotkeyOption option)
     {
         _ = option;
-        return "Press once to speak hands-free • Press again when done to paste";
+        return "Hold to speak and release to finish • Double-tap to lock hands-free";
     }
 }

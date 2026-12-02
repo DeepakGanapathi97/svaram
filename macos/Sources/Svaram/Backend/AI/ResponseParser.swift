@@ -54,9 +54,12 @@ public enum ResponseParser {
                 spokenOrSourceText: orig,
                 isCustomInstructionExplicit: explicitCustom
             )
-            let cleanFormatted = MarkdownSanitizer.sanitizeOutput(
-                (json["formatted_text"] as? String) ?? "",
-                allowMarkdownStars: allowStars
+            let cleanFormatted = MarkdownSanitizer.stripAIDashes(
+                MarkdownSanitizer.sanitizeOutput(
+                    (json["formatted_text"] as? String) ?? "",
+                    allowMarkdownStars: allowStars
+                ),
+                allowAIDashes: fallbackMode == .direct
             )
 
             let finalStructured = cleanFormatted.isEmpty ? orig : cleanFormatted
@@ -74,7 +77,10 @@ public enum ResponseParser {
                 spokenOrSourceText: cleanOrig,
                 isCustomInstructionExplicit: explicitCustom
             )
-            let cleanFormatted = MarkdownSanitizer.sanitizeOutput(recovered.formatted, allowMarkdownStars: allowStars)
+            let cleanFormatted = MarkdownSanitizer.stripAIDashes(
+                MarkdownSanitizer.sanitizeOutput(recovered.formatted, allowMarkdownStars: allowStars),
+                allowAIDashes: fallbackMode == .direct
+            )
             let finalStructured = cleanFormatted.isEmpty ? cleanOrig : cleanFormatted
             let finalOriginal = cleanOrig.isEmpty ? finalStructured : cleanOrig
             return buildResult(original: finalOriginal, structured: finalStructured, tag: recovered.decision, appName: appName)
@@ -111,7 +117,10 @@ public enum ResponseParser {
             spokenOrSourceText: originalTranscript.isEmpty ? rawStructured : originalTranscript,
             isCustomInstructionExplicit: explicitCustom
         )
-        let cleanStructured = MarkdownSanitizer.sanitizeOutput(rawStructured, allowMarkdownStars: allowStars)
+        let cleanStructured = MarkdownSanitizer.stripAIDashes(
+            MarkdownSanitizer.sanitizeOutput(rawStructured, allowMarkdownStars: allowStars),
+            allowAIDashes: fallbackMode == .direct
+        )
         let finalStructured = cleanStructured.isEmpty ? originalTranscript : cleanStructured
         let finalOriginal = originalTranscript.isEmpty ? finalStructured : originalTranscript
 
@@ -126,14 +135,18 @@ public enum ResponseParser {
         if looksLikeTruncatedEnvelope(trimmed) {
             if let data = extractJSONData(from: trimmed),
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                let fmt = MarkdownSanitizer.sanitizeOutput((json["formatted_text"] as? String) ?? "", allowMarkdownStars: allowMarkdownStars)
+                let fmt = MarkdownSanitizer.stripAIDashes(
+                    MarkdownSanitizer.sanitizeOutput((json["formatted_text"] as? String) ?? "", allowMarkdownStars: allowMarkdownStars)
+                )
                 if !fmt.isEmpty { return fmt }
                 let orig = MarkdownSanitizer.sanitizeOutput((json["original_transcript"] as? String) ?? "", allowMarkdownStars: true)
                 if !orig.isEmpty { return orig }
                 return ""
             }
             if let recovered = recoverEnvelopeFields(from: trimmed, fallbackMode: .smartContextual) {
-                let fmt = MarkdownSanitizer.sanitizeOutput(recovered.formatted, allowMarkdownStars: allowMarkdownStars)
+                let fmt = MarkdownSanitizer.stripAIDashes(
+                    MarkdownSanitizer.sanitizeOutput(recovered.formatted, allowMarkdownStars: allowMarkdownStars)
+                )
                 if !fmt.isEmpty { return fmt }
                 let orig = MarkdownSanitizer.sanitizeOutput(recovered.original, allowMarkdownStars: true)
                 if !orig.isEmpty { return orig }

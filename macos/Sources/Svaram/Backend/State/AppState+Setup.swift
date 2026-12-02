@@ -18,6 +18,18 @@ extension AppState {
         selectedTab = .studio
     }
 
+    /// True when the active speech engine is ready (Apple Speech installed, GGUF model downloaded, or Gemini API key saved).
+    public var hasReadyEngine: Bool {
+        switch transcriptionSource {
+        case .appleSpeech:
+            return appleSpeechStatus.isReady
+        case .localOpenSource:
+            return localEngineSupervisor.isEngineBinaryAvailable && activeLocalAsrEntry?.isDownloaded == true
+        case .geminiCloud:
+            return isApiKeySaved
+        }
+    }
+
     /// The four setup steps with their live status.
     public var setupSteps: [SetupStep] {
         [
@@ -36,7 +48,7 @@ extension AppState {
             SetupStep(
                 id: .shortcut,
                 title: "Choose your shortcut",
-                detail: "Press it once in any app to start talking, and again to finish.",
+                detail: "Hold it to speak and release to stop, or double-tap to lock hands-free.",
                 isComplete: true
             ),
             SetupStep(

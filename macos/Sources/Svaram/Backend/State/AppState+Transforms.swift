@@ -49,10 +49,12 @@ extension AppState {
         }
 
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedKey.isEmpty else {
+        do {
+            try validateFormatterReadiness()
+        } catch {
             cancelTransformTask(for: recordId)
             self.lastFailedDictation = nil
-            self.pillState = .error(GeminiServiceError.missingApiKey.localizedDescription)
+            self.pillState = .error(error.localizedDescription)
             self.schedulePillReset(after: 3.5)
             return
         }
@@ -65,6 +67,7 @@ extension AppState {
         let recordContext = history[idx].targetAppContext
         let customInstruction = instruction(for: mode)
         let terms = dictionaryTerms
+        let activeFormatter = effectiveFormatterSource
         transformingRecordIds.insert(recordId)
         transformingRecordId = recordId
 
@@ -81,31 +84,18 @@ extension AppState {
                 }
             }
             do {
-                let rawTransformed: String
-                var updatedActionTag: String? = nil
-                if mode == .smartContextual {
-                    let smartResult = try await self.geminiService.smartTransformText(
-                        sourceText: source,
-                        apiKey: trimmedKey,
-                        modelId: GeminiModelInfo.rewritingModelId,
-                        appContext: recordContext,
-                        dictionaryTerms: terms
-                    )
-                    rawTransformed = smartResult.transformedText
-                    if !smartResult.actionTag.isEmpty {
-                        updatedActionTag = smartResult.actionTag
-                    }
-                } else {
-                    rawTransformed = try await self.geminiService.transformText(
-                        sourceText: source,
-                        apiKey: trimmedKey,
-                        modelId: GeminiModelInfo.rewritingModelId,
-                        targetMode: mode,
-                        customSystemInstruction: customInstruction,
-                        appContext: recordContext,
-                        dictionaryTerms: terms
-                    )
-                }
+                let formatted = try await self.formatTextUsingSource(
+                    sourceText: source,
+                    formatter: activeFormatter,
+                    mode: mode,
+                    customSystemInstruction: customInstruction,
+                    appContext: recordContext,
+                    dictionaryTerms: terms,
+                    apiKeyOverride: trimmedKey,
+                    geminiModelIdOverride: self.effectiveModelId
+                )
+                let rawTransformed = formatted.formattedText
+                let updatedActionTag = formatted.actionTag.isEmpty ? nil : formatted.actionTag
                 guard !Task.isCancelled, self.activeTransformTokens[recordId] == runToken else { return }
                 let transformed = self.sanitizeFinalOutput(
                     rawTransformed,
@@ -138,8 +128,8 @@ extension AppState {
                         outputTokens: outToks,
                         wordCount: GeminiPricingEstimator.countWords(in: transformed),
                         isPolished: true,
-                        modelSTT: GeminiModelInfo.transcriptionModelId,
-                        modelRewriter: GeminiModelInfo.rewritingModelId,
+                        modelSTT: self.effectiveModelId,
+                        modelRewriter: self.effectiveModelId,
                         estimatedCostUSD: estCost
                     )
                 }
@@ -193,22 +183,27 @@ extension AppState {
     /// and hands the result to `onFormatted`.
     internal func performQuickFormat(raw: String, context: ActiveAppContext, onFormatted: @escaping @MainActor (String, UUID) -> Void) {
         guard !isQuickTransforming else { return }
+        let mode: OutputMode = selectedMode
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedKey.isEmpty else {
-            self.lastFailedDictation = nil
-            if context == .studio {
-                self.activeDictationTarget = .studio
+        if mode != .direct {
+            do {
+                try validateFormatterReadiness()
+            } catch {
+                self.lastFailedDictation = nil
+                if context == .studio {
+                    self.activeDictationTarget = .studio
+                }
+                self.pillState = .error(error.localizedDescription)
+                self.schedulePillReset(after: 3.5)
+                return
             }
-            self.pillState = .error(GeminiServiceError.missingApiKey.localizedDescription)
-            self.schedulePillReset(after: 3.5)
-            return
         }
 
         isQuickTransforming = true
-        let mode: OutputMode = selectedMode
         let customInst = instruction(for: mode)
         let terms = dictionaryTerms
         let currentContext = context
+        let activeFormatter = effectiveFormatterSource
         let startClock = Date()
 
         Task { @MainActor [weak self] in
@@ -219,30 +214,23 @@ extension AppState {
                 var smartUsage: GeminiUsageMetadata? = nil
                 var quickActionTag: String? = mode.title
                 if mode == .direct {
-                    rawOut = raw
-                } else if mode == .smartContextual {
-                    let smartResult = try await self.geminiService.smartTransformText(
-                        sourceText: raw,
-                        apiKey: trimmedKey,
-                        modelId: GeminiModelInfo.rewritingModelId,
-                        appContext: currentContext,
-                        dictionaryTerms: terms
-                    )
-                    rawOut = smartResult.transformedText
-                    smartUsage = smartResult.usage
-                    if !smartResult.actionTag.isEmpty {
-                        quickActionTag = smartResult.actionTag
-                    }
+                    rawOut = DeterministicTextCleaner.clean(raw, dictionaryTerms: terms)
                 } else {
-                    rawOut = try await self.geminiService.transformText(
+                    let formatted = try await self.formatTextUsingSource(
                         sourceText: raw,
-                        apiKey: trimmedKey,
-                        modelId: GeminiModelInfo.rewritingModelId,
-                        targetMode: mode,
+                        formatter: activeFormatter,
+                        mode: mode,
                         customSystemInstruction: customInst,
                         appContext: currentContext,
-                        dictionaryTerms: terms
+                        dictionaryTerms: terms,
+                        apiKeyOverride: trimmedKey,
+                        geminiModelIdOverride: self.effectiveModelId
                     )
+                    rawOut = formatted.formattedText
+                    smartUsage = formatted.usage
+                    if !formatted.actionTag.isEmpty {
+                        quickActionTag = formatted.actionTag
+                    }
                 }
                 let cleanedOut = self.sanitizeFinalOutput(
                     rawOut,
@@ -279,10 +267,11 @@ extension AppState {
                     estCost = 0
                 }
 
+                let recModelId = !isPol ? "direct-cleanup" : (activeFormatter == .gemini ? self.effectiveModelId : activeFormatter.title)
                 let rec = DictationRecord(
                     durationSeconds: 0,
                     activeMode: mode,
-                    modelId: GeminiModelInfo.transcriptionModelId,
+                    modelId: recModelId,
                     targetAppName: currentContext.appName.isEmpty ? "Svaram Studio" : currentContext.appName,
                     actionTag: quickActionTag,
                     targetBundleId: currentContext.bundleId,
@@ -306,8 +295,8 @@ extension AppState {
                         outputTokens: outToks,
                         wordCount: GeminiPricingEstimator.countWords(in: finalOut),
                         isPolished: true,
-                        modelSTT: GeminiModelInfo.transcriptionModelId,
-                        modelRewriter: GeminiModelInfo.rewritingModelId,
+                        modelSTT: self.effectiveModelId,
+                        modelRewriter: self.effectiveModelId,
                         estimatedCostUSD: estCost
                     )
                 }
@@ -322,6 +311,16 @@ extension AppState {
     }
 
     // MARK: - API Key Verification & Storage
+    public func pasteApiKeyFromClipboard() {
+        guard let raw = accessibilityBridge.readTextFromClipboard() else { return }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        apiKey = trimmed
+        if case .invalid = apiKeyVerificationState {
+            apiKeyVerificationState = .idle
+        }
+    }
+
     public func verifyAndSaveApiKey() {
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         apiKey = trimmed
@@ -335,22 +334,26 @@ extension AppState {
             return
         }
 
-        if useKeychain {
-            KeychainHelper.saveApiKey(trimmed)
-        }
-        isApiKeySaved = true
+        isApiKeySaved = false
         apiKeyVerificationState = .verifying
         Task { @MainActor [weak self] in
             guard let self = self else { return }
             do {
                 let models = try await self.geminiService.verifyApiKey(trimmed)
                 guard self.apiKey.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed else { return }
+                if self.useKeychain {
+                    KeychainHelper.saveApiKey(trimmed)
+                }
                 self.fetchedRemoteModels = models.sorted()
                 self.apiKeyVerificationState = .valid(models.count)
                 self.isApiKeySaved = true
             } catch {
                 guard self.apiKey.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed else { return }
+                if self.useKeychain {
+                    KeychainHelper.deleteApiKey()
+                }
                 self.isApiKeySaved = false
+                self.fetchedRemoteModels = []
                 self.apiKeyVerificationState = .invalid(error.localizedDescription)
             }
         }
@@ -362,6 +365,7 @@ extension AppState {
             KeychainHelper.deleteApiKey()
         }
         isApiKeySaved = false
+        fetchedRemoteModels = []
         apiKeyVerificationState = .idle
     }
 }

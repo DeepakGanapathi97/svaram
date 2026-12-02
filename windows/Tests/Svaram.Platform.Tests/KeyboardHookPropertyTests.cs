@@ -118,20 +118,20 @@ public sealed class KeyboardHookPropertyTests
                 Assert.False(decision.Suppress);
             }
 
+            if (decision.Cancel || decision.Stop)
+            {
+                Assert.Equal(1, openStarts);
+                openStarts--;
+                recording = false;
+                sessionActive = false;
+            }
+
             if (decision.Start)
             {
                 Assert.Equal(0, openStarts);
                 openStarts++;
                 recording = true;
                 sessionActive = true;
-            }
-
-            if (decision.Stop || decision.Cancel)
-            {
-                Assert.Equal(1, openStarts);
-                openStarts--;
-                recording = false;
-                sessionActive = false;
             }
         }
 

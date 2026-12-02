@@ -98,7 +98,8 @@ public sealed class KeyboardHookTests
         dispatcher.Drain();
         Assert.Equal(0, starts);
 
-        // Tap Right Alt (WM_SYSKEYDOWN + LLKHF_EXTENDED) -> starts hands-free recording; release sends 0xE8 mask key and keeps listening.
+        // Tap Right Alt (WM_SYSKEYDOWN + LLKHF_EXTENDED) -> starts PTT; double-tap within 0.35s promotes to locked;
+        // flutter < 0.25s ignored; third click stops cleanly; release sends 0xE8 mask key.
         Assert.False(await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmSysKeyDown,
@@ -106,7 +107,7 @@ public sealed class KeyboardHookTests
             ct));
         dispatcher.Drain();
         Assert.Equal(1, starts);
-        Assert.Equal(1, promotes);
+        Assert.Equal(0, promotes);
         Assert.True(recording);
         Assert.True(hook.AreTriggerModifiersDown);
 
@@ -122,7 +123,7 @@ public sealed class KeyboardHookTests
         Assert.Single(backend.SentMaskKeys);
         Assert.Equal((ushort)VirtualKeys.MaskKey, backend.SentMaskKeys[0].VirtualKey);
 
-        // Flutter press at 120ms (< 0.25s) ignored for Stop, still sends mask key on release.
+        // Second tap at +40ms (1220ms) within double-tap window locks hands-free.
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmSysKeyDown,
@@ -135,10 +136,27 @@ public sealed class KeyboardHookTests
             ct);
         dispatcher.Drain();
         Assert.True(recording);
+        Assert.Equal(1, promotes);
         Assert.Equal(0, stops);
         Assert.Equal(2, backend.SentMaskKeys.Count);
 
-        // Second tap at 600ms (>= 0.25s) stops; release sends mask key.
+        // Flutter press at 1300ms (< 0.25s after lock) ignored for Stop.
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmSysKeyDown,
+            Raw(VirtualKeys.RightMenu, scanCode: 0x38, flags: RawLowLevelKeyEvent.LlkhfExtended, timeMs: 1300),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyUp,
+            Raw(VirtualKeys.RightMenu, scanCode: 0x38, flags: RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, timeMs: 1340),
+            ct);
+        dispatcher.Drain();
+        Assert.True(recording);
+        Assert.Equal(0, stops);
+        Assert.Equal(3, backend.SentMaskKeys.Count);
+
+        // Next click at 1700ms (>= 0.25s after lock) stops; release sends mask key.
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmSysKeyDown,
@@ -154,7 +172,7 @@ public sealed class KeyboardHookTests
             Raw(VirtualKeys.RightMenu, scanCode: 0x38, flags: RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, timeMs: 1750),
             ct);
         dispatcher.Drain();
-        Assert.Equal(3, backend.SentMaskKeys.Count);
+        Assert.Equal(4, backend.SentMaskKeys.Count);
 
         // Esc while active session cancels and passes through.
         sessionActive = true;
@@ -197,9 +215,9 @@ public sealed class KeyboardHookTests
             ct);
         dispatcher.Drain();
         Assert.Equal(2, cancels);
-        Assert.Equal(3, backend.SentMaskKeys.Count);
+        Assert.Equal(4, backend.SentMaskKeys.Count);
 
-        // Switch to CtrlWin: RightAlt ignored; Ctrl+Win starts and stops and masks Win key-up twice.
+        // Switch to CtrlWin: RightAlt ignored; Ctrl+Win hold stops on release and masks Win key-up cleanly.
         hook.SelectedHotkey = HotkeyOption.CtrlWin;
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
@@ -231,17 +249,19 @@ public sealed class KeyboardHookTests
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmKeyUp,
-            Raw(VirtualKeys.LeftWin, scanCode: 0x5B, flags: RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, timeMs: 5800),
+            Raw(VirtualKeys.LeftWin, scanCode: 0x5B, flags: RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, timeMs: 6010),
             ct);
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmKeyUp,
-            Raw(VirtualKeys.LeftControl, scanCode: 0x1D, flags: RawLowLevelKeyEvent.LlkhfUp, timeMs: 5810),
+            Raw(VirtualKeys.LeftControl, scanCode: 0x1D, flags: RawLowLevelKeyEvent.LlkhfUp, timeMs: 6020),
             ct);
         dispatcher.Drain();
-        Assert.Equal(4, backend.SentMaskKeys.Count);
-        Assert.True(recording);
+        Assert.Equal(5, backend.SentMaskKeys.Count);
+        Assert.Equal(2, stops);
+        Assert.False(recording);
 
+        // Quick double-tap Ctrl+Win promotes to locked, then third click stops.
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmKeyDown,
@@ -252,10 +272,6 @@ public sealed class KeyboardHookTests
             RawLowLevelKeyEvent.WmKeyDown,
             Raw(VirtualKeys.LeftWin, scanCode: 0x5B, flags: RawLowLevelKeyEvent.LlkhfExtended, timeMs: 6210),
             ct);
-        dispatcher.Drain();
-        Assert.Equal(2, stops);
-        Assert.False(recording);
-
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmKeyUp,
@@ -266,8 +282,54 @@ public sealed class KeyboardHookTests
             RawLowLevelKeyEvent.WmKeyUp,
             Raw(VirtualKeys.LeftControl, scanCode: 0x1D, flags: RawLowLevelKeyEvent.LlkhfUp, timeMs: 6270),
             ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyDown,
+            Raw(VirtualKeys.LeftControl, scanCode: 0x1D, timeMs: 6340),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyDown,
+            Raw(VirtualKeys.LeftWin, scanCode: 0x5B, flags: RawLowLevelKeyEvent.LlkhfExtended, timeMs: 6350),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyUp,
+            Raw(VirtualKeys.LeftWin, scanCode: 0x5B, flags: RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, timeMs: 6400),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyUp,
+            Raw(VirtualKeys.LeftControl, scanCode: 0x1D, flags: RawLowLevelKeyEvent.LlkhfUp, timeMs: 6410),
+            ct);
         dispatcher.Drain();
-        Assert.Equal(5, backend.SentMaskKeys.Count);
+        Assert.Equal(2, promotes);
+        Assert.True(recording);
+
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyDown,
+            Raw(VirtualKeys.LeftControl, scanCode: 0x1D, timeMs: 6800),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyDown,
+            Raw(VirtualKeys.LeftWin, scanCode: 0x5B, flags: RawLowLevelKeyEvent.LlkhfExtended, timeMs: 6810),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyUp,
+            Raw(VirtualKeys.LeftWin, scanCode: 0x5B, flags: RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, timeMs: 6850),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyUp,
+            Raw(VirtualKeys.LeftControl, scanCode: 0x1D, flags: RawLowLevelKeyEvent.LlkhfUp, timeMs: 6860),
+            ct);
+        dispatcher.Drain();
+        Assert.Equal(3, stops);
+        Assert.False(recording);
+        Assert.Equal(8, backend.SentMaskKeys.Count);
     }
 
     /// <summary>
@@ -750,12 +812,22 @@ public sealed class KeyboardHookTests
         Assert.Empty(orderedEvents);
 
         dispatcher.Drain();
-        Assert.Equal(["start", "promote"], orderedEvents);
+        Assert.Equal(["start"], orderedEvents);
 
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmKeyUp,
             Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, 150),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyDown,
+            Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended, 220),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyUp,
+            Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, 260),
             ct);
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
@@ -785,7 +857,11 @@ public sealed class KeyboardHookTests
                 recording = true;
                 events.Add("start");
             };
-            hook.PromoteToLockedRequested += (_, _) => events.Add("promote");
+            hook.StopRequested += (_, _) =>
+            {
+                recording = false;
+                events.Add("stop");
+            };
 
             SynchronizationContext? previous = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(syncContext);
@@ -803,9 +879,14 @@ public sealed class KeyboardHookTests
                 RawLowLevelKeyEvent.WmKeyDown,
                 Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended, 100),
                 ct);
+            await backend1.DispatchKeyOnHookThreadAsync(
+                RawLowLevelKeyEvent.HcAction,
+                RawLowLevelKeyEvent.WmKeyUp,
+                Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, 400),
+                ct);
             Assert.Empty(events);
             syncContext.Drain();
-            Assert.Equal(["start", "promote"], events);
+            Assert.Equal(["start", "stop"], events);
         }
 
         // 2. Null SynchronizationContext uses internal single-threaded FIFO worker.
@@ -824,9 +905,10 @@ public sealed class KeyboardHookTests
                 recording = true;
                 events.Add("start");
             };
-            hook.PromoteToLockedRequested += (_, _) =>
+            hook.StopRequested += (_, _) =>
             {
-                events.Add("promote");
+                recording = false;
+                events.Add("stop");
                 doneTcs.TrySetResult(true);
             };
 
@@ -845,9 +927,14 @@ public sealed class KeyboardHookTests
                 RawLowLevelKeyEvent.WmKeyDown,
                 Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended, 100),
                 ct);
+            await backend2.DispatchKeyOnHookThreadAsync(
+                RawLowLevelKeyEvent.HcAction,
+                RawLowLevelKeyEvent.WmKeyUp,
+                Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, 400),
+                ct);
 
             Assert.True(await doneTcs.Task.WaitAsync(TimeSpan.FromSeconds(5), ct));
-            Assert.Equal(["start", "promote"], events);
+            Assert.Equal(["start", "stop"], events);
         }
     }
 
@@ -1208,7 +1295,7 @@ public sealed class KeyboardHookTests
         TaskCompletionSource disposedOnFallbackTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         bool stopSelfFromHookThread = false;
         hook.StartRequested += (_, _) => throw new InvalidOperationException("Subscriber boom");
-        hook.PromoteToLockedRequested += (_, _) =>
+        hook.StopRequested += (_, _) =>
         {
             hook.Dispose();
             disposedOnFallbackTcs.TrySetResult();
@@ -1234,11 +1321,16 @@ public sealed class KeyboardHookTests
             SynchronizationContext.SetSynchronizationContext(previous);
         }
 
-        // Trigger StartRequested (throws on fallback thread -> caught & logged) and PromoteToLockedRequested (disposes hook from fallback thread).
+        // Trigger StartRequested (throws on fallback thread -> caught & logged) and StopRequested (disposes hook from fallback thread).
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmKeyDown,
             Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended, 100),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyUp,
+            Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, 400),
             ct);
 
         await disposedOnFallbackTcs.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);

@@ -28,4 +28,7 @@ public interface IHotkeySource : IDisposable
 
     /// <summary>Stops listening for global hotkey events.</summary>
     void StopMonitoring();
+
+    /// <summary>Clears transient double-tap or lock state after UI-triggered completion or cancellation.</summary>
+    void ResetInteractionState() { }
 }

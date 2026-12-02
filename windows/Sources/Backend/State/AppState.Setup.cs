@@ -31,7 +31,7 @@ public sealed partial class AppState
 
     /// <summary>Detail copy for the shortcut selection row in Setup.</summary>
     // macOS: AppState+Setup.setupSteps (.shortcut)
-    public const string SetupShortcutDetail = "Press it once in any app to start talking, and again to finish.";
+    public const string SetupShortcutDetail = "Hold it to speak and release to stop, or double-tap to lock hands-free.";
 
     /// <summary>Title for the first-dictation verification row in Setup.</summary>
     // macOS: AppState+Setup.setupSteps (.tryIt)

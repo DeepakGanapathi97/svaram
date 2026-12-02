@@ -277,7 +277,7 @@ public sealed class ComposeRequestContractTests
     [Fact]
     public void UserAgentAndClientVersionHeadersMatchSpecification()
     {
-        Assembly dynamicAsm = CreateAssemblyWithVersion("1.2.1+abcdef123", new Version(1, 2, 1, 0));
+        Assembly dynamicAsm = CreateAssemblyWithVersion("2.0.0+abcdef123", new Version(2, 0, 0, 0));
         Assembly prereleaseAsm = CreateAssemblyWithVersion("1.3.0-beta.1+sha", new Version(1, 3, 0, 0));
         Assembly invalidInfoAsm = CreateAssemblyWithVersion("not-a-semver", new Version(2, 4, 6, 0));
         Assembly emptyAsm = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName($"EmptyVer_{Guid.NewGuid():N}"), AssemblyBuilderAccess.Run);
@@ -286,12 +286,12 @@ public sealed class ComposeRequestContractTests
         string arm64Ua = ComposeClient.FormatUserAgent(dynamicAsm, "arm64");
         string clientVersion = ComposeClient.ResolveClientVersion(dynamicAsm);
 
-        Assert.Equal("Svaram/1.2.1 (Windows; x64)", x64Ua);
-        Assert.Equal("Svaram/1.2.1 (Windows; arm64)", arm64Ua);
-        Assert.Equal("1.2.1", clientVersion);
+        Assert.Equal("Svaram/2.0.0 (Windows; x64)", x64Ua);
+        Assert.Equal("Svaram/2.0.0 (Windows; arm64)", arm64Ua);
+        Assert.Equal("2.0.0", clientVersion);
         Assert.Equal("1.3.0", ComposeClient.ResolveClientVersion(prereleaseAsm));
         Assert.Equal("2.4.6", ComposeClient.ResolveClientVersion(invalidInfoAsm));
-        Assert.Equal("1.2.1", ComposeClient.ResolveClientVersion(emptyAsm));
+        Assert.Equal("2.0.0", ComposeClient.ResolveClientVersion(emptyAsm));
         Assert.True(ComposeContractValidator.IsValidClientVersionHeader(clientVersion));
 
         using ComposeClient prodDefaults = new();

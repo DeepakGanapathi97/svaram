@@ -12,6 +12,7 @@ public sealed class KeyboardHook : IHotkeySource
     internal const nuint MaskKeyExtraInfo = 0x5356_4D4Bu;
     private const uint WmAppReinstallHook = RawLowLevelKeyEvent.WmApp + 1;
     private const uint WmAppSyncHotkey = RawLowLevelKeyEvent.WmApp + 2;
+    private const uint WmAppExpireDoubleTap = RawLowLevelKeyEvent.WmApp + 3;
     private const int DefaultStopJoinTimeoutMs = 2_000;
     private const int ProcessExitJoinTimeoutMs = 500;
 
@@ -35,13 +36,16 @@ public sealed class KeyboardHook : IHotkeySource
     private readonly Lock _sessionLock = new();
     private readonly Lock _statusLock = new();
     private readonly Lock _dispatchLock = new();
+    private readonly Lock _doubleTapTimerLock = new();
 
     private readonly Action _raiseStartAction;
     private readonly Action _raisePromoteAction;
     private readonly Action _raiseStopAction;
-    private readonly Action _raiseCancelAction;
+    private readonly Action _raiseCancelLoudAction;
+    private readonly Action _raiseCancelSilentAction;
 
     private HookSession? _activeSession;
+    private ITimer? _doubleTapTimer;
     private SynchronizationContext? _capturedSyncContext;
     private BlockingCollection<Action>? _fallbackQueue;
     private Thread? _fallbackThread;
@@ -123,7 +127,8 @@ public sealed class KeyboardHook : IHotkeySource
         _raiseStartAction = () => StartRequested?.Invoke(this, EventArgs.Empty);
         _raisePromoteAction = () => PromoteToLockedRequested?.Invoke(this, EventArgs.Empty);
         _raiseStopAction = () => StopRequested?.Invoke(this, EventArgs.Empty);
-        _raiseCancelAction = () => CancelRequested?.Invoke(this, EventArgs.Empty);
+        _raiseCancelLoudAction = () => CancelRequested?.Invoke(this, HotkeyCancelEventArgs.LoudCancel);
+        _raiseCancelSilentAction = () => CancelRequested?.Invoke(this, HotkeyCancelEventArgs.SilentCancel);
     }
 
     /// <inheritdoc />
@@ -223,6 +228,13 @@ public sealed class KeyboardHook : IHotkeySource
     /// <inheritdoc />
     public void StopMonitoring() =>
         StopMonitoringInternal(DefaultStopJoinTimeoutMs, fromProcessExit: false);
+
+    /// <inheritdoc />
+    public void ResetInteractionState()
+    {
+        CancelDoubleTapTimer();
+        _stateMachine.ResetInteractionState();
+    }
 
     /// <inheritdoc />
     public void Dispose()
@@ -413,6 +425,15 @@ public sealed class KeyboardHook : IHotkeySource
                 EmitLog(new KeyboardHookLogEvent("mask_key_failed"));
             }
 
+            if (decision.ScheduleDoubleTapTimeout)
+            {
+                ScheduleDoubleTapTimer(session);
+            }
+            else
+            {
+                CancelDoubleTapTimer();
+            }
+
             DispatchDecision(decision);
             return decision.Suppress;
         }
@@ -441,6 +462,13 @@ public sealed class KeyboardHook : IHotkeySource
         if (message == WmAppReinstallHook)
         {
             ReinstallHookOnThread(session, ReinstallReason.SlowCallback);
+            return;
+        }
+
+        if (message == WmAppExpireDoubleTap)
+        {
+            HotkeyDecision expiredDecision = _stateMachine.ExpirePendingDoubleTap(_timeProvider.GetUtcNow());
+            DispatchDecision(expiredDecision);
             return;
         }
 
@@ -506,11 +534,45 @@ public sealed class KeyboardHook : IHotkeySource
         }
     }
 
+    private void ScheduleDoubleTapTimer(HookSession session)
+    {
+        CancelDoubleTapTimer();
+        ITimer timer = _timeProvider.CreateTimer(
+            static state =>
+            {
+                var (hook, targetSession) = ((KeyboardHook, HookSession))state!;
+                if (Volatile.Read(ref hook._disposed) == 0 && targetSession.NativeThreadId != 0)
+                {
+                    hook._backend.PostThreadCustomMessage(targetSession.NativeThreadId, WmAppExpireDoubleTap);
+                }
+            },
+            (this, session),
+            HotkeyStateMachine.DoubleTapWindow,
+            Timeout.InfiniteTimeSpan);
+        using (_doubleTapTimerLock.EnterScope())
+        {
+            _doubleTapTimer?.Dispose();
+            _doubleTapTimer = timer;
+        }
+    }
+
+    private void CancelDoubleTapTimer()
+    {
+        ITimer? existing;
+        using (_doubleTapTimerLock.EnterScope())
+        {
+            existing = _doubleTapTimer;
+            _doubleTapTimer = null;
+        }
+
+        existing?.Dispose();
+    }
+
     private void DispatchDecision(HotkeyDecision decision)
     {
         if (decision.Cancel)
         {
-            DispatchToState(_raiseCancelAction);
+            DispatchToState(decision.CancelSilently ? _raiseCancelSilentAction : _raiseCancelLoudAction);
         }
 
         if (decision.Stop)
@@ -670,6 +732,7 @@ public sealed class KeyboardHook : IHotkeySource
 
         SafeHookHandle? remainingHandle = Interlocked.Exchange(ref session.HookHandle, null);
         remainingHandle?.Dispose();
+        CancelDoubleTapTimer();
         Volatile.Write(ref _areTriggerModifiersDown, false);
 
         if (updateStatusToStopped)

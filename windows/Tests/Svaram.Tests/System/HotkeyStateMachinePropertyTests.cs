@@ -81,23 +81,21 @@ public sealed class HotkeyStateMachinePropertyTests
                 Assert.False(decision.SendMaskKey);
             }
 
-            Assert.Equal(decision.Start, decision.PromoteToLocked);
-
-            if (decision.Start)
+            if (decision.Cancel)
             {
                 Assert.False(decision.Stop);
-                Assert.False(decision.Cancel);
-                Assert.False(recording);
-                Assert.Equal(0, unclosedStarts);
-                unclosedStarts++;
-                recording = true;
-                sessionActive = true;
+                Assert.True(sessionActive);
+                Assert.Equal(1, unclosedStarts);
+                unclosedStarts--;
+                recording = false;
+                sessionActive = false;
             }
 
             if (decision.Stop)
             {
                 Assert.False(decision.Start);
                 Assert.False(decision.Cancel);
+                Assert.False(decision.PromoteToLocked);
                 Assert.True(recording);
                 Assert.Equal(1, unclosedStarts);
                 unclosedStarts--;
@@ -105,15 +103,24 @@ public sealed class HotkeyStateMachinePropertyTests
                 sessionActive = false;
             }
 
-            if (decision.Cancel)
+            if (decision.Start)
+            {
+                Assert.False(decision.Stop);
+                Assert.False(decision.PromoteToLocked);
+                Assert.False(recording);
+                Assert.Equal(0, unclosedStarts);
+                unclosedStarts++;
+                recording = true;
+                sessionActive = true;
+            }
+
+            if (decision.PromoteToLocked)
             {
                 Assert.False(decision.Start);
                 Assert.False(decision.Stop);
-                Assert.True(sessionActive);
+                Assert.False(decision.Cancel);
+                Assert.True(recording || sessionActive);
                 Assert.Equal(1, unclosedStarts);
-                unclosedStarts--;
-                recording = false;
-                sessionActive = false;
             }
         }
     }

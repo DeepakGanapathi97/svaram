@@ -191,11 +191,30 @@ public actor GeminiService {
 
     private func decodeModels(from data: Data) -> [String] {
         struct ModelsResponse: Decodable {
-            struct ModelEntry: Decodable { let name: String }
+            struct ModelEntry: Decodable {
+                let name: String
+                let supportedGenerationMethods: [String]?
+            }
             let models: [ModelEntry]?
         }
         let decoded = try? JSONDecoder().decode(ModelsResponse.self, from: data)
-        return (decoded?.models ?? []).map { $0.name.replacingOccurrences(of: "models/", with: "") }
+        return (decoded?.models ?? [])
+            .filter { entry in
+                GeminiModelInfo.supportsAudioTranscription(
+                    entry.name,
+                    supportedGenerationMethods: entry.supportedGenerationMethods
+                )
+            }
+            .map { $0.name.replacingOccurrences(of: "models/", with: "") }
+    }
+
+    /// Resolves a text-capable formatting model ID when an STT-only transcription model is selected.
+    public nonisolated static func textTransformModelId(for modelId: String) -> String {
+        let trimmed = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || GeminiModelInfo.isTranscriptionOnlyModel(trimmed) {
+            return defaultModelId
+        }
+        return trimmed
     }
 
     // MARK: - Process Voice Audio (Single-Pass Pipeline)
@@ -281,6 +300,24 @@ public actor GeminiService {
         let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
 
         let isSmartOrStyled = (mode != .direct && !skipPolishing)
+        if GeminiModelInfo.isTranscriptionOnlyModel(effectiveModel) {
+            return try await processTranscriptionOnlyAudio(
+                base64Audio: base64Audio,
+                audioMimeType: normalizedMime,
+                audioDurationSeconds: resolvedDuration,
+                apiKey: trimmedKey,
+                modelId: effectiveModel,
+                mode: mode,
+                isSmartOrStyled: isSmartOrStyled,
+                customSystemInstruction: customSystemInstruction,
+                appContext: appContext,
+                dictionaryTerms: dictionaryTerms,
+                includeCursorContext: includeCursorContext,
+                enableDynamicPersona: enableDynamicPersona,
+                onStatusUpdate: onStatusUpdate
+            )
+        }
+
         let userInstruction = Self.dictationUserText(isSmartOrStyled: isSmartOrStyled)
 
         let responseMimeType: String? = isSmartOrStyled ? "application/json" : nil
@@ -346,6 +383,116 @@ public actor GeminiService {
         )
     }
 
+    private func processTranscriptionOnlyAudio(
+        base64Audio: String,
+        audioMimeType: String,
+        audioDurationSeconds: Double?,
+        apiKey: String,
+        modelId: String,
+        mode: OutputMode,
+        isSmartOrStyled: Bool,
+        customSystemInstruction: String,
+        appContext: ActiveAppContext,
+        dictionaryTerms: [String],
+        includeCursorContext: Bool,
+        enableDynamicPersona: Bool,
+        onStatusUpdate: (@Sendable (String) -> Void)?
+    ) async throws -> (originalTranscript: String, structuredOutput: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
+        let appName = appContext.appName.isEmpty ? "Active App" : appContext.appName
+        let (rawTranscript, sttUsage) = try await executeGenerateContent(
+            apiKey: apiKey,
+            modelId: modelId,
+            systemInstruction: "",
+            base64Audio: base64Audio,
+            audioMimeType: audioMimeType,
+            userText: Self.dictationUserText(isSmartOrStyled: false),
+            temperature: 0.0,
+            disableThinking: false,
+            expectedOutputTokens: Int((audioDurationSeconds ?? 30) * 3.5)
+        )
+        let cleanedTranscript = SmartPromptBuilder.parseResponse(
+            rawText: rawTranscript,
+            appName: appName,
+            fallbackMode: .direct,
+            appContext: appContext
+        ).structuredOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanedTranscript.isEmpty else {
+            throw GeminiServiceError.emptyModelOutput
+        }
+
+        if !isSmartOrStyled {
+            return (
+                originalTranscript: cleanedTranscript,
+                structuredOutput: cleanedTranscript,
+                actionTag: "Direct",
+                displayStatus: OutputMode.direct.completedStatusText,
+                usage: sttUsage
+            )
+        }
+
+        if mode == .smartContextual {
+            onStatusUpdate?("Formatting for \(appName)")
+            let styled = try await smartTransformText(
+                sourceText: cleanedTranscript,
+                apiKey: apiKey,
+                modelId: Self.defaultModelId,
+                appContext: appContext,
+                dictionaryTerms: dictionaryTerms,
+                includeCursorContext: includeCursorContext,
+                enableDynamicPersona: enableDynamicPersona
+            )
+            let mergedUsage = Self.combineUsage(sttUsage, styled.usage)
+            return (
+                originalTranscript: cleanedTranscript,
+                structuredOutput: styled.transformedText,
+                actionTag: styled.actionTag,
+                displayStatus: styled.displayStatus,
+                usage: mergedUsage
+            )
+        }
+
+        let transformed = try await transformText(
+            sourceText: cleanedTranscript,
+            apiKey: apiKey,
+            modelId: Self.defaultModelId,
+            targetMode: mode,
+            customSystemInstruction: customSystemInstruction,
+            appContext: appContext,
+            dictionaryTerms: dictionaryTerms,
+            includeCursorContext: includeCursorContext,
+            enableDynamicPersona: enableDynamicPersona
+        )
+        let formatted = SmartPromptBuilder.joinChatGreeting(
+            SmartPromptBuilder.stripUnspokenFraming(transformed, source: cleanedTranscript),
+            decision: mode.title
+        )
+        return (
+            originalTranscript: cleanedTranscript,
+            structuredOutput: formatted,
+            actionTag: mode.title,
+            displayStatus: "\(appName) • \(mode.title)",
+            usage: sttUsage
+        )
+    }
+
+    private nonisolated static func combineUsage(_ lhs: GeminiUsageMetadata?, _ rhs: GeminiUsageMetadata?) -> GeminiUsageMetadata? {
+        switch (lhs, rhs) {
+        case (nil, nil):
+            return nil
+        case let (a?, nil):
+            return a
+        case let (nil, b?):
+            return b
+        case let (a?, b?):
+            return GeminiUsageMetadata(
+                promptTokenCount: a.promptTokenCount + b.promptTokenCount,
+                candidatesTokenCount: a.candidatesTokenCount + b.candidatesTokenCount,
+                totalTokenCount: a.totalTokenCount + b.totalTokenCount,
+                thoughtsTokenCount: a.thoughtsTokenCount + b.thoughtsTokenCount
+            )
+        }
+    }
+
     // MARK: - Smart Contextual Polishing for Existing Text (History Re-styling)
     public func smartTransformText(
         sourceText: String,
@@ -374,7 +521,7 @@ public actor GeminiService {
 
         let wrappedSource = Self.smartTransformUserText(sourceText: sourceText)
 
-        let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
+        let effectiveModel = Self.textTransformModelId(for: modelId)
         let (rawResponse, usageMeta) = try await executeGenerateContent(
             apiKey: trimmedKey,
             modelId: effectiveModel,
@@ -468,7 +615,7 @@ public actor GeminiService {
         )
         let prompt = Self.transformUserText(targetMode: targetMode, sourceText: sourceText)
 
-        let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
+        let effectiveModel = Self.textTransformModelId(for: modelId)
         let (rawResponse, _) = try await executeGenerateContent(
             apiKey: trimmedKey,
             modelId: effectiveModel,
@@ -792,7 +939,7 @@ public actor GeminiService {
         let elapsedMs = max(1, Int(Date().timeIntervalSince(startReq) * 1000))
         let nonSSEData = nonSSELines.joined(separator: "\n").data(using: .utf8) ?? Data()
 
-        if http.statusCode == 400 && (disableThinking || responseSchema != nil) {
+        if http.statusCode == 400 && (disableThinking || responseSchema != nil || responseMimeType != nil) {
             let msg = GeminiStreamParser.extractErrorMessage(from: nonSSEData) ?? "HTTP 400"
             let lowerMsg = msg.lowercased()
             let mentionsThinking = disableThinking && (lowerMsg.contains("thinking") || lowerMsg.contains("thinkinglevel"))
@@ -803,7 +950,12 @@ public actor GeminiService {
                 || lowerMsg.contains("propertyordering")
                 || lowerMsg.contains("property_ordering")
             )
-            if mentionsThinking || mentionsSchema {
+            let mentionsMime = responseMimeType != nil && (
+                lowerMsg.contains("mime")
+                || lowerMsg.contains("json mode")
+                || lowerMsg.contains("application/json")
+            )
+            if mentionsThinking || mentionsSchema || mentionsMime {
                 NSLog("[Svaram][GeminiService] HTTP 400 in %dms (%@); retrying fallback...", elapsedMs, msg)
                 return try await performGenerateContent(
                     apiKey: apiKey,
@@ -812,8 +964,8 @@ public actor GeminiService {
                     base64Audio: base64Audio,
                     audioMimeType: audioMimeType,
                     userText: userText,
-                    responseMimeType: responseMimeType,
-                    responseSchema: mentionsSchema ? nil : responseSchema,
+                    responseMimeType: mentionsMime ? nil : responseMimeType,
+                    responseSchema: (mentionsSchema || mentionsMime) ? nil : responseSchema,
                     temperature: temperature,
                     disableThinking: mentionsThinking ? false : disableThinking,
                     progress: progress,

@@ -5,79 +5,129 @@ import SvaramCore
 
 @Suite("Accessibility, Hotkey State Machine & Pasteboard")
 struct AccessibilityAndHotkeyTests {
-    @Test("GlobalHotkeyService isolation, flutter guard, Esc guard (BUG-02) & Option+Cmd chord cancellation")
+    @Test("GlobalHotkeyService hold-to-talk, double-tap lock, single-tap non-lock cancel, Esc guard & chord cancellation")
     @MainActor
-    func globalHotkeyStateMachine() {
+    func globalHotkeyStateMachine() async throws {
         let hotkey = GlobalHotkeyService(installMonitors: false)
         var recording = false
+        var locked = false
         var sessionActive = false
         var starts = 0
+        var promotes = 0
         var stops = 0
-        var cancels = 0
+        var loudCancels = 0
+        var silentCancels = 0
         let t0 = Date()
 
         hotkey.isCurrentlyRecording = { recording }
+        hotkey.isCurrentlyLocked = { locked }
         hotkey.isSessionActive = { sessionActive }
         hotkey.onStartPushToTalk = {
             recording = true
+            locked = false
             sessionActive = true
             starts += 1
         }
+        hotkey.onPromoteToLockedMode = {
+            locked = true
+            promotes += 1
+        }
         hotkey.onStopRecording = {
             recording = false
+            locked = false
             sessionActive = false
             stops += 1
         }
         hotkey.onCancelRecording = {
             recording = false
+            locked = false
             sessionActive = false
-            cancels += 1
+            loudCancels += 1
+        }
+        hotkey.onCancelSilently = {
+            recording = false
+            locked = false
+            sessionActive = false
+            silentCancels += 1
         }
 
         // Esc when idle must not cancel (BUG-02)
         hotkey.processKeyDown(keyCode: 53, now: t0)
-        #expect(cancels == 0)
+        #expect(loudCancels == 0 && silentCancels == 0)
 
         // Left Option (58) ignored while Right Option (61) selected
         hotkey.selectedHotkey = .rightOption
         hotkey.processFlagsChangedForTesting(keyCode: 58, modifierFlags: [.option], now: t0)
         #expect(starts == 0)
 
-        // Tap Right Option -> starts hands-free recording; release keeps listening; flutter < 0.25s ignored; second tap stops
+        // 1. Hold-to-Talk: press Right Option >= 0.25s and release -> starts PTT, stops on release without locking.
         hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: t0)
-        #expect(starts == 1 && recording)
+        #expect(starts == 1 && recording && !locked)
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: t0.addingTimeInterval(0.30))
+        #expect(stops == 1 && !recording && !locked && promotes == 0)
 
-        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: t0.addingTimeInterval(0.08))
-        #expect(recording && stops == 0)
+        // 2. Single quick tap (< 0.25s) with NO second tap within 0.35s -> never locks, cancels silently.
+        let tSingle = t0.addingTimeInterval(1.0)
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: tSingle)
+        #expect(starts == 2 && recording && !locked)
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: tSingle.addingTimeInterval(0.08))
+        #expect(recording && !locked && stops == 1)
+        #expect(!hotkey.expirePendingTapIfNeeded(now: tSingle.addingTimeInterval(0.40)))
+        #expect(hotkey.expirePendingTapIfNeeded(now: tSingle.addingTimeInterval(0.44)))
+        #expect(silentCancels == 1 && loudCancels == 0 && !recording && !locked)
 
-        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: t0.addingTimeInterval(0.12))
-        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: t0.addingTimeInterval(0.16))
-        #expect(recording && stops == 0)
+        // 3. Double-tap within 0.35s locks hands-free; unclicking keeps recording; flutter < 0.25s ignored; third press stops.
+        let tDouble = t0.addingTimeInterval(2.0)
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: tDouble)
+        #expect(starts == 3 && recording && !locked)
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: tDouble.addingTimeInterval(0.08))
+        #expect(recording && !locked)
 
-        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: t0.addingTimeInterval(0.60))
-        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: t0.addingTimeInterval(0.65))
-        #expect(stops == 1 && !recording)
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: tDouble.addingTimeInterval(0.20))
+        #expect(promotes == 1 && locked && recording && stops == 1)
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: tDouble.addingTimeInterval(0.26))
+        #expect(recording && locked && stops == 1)
 
-        // Esc while processing (sessionActive == true) cancels session
+        // Flutter press 0.12s after lock (< 0.25s) ignored.
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: tDouble.addingTimeInterval(0.32))
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: tDouble.addingTimeInterval(0.36))
+        #expect(recording && locked && stops == 1)
+
+        // Third click at 0.80s (>= 0.25s after lock) stops recording cleanly; release does not re-start.
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: tDouble.addingTimeInterval(0.80))
+        #expect(stops == 2 && !recording && !locked)
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: tDouble.addingTimeInterval(0.86))
+        #expect(starts == 3 && stops == 2 && !recording)
+
+        // 4. Async timer automatically cancels an isolated single tap after doubleTapTimeoutDelay without locking.
+        hotkey.doubleTapTimeoutDelay = 0.05
+        let tAsync = Date()
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: tAsync)
+        hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: tAsync.addingTimeInterval(0.02))
+        await waitUntil(timeout: 5.0) { silentCancels == 2 }
+        #expect(!recording && !locked && loudCancels == 0)
+        hotkey.doubleTapTimeoutDelay = GlobalHotkeyService.doubleTapWindow
+
+        // 5. Esc while processing (sessionActive == true) triggers loud cancel.
         sessionActive = true
-        hotkey.processKeyDown(keyCode: 53, now: t0.addingTimeInterval(1.0))
-        #expect(cancels == 1)
+        hotkey.processKeyDown(keyCode: 53, now: tDouble.addingTimeInterval(2.0))
+        #expect(loudCancels == 1 && !sessionActive)
 
-        // Option+key combo < 0.8s cancels when recording, ignored when idle
+        // 6. Option+key combo < 0.8s silently cancels when recording, ignored when idle.
         hotkey.selectedHotkey = .leftOption
-        let t1 = t0.addingTimeInterval(2.0)
+        let t1 = tDouble.addingTimeInterval(3.0)
         hotkey.processFlagsChangedForTesting(keyCode: 58, modifierFlags: [.option], now: t1)
-        #expect(starts == 2)
+        #expect(starts == 5)
         hotkey.processKeyDown(keyCode: 12, now: t1.addingTimeInterval(0.2))
-        #expect(cancels == 2)
+        #expect(silentCancels == 3 && !recording)
         hotkey.processFlagsChangedForTesting(keyCode: 58, modifierFlags: [], now: t1.addingTimeInterval(0.25))
 
         recording = false
         sessionActive = false
         hotkey.processKeyDown(keyCode: 51, now: t1.addingTimeInterval(1.1))
-        #expect(cancels == 2)
+        #expect(silentCancels == 3 && loudCancels == 1)
 
-        // Fn/Globe isolation (keyCode 63)
+        // 7. Fn/Globe isolation (keyCode 63): hold stops on release; Right Option ignored while Fn selected.
         hotkey.selectedHotkey = .fnGlobe
         let t2 = t1.addingTimeInterval(2.0)
         let startsBeforeFn = starts
@@ -85,24 +135,31 @@ struct AccessibilityAndHotkeyTests {
         #expect(starts == startsBeforeFn)
         hotkey.processFlagsChangedForTesting(keyCode: 63, modifierFlags: [.function], now: t2.addingTimeInterval(0.5))
         #expect(starts == startsBeforeFn + 1)
-        hotkey.processFlagsChangedForTesting(keyCode: 63, modifierFlags: [], now: t2.addingTimeInterval(0.6))
-        hotkey.processFlagsChangedForTesting(keyCode: 63, modifierFlags: [.function], now: t2.addingTimeInterval(1.0))
-        hotkey.processFlagsChangedForTesting(keyCode: 63, modifierFlags: [], now: t2.addingTimeInterval(1.05))
-        #expect(stops == 2)
+        hotkey.processFlagsChangedForTesting(keyCode: 63, modifierFlags: [], now: t2.addingTimeInterval(0.85))
+        #expect(stops == 3 && !recording)
     }
 
-    @Test("Option+Cmd and Option+Ctrl chord cancellation respects hands-free shortcuts")
+    @Test("Option+Cmd and Option+Ctrl chord cancellation respects push-to-talk and double-tap lock")
     @MainActor
     func optionChordCancellationAndHandsFreeShortcuts() {
         let hotkey = GlobalHotkeyService(installMonitors: false)
         var recActive = false
+        var locked = false
         var hkCancels = 0
         hotkey.isCurrentlyRecording = { recActive }
+        hotkey.isCurrentlyLocked = { locked }
         hotkey.isSessionActive = { recActive }
-        hotkey.onStartPushToTalk = { recActive = true }
-        hotkey.onStopRecording = { recActive = false }
+        hotkey.onStartPushToTalk = { recActive = true; locked = false }
+        hotkey.onPromoteToLockedMode = { locked = true }
+        hotkey.onStopRecording = { recActive = false; locked = false }
+        hotkey.onCancelSilently = {
+            recActive = false
+            locked = false
+            hkCancels += 1
+        }
         hotkey.onCancelRecording = {
             recActive = false
+            locked = false
             hkCancels += 1
         }
 
@@ -115,18 +172,20 @@ struct AccessibilityAndHotkeyTests {
         hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.command], now: base.addingTimeInterval(0.12))
         hotkey.processFlagsChangedForTesting(keyCode: 55, modifierFlags: [], now: base.addingTimeInterval(0.14))
 
+        // After releasing Right Option in pending double-tap window, pressing Cmd alone must not cancel.
         hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: base.addingTimeInterval(0.5))
         hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: base.addingTimeInterval(0.55))
-        #expect(recActive)
+        #expect(recActive && !locked)
         hotkey.processFlagsChangedForTesting(keyCode: 55, modifierFlags: [.command], now: base.addingTimeInterval(0.70))
         #expect(hkCancels == 1 && recActive)
+        #expect(hotkey.expirePendingTapIfNeeded(now: base.addingTimeInterval(0.95)))
+        #expect(hkCancels == 2 && !recActive)
 
-        hotkey.onStopRecording?()
         hotkey.selectedHotkey = .leftOption
         hotkey.processFlagsChangedForTesting(keyCode: 58, modifierFlags: [.option], now: base.addingTimeInterval(1.5))
         #expect(recActive)
         hotkey.processFlagsChangedForTesting(keyCode: 62, modifierFlags: [.option, .control], now: base.addingTimeInterval(1.55))
-        #expect(hkCancels == 2 && !recActive)
+        #expect(hkCancels == 3 && !recActive)
     }
 
     @Test("AX sanitization, balanced UTF-16 cursor window & browser sub-surface routing")

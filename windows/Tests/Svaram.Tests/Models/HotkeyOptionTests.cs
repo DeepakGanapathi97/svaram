@@ -32,7 +32,7 @@ public sealed class HotkeyOptionTests
 
         foreach (HotkeyOption option in all)
         {
-            Assert.Equal("Press once to speak hands-free • Press again when done to paste", option.GetUsageHint());
+            Assert.Equal("Hold to speak and release to finish • Double-tap to lock hands-free", option.GetUsageHint());
             string json = JsonSerializer.Serialize(option, SvaramJsonContext.Default.HotkeyOption);
             Assert.Equal($"\"{option.ToRawValue()}\"", json);
             HotkeyOption roundTripped = JsonSerializer.Deserialize(json, SvaramJsonContext.Default.HotkeyOption);

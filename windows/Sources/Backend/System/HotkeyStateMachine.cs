@@ -5,16 +5,41 @@ namespace Svaram.SystemServices;
 /// <summary>Pure state machine translating Windows keyboard hook events into dictation start, stop, cancel, suppress, and mask-key decisions.</summary>
 public sealed class HotkeyStateMachine
 {
-    /// <summary>Minimum elapsed time after start before another press can stop recording.</summary>
-    // macOS: GlobalHotkeyService.processTriggerTransition (< 0.25)
+    /// <summary>Minimum physical hold duration on key-up that stops Push-to-Talk directly.</summary>
+    // macOS: GlobalHotkeyService.holdThreshold (0.25)
+    public static readonly TimeSpan HoldThreshold = TimeSpan.FromSeconds(0.25);
+
+    /// <summary>Maximum gap after a short release to accept a second tap as double-tap lock.</summary>
+    // macOS: GlobalHotkeyService.doubleTapWindow (0.35)
+    public static readonly TimeSpan DoubleTapWindow = TimeSpan.FromSeconds(0.35);
+
+    /// <summary>Minimum elapsed time after start or double-tap lock before a tap can stop recording.</summary>
+    // macOS: GlobalHotkeyService.flutterGuardWindow (0.25)
     public static readonly TimeSpan FlutterGuardWindow = TimeSpan.FromSeconds(0.25);
 
     /// <summary>Window after start during which pressing another key while holding the trigger cancels as a chord.</summary>
-    // macOS: GlobalHotkeyService.processKeyDown (< 0.8)
+    // macOS: GlobalHotkeyService.chordCancelWindow (0.8)
     public static readonly TimeSpan ChordCancelWindow = TimeSpan.FromSeconds(0.8);
 
     private static readonly HotkeyDecision StartDecision = new(
         Start: true,
+        PromoteToLocked: false,
+        Stop: false,
+        Cancel: false,
+        Suppress: false,
+        SendMaskKey: false);
+
+    private static readonly HotkeyDecision CancelSilentAndStartDecision = new(
+        Start: true,
+        PromoteToLocked: false,
+        Stop: false,
+        Cancel: true,
+        Suppress: false,
+        SendMaskKey: false,
+        CancelSilently: true);
+
+    private static readonly HotkeyDecision PromoteDecision = new(
+        Start: false,
         PromoteToLocked: true,
         Stop: false,
         Cancel: false,
@@ -35,7 +60,26 @@ public sealed class HotkeyStateMachine
         Stop: false,
         Cancel: true,
         Suppress: false,
-        SendMaskKey: false);
+        SendMaskKey: false,
+        CancelSilently: false);
+
+    private static readonly HotkeyDecision CancelSilentDecision = new(
+        Start: false,
+        PromoteToLocked: false,
+        Stop: false,
+        Cancel: true,
+        Suppress: false,
+        SendMaskKey: false,
+        CancelSilently: true);
+
+    private static readonly HotkeyDecision ScheduleTimeoutDecision = new(
+        Start: false,
+        PromoteToLocked: false,
+        Stop: false,
+        Cancel: false,
+        Suppress: false,
+        SendMaskKey: false,
+        ScheduleDoubleTapTimeout: true);
 
     private static readonly HotkeyDecision MaskOnlyDecision = new(
         Start: false,
@@ -47,12 +91,18 @@ public sealed class HotkeyStateMachine
 
     private readonly Func<bool> _isRecording;
     private readonly Func<bool> _isSessionActive;
+    private readonly Func<bool> _isLocked;
     private readonly TimeProvider _timeProvider;
 
     private HotkeyOption _selectedHotkey;
     private bool _isHotkeyPhysicallyDown;
     private bool _pendingMaskKey;
+    private DateTimeOffset? _pressDownTime;
     private DateTimeOffset? _sessionStartTime;
+    private DateTimeOffset? _lockStartTime;
+    private DateTimeOffset? _pendingDoubleTapDeadline;
+    private bool _isLockedSession;
+    private bool _ignoreReleaseUntilNextPress;
 
     private bool _leftCtrlDown;
     private bool _rightCtrlDown;
@@ -70,12 +120,14 @@ public sealed class HotkeyStateMachine
         HotkeyOption selectedHotkey = HotkeyOptionExtensions.Default,
         Func<bool>? isRecording = null,
         Func<bool>? isSessionActive = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Func<bool>? isLocked = null)
     {
         _selectedHotkey = selectedHotkey;
         _isRecording = isRecording ?? (static () => false);
         _isSessionActive = isSessionActive ?? _isRecording;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _isLocked = isLocked ?? (static () => false);
     }
 
     /// <summary>Gets or sets the active Windows hotkey shortcut option.</summary>
@@ -89,6 +141,8 @@ public sealed class HotkeyStateMachine
                 _selectedHotkey = value;
                 _isHotkeyPhysicallyDown = false;
                 _pendingMaskKey = false;
+                ClearSessionTracking();
+                _ignoreReleaseUntilNextPress = false;
             }
         }
     }
@@ -138,10 +192,11 @@ public sealed class HotkeyStateMachine
                 return default;
             }
 
-            bool active = _isSessionActive();
+            bool active = _isSessionActive() || _isRecording() || _pendingDoubleTapDeadline is not null;
             _isHotkeyPhysicallyDown = false;
-            _sessionStartTime = null;
             _pendingMaskKey = false;
+            ClearSessionTracking();
+            _ignoreReleaseUntilNextPress = false;
             return active ? CancelDecision : default;
         }
 
@@ -154,12 +209,39 @@ public sealed class HotkeyStateMachine
         };
     }
 
+    /// <summary>Expires an awaiting isolated single tap once the double-tap window has elapsed.</summary>
+    public HotkeyDecision ExpirePendingDoubleTap(DateTimeOffset? timestamp = null)
+    {
+        if (_pendingDoubleTapDeadline is not { } deadline || _isHotkeyPhysicallyDown || _isLockedSession)
+        {
+            return default;
+        }
+
+        DateTimeOffset now = timestamp ?? _timeProvider.GetUtcNow();
+        if (now < deadline)
+        {
+            return default;
+        }
+
+        bool active = _isRecording() || _isSessionActive();
+        ClearSessionTracking();
+        return active ? CancelSilentDecision : default;
+    }
+
+    /// <summary>Clears transient double-tap/lock tracking after a UI stop or cancel without forgetting physical key state.</summary>
+    public void ResetInteractionState()
+    {
+        ClearSessionTracking();
+        _ignoreReleaseUntilNextPress = _isHotkeyPhysicallyDown;
+    }
+
     /// <summary>Clears held-key, pending-mask, and modifier-tracking state.</summary>
     public void Reset()
     {
         _isHotkeyPhysicallyDown = false;
         _pendingMaskKey = false;
-        _sessionStartTime = null;
+        ClearSessionTracking();
+        _ignoreReleaseUntilNextPress = false;
         _leftCtrlDown = false;
         _rightCtrlDown = false;
         _genericCtrlDown = false;
@@ -190,12 +272,11 @@ public sealed class HotkeyStateMachine
                 _pendingMaskKey = false;
             }
 
-            if (_isHotkeyPhysicallyDown)
-            {
-                ProcessTriggerTransition(isDown: false, requestMaskKeyOnRelease: false, now);
-            }
+            HotkeyDecision releaseDecision = _isHotkeyPhysicallyDown
+                ? ProcessTriggerTransition(isDown: false, requestMaskKeyOnRelease: false, now)
+                : default;
 
-            return sendMask ? MaskOnlyDecision : default;
+            return sendMask ? releaseDecision with { SendMaskKey = true } : releaseDecision;
         }
 
         return TryCancelChord(keyEvent, now);
@@ -205,10 +286,12 @@ public sealed class HotkeyStateMachine
     {
         if (_isHotkeyPhysicallyDown && (IsAnyCtrlDown || IsAnyShiftDown))
         {
+            bool active = _isSessionActive() || _isRecording() || _pendingDoubleTapDeadline is not null;
             _isHotkeyPhysicallyDown = false;
-            _sessionStartTime = null;
             _pendingMaskKey = false;
-            return _isSessionActive() ? CancelDecision : default;
+            ClearSessionTracking();
+            _ignoreReleaseUntilNextPress = false;
+            return active ? CancelSilentDecision : default;
         }
 
         if (keyEvent.VirtualKey == VirtualKeys.RightMenu && keyEvent.IsExtended)
@@ -225,12 +308,11 @@ public sealed class HotkeyStateMachine
 
             bool sendMask = _pendingMaskKey;
             _pendingMaskKey = false;
-            if (_isHotkeyPhysicallyDown)
-            {
-                ProcessTriggerTransition(isDown: false, requestMaskKeyOnRelease: false, now);
-            }
+            HotkeyDecision releaseDecision = _isHotkeyPhysicallyDown
+                ? ProcessTriggerTransition(isDown: false, requestMaskKeyOnRelease: false, now)
+                : default;
 
-            return sendMask ? MaskOnlyDecision : default;
+            return sendMask ? releaseDecision with { SendMaskKey = true } : releaseDecision;
         }
 
         return TryCancelChord(keyEvent, now);
@@ -249,7 +331,7 @@ public sealed class HotkeyStateMachine
 
             if (_isHotkeyPhysicallyDown)
             {
-                ProcessTriggerTransition(isDown: false, requestMaskKeyOnRelease: false, now);
+                return ProcessTriggerTransition(isDown: false, requestMaskKeyOnRelease: false, now);
             }
 
             return default;
@@ -262,43 +344,109 @@ public sealed class HotkeyStateMachine
     {
         if (isDown)
         {
+            bool expiredPending = false;
+            if (_pendingDoubleTapDeadline is { } pendingDeadline && now > pendingDeadline)
+            {
+                expiredPending = _isRecording() || _isSessionActive();
+                ClearSessionTracking();
+            }
+
             _isHotkeyPhysicallyDown = true;
             _pendingMaskKey = requestMaskKeyOnRelease;
+            _pressDownTime = now;
 
-            if (_isRecording())
+            if (_pendingDoubleTapDeadline is not null)
             {
-                if (_sessionStartTime is { } start && (now - start) < FlutterGuardWindow)
+                _pendingDoubleTapDeadline = null;
+                if (_isRecording() || _isSessionActive())
+                {
+                    _isLockedSession = true;
+                    _lockStartTime = now;
+                    _ignoreReleaseUntilNextPress = false;
+                    return PromoteDecision;
+                }
+            }
+
+            if (!expiredPending && _isRecording())
+            {
+                if ((_lockStartTime ?? _sessionStartTime) is { } guardOrigin && (now - guardOrigin) < FlutterGuardWindow)
                 {
                     return default;
                 }
 
-                _sessionStartTime = null;
+                ClearSessionTracking();
+                _ignoreReleaseUntilNextPress = true;
                 return StopDecision;
             }
 
+            ClearSessionTracking();
+            _pressDownTime = now;
             _sessionStartTime = now;
-            return StartDecision;
+            _ignoreReleaseUntilNextPress = false;
+            return expiredPending ? CancelSilentAndStartDecision : StartDecision;
         }
 
         _isHotkeyPhysicallyDown = false;
-        return default;
+        TimeSpan heldDuration = _pressDownTime is { } pressedAt ? now - pressedAt : TimeSpan.Zero;
+        _pressDownTime = null;
+
+        if (_ignoreReleaseUntilNextPress)
+        {
+            _ignoreReleaseUntilNextPress = false;
+            return default;
+        }
+
+        bool recording = _isRecording();
+        bool active = recording || _isSessionActive();
+        bool locked = _isLockedSession || _isLocked();
+
+        if (!active)
+        {
+            ClearSessionTracking();
+            return default;
+        }
+
+        if (locked)
+        {
+            return default;
+        }
+
+        if (heldDuration >= HoldThreshold)
+        {
+            ClearSessionTracking();
+            return StopDecision;
+        }
+
+        _pendingDoubleTapDeadline = now + DoubleTapWindow;
+        return ScheduleTimeoutDecision;
     }
 
     private HotkeyDecision TryCancelChord(HotkeyKeyEvent keyEvent, DateTimeOffset now)
     {
-        if (keyEvent.IsKeyDown && _isHotkeyPhysicallyDown && _isRecording())
+        bool active = _isRecording() || _isSessionActive() || _pendingDoubleTapDeadline is not null;
+        if (keyEvent.IsKeyDown && _isHotkeyPhysicallyDown && active)
         {
             TimeSpan heldSoFar = _sessionStartTime is { } start ? now - start : TimeSpan.Zero;
             if (heldSoFar < ChordCancelWindow)
             {
                 _isHotkeyPhysicallyDown = false;
-                _sessionStartTime = null;
                 _pendingMaskKey = false;
-                return CancelDecision;
+                ClearSessionTracking();
+                _ignoreReleaseUntilNextPress = false;
+                return CancelSilentDecision;
             }
         }
 
         return default;
+    }
+
+    private void ClearSessionTracking()
+    {
+        _pressDownTime = null;
+        _sessionStartTime = null;
+        _lockStartTime = null;
+        _pendingDoubleTapDeadline = null;
+        _isLockedSession = false;
     }
 
     private void UpdateModifierState(HotkeyKeyEvent keyEvent)

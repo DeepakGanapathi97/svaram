@@ -19,7 +19,7 @@ The visual source of truth for Svaram on macOS, Windows and Android: color token
 | `icons/manifest.json` | Svaram icon names mapped to Lucide files, shared by every platform |
 | `fonts/Inter-Variable.ttf` | Inter variable font (weights 100 to 900, optical size), SIL OFL 1.1 (`fonts/OFL-Inter.txt`) |
 | `brand/svaram-icon.svg`, `brand/svaram-icon-1024.png` | App icon master |
-| `scripts/sync-tokens.mjs` | Contrast audit, then generates `SvaramTokens.{swift,xaml}`, `SvaramIcons.{swift,xaml}`, and `svaram-tokens.css` |
+| `scripts/sync-tokens.mjs` | Contrast audit, then generates `SvaramTokens.{swift,xaml}` and `SvaramIcons.{swift,xaml}` |
 
 ## Color
 
@@ -103,4 +103,4 @@ A warm obsidian squircle (`#22201C` to `#121110`) with five rounded bars. Four a
 
 ## Consumer copy
 
-Show product language only: Svaram Cloud Service, Check Connection, "All good. Connected and ready to dictate." Never show model IDs, API keys, proxy labels or system jargon such as TCC in the interface.
+Use plain, user-friendly product copy: describe the Gemini API key card, model selection, and setup steps clearly while keeping internal implementation terms (such as TCC, proxy, or internal pipeline labels) out of the interface.

@@ -25,45 +25,70 @@ public sealed class HotkeyStateMachineTests
     {
         FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
         bool recording = false;
+        bool locked = false;
         bool sessionActive = false;
         int starts = 0;
+        int promotes = 0;
         int stops = 0;
-        int cancels = 0;
+        int loudCancels = 0;
+        int silentCancels = 0;
         int maskKeys = 0;
 
         HotkeyStateMachine machine = new(
             HotkeyOption.RightAlt,
             () => recording,
             () => sessionActive,
-            time);
+            time,
+            () => locked);
 
         HotkeyDecision Send(HotkeyKeyEvent ev)
         {
             HotkeyDecision decision = machine.ProcessKeyEvent(ev);
+            return ApplyDecision(decision);
+        }
+
+        HotkeyDecision ApplyDecision(HotkeyDecision decision)
+        {
             if (decision.SendMaskKey)
             {
                 maskKeys++;
             }
 
-            if (decision.Start)
+            if (decision.Cancel)
             {
-                recording = true;
-                sessionActive = true;
-                starts++;
+                recording = false;
+                locked = false;
+                sessionActive = false;
+                if (decision.CancelSilently)
+                {
+                    silentCancels++;
+                }
+                else
+                {
+                    loudCancels++;
+                }
             }
 
             if (decision.Stop)
             {
                 recording = false;
+                locked = false;
                 sessionActive = false;
                 stops++;
             }
 
-            if (decision.Cancel)
+            if (decision.Start)
             {
-                recording = false;
-                sessionActive = false;
-                cancels++;
+                recording = true;
+                locked = false;
+                sessionActive = true;
+                starts++;
+            }
+
+            if (decision.PromoteToLocked)
+            {
+                locked = true;
+                promotes++;
             }
 
             return decision;
@@ -73,68 +98,129 @@ public sealed class HotkeyStateMachineTests
         HotkeyDecision escIdle = Send(Down(VirtualKeys.Escape));
         Assert.False(escIdle.Cancel);
         Assert.False(escIdle.Suppress);
-        Assert.Equal(0, cancels);
+        Assert.Equal(0, loudCancels + silentCancels);
 
         // Left Alt ignored while Right Alt selected.
         Send(Down(VirtualKeys.LeftMenu));
         Send(Up(VirtualKeys.LeftMenu));
         Assert.Equal(0, starts);
 
-        // Tap Right Alt -> starts hands-free recording and promotes to locked; release keeps listening; flutter < 0.25s ignored; second tap stops.
-        HotkeyDecision startDecision = Send(Down(VirtualKeys.RightMenu, extended: true));
-        Assert.True(startDecision.Start);
-        Assert.True(startDecision.PromoteToLocked);
-        Assert.False(startDecision.Suppress);
+        // 1. Hold Right Alt >= 0.25s and release -> starts PTT, stops on release without locking.
+        HotkeyDecision holdStart = Send(Down(VirtualKeys.RightMenu, extended: true));
+        Assert.True(holdStart.Start);
+        Assert.False(holdStart.PromoteToLocked);
+        Assert.False(holdStart.Suppress);
         Assert.Equal(1, starts);
         Assert.True(recording);
 
-        time.Advance(TimeSpan.FromSeconds(0.08));
-        HotkeyDecision firstRelease = Send(Up(VirtualKeys.RightMenu, extended: true));
-        Assert.True(recording);
-        Assert.Equal(0, stops);
-        Assert.True(firstRelease.SendMaskKey);
+        time.Advance(TimeSpan.FromSeconds(0.30));
+        HotkeyDecision holdRelease = Send(Up(VirtualKeys.RightMenu, extended: true));
+        Assert.True(holdRelease.Stop);
+        Assert.True(holdRelease.SendMaskKey);
+        Assert.False(recording);
+        Assert.Equal(1, stops);
+        Assert.Equal(0, promotes);
         Assert.Equal(1, maskKeys);
 
-        // Flutter press at 0.12s (< 0.25s) ignored for Stop, but still requests mask key before Alt rises.
+        // 2. Single quick tap (< 0.25s) with NO second tap within 0.35s -> never locks, expires silently.
+        time.Advance(TimeSpan.FromSeconds(1.0));
+        HotkeyDecision singleDown = Send(Down(VirtualKeys.RightMenu, extended: true));
+        Assert.True(singleDown.Start);
+        Assert.Equal(2, starts);
+
+        time.Advance(TimeSpan.FromSeconds(0.08));
+        HotkeyDecision singleRelease = Send(Up(VirtualKeys.RightMenu, extended: true));
+        Assert.True(singleRelease.ScheduleDoubleTapTimeout);
+        Assert.True(singleRelease.SendMaskKey);
+        Assert.Equal(2, maskKeys);
+        Assert.True(recording);
+        Assert.False(locked);
+
+        time.Advance(TimeSpan.FromSeconds(0.30));
+        HotkeyDecision notYetExpired = ApplyDecision(machine.ExpirePendingDoubleTap());
+        Assert.Equal(HotkeyDecision.None, notYetExpired);
+        Assert.True(recording);
+
+        time.Advance(TimeSpan.FromSeconds(0.06));
+        HotkeyDecision expired = ApplyDecision(machine.ExpirePendingDoubleTap());
+        Assert.True(expired.Cancel);
+        Assert.True(expired.CancelSilently);
+        Assert.Equal(1, silentCancels);
+        Assert.Equal(0, loudCancels);
+        Assert.False(recording);
+        Assert.False(locked);
+
+        // 3. Double-tap Right Alt within 0.35s -> promotes to locked; release keeps listening; flutter < 0.25s ignored; third click stops.
+        time.Advance(TimeSpan.FromSeconds(1.0));
+        HotkeyDecision dtDown1 = Send(Down(VirtualKeys.RightMenu, extended: true));
+        Assert.True(dtDown1.Start);
+        Assert.False(dtDown1.PromoteToLocked);
+        Assert.Equal(3, starts);
+
+        time.Advance(TimeSpan.FromSeconds(0.08));
+        HotkeyDecision dtUp1 = Send(Up(VirtualKeys.RightMenu, extended: true));
+        Assert.True(dtUp1.ScheduleDoubleTapTimeout);
+        Assert.True(dtUp1.SendMaskKey);
+        Assert.Equal(3, maskKeys);
+
+        time.Advance(TimeSpan.FromSeconds(0.08));
+        HotkeyDecision dtDown2 = Send(Down(VirtualKeys.RightMenu, extended: true));
+        Assert.True(dtDown2.PromoteToLocked);
+        Assert.False(dtDown2.Start);
+        Assert.Equal(1, promotes);
+        Assert.True(locked);
+        Assert.True(recording);
+
+        time.Advance(TimeSpan.FromSeconds(0.05));
+        HotkeyDecision dtUp2 = Send(Up(VirtualKeys.RightMenu, extended: true));
+        Assert.False(dtUp2.Stop);
+        Assert.True(dtUp2.SendMaskKey);
+        Assert.Equal(4, maskKeys);
+        Assert.True(recording && locked);
+
+        // Flutter press 0.09s after lock (< 0.25s) ignored for Stop, still requests mask key before Alt rises.
         time.Advance(TimeSpan.FromSeconds(0.04));
         Send(Down(VirtualKeys.RightMenu, extended: true));
         time.Advance(TimeSpan.FromSeconds(0.04));
         HotkeyDecision flutterRelease = Send(Up(VirtualKeys.RightMenu, extended: true));
-        Assert.True(recording);
-        Assert.Equal(0, stops);
+        Assert.True(recording && locked);
+        Assert.Equal(1, stops);
         Assert.True(flutterRelease.SendMaskKey);
-        Assert.Equal(2, maskKeys);
+        Assert.Equal(5, maskKeys);
 
-        // Second tap at 0.60s (>= 0.25s) stops.
+        // Third tap >= 0.25s after lock stops cleanly; releasing does not schedule or re-start.
         time.Advance(TimeSpan.FromSeconds(0.44));
         HotkeyDecision stopDecision = Send(Down(VirtualKeys.RightMenu, extended: true));
         Assert.True(stopDecision.Stop);
-        Assert.Equal(1, stops);
+        Assert.Equal(2, stops);
         Assert.False(recording);
 
         time.Advance(TimeSpan.FromSeconds(0.05));
         HotkeyDecision stopRelease = Send(Up(VirtualKeys.RightMenu, extended: true));
+        Assert.False(stopRelease.ScheduleDoubleTapTimeout);
         Assert.True(stopRelease.SendMaskKey);
-        Assert.Equal(3, maskKeys);
+        Assert.Equal(6, maskKeys);
 
-        // Esc while processing (sessionActive == true, recording == false) cancels session and passes through.
+        // 4. Esc while processing (sessionActive == true, recording == false) triggers loud cancel and passes through.
         sessionActive = true;
         time.Advance(TimeSpan.FromSeconds(0.35));
         HotkeyDecision escProcessing = Send(Down(VirtualKeys.Escape));
         Assert.True(escProcessing.Cancel);
+        Assert.False(escProcessing.CancelSilently);
         Assert.False(escProcessing.Suppress);
-        Assert.Equal(1, cancels);
+        Assert.Equal(1, loudCancels);
 
-        // Hotkey + another key < 0.8s cancels when recording, ignored when idle (translated to RightCtrl).
+        // 5. Hotkey + another key < 0.8s silently cancels when recording, ignored when idle (translated to RightCtrl).
         machine.SelectedHotkey = HotkeyOption.RightCtrl;
         time.Advance(TimeSpan.FromSeconds(1.0));
         Send(Down(VirtualKeys.RightControl, extended: true));
-        Assert.Equal(2, starts);
+        Assert.Equal(4, starts);
         time.Advance(TimeSpan.FromSeconds(0.2));
         HotkeyDecision chordCancel = Send(Down('Q'));
         Assert.True(chordCancel.Cancel);
+        Assert.True(chordCancel.CancelSilently);
         Assert.False(chordCancel.Suppress);
-        Assert.Equal(2, cancels);
+        Assert.Equal(2, silentCancels);
         time.Advance(TimeSpan.FromSeconds(0.05));
         Send(Up(VirtualKeys.RightControl, extended: true));
 
@@ -142,9 +228,9 @@ public sealed class HotkeyStateMachineTests
         sessionActive = false;
         time.Advance(TimeSpan.FromSeconds(0.85));
         Send(Down('D'));
-        Assert.Equal(2, cancels);
+        Assert.Equal(2, silentCancels);
 
-        // Fn/Globe isolation translated to CtrlWin vs RightAlt: RightAlt ignored while CtrlWin selected; CtrlWin starts and stops.
+        // 6. CtrlWin double-tap lock & single hold parity: RightAlt ignored while CtrlWin selected; CtrlWin double-taps, unclicks, and taps again to stop.
         machine.SelectedHotkey = HotkeyOption.CtrlWin;
         time.Advance(TimeSpan.FromSeconds(1.0));
         int startsBeforeCtrlWin = starts;
@@ -156,19 +242,31 @@ public sealed class HotkeyStateMachineTests
         Send(Down(VirtualKeys.LeftControl));
         Send(Down(VirtualKeys.LeftWin));
         Assert.Equal(startsBeforeCtrlWin + 1, starts);
-        time.Advance(TimeSpan.FromSeconds(0.1));
+        time.Advance(TimeSpan.FromSeconds(0.08));
         Send(Up(VirtualKeys.LeftWin));
         Send(Up(VirtualKeys.LeftControl));
-        Assert.Equal(4, maskKeys);
+        Assert.Equal(7, maskKeys);
+
+        time.Advance(TimeSpan.FromSeconds(0.10));
+        Send(Down(VirtualKeys.LeftControl));
+        HotkeyDecision ctrlWinLock = Send(Down(VirtualKeys.LeftWin));
+        Assert.True(ctrlWinLock.PromoteToLocked);
+        Assert.Equal(2, promotes);
+        time.Advance(TimeSpan.FromSeconds(0.06));
+        Send(Up(VirtualKeys.LeftWin));
+        Send(Up(VirtualKeys.LeftControl));
+        Assert.Equal(8, maskKeys);
+        Assert.True(recording && locked);
 
         time.Advance(TimeSpan.FromSeconds(0.4));
         Send(Down(VirtualKeys.LeftControl));
-        Send(Down(VirtualKeys.LeftWin));
+        HotkeyDecision ctrlWinStop = Send(Down(VirtualKeys.LeftWin));
+        Assert.True(ctrlWinStop.Stop);
         time.Advance(TimeSpan.FromSeconds(0.05));
         Send(Up(VirtualKeys.LeftWin));
         Send(Up(VirtualKeys.LeftControl));
-        Assert.Equal(2, stops);
-        Assert.Equal(5, maskKeys);
+        Assert.Equal(3, stops);
+        Assert.Equal(9, maskKeys);
     }
 
     /// <summary>
@@ -239,8 +337,16 @@ public sealed class HotkeyStateMachineTests
         Assert.Equal(1, cancels);
         Assert.True(recActive);
 
-        // Stop via second tap, then verify Shift + RightAlt also cancels immediately.
+        // Tap RightCtrl after short tap + tap-back in double-tap window; verify Shift+RightAlt chord cancels.
         time.Advance(TimeSpan.FromSeconds(0.8));
+        Send(Down(VirtualKeys.RightMenu, extended: true));
+        time.Advance(TimeSpan.FromSeconds(0.06));
+        Send(Up(VirtualKeys.RightMenu, extended: true));
+        time.Advance(TimeSpan.FromSeconds(0.08));
+        Send(Down(VirtualKeys.RightMenu, extended: true));
+        time.Advance(TimeSpan.FromSeconds(0.04));
+        Send(Up(VirtualKeys.RightMenu, extended: true));
+        time.Advance(TimeSpan.FromSeconds(0.4));
         Send(Down(VirtualKeys.RightMenu, extended: true));
         Send(Up(VirtualKeys.RightMenu, extended: true));
         Assert.False(recActive);
@@ -278,7 +384,7 @@ public sealed class HotkeyStateMachineTests
 
         HotkeyDecision secondDown = machine.ProcessKeyEvent(Down(ctrlFirst ? winVk : ctrlVk));
         Assert.True(secondDown.Start);
-        Assert.True(secondDown.PromoteToLocked);
+        Assert.False(secondDown.PromoteToLocked);
         Assert.False(secondDown.Suppress);
         Assert.False(secondDown.SendMaskKey);
         recording = true;
@@ -373,10 +479,16 @@ public sealed class HotkeyStateMachineTests
             }
         }
 
-        // Start -> release -> flutter at 0.249s ignored -> release -> stop at 0.250s succeeds.
+        // Double-tap locks -> flutter at 0.249s ignored -> stop at 0.250s succeeds.
         PressTrigger();
         Assert.True(recording);
+        time.Advance(TimeSpan.FromMilliseconds(50));
         ReleaseTrigger();
+
+        time.Advance(TimeSpan.FromMilliseconds(80));
+        PressTrigger(); // Second tap promotes to Locked
+        ReleaseTrigger();
+        Assert.True(recording);
 
         time.Advance(TimeSpan.FromMilliseconds(249));
         PressTrigger();
@@ -427,7 +539,7 @@ public sealed class HotkeyStateMachineTests
 
         HotkeyDecision rightAltDown = machine.ProcessKeyEvent(Down(VirtualKeys.RightMenu, scanCode: 0x38, extended: true, ts: t0));
         Assert.True(rightAltDown.Start);
-        Assert.True(rightAltDown.PromoteToLocked);
+        Assert.False(rightAltDown.PromoteToLocked);
         recording = true;
 
         // AltGr release sends synthetic VK_LCONTROL (0x21D) followed by VK_RMENU up at same timestamp t1.
@@ -531,8 +643,13 @@ public sealed class HotkeyStateMachineTests
         sessionActive = true;
         Assert.Equal(HotkeyDecision.None, machine.ProcessKeyEvent(Down(VirtualKeys.RightControl, extended: true)));
         // Stop clears _sessionStartTime while key stays physically held; if recording is still true (e.g. tail padding), a chord cancels.
-        time.Advance(TimeSpan.FromSeconds(0.5));
+        time.Advance(TimeSpan.FromSeconds(0.06));
         machine.ProcessKeyEvent(Up(VirtualKeys.RightControl, extended: true));
+        time.Advance(TimeSpan.FromSeconds(0.08));
+        Assert.True(machine.ProcessKeyEvent(Down(VirtualKeys.RightControl, extended: true)).PromoteToLocked);
+        time.Advance(TimeSpan.FromSeconds(0.04));
+        machine.ProcessKeyEvent(Up(VirtualKeys.RightControl, extended: true));
+        time.Advance(TimeSpan.FromSeconds(0.32));
         Assert.True(machine.ProcessKeyEvent(Down(VirtualKeys.RightControl, extended: true)).Stop);
         Assert.True(machine.ProcessKeyEvent(Down('B')).Cancel);
         machine.ProcessKeyEvent(Up(VirtualKeys.RightControl, extended: true));
@@ -571,7 +688,7 @@ public sealed class HotkeyStateMachineTests
         FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 1, 16, 0, 0, TimeSpan.Zero));
         bool recording = false;
 
-        // 1. CtrlWin flutter tap (both Win-first and Ctrl-first releases, plus Ctrl held across flutter).
+        // 1. CtrlWin short tap + double-tap lock + flutter tap (both Win-first and Ctrl-first releases, plus Ctrl held across flutter).
         HotkeyStateMachine ctrlWinMachine = new(HotkeyOption.CtrlWin, () => recording, () => recording, time);
 
         ctrlWinMachine.ProcessKeyEvent(Down(VirtualKeys.LeftControl));
@@ -582,8 +699,17 @@ public sealed class HotkeyStateMachineTests
         Assert.True(ctrlWinMachine.ProcessKeyEvent(Up(VirtualKeys.LeftWin)).SendMaskKey);
         Assert.False(ctrlWinMachine.ProcessKeyEvent(Up(VirtualKeys.LeftControl)).SendMaskKey);
 
-        // Flutter at 0.12s (< 0.25s), release Ctrl first then Win -> Win key-up must still request mask key once.
-        time.Advance(TimeSpan.FromMilliseconds(80));
+        // Second tap within 0.35s locks CtrlWin hands-free.
+        time.Advance(TimeSpan.FromMilliseconds(60));
+        ctrlWinMachine.ProcessKeyEvent(Down(VirtualKeys.LeftControl));
+        HotkeyDecision cwLock = ctrlWinMachine.ProcessKeyEvent(Down(VirtualKeys.LeftWin));
+        Assert.True(cwLock.PromoteToLocked);
+        time.Advance(TimeSpan.FromMilliseconds(40));
+        Assert.True(ctrlWinMachine.ProcessKeyEvent(Up(VirtualKeys.LeftWin)).SendMaskKey);
+        Assert.False(ctrlWinMachine.ProcessKeyEvent(Up(VirtualKeys.LeftControl)).SendMaskKey);
+
+        // Flutter at 0.08s after lock (< 0.25s), release Ctrl first then Win -> Win key-up must still request mask key once.
+        time.Advance(TimeSpan.FromMilliseconds(40));
         ctrlWinMachine.ProcessKeyEvent(Down(VirtualKeys.LeftControl));
         HotkeyDecision cwFlutter = ctrlWinMachine.ProcessKeyEvent(Down(VirtualKeys.LeftWin));
         Assert.Equal(HotkeyDecision.None, cwFlutter);
@@ -592,7 +718,7 @@ public sealed class HotkeyStateMachineTests
         Assert.False(ctrlWinMachine.ProcessKeyEvent(Up(VirtualKeys.LeftControl)).SendMaskKey);
         Assert.True(ctrlWinMachine.ProcessKeyEvent(Up(VirtualKeys.LeftWin)).SendMaskKey);
 
-        // Flutter at 0.20s (< 0.25s) while Ctrl stays held across Win tap -> Win key-up still requests mask key once.
+        // Flutter at 0.16s after lock (< 0.25s) while Ctrl stays held across Win tap -> Win key-up still requests mask key once.
         time.Advance(TimeSpan.FromMilliseconds(40));
         ctrlWinMachine.ProcessKeyEvent(Down(VirtualKeys.LeftControl));
         Assert.Equal(HotkeyDecision.None, ctrlWinMachine.ProcessKeyEvent(Down(VirtualKeys.LeftWin)));
@@ -600,7 +726,7 @@ public sealed class HotkeyStateMachineTests
         Assert.True(ctrlWinMachine.ProcessKeyEvent(Up(VirtualKeys.LeftWin)).SendMaskKey);
         Assert.False(ctrlWinMachine.ProcessKeyEvent(Up(VirtualKeys.LeftControl)).SendMaskKey);
 
-        // 2. RightAlt flutter tap (< 0.25s) -> Alt key-up requests mask key once.
+        // 2. RightAlt short tap (< 0.25s) -> Alt key-up masks + awaits double-tap, then 2nd tap locks, then 3rd stops.
         recording = false;
         time.Advance(TimeSpan.FromSeconds(1));
         HotkeyStateMachine rightAltMachine = new(HotkeyOption.RightAlt, () => recording, () => recording, time);
@@ -610,12 +736,18 @@ public sealed class HotkeyStateMachineTests
         Assert.True(rightAltMachine.ProcessKeyEvent(Up(VirtualKeys.RightMenu, extended: true)).SendMaskKey);
 
         time.Advance(TimeSpan.FromMilliseconds(80));
-        Assert.Equal(HotkeyDecision.None, rightAltMachine.ProcessKeyEvent(Down(VirtualKeys.RightMenu, extended: true)));
+        Assert.True(rightAltMachine.ProcessKeyEvent(Down(VirtualKeys.RightMenu, extended: true)).PromoteToLocked);
         Assert.True(recording);
         time.Advance(TimeSpan.FromMilliseconds(40));
         Assert.True(rightAltMachine.ProcessKeyEvent(Up(VirtualKeys.RightMenu, extended: true)).SendMaskKey);
 
-        // 3. RightCtrl start, flutter, and stop NEVER request a mask key.
+        // Flutter at 0.08s after lock (< 0.25s) ignored; still requests mask key on key-up.
+        time.Advance(TimeSpan.FromMilliseconds(40));
+        Assert.Equal(HotkeyDecision.None, rightAltMachine.ProcessKeyEvent(Down(VirtualKeys.RightMenu, extended: true)));
+        time.Advance(TimeSpan.FromMilliseconds(40));
+        Assert.True(rightAltMachine.ProcessKeyEvent(Up(VirtualKeys.RightMenu, extended: true)).SendMaskKey);
+
+        // 3. RightCtrl start, double-tap lock, flutter, hold-release, and stop NEVER request a mask key.
         recording = false;
         time.Advance(TimeSpan.FromSeconds(1));
         HotkeyStateMachine rightCtrlMachine = new(HotkeyOption.RightCtrl, () => recording, () => recording, time);
@@ -629,6 +761,13 @@ public sealed class HotkeyStateMachineTests
         Assert.False(rightCtrlMachine.ProcessKeyEvent(Up(VirtualKeys.RightControl, extended: true)).SendMaskKey);
 
         time.Advance(TimeSpan.FromMilliseconds(80));
+        HotkeyDecision rcLockDown = rightCtrlMachine.ProcessKeyEvent(Down(VirtualKeys.RightControl, extended: true));
+        Assert.True(rcLockDown.PromoteToLocked);
+        Assert.False(rcLockDown.SendMaskKey);
+        time.Advance(TimeSpan.FromMilliseconds(40));
+        Assert.False(rightCtrlMachine.ProcessKeyEvent(Up(VirtualKeys.RightControl, extended: true)).SendMaskKey);
+
+        time.Advance(TimeSpan.FromMilliseconds(60));
         HotkeyDecision rcFlutterDown = rightCtrlMachine.ProcessKeyEvent(Down(VirtualKeys.RightControl, extended: true));
         Assert.Equal(HotkeyDecision.None, rcFlutterDown);
         time.Advance(TimeSpan.FromMilliseconds(40));

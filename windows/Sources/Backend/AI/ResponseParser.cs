@@ -55,9 +55,11 @@ public static class ResponseParser
                         customInstruction: safeInstruction,
                         spokenOrSourceText: orig,
                         isCustomInstructionExplicit: explicitCustom);
-                    string cleanFormatted = MarkdownSanitizer.SanitizeOutput(
-                        GetStringPropertyOrEmpty(root, "formatted_text"),
-                        allowMarkdownStars: allowStars);
+                    string cleanFormatted = MarkdownSanitizer.StripAIDashes(
+                        MarkdownSanitizer.SanitizeOutput(
+                            GetStringPropertyOrEmpty(root, "formatted_text"),
+                            allowMarkdownStars: allowStars),
+                        allowAIDashes: fallbackMode == OutputMode.Direct);
 
                     string finalStructured = cleanFormatted.Length == 0 ? orig : cleanFormatted;
                     string finalOriginal = orig.Length == 0 ? finalStructured : orig;
@@ -75,7 +77,9 @@ public static class ResponseParser
                 customInstruction: safeInstruction,
                 spokenOrSourceText: cleanOrig,
                 isCustomInstructionExplicit: explicitCustom);
-            string cleanFormatted = MarkdownSanitizer.SanitizeOutput(recFormatted, allowMarkdownStars: allowStars);
+            string cleanFormatted = MarkdownSanitizer.StripAIDashes(
+                MarkdownSanitizer.SanitizeOutput(recFormatted, allowMarkdownStars: allowStars),
+                allowAIDashes: fallbackMode == OutputMode.Direct);
             string finalStructured = cleanFormatted.Length == 0 ? cleanOrig : cleanFormatted;
             string finalOriginal = cleanOrig.Length == 0 ? finalStructured : cleanOrig;
             return BuildResult(finalOriginal, finalStructured, recDecision, safeAppName);
@@ -120,7 +124,9 @@ public static class ResponseParser
             customInstruction: safeInstruction,
             spokenOrSourceText: starContextText,
             isCustomInstructionExplicit: explicitCustom);
-        string cleanStructured = MarkdownSanitizer.SanitizeOutput(rawStructured, allowMarkdownStars: legacyAllowStars);
+        string cleanStructured = MarkdownSanitizer.StripAIDashes(
+            MarkdownSanitizer.SanitizeOutput(rawStructured, allowMarkdownStars: legacyAllowStars),
+            allowAIDashes: fallbackMode == OutputMode.Direct);
         string legacyFinalStructured = cleanStructured.Length == 0 ? originalTranscript : cleanStructured;
         string legacyFinalOriginal = originalTranscript.Length == 0 ? legacyFinalStructured : originalTranscript;
 
@@ -145,9 +151,10 @@ public static class ResponseParser
                 using (doc)
                 {
                     JsonElement root = doc.RootElement;
-                    string fmt = MarkdownSanitizer.SanitizeOutput(
-                        GetStringPropertyOrEmpty(root, "formatted_text"),
-                        allowMarkdownStars: allowMarkdownStars);
+                    string fmt = MarkdownSanitizer.StripAIDashes(
+                        MarkdownSanitizer.SanitizeOutput(
+                            GetStringPropertyOrEmpty(root, "formatted_text"),
+                            allowMarkdownStars: allowMarkdownStars));
                     if (fmt.Length > 0)
                     {
                         return fmt;
@@ -167,7 +174,8 @@ public static class ResponseParser
                 out _,
                 out string recFmt))
             {
-                string fmt = MarkdownSanitizer.SanitizeOutput(recFmt, allowMarkdownStars: allowMarkdownStars);
+                string fmt = MarkdownSanitizer.StripAIDashes(
+                    MarkdownSanitizer.SanitizeOutput(recFmt, allowMarkdownStars: allowMarkdownStars));
                 if (fmt.Length > 0)
                 {
                     return fmt;

@@ -4,15 +4,35 @@ import SvaramModels
 
 @MainActor
 public final class GlobalHotkeyService: ObservableObject {
-    public var selectedHotkey: HotkeyOption = .rightOption
+    /// Minimum physical hold duration on key-up that stops Push-to-Talk directly.
+    public static let holdThreshold: TimeInterval = 0.25
+    /// Maximum gap after a short release to accept a second tap as double-tap lock.
+    public static let doubleTapWindow: TimeInterval = 0.35
+    /// Minimum interval after starting or locking before a tap stops hands-free recording.
+    public static let flutterGuardWindow: TimeInterval = 0.25
+    /// Interval while holding Option during which another key cancels as a native shortcut chord.
+    public static let chordCancelWindow: TimeInterval = 0.8
+
+    public var selectedHotkey: HotkeyOption = .rightOption {
+        didSet {
+            if oldValue != selectedHotkey {
+                resetAllTracking()
+            }
+        }
+    }
 
     public var onStartPushToTalk: (() -> Void)?
     public var onPromoteToLockedMode: (() -> Void)?
     public var onStopRecording: (() -> Void)?
     public var onCancelRecording: (() -> Void)?
+    /// Silent cancellation used when a single short tap expires or an Option chord aborts.
+    public var onCancelSilently: (() -> Void)?
     public var isCurrentlyRecording: (() -> Bool)?
     public var isCurrentlyLocked: (() -> Bool)?
     public var isSessionActive: (() -> Bool)?
+
+    /// Delay used by the runtime timer before expiring an isolated short tap; tests may shorten it.
+    public var doubleTapTimeoutDelay: TimeInterval = GlobalHotkeyService.doubleTapWindow
 
     private var globalFlagsMonitor: Any?
     private var localFlagsMonitor: Any?
@@ -20,7 +40,13 @@ public final class GlobalHotkeyService: ObservableObject {
     private var localKeyMonitor: Any?
 
     private var isHotkeyPhysicallyDown: Bool = false
+    private var pressDownTime: Date?
     private var sessionStartTime: Date?
+    private var lockStartTime: Date?
+    private var pendingDoubleTapDeadline: Date?
+    private var isLockedSession: Bool = false
+    private var ignoreReleaseUntilNextPress: Bool = false
+    private var pendingTapTimeoutTask: Task<Void, Never>?
 
     public init(installMonitors: Bool = true) {
         if installMonitors {
@@ -75,26 +101,24 @@ public final class GlobalHotkeyService: ObservableObject {
     }
 
     public func processKeyDown(keyCode: UInt16, now: Date = Date()) {
-        // Escape (keyCode 53) cancels ONLY when an active recording or non-resting floating pill session exists
+        // Escape (keyCode 53) cancels ONLY when an active recording, pending tap, or listening pill exists.
         if keyCode == 53 {
-            let active = isSessionActive?() ?? (isCurrentlyRecording?() ?? false)
-            isHotkeyPhysicallyDown = false
-            sessionStartTime = nil
+            let active = (isSessionActive?() ?? (isCurrentlyRecording?() ?? false)) || (pendingDoubleTapDeadline != nil)
+            resetAllTracking()
             if active {
                 onCancelRecording?()
             }
             return
         }
 
-        // If Option alone is the trigger and the user presses another key while holding Option during an active recording (< 0.8s),
-        // cancel so normal Option shortcuts (e.g., Option+Arrow, Option+Backspace) work seamlessly.
-        let recording = isCurrentlyRecording?() ?? false
-        if (selectedHotkey == .rightOption || selectedHotkey == .leftOption) && isHotkeyPhysicallyDown && recording {
+        // If Option alone is the trigger and the user presses another key while holding Option (< 0.8s),
+        // silently cancel so native shortcuts (Option+Arrow, Option+Backspace) work without interruption.
+        let recordingOrPending = (isCurrentlyRecording?() ?? false) || (isSessionActive?() ?? false) || (pendingDoubleTapDeadline != nil)
+        if (selectedHotkey == .rightOption || selectedHotkey == .leftOption) && isHotkeyPhysicallyDown && recordingOrPending {
             let heldSoFar = sessionStartTime.map { now.timeIntervalSince($0) } ?? 0
-            if heldSoFar < 0.8 {
-                isHotkeyPhysicallyDown = false
-                sessionStartTime = nil
-                onCancelRecording?()
+            if heldSoFar < Self.chordCancelWindow {
+                resetAllTracking()
+                emitSilentCancel()
                 return
             }
         }
@@ -105,12 +129,12 @@ public final class GlobalHotkeyService: ObservableObject {
 
         switch selectedHotkey {
         case .rightOption, .leftOption:
-            // Cancel Option press immediately when Cmd or Ctrl is pressed at any keyCode so Option+Cmd/Ctrl shortcuts never record
+            // Cancel Option press immediately when Cmd or Ctrl is pressed at any keyCode so Option+Cmd/Ctrl shortcuts never record.
             if isHotkeyPhysicallyDown && (flags.contains(.command) || flags.contains(.control)) {
-                isHotkeyPhysicallyDown = false
-                sessionStartTime = nil
-                if isSessionActive?() ?? (isCurrentlyRecording?() ?? false) {
-                    onCancelRecording?()
+                let active = (isSessionActive?() ?? (isCurrentlyRecording?() ?? false)) || (pendingDoubleTapDeadline != nil)
+                resetAllTracking()
+                if active {
+                    emitSilentCancel()
                 }
                 return
             }
@@ -128,27 +152,162 @@ public final class GlobalHotkeyService: ObservableObject {
         }
     }
 
+    /// Clears transient double-tap/lock tracking when a UI action stops or cancels the active session.
+    public func resetInteractionState() {
+        cancelPendingTapTimer()
+        pendingDoubleTapDeadline = nil
+        sessionStartTime = nil
+        lockStartTime = nil
+        isLockedSession = false
+        pressDownTime = nil
+        ignoreReleaseUntilNextPress = isHotkeyPhysicallyDown
+    }
+
+    /// Deterministically expires a pending isolated single tap in unit tests when advancing fake timestamps.
+    @discardableResult
+    public func expirePendingTapIfNeeded(now: Date = Date()) -> Bool {
+        guard let deadline = pendingDoubleTapDeadline, now > deadline else { return false }
+        return performPendingTapExpiration()
+    }
+
     private func processTriggerTransition(isDown: Bool, now: Date = Date()) {
-        if isDown && !isHotkeyPhysicallyDown {
+        if isDown {
+            _ = expirePendingTapIfNeeded(now: now)
+            guard !isHotkeyPhysicallyDown else { return }
+
             isHotkeyPhysicallyDown = true
+            pressDownTime = now
+
+            if pendingDoubleTapDeadline != nil {
+                cancelPendingTapTimer()
+                pendingDoubleTapDeadline = nil
+                if (isCurrentlyRecording?() ?? false) || (isSessionActive?() ?? false) {
+                    isLockedSession = true
+                    lockStartTime = now
+                    ignoreReleaseUntilNextPress = false
+                    onPromoteToLockedMode?()
+                    return
+                }
+            }
 
             let recording = isCurrentlyRecording?() ?? false
             if recording {
-                // If recording started very recently (< 0.25s), guard against accidental switch flutter
-                if let start = sessionStartTime, now.timeIntervalSince(start) < 0.25 {
+                // Guard against accidental switch flutter right after start or double-tap lock.
+                if let guardOrigin = lockStartTime ?? sessionStartTime,
+                   now.timeIntervalSince(guardOrigin) < Self.flutterGuardWindow {
                     return
                 }
+                cancelPendingTapTimer()
+                pendingDoubleTapDeadline = nil
                 sessionStartTime = nil
+                lockStartTime = nil
+                isLockedSession = false
+                ignoreReleaseUntilNextPress = true
                 onStopRecording?()
             } else {
-                // Press once to start hands-free voice session
+                cancelPendingTapTimer()
+                pendingDoubleTapDeadline = nil
                 sessionStartTime = now
+                lockStartTime = nil
+                isLockedSession = false
+                ignoreReleaseUntilNextPress = false
                 onStartPushToTalk?()
-                onPromoteToLockedMode?()
             }
-        } else if !isDown && isHotkeyPhysicallyDown {
-            // Releasing the key does NOT stop recording — Svaram listens hands-free until pressed again!
+        } else if isHotkeyPhysicallyDown {
             isHotkeyPhysicallyDown = false
+            let heldDuration = pressDownTime.map { now.timeIntervalSince($0) } ?? 0
+            pressDownTime = nil
+
+            if ignoreReleaseUntilNextPress {
+                ignoreReleaseUntilNextPress = false
+                return
+            }
+
+            let recording = isCurrentlyRecording?() ?? false
+            let active = recording || (isSessionActive?() ?? false)
+            let locked = isLockedSession || (isCurrentlyLocked?() ?? false)
+
+            guard active else {
+                cancelPendingTapTimer()
+                pendingDoubleTapDeadline = nil
+                sessionStartTime = nil
+                lockStartTime = nil
+                isLockedSession = false
+                return
+            }
+
+            if locked {
+                // Releasing after double-tap lock keeps listening hands-free until the user taps again.
+                return
+            }
+
+            if heldDuration >= Self.holdThreshold {
+                // Held >= 0.25s: Push-to-Talk release stops and finishes immediately.
+                cancelPendingTapTimer()
+                pendingDoubleTapDeadline = nil
+                sessionStartTime = nil
+                lockStartTime = nil
+                isLockedSession = false
+                onStopRecording?()
+            } else {
+                // Released quickly (< 0.25s): wait briefly for a second tap to lock, or silently cancel an isolated tap.
+                schedulePendingTapTimeout(from: now)
+            }
+        }
+    }
+
+    private func schedulePendingTapTimeout(from releaseTime: Date) {
+        cancelPendingTapTimer()
+        let deadline = releaseTime.addingTimeInterval(Self.doubleTapWindow)
+        pendingDoubleTapDeadline = deadline
+        let delay = max(0.01, doubleTapTimeoutDelay)
+        pendingTapTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard let self = self,
+                  !Task.isCancelled,
+                  self.pendingDoubleTapDeadline == deadline,
+                  !self.isHotkeyPhysicallyDown,
+                  !self.isLockedSession else { return }
+            _ = self.performPendingTapExpiration()
+        }
+    }
+
+    @discardableResult
+    private func performPendingTapExpiration() -> Bool {
+        cancelPendingTapTimer()
+        let wasPending = (pendingDoubleTapDeadline != nil)
+        pendingDoubleTapDeadline = nil
+        sessionStartTime = nil
+        lockStartTime = nil
+        isLockedSession = false
+        guard wasPending else { return false }
+        if (isCurrentlyRecording?() ?? false) || (isSessionActive?() ?? false) {
+            emitSilentCancel()
+        }
+        return true
+    }
+
+    private func cancelPendingTapTimer() {
+        pendingTapTimeoutTask?.cancel()
+        pendingTapTimeoutTask = nil
+    }
+
+    private func resetAllTracking() {
+        cancelPendingTapTimer()
+        isHotkeyPhysicallyDown = false
+        pressDownTime = nil
+        sessionStartTime = nil
+        lockStartTime = nil
+        pendingDoubleTapDeadline = nil
+        isLockedSession = false
+        ignoreReleaseUntilNextPress = false
+    }
+
+    private func emitSilentCancel() {
+        if let onCancelSilently {
+            onCancelSilently()
+        } else {
+            onCancelRecording?()
         }
     }
 }

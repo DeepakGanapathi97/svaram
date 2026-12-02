@@ -14,7 +14,7 @@
 | Prompts | Port `PromptRouter`, `SmartPromptBuilder`, and `UserTurnBuilder` (`Svaram.AI.Prompts`) locally in C#, proven byte-equal against 2,976 macOS prompt goldens |
 | Output cleanup | Port `ResponseParser`, `MarkdownSanitizer`, `ContentFidelityGuard`, and `sanitizeFinalOutput` to C# and prove against macOS-exported goldens |
 | Audio codec | 16 kHz mono capture for VAD and duration; upload Ogg Opus (`audio/ogg`) at 24 kbps via `Concentus` (BSD-3-Clause) and RFC 7845 Ogg writer, with WAV fallback |
-| Default hotkey | `Ctrl + Win` pressed together toggles dictation (`Ctrl + Win`, `Right Alt`, `Right Ctrl` options) |
+| Default hotkey | `Ctrl + Win` push-to-talk hold (`>= 0.25s`) or double-tap lock (`<= 0.35s`) (`Ctrl + Win`, `Right Alt`, `Right Ctrl` options) |
 | Client key | Injected at build from `SVARAM_CLIENT_KEY` or `%USERPROFILE%\.config\svaram\client-key` into assembly metadata; never committed |
 | Settings and data | `%LocalAppData%\Svaram\` holding `settings.json` (`svaram.*` keys matching macOS `UserDefaults`), `history.json`, `usage.json`, `studio-draft.txt`, using macOS JSON field names |
 | Distribution | `build_app.ps1` publishes self-contained build, installs per user to `%LocalAppData%\Programs\Svaram`, adds Start menu shortcut; release zip plus SHA-256 |
@@ -31,7 +31,7 @@ windows/
 ├── Svaram.slnx                  # full solution (portable + WinUI/Platform projects)
 ├── Svaram.Portable.slnx         # portable net10.0 solution (buildable/testable on any OS)
 ├── global.json                  # pins the .NET 10 SDK band (10.0.100, latestFeature)
-├── Directory.Build.props        # nullable, warnings as errors, LangVersion latest, v1.2.1
+├── Directory.Build.props        # nullable, warnings as errors, LangVersion latest, v2.0.0
 ├── Directory.Packages.props     # central package versions
 ├── .editorconfig                # file-scoped namespaces, var rules, naming, analyzer severities
 ├── build_app.ps1                # build, test gate, publish, install, launch (Phase 5)
@@ -101,7 +101,7 @@ GitHub Actions (`.github/workflows/windows.yml`) runs three jobs on manual `work
 | Area | macOS source | Windows target | Windows specifics | Proof |
 | :--- | :--- | :--- | :--- | :--- |
 | Dictation lifecycle | `Backend/State/AppState.swift`, `AppState+VoiceSession.swift` | `Svaram.State/AppState*.cs` | Same states, timings, queueing (newest owns the pill, older ones paste in order), retry held in memory only | Ported lifecycle tests with fakes |
-| Hotkey | `Backend/System/GlobalHotkeyService.swift` | `Svaram.System/HotkeyStateMachine.cs` + `Svaram.Platform/KeyboardHook.cs` | `WH_KEYBOARD_LL` on its own thread; `0.25s` flutter guard; another key within `0.8s` cancels; Esc cancels only while listening and passes through; AltGr fake `LCtrl` filtered by scan code; masking key `0xE8` sent before Win or Alt release so Start menu and menu bars do not open | State machine tests on any OS; hook tests on Windows |
+| Hotkey | `Backend/System/GlobalHotkeyService.swift` | `Svaram.System/HotkeyStateMachine.cs` + `Svaram.Platform/KeyboardHook.cs` | `WH_KEYBOARD_LL` on its own thread; hold `>= 0.25s` to speak and release to finish, double-tap `<= 0.35s` to lock hands-free (isolated single tap expires silently); `0.25s` flutter guard; another key within `0.8s` cancels silently; Esc cancels only while listening and passes through; AltGr fake `LCtrl` filtered by scan code; masking key `0xE8` sent before Win or Alt release so Start menu and menu bars do not open | State machine tests on any OS; hook tests on Windows |
 | Capture and VAD | `Backend/Audio/AudioCaptureService.swift`, `AudioCodec.swift` | `Svaram.Audio/*`, `Svaram.Platform/WasapiCapture.cs` | WASAPI shared, event driven, mix format resampled to 16 kHz mono int16; meter every `33ms` in dBFS; voiced when past `0.22s` and avg `> -42` or peak `> -28` for 3 frames; `4.0s` silence abort; PCM check RMS `350`, peak `1200`, 3 windows of `50ms`; `0.25s` trailing silence; device loss raises "Microphone stream interrupted"; denied access deep-links `ms-settings:privacy-microphone` | VAD goldens from macOS WAV fixtures |
 | Encoding | `AudioCodec.compressPCMToAACADTS` | `Svaram.Audio/OpusOggEncoder.cs` | Encode 16 kHz mono to 24 kbps Ogg Opus (`audio/ogg`) via `Concentus` 2.2.3 (BSD-3-Clause) and RFC 7845 Ogg writer; on failure send WAV | Ogg structural validator, Concentus round-trip decode, live compose smoke |
 | Network | `Backend/AI/GeminiService.swift`, `GeminiStreamParser.swift` | `Svaram.AI/ComposeClient.cs`, `SseParser.cs` | `POST /api/v1/compose`; headers `X-Svaram-Client-Key`, `User-Agent: Svaram/<ver> (Windows; <arch>)` where `<arch>` is `x64` or `arm64`, `X-Svaram-Mode`, `X-Svaram-App-Category`, `X-Svaram-Audio-Seconds`, `X-Svaram-Speech-Seconds`, `X-Svaram-Client-Version`; `HEAD /api/v1/gemini/models?pageSize=1` prewarm at start and every `20s` while recording; timeouts `90s` and `120s`; one retry after `0.6s` (`2.0s` for 429) on 408, 429, 5xx, dropped or timed-out connections; backup request on a second `SocketsHttpHandler` after `2.5s` without text or past expected finish plus `2.5s`; both cancelled and one fresh retry at `8s` plus upload bytes over 100,000 | Mock handler tests ported from `HedgedRequestTests`, `PipelineReliabilityTests` |

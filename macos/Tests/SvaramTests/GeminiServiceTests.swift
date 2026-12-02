@@ -30,12 +30,32 @@ struct GeminiServiceTests {
 
         MockGeminiURLProtocol.reset { _ in
             let body = try! JSONSerialization.data(withJSONObject: [
-                "models": [["name": "models/gemini-3.5-flash-lite"], ["name": "models/gemini-2.5-pro"]]
+                "models": [
+                    ["name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent", "countTokens"]],
+                    ["name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]],
+                    ["name": "models/antigravity-preview-latest", "supportedGenerationMethods": ["generateContent"]],
+                    ["name": "models/deep-research-preview-04-2026", "supportedGenerationMethods": ["generateContent"]],
+                    ["name": "models/gemini-2.5-computer-use-preview-10-2025", "supportedGenerationMethods": ["generateContent"]],
+                    ["name": "models/gemini-2.5-flash-image", "supportedGenerationMethods": ["generateContent"]],
+                    ["name": "models/gemini-2.5-flash-preview-tts", "supportedGenerationMethods": ["generateContent"]],
+                    ["name": "models/gemini-3.8-flash-tts", "supportedGenerationMethods": ["generateContent"]],
+                    ["name": "models/gemini-3.1-pro-preview-customtools", "supportedGenerationMethods": ["generateContent"]],
+                    ["name": "models/gemma-3-27b-it", "supportedGenerationMethods": ["generateContent"]],
+                    ["name": "models/gemini-3.5-transcribe", "supportedGenerationMethods": ["generateContent"]],
+                    ["name": "models/gemini-4-argon", "supportedGenerationMethods": ["generateContent"]],
+                    ["name": "models/gemini-2.5-pro"]
+                ]
             ])
             return (200, body)
         }
         let models = try await service.verifyApiKey("AIzaValidTest")
-        #expect(models == ["gemini-3.5-flash-lite", "gemini-2.5-pro"])
+        #expect(models == ["gemini-3.5-flash-lite", "gemini-3.5-transcribe", "gemini-4-argon", "gemini-2.5-pro"])
+        #expect(!models.contains("text-embedding-004"))
+        #expect(!models.contains("antigravity-preview-latest"))
+        #expect(!models.contains("gemini-2.5-flash-preview-tts"))
+        #expect(!models.contains("gemini-2.5-flash-image"))
+        #expect(!models.contains("gemini-3.1-pro-preview-customtools"))
+        #expect(!models.contains("gemma-3-27b-it"))
         #expect(MockGeminiURLProtocol.recordedRequests().first?.headers["x-goog-api-key"] == "AIzaValidTest")
 
         MockGeminiURLProtocol.reset { _ in
@@ -101,6 +121,58 @@ struct GeminiServiceTests {
         #expect((retryReqs[0].bodyJSON?["generationConfig"] as? [String: Any])?["thinkingConfig"] != nil)
         #expect((retryReqs[1].bodyJSON?["generationConfig"] as? [String: Any])?["thinkingConfig"] == nil)
         #expect((retryReqs[0].bodyJSON?["generationConfig"] as? [String: Any])?["responseMimeType"] == nil)
+
+        // Transcribe-only STT endpoint parses audioTranscription.text, formats Smart mode via text-capable model, and routes text transforms safely
+        let sttAttempt = OSAllocatedUnfairLock(initialState: 0)
+        MockGeminiURLProtocol.reset { req in
+            let step = sttAttempt.withLock { c -> Int in
+                c += 1
+                return c
+            }
+            if step == 1 {
+                #expect(req.url?.path.contains("models/gemini-3.5-transcribe:") == true)
+                let sttPayload: [String: Any] = [
+                    "candidates": [["content": ["parts": [["audioTranscription": ["text": "schedule deploy for friday"]]]]]],
+                    "usageMetadata": ["promptTokenCount": 90, "candidatesTokenCount": 8, "totalTokenCount": 98]
+                ]
+                let data = try! JSONSerialization.data(withJSONObject: sttPayload)
+                return (200, data)
+            }
+            #expect(req.url?.path.contains("models/gemini-3.5-flash-lite:") == true)
+            let smartJSON = #"{"original_transcript":"schedule deploy for friday","decision":"Clean Question","formatted_text":"Can we schedule the deploy for Friday?"}"#
+            return (200, makeGeminiCandidateJSON(text: smartJSON, promptTokens: 110, candidateTokens: 20))
+        }
+        let sttSmart = try await service.processAudio(
+            wavData: validVoiceWav,
+            apiKey: "AIzaValidTest",
+            modelId: "gemini-3.5-transcribe",
+            mode: .smartContextual,
+            skipPolishing: false,
+            appContext: ideContext,
+            dictionaryTerms: ["Svaram"]
+        )
+        #expect(sttSmart.originalTranscript == "schedule deploy for friday")
+        #expect(sttSmart.structuredOutput == "Can we schedule the deploy for Friday?")
+        #expect(sttSmart.actionTag == "Clean Question")
+        let sttReqs = MockGeminiURLProtocol.recordedRequests()
+        #expect(sttReqs.count == 2)
+        let sttGenCfg = sttReqs[0].bodyJSON?["generationConfig"] as? [String: Any]
+        #expect(sttGenCfg?["responseMimeType"] == nil)
+        #expect(sttGenCfg?["thinkingConfig"] == nil)
+
+        MockGeminiURLProtocol.reset { req in
+            #expect(req.url?.path.contains("models/gemini-3.5-flash-lite:") == true)
+            return (200, makeGeminiCandidateJSON(text: "Please schedule the deployment for Friday."))
+        }
+        let textRewrite = try await service.transformText(
+            sourceText: "schedule deploy for friday",
+            apiKey: "AIzaValidTest",
+            modelId: "gemini-3.5-transcribe",
+            targetMode: .formal,
+            appContext: ideContext,
+            dictionaryTerms: ["Svaram"]
+        )
+        #expect(textRewrite == "Please schedule the deployment for Friday.")
     }
 
     @Test("XML input isolation, transformText context forwarding (BUG-07) & markdown star stripping")

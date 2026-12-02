@@ -63,7 +63,7 @@ public static class SetupStepIDExtensions
     {
         SetupStepID.Microphone => "Svaram listens only while you are dictating.",
         SetupStepID.Accessibility => "macOS asks for Accessibility access so Svaram can paste into the app you are using.",
-        SetupStepID.Shortcut => "Press it once in any app to start talking, and again to finish.",
+        SetupStepID.Shortcut => "Hold it to speak and release to stop, or double-tap to lock hands-free.",
         SetupStepID.TryIt => "Say a sentence in Studio and watch it appear in the draft.",
         _ => throw new ArgumentOutOfRangeException(nameof(stepId), stepId, null),
     };
