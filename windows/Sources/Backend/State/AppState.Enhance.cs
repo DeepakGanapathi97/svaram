@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text;
 using Svaram.AI;
+using Svaram.Audio;
 using Svaram.Models;
 
 namespace Svaram.State;
@@ -156,7 +157,7 @@ public sealed partial class AppState
 
     private async Task RunEnhanceSessionBranchAsync(
         Guid targetId,
-        (byte[] Data, string MimeType) preparedAudio,
+        EncodedAudio preparedAudio,
         double wavDuration,
         double captureDuration,
         IReadOnlyList<string> dictionaryTerms,
@@ -187,7 +188,7 @@ public sealed partial class AppState
         }, CancellationToken.None).ConfigureAwait(false);
 
         ComposeDictationResult result = await _composeClient.ProcessAudioAsync(
-            audioData: preparedAudio.Data,
+            audioData: preparedAudio.Bytes,
             audioDurationSeconds: wavDuration,
             mimeType: preparedAudio.MimeType,
             speechDurationSeconds: double.IsFinite(captureDuration) && captureDuration >= 0.0 ? captureDuration : null,

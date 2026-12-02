@@ -30,7 +30,7 @@ public sealed partial class AppState : ObservableObject, IDisposable
     private readonly StudioDraftStore _studioDraftStore;
     private readonly IComposeClient _composeClient;
     private readonly IAudioCapture _audioCapture;
-    private readonly IAacEncoder _aacEncoder;
+    private readonly IAudioEncoder _audioEncoder;
     private readonly ISoundCues _soundCues;
     private readonly IHotkeySource _hotkeySource;
     private readonly IContextReader _contextReader;
@@ -92,7 +92,7 @@ public sealed partial class AppState : ObservableObject, IDisposable
         StudioDraftStore studioDraftStore,
         IComposeClient composeClient,
         IAudioCapture audioCapture,
-        IAacEncoder aacEncoder,
+        IAudioEncoder audioEncoder,
         ISoundCues soundCues,
         IHotkeySource hotkeySource,
         IContextReader contextReader,
@@ -113,7 +113,7 @@ public sealed partial class AppState : ObservableObject, IDisposable
         _studioDraftStore = studioDraftStore ?? throw new ArgumentNullException(nameof(studioDraftStore));
         _composeClient = composeClient ?? throw new ArgumentNullException(nameof(composeClient));
         _audioCapture = audioCapture ?? throw new ArgumentNullException(nameof(audioCapture));
-        _aacEncoder = aacEncoder ?? throw new ArgumentNullException(nameof(aacEncoder));
+        _audioEncoder = audioEncoder ?? throw new ArgumentNullException(nameof(audioEncoder));
         _soundCues = soundCues ?? throw new ArgumentNullException(nameof(soundCues));
         _hotkeySource = hotkeySource ?? throw new ArgumentNullException(nameof(hotkeySource));
         _contextReader = contextReader ?? throw new ArgumentNullException(nameof(contextReader));

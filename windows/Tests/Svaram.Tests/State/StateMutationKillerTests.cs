@@ -128,7 +128,7 @@ public sealed class StateMutationKillerTests
             studioDraftStore: hookFailHarness.StudioDraftStore,
             composeClient: hookFailHarness.ComposeClient,
             audioCapture: hookFailHarness.AudioCapture,
-            aacEncoder: hookFailHarness.AacEncoder,
+            audioEncoder: hookFailHarness.AudioEncoder,
             soundCues: hookFailHarness.SoundCues,
             hotkeySource: hookFailHarness.HotkeySource,
             contextReader: hookFailHarness.ContextReader,
@@ -457,13 +457,13 @@ public sealed class StateMutationKillerTests
         Assert.True(enhanced.PromptTokens > latestTarget.PromptTokens);
         Assert.Contains(harness.Logs, static l => l.EventName == "enhance_completed");
 
-        // 5. AAC encoder failure / empty output falls back to WAV; PreviewFloatingPill(NaN/0), SilenceTimedOut, Interrupted, and ClearHistory.
-        harness.AacEncoder.ExceptionToThrow = new InvalidOperationException("codec error");
+        // 5. Audio encoder failure / empty output falls back to WAV; PreviewFloatingPill(NaN/0), SilenceTimedOut, Interrupted, and ClearHistory.
+        harness.AudioEncoder.ExceptionToThrow = new InvalidOperationException("codec error");
         await harness.State.StartVoiceSessionAsync(locked: true, cancellationToken: ct);
         await harness.State.FinishVoiceSessionAsync(ct);
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct);
         Assert.Equal("audio/wav", harness.ComposeClient.ProcessAudioCalls[^1].MimeType);
-        harness.AacEncoder.ExceptionToThrow = null;
+        harness.AudioEncoder.ExceptionToThrow = null;
 
         harness.State.PreviewFloatingPill(double.NaN);
         Assert.True(harness.State.PillState.IsListening);

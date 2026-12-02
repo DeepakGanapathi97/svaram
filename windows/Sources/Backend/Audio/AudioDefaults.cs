@@ -107,11 +107,40 @@ public static class AudioDefaults
     // macOS: AudioCodec minimum WAV header size (44)
     public const int WavHeaderBytes = 44;
 
-    /// <summary>Target sample rate in hertz used by the Windows Media Foundation AAC encoder.</summary>
-    // Windows: Media Foundation AAC encoder accepts 44.1 or 48 kHz input
-    public const int AacUploadSampleRateHz = 48_000;
+    /// <summary>MIME type for uncompressed RIFF/WAVE PCM upload fallback.</summary>
+    // macOS: GeminiService.processAudio default mimeType ("audio/wav")
+    public const string WavMimeType = "audio/wav";
 
-    /// <summary>Target constant bitrate in bits per second used by the Windows Media Foundation AAC encoder.</summary>
-    // Windows: Media Foundation AAC encoder minimum mono bitrate (96 kbps)
-    public const int AacUploadBitrateBps = 96_000;
+    /// <summary>MIME type for Ogg Opus encoded audio uploads.</summary>
+    // Windows: CodecSpike P2-S1 Ogg Opus upload MIME type ("audio/ogg")
+    public const string OpusOggMimeType = "audio/ogg";
+
+    /// <summary>Input sample rate in hertz used by the managed Ogg Opus encoder.</summary>
+    // Windows: CodecSpike P2-S1 (16 kHz mono matches capture rate without resampling)
+    public const int OpusSampleRateHz = TargetSampleRateHz;
+
+    /// <summary>Input channel count used by the managed Ogg Opus encoder.</summary>
+    // Windows: CodecSpike P2-S1 mono upload
+    public const short OpusChannels = TargetChannels;
+
+    /// <summary>Target bitrate in bits per second used by the Ogg Opus VOIP encoder.</summary>
+    // Windows: CodecSpike P2-S1 (24 kbps VOIP)
+    public const int OpusBitrateBps = 24_000;
+
+    /// <summary>Opus frame duration in milliseconds used for packetization.</summary>
+    // Windows: CodecSpike P2-S1 20 ms frame sizing
+    public const int OpusFrameDurationMs = 20;
+
+    /// <summary>Samples per 20 ms frame at the 16 kHz Opus input sample rate.</summary>
+    public const int OpusFrameSamples = TargetSampleRateHz * OpusFrameDurationMs / 1000;
+
+    /// <summary>RFC 7845 granule clock rate in hertz (always 48 kHz for Opus streams).</summary>
+    public const int OpusGranuleRateHz = 48_000;
+
+    /// <summary>RFC 7845 granule increment per 20 ms frame at 48 kHz.</summary>
+    public const int OpusGranuleFrameSamples = OpusGranuleRateHz * OpusFrameDurationMs / 1000;
+
+    /// <summary>Concentus encoder complexity (0-10) matching Concentus' default used in the P2-S1 codec spike.</summary>
+    // Windows: CodecSpike P2-S1 validated Ogg Opus at Concentus default complexity 10.
+    public const int OpusComplexity = 10;
 }

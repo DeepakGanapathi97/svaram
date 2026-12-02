@@ -195,7 +195,7 @@ public sealed partial class AppState
             double wavDuration = WavCodec.PcmDurationSeconds(wavSnapshot) ?? job.Capture.Duration;
 
             DateTimeOffset encodeStart = _timeProvider.GetUtcNow();
-            (byte[] Data, string MimeType) preparedAudio = await EncodeAudioAsync(wavSnapshot, runCts.Token).ConfigureAwait(false);
+            EncodedAudio preparedAudio = await EncodeAudioAsync(wavSnapshot, runCts.Token).ConfigureAwait(false);
             int encodeMs = ElapsedMs(encodeStart);
 
             DateTimeOffset contextStart = _timeProvider.GetUtcNow();
@@ -240,7 +240,7 @@ public sealed partial class AppState
 
             DateTimeOffset modelStart = _timeProvider.GetUtcNow();
             ComposeDictationResult result = await _composeClient.ProcessAudioAsync(
-                audioData: preparedAudio.Data,
+                audioData: preparedAudio.Bytes,
                 audioDurationSeconds: wavDuration,
                 mimeType: preparedAudio.MimeType,
                 speechDurationSeconds: double.IsFinite(job.Capture.Duration) && job.Capture.Duration >= 0.0 ? job.Capture.Duration : null,
@@ -486,25 +486,27 @@ public sealed partial class AppState
         }
     }
 
-    private async Task<(byte[] Data, string MimeType)> EncodeAudioAsync(byte[] wavSnapshot, CancellationToken cancellationToken)
+    private async Task<EncodedAudio> EncodeAudioAsync(byte[] wavSnapshot, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        (byte[] Data, string MimeType) encoded = await Task.Run(() =>
+        EncodedAudio encoded = await Task.Run(() =>
         {
             try
             {
-                byte[]? aacData = _aacEncoder.Encode(wavSnapshot);
-                if (aacData is { Length: > 0 })
+                EncodedAudio? result = _audioEncoder.Encode(wavSnapshot);
+                if (result is not null
+                    && !result.Bytes.IsEmpty
+                    && !string.IsNullOrWhiteSpace(result.MimeType))
                 {
-                    return (aacData, "audio/aac");
+                    return result;
                 }
             }
-            catch
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                // AAC encoding failure transparently falls back to WAV.
+                // Compressed encoding failure transparently falls back to WAV.
             }
 
-            return (wavSnapshot, "audio/wav");
+            return new EncodedAudio(wavSnapshot, AudioDefaults.WavMimeType);
         }, cancellationToken).ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();

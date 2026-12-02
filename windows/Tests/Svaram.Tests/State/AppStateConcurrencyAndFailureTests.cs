@@ -4,6 +4,7 @@ using Svaram.Audio;
 using Svaram.Models;
 using Svaram.State;
 using Svaram.SystemServices;
+using Svaram.Tests.Audio;
 using Xunit;
 
 namespace Svaram.Tests.State;
@@ -170,8 +171,8 @@ public sealed class AppStateConcurrencyAndFailureTests
         harness.Time.Advance(TimeSpan.FromSeconds(6.0));
         Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
 
-        // 3. Encoder returning null OR throwing falls back to WAV seamlessly.
-        harness.AacEncoder.OutputToReturn = null;
+        // 3. Encoder returning null, empty bytes, blank MIME type, OR throwing falls back to WAV seamlessly.
+        harness.AudioEncoder.OutputToReturn = null;
         harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
             new ComposeDictationResult("wav fallback", "Wav fallback.", "Chat Message", "Notepad • Chat", null, null));
 
@@ -180,12 +181,22 @@ public sealed class AppStateConcurrencyAndFailureTests
         Assert.Equal("audio/wav", harness.ComposeClient.ProcessAudioCalls[^1].MimeType);
         Assert.False(harness.State.CanRetryLastDictation);
 
-        harness.AacEncoder.ExceptionToThrow = new InvalidOperationException("MFT failure");
+        harness.AudioEncoder.OutputToReturn = new EncodedAudio(ReadOnlyMemory<byte>.Empty, "audio/ogg");
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
         Assert.Equal("audio/wav", harness.ComposeClient.ProcessAudioCalls[^1].MimeType);
-        harness.AacEncoder.ExceptionToThrow = null;
-        harness.AacEncoder.OutputToReturn = [0xFF, 0xF1, 0x50, 0x80];
+
+        harness.AudioEncoder.OutputToReturn = new EncodedAudio(new byte[] { 0x4F, 0x67, 0x67, 0x53 }, "   ");
+        harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
+        Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
+        Assert.Equal("audio/wav", harness.ComposeClient.ProcessAudioCalls[^1].MimeType);
+
+        harness.AudioEncoder.ExceptionToThrow = new InvalidOperationException("Opus encoder failure");
+        harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
+        Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
+        Assert.Equal("audio/wav", harness.ComposeClient.ProcessAudioCalls[^1].MimeType);
+        harness.AudioEncoder.ExceptionToThrow = null;
+        harness.AudioEncoder.OutputToReturn = new EncodedAudio(new byte[] { 0x4F, 0x67, 0x67, 0x53, 0x00, 0x02 }, "audio/ogg");
 
         // 4. Context capture timeout (> 180 ms) falls back to baseline without stalling processing.
         harness.ContextReader.BaselineResult = new ActiveAppContext("Cursor", "cursor.exe", "Code / IDE", processIdentifier: 2000);
@@ -726,5 +737,106 @@ public sealed class AppStateConcurrencyAndFailureTests
         Assert.Equal(PillIndicatorState.Completed("Notepad • Third"), harness.State.PillState);
         harness.Time.Advance(TimeSpan.FromSeconds(2.2));
         Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
+    }
+
+    /// <summary>Verifies AppState encodes off the UI thread, handles mid-encode cancellation, and wires real OpusOggEncoder with WAV fallback.</summary>
+    [Fact(Timeout = 5000)]
+    public async Task EncodeRunsOffUiThreadSupportsCancellationAndWiresRealOpusWithWavFallback()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using StateTestHarness harness = new();
+        await harness.State.InitializeAsync(ct);
+        harness.State.AutoPasteIntoActiveApp = false;
+
+        // 1. Run ProcessCapturedAudio on a dedicated non-thread-pool UI thread and block encoder until caller returns.
+        using ManualResetEventSlim encodeEntered = new(false);
+        using ManualResetEventSlim releaseEncode = new(false);
+        int encodeThreadId = -1;
+        bool encodeIsThreadPool = false;
+
+        harness.AudioEncoder.EncodeHandler = _ =>
+        {
+            encodeThreadId = Environment.CurrentManagedThreadId;
+            encodeIsThreadPool = Thread.CurrentThread.IsThreadPoolThread;
+            encodeEntered.Set();
+            releaseEncode.Wait(TimeSpan.FromSeconds(4));
+            return new EncodedAudio(new byte[] { 0x4F, 0x67, 0x67, 0x53, 0x00, 0x02 }, AudioDefaults.OpusOggMimeType);
+        };
+
+        int uiThreadId = -1;
+        bool callerReturnedBeforeEncodeFinished = false;
+        Thread uiThread = new(() =>
+        {
+            uiThreadId = Environment.CurrentManagedThreadId;
+            harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
+            callerReturnedBeforeEncodeFinished = !releaseEncode.IsSet;
+        })
+        {
+            IsBackground = true,
+        };
+        uiThread.Start();
+        uiThread.Join();
+
+        Assert.True(callerReturnedBeforeEncodeFinished);
+        Assert.True(encodeEntered.Wait(TimeSpan.FromSeconds(4), ct));
+        Assert.NotEqual(uiThreadId, encodeThreadId);
+        Assert.True(encodeIsThreadPool);
+
+        // Cancel mid-encode via pill close -> compose is skipped and pill returns to Resting once worker unwinds.
+        harness.State.CancelVoiceSession();
+        Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
+        releaseEncode.Set();
+        Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
+        Assert.Empty(harness.ComposeClient.ProcessAudioCalls);
+
+        // 2. Real OpusOggEncoder wired into AppState sends valid audio/ogg on normal + Enhance flows and falls back on invalid WAV.
+        using StateTestHarness realHarness = new();
+        using AppState realOpusState = new(
+            realHarness.Settings,
+            realHarness.HistoryStore,
+            realHarness.UsageStore,
+            realHarness.DictionaryStore,
+            realHarness.StudioDraftStore,
+            realHarness.ComposeClient,
+            realHarness.AudioCapture,
+            new OpusOggEncoder(),
+            realHarness.SoundCues,
+            realHarness.HotkeySource,
+            realHarness.ContextReader,
+            realHarness.TextInserter,
+            realHarness.Clipboard,
+            realHarness.ForegroundWatcher,
+            realHarness.ProcessInfo,
+            realHarness.Time,
+            realHarness.Dispatcher,
+            enableSystemMonitors: false,
+            exchangeRateService: realHarness.ExchangeRateService);
+        await realOpusState.InitializeAsync(ct);
+        realOpusState.AutoPasteIntoActiveApp = false;
+
+        realOpusState.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture(seconds: 1.5));
+        Assert.True(await realOpusState.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
+
+        RecordedComposeAudioCall dictateCall = Assert.Single(realHarness.ComposeClient.ProcessAudioCalls);
+        Assert.Equal("audio/ogg", dictateCall.MimeType);
+        OggOpusTestValidator.Validate(dictateCall.AudioData);
+
+        // Enhance branch also carries encoded audio/ogg bytes.
+        Guid recordId = realOpusState.History[0].Id;
+        realOpusState.StartEnhancingPrompt(recordId);
+        realHarness.AudioCapture.NextStopResult = StateTestHarness.MakeSpeechCapture(seconds: 1.0);
+        realOpusState.FinishVoiceSession();
+        Assert.True(await realOpusState.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
+
+        Assert.Equal(2, realHarness.ComposeClient.ProcessAudioCalls.Count);
+        Assert.Equal("audio/ogg", realHarness.ComposeClient.ProcessAudioCalls[1].MimeType);
+        OggOpusTestValidator.Validate(realHarness.ComposeClient.ProcessAudioCalls[1].AudioData);
+
+        // Invalid WAV causes real OpusOggEncoder to return null, triggering seamless audio/wav fallback.
+        byte[] nonWav = Enumerable.Repeat((byte)0x55, 2000).ToArray();
+        realOpusState.ProcessCapturedAudio(new AudioCaptureResult(nonWav, 1.0, true, -10.0f, -20.0f));
+        Assert.True(await realOpusState.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
+        Assert.Equal("audio/wav", realHarness.ComposeClient.ProcessAudioCalls[2].MimeType);
+        Assert.Equal(nonWav, realHarness.ComposeClient.ProcessAudioCalls[2].AudioData);
     }
 }

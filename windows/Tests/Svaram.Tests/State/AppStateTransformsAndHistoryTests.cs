@@ -577,7 +577,7 @@ public sealed class AppStateTransformsAndHistoryTests
             harness.StudioDraftStore,
             harness.ComposeClient,
             harness.AudioCapture,
-            harness.AacEncoder,
+            harness.AudioEncoder,
             harness.SoundCues,
             harness.HotkeySource,
             harness.ContextReader,

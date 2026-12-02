@@ -361,7 +361,7 @@ public sealed class AppStateStudioTests
             harness.StudioDraftStore,
             harness.ComposeClient,
             harness.AudioCapture,
-            harness.AacEncoder,
+            harness.AudioEncoder,
             harness.SoundCues,
             harness.HotkeySource,
             harness.ContextReader,

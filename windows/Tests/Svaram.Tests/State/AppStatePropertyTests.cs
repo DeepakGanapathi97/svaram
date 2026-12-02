@@ -66,7 +66,7 @@ public sealed class AppStatePropertyTests
 
         harness.ComposeClient.ProcessAudioHandler = (_, call, _, _) =>
         {
-            // Encode fallback keeps WAV length or uses FakeAacEncoder; correlate token deterministically via sequence.
+            // Encode fallback keeps WAV length or uses FakeAudioEncoder; correlate token deterministically via sequence.
             int tokenId = currentUtteranceId > 0 ? currentUtteranceId : Interlocked.Increment(ref nextUtteranceId);
             string token = $"utterance-{tokenId}-{Guid.NewGuid():N}";
             if (failFirstAttempt)

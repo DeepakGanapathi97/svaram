@@ -35,7 +35,7 @@ internal sealed class StateTestHarness : IDisposable
             studioDraftStore: StudioDraftStore,
             composeClient: ComposeClient,
             audioCapture: AudioCapture,
-            aacEncoder: AacEncoder,
+            audioEncoder: AudioEncoder,
             soundCues: SoundCues,
             hotkeySource: HotkeySource,
             contextReader: ContextReader,
@@ -85,7 +85,7 @@ internal sealed class StateTestHarness : IDisposable
     public InlineUiDispatcher Dispatcher { get; }
     public FakeComposeClient ComposeClient { get; } = new();
     public FakeAudioCapture AudioCapture { get; } = new();
-    public FakeAacEncoder AacEncoder { get; } = new();
+    public FakeAudioEncoder AudioEncoder { get; } = new();
     public FakeSoundCues SoundCues { get; } = new();
     public FakeHotkeySource HotkeySource { get; } = new();
     public FakeContextReader ContextReader { get; } = new();
@@ -435,18 +435,26 @@ internal sealed class FakeAudioCapture : IAudioCapture
     }
 }
 
-internal sealed class FakeAacEncoder : IAacEncoder
+internal sealed class FakeAudioEncoder : IAudioEncoder
 {
     public int EncodeCount { get; private set; }
-    public byte[]? OutputToReturn { get; set; } = [0xFF, 0xF1, 0x50, 0x80, 0x01, 0xFC];
+    public EncodedAudio? OutputToReturn { get; set; } = new(new byte[] { 0x4F, 0x67, 0x67, 0x53, 0x00, 0x02 }, AudioDefaults.OpusOggMimeType);
     public Exception? ExceptionToThrow { get; set; }
+    public Func<ReadOnlyMemory<byte>, EncodedAudio?>? EncodeHandler { get; set; }
+    public int? LastEncodeThreadId { get; private set; }
 
-    public byte[]? Encode(ReadOnlyMemory<byte> wavBytes)
+    public EncodedAudio? Encode(ReadOnlyMemory<byte> wavBytes)
     {
         EncodeCount++;
+        LastEncodeThreadId = Environment.CurrentManagedThreadId;
         if (ExceptionToThrow is not null)
         {
             throw ExceptionToThrow;
+        }
+
+        if (EncodeHandler is not null)
+        {
+            return EncodeHandler(wavBytes);
         }
 
         return OutputToReturn;

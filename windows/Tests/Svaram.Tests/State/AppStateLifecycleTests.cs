@@ -381,10 +381,10 @@ public sealed class AppStateLifecycleTests
         Assert.False(harness.AudioCapture.IsRecording);
         Assert.Equal(1, harness.SoundCues.CompletionCount);
 
-        // Verify exact compose call arguments: AAC payload, WAV measured duration (2.5s), enriched context.
+        // Verify exact compose call arguments: Ogg Opus payload, WAV measured duration (2.5s), enriched context.
         RecordedComposeAudioCall sent = Assert.Single(harness.ComposeClient.ProcessAudioCalls);
-        Assert.Equal("audio/aac", sent.MimeType);
-        Assert.Equal(harness.AacEncoder.OutputToReturn, sent.AudioData);
+        Assert.Equal("audio/ogg", sent.MimeType);
+        Assert.Equal(harness.AudioEncoder.OutputToReturn!.Bytes.ToArray(), sent.AudioData);
         Assert.Equal(2.5, sent.AudioDurationSeconds, 3);
         Assert.Equal(2.1, sent.SpeechDurationSeconds!.Value, 3);
         Assert.Equal(OutputMode.SmartContextual, sent.Mode);
