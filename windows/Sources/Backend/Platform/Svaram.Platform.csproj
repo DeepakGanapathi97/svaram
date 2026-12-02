@@ -15,6 +15,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Svaram.Platform.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Models/Svaram.Models.csproj" />
     <ProjectReference Include="../Audio/Svaram.Audio.csproj" />
     <ProjectReference Include="../System/Svaram.System.csproj" />
