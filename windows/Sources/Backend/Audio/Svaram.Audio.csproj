@@ -4,6 +4,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Svaram.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Concentus" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Models/Svaram.Models.csproj" />
   </ItemGroup>
 </Project>

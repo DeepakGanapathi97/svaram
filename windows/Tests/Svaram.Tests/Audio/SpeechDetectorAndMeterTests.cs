@@ -51,7 +51,7 @@ public sealed class SpeechDetectorAndMeterTests
         Assert.Equal(r1.GetHashCode(), r2.GetHashCode());
         Assert.NotEqual(r1, r1 with { HasDetectedSpeech = false });
 
-        IAacEncoder nullEncoder = new NullAacEncoder();
+        IAudioEncoder nullEncoder = new NullAudioEncoder();
         Assert.Null(nullEncoder.Encode(wav));
     }
 
@@ -286,9 +286,9 @@ public sealed class SpeechDetectorAndMeterTests
         public void Abort() => Events.Add("abort");
     }
 
-    private sealed class NullAacEncoder : IAacEncoder
+    private sealed class NullAudioEncoder : IAudioEncoder
     {
-        public byte[]? Encode(ReadOnlyMemory<byte> wavBytes) => null;
+        public EncodedAudio? Encode(ReadOnlyMemory<byte> wavBytes) => null;
     }
 
     private sealed class FakeAudioCapture : IAudioCapture

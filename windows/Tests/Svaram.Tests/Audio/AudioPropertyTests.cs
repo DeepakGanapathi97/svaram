@@ -97,4 +97,33 @@ public sealed class AudioPropertyTests
             Assert.True(c1 <= c2);
         }
     }
+
+    /// <summary>Verifies OpusOggEncoder never throws on random bytes, is deterministic, and any valid WAV encodes to valid Ogg Opus.</summary>
+    [Property(MaxTest = 1000)]
+    public void OpusOggEncoderNeverThrowsAndProducesDeterministicValidOggOpus(byte[]? rawBytes, short[]? rawSamples)
+    {
+        OpusOggEncoder encoder = new();
+        byte[] arbitrary = rawBytes ?? [];
+        EncodedAudio? a1 = encoder.Encode(arbitrary);
+        EncodedAudio? a2 = encoder.Encode(arbitrary);
+        Assert.Equal(a1, a2);
+        if (a1 is not null)
+        {
+            Assert.Equal(AudioDefaults.OpusOggMimeType, a1.MimeType);
+            OggOpusTestValidator.Validate(a1.Bytes.ToArray());
+        }
+
+        short[] samples = rawSamples is { Length: > 0 } ? rawSamples : [0];
+        if (samples.Length > 1600)
+        {
+            samples = samples[..1600];
+        }
+
+        byte[] validWav = WavCodec.BuildWav(samples);
+        EncodedAudio? validEncoded = encoder.Encode(validWav);
+        Assert.NotNull(validEncoded);
+        Assert.Equal(AudioDefaults.OpusOggMimeType, validEncoded.MimeType);
+        OggOpusTestValidator.ParsedOggOpus parsed = OggOpusTestValidator.Validate(validEncoded.Bytes.ToArray());
+        Assert.Equal(samples.Length * 3L, parsed.FinalGranule - parsed.PreSkip48k);
+    }
 }

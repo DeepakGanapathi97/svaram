@@ -155,7 +155,7 @@ public sealed class AppStateSettingsPropertyTests
             reloadedDraft,
             harness.ComposeClient,
             harness.AudioCapture,
-            harness.AacEncoder,
+            harness.AudioEncoder,
             harness.SoundCues,
             harness.HotkeySource,
             harness.ContextReader,

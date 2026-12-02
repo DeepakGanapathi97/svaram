@@ -72,6 +72,58 @@ public sealed class ComposeLiveSmokeTests
         });
     }
 
+    /// <summary>Encodes a clip with OpusOggEncoder and verifies Svaram Cloud compose returns HTTP 2xx and a prompt-version header.</summary>
+    [Fact(Timeout = 60_000)]
+    public async Task LiveComposeAcceptsOpusOggEncodedClipAndReturnsSuccess()
+    {
+        Assert.SkipUnless(
+            IsLiveEnabled(),
+            "Live smoke test skipped unless SVARAM_LIVE=1 is set.");
+
+        string? clientKey = Environment.GetEnvironmentVariable(AssemblyClientKeyProvider.ClientKeyEnvironmentVariable);
+        Assert.False(
+            string.IsNullOrWhiteSpace(clientKey),
+            "SVARAM_CLIENT_KEY must be set when SVARAM_LIVE=1.");
+
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using HeaderRecordingHandler recordingHandler = new(HttpClientFactory.CreateDefaultSocketsHandler());
+        using SocketsHttpHandler backupHandler = HttpClientFactory.CreateDefaultSocketsHandler();
+        using ComposeClient client = new(
+            primaryHandler: recordingHandler,
+            backupHandler: backupHandler,
+            freshHandlerFactory: HttpClientFactory.CreateDefaultSocketsHandler,
+            clientKeyProvider: new AssemblyClientKeyProvider(),
+            hedgePolicy: HedgePolicy.Disabled);
+
+        short[] samples = new short[AudioDefaults.OpusSampleRateHz * 2];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            double t = i / (double)AudioDefaults.OpusSampleRateHz;
+            samples[i] = (short)(2000.0 * Math.Sin(2.0 * Math.PI * 330.0 * t));
+        }
+
+        byte[] wav = WavCodec.BuildWav(samples);
+        OpusOggEncoder encoder = new();
+        EncodedAudio? encoded = encoder.Encode(wav);
+        Assert.NotNull(encoded);
+        Assert.Equal(AudioDefaults.OpusOggMimeType, encoded.MimeType);
+
+        ComposeDictationResult result = await client.ProcessAudioAsync(
+            audioData: encoded.Bytes,
+            audioDurationSeconds: 2.0,
+            mimeType: encoded.MimeType,
+            speechDurationSeconds: 1.75,
+            mode: OutputMode.Direct,
+            skipPolishing: true,
+            cancellationToken: ct);
+
+        Assert.NotNull(result);
+        Assert.False(string.IsNullOrWhiteSpace(result.PromptVersion));
+        RecordedWireResponse wire = Assert.Single(recordingHandler.Responses);
+        Assert.InRange((int)wire.StatusCode, 200, 299);
+        Assert.False(string.IsNullOrWhiteSpace(wire.PromptVersion));
+    }
+
     private static bool IsLiveEnabled() =>
         string.Equals(
             Environment.GetEnvironmentVariable(LiveEnvVar)?.Trim(),

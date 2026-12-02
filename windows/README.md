@@ -13,12 +13,12 @@
 | Minimum OS | Windows 11 22H2 or later, `x64` and `arm64` |
 | Prompts | `POST /api/v1/compose` (`kind` `dictate`, `smart_transform`, `transform`) via Svaram Cloud; no prompt builder on Windows |
 | Output cleanup | Port `ResponseParser`, `MarkdownSanitizer`, `ContentFidelityGuard`, and `sanitizeFinalOutput` to C# and prove against macOS-exported goldens |
-| Audio codec | 16 kHz mono capture for VAD and duration; upload AAC-LC ADTS at 48 kHz mono 96 kbps via Media Foundation AAC encoder, with WAV fallback |
+| Audio codec | 16 kHz mono capture for VAD and duration; upload Ogg Opus (`audio/ogg`) at 24 kbps via `Concentus` (BSD-3-Clause) and RFC 7845 Ogg writer, with WAV fallback |
 | Default hotkey | `Ctrl + Win` pressed together toggles dictation (`Ctrl + Win`, `Right Alt`, `Right Ctrl` options) |
 | Client key | Injected at build from `SVARAM_CLIENT_KEY` or `%USERPROFILE%\.config\svaram\client-key` into assembly metadata; never committed |
 | Settings and data | `%LocalAppData%\Svaram\` holding `settings.json` (`svaram.*` keys matching macOS `UserDefaults`), `history.json`, `usage.json`, `studio-draft.txt`, using macOS JSON field names |
 | Distribution | `build_app.ps1` publishes self-contained build, installs per user to `%LocalAppData%\Programs\Svaram`, adds Start menu shortcut; release zip plus SHA-256 |
-| Dependencies | Windows App SDK, `CommunityToolkit.Mvvm`, `Microsoft.Windows.CsWin32`, xUnit v3 (`Concentus` only if an Opus spike warrants it) |
+| Dependencies | Windows App SDK, `CommunityToolkit.Mvvm`, `Microsoft.Windows.CsWin32`, `Concentus` 2.2.3 (BSD-3-Clause), xUnit v3 |
 
 ---
 
@@ -42,10 +42,10 @@ windows/
 │   │   ├── Models/              # Svaram.Models        net10.0
 │   │   ├── Stores/              # Svaram.Stores        net10.0
 │   │   ├── AI/                  # Svaram.AI            net10.0 (compose client, SSE, parser, sanitizer)
-│   │   ├── Audio/               # Svaram.Audio         net10.0 (WAV, VAD, meter math, interfaces)
+│   │   ├── Audio/               # Svaram.Audio         net10.0 (WAV, VAD, meter math, Ogg Opus encoder, interfaces)
 │   │   ├── System/              # Svaram.System        net10.0 (hotkey state machine, categorizer, sanitizers, interfaces)
 │   │   ├── State/               # Svaram.State         net10.0 (AppState coordinator)
-│   │   └── Platform/            # Svaram.Platform      net10.0-windows (WASAPI, MF AAC, hook, UIA, paste, sounds)
+│   │   └── Platform/            # Svaram.Platform      net10.0-windows (WASAPI, hook, UIA, paste, sounds)
 │   ├── Frontend/
 │   │   ├── Design/              # Svaram.Design        WinUI library (generated SvaramTokens.xaml, SvaramIcons.xaml)
 │   │   ├── Components/          # Svaram.Components    WinUI library
@@ -103,7 +103,7 @@ GitHub Actions (`.github/workflows/windows.yml`) runs three jobs on manual `work
 | Dictation lifecycle | `Backend/State/AppState.swift`, `AppState+VoiceSession.swift` | `Svaram.State/AppState*.cs` | Same states, timings, queueing (newest owns the pill, older ones paste in order), retry held in memory only | Ported lifecycle tests with fakes |
 | Hotkey | `Backend/System/GlobalHotkeyService.swift` | `Svaram.System/HotkeyStateMachine.cs` + `Svaram.Platform/KeyboardHook.cs` | `WH_KEYBOARD_LL` on its own thread; `0.25s` flutter guard; another key within `0.8s` cancels; Esc cancels only while listening and passes through; AltGr fake `LCtrl` filtered by scan code; masking key `0xE8` sent before Win or Alt release so Start menu and menu bars do not open | State machine tests on any OS; hook tests on Windows |
 | Capture and VAD | `Backend/Audio/AudioCaptureService.swift`, `AudioCodec.swift` | `Svaram.Audio/*`, `Svaram.Platform/WasapiCapture.cs` | WASAPI shared, event driven, mix format resampled to 16 kHz mono int16; meter every `33ms` in dBFS; voiced when past `0.22s` and avg `> -42` or peak `> -28` for 3 frames; `4.0s` silence abort; PCM check RMS `350`, peak `1200`, 3 windows of `50ms`; `0.25s` trailing silence; device loss raises "Microphone stream interrupted"; denied access deep-links `ms-settings:privacy-microphone` | VAD goldens from macOS WAV fixtures |
-| Encoding | `AudioCodec.compressPCMToAACADTS` | `Svaram.Platform/MediaFoundationAac.cs` | Upsample to 48 kHz, encode 96 kbps, write ADTS headers; on failure send WAV | Round trip decode test; live spike |
+| Encoding | `AudioCodec.compressPCMToAACADTS` | `Svaram.Audio/OpusOggEncoder.cs` | Encode 16 kHz mono to 24 kbps Ogg Opus (`audio/ogg`) via `Concentus` 2.2.3 (BSD-3-Clause) and RFC 7845 Ogg writer; on failure send WAV | Ogg structural validator, Concentus round-trip decode, live compose smoke |
 | Network | `Backend/AI/GeminiService.swift`, `GeminiStreamParser.swift` | `Svaram.AI/ComposeClient.cs`, `SseParser.cs` | `POST /api/v1/compose`; headers `X-Svaram-Client-Key`, `User-Agent: Svaram/<ver> (Windows; <arch>)` where `<arch>` is `x64` or `arm64`, `X-Svaram-Mode`, `X-Svaram-App-Category`, `X-Svaram-Audio-Seconds`, `X-Svaram-Speech-Seconds`, `X-Svaram-Client-Version`; `HEAD /api/v1/gemini/models?pageSize=1` prewarm at start and every `20s` while recording; timeouts `90s` and `120s`; one retry after `0.6s` (`2.0s` for 429) on 408, 429, 5xx, dropped or timed-out connections; backup request on a second `SocketsHttpHandler` after `2.5s` without text or past expected finish plus `2.5s`; both cancelled and one fresh retry at `8s` plus upload bytes over 100,000 | Mock handler tests ported from `HedgedRequestTests`, `PipelineReliabilityTests` |
 | Output cleanup | `ResponseParser.swift`, `MarkdownSanitizer.swift`, `ContentFidelityGuard.swift`, `AppState+VoiceSession.sanitizeFinalOutput` | `Svaram.AI/ResponseParser.cs`, `MarkdownSanitizer.cs`, `ContentFidelityGuard.cs` | Pure string code | Post-processing goldens exported from Swift |
 | Modes and presets | `Models/OutputMode.swift`, `ModeStylePresets.swift` | `Svaram.Models` | Same raw values, titles, descriptions, preset texts | Preset golden (every string equal) |
@@ -133,7 +133,7 @@ GitHub Actions (`.github/workflows/windows.yml`) runs three jobs on manual `work
 | Coverage | All portable projects | coverlet | Line coverage at least 85%, branch at least 75%; hotkey state machine and response parser at 100% branch |
 | Contract | `Svaram.Tests/Contract` | Recorded SSE streams from compose, including error shapes | All proxy statuses in `backend/README.md` mapped to the macOS error copy |
 | Live smoke | Opt-in with `SVARAM_LIVE=1` | Real compose call with the client key | One dictate, one transform, one smart transform succeed |
-| Platform integration | `Svaram.Platform.Tests`, Windows | xUnit with `Interactive` trait | WASAPI open and close, AAC decodable, hook state, paste into a test window |
+| Platform integration | `Svaram.Platform.Tests`, Windows | xUnit with `Interactive` trait | WASAPI open and close, hook state, paste into a test window |
 | UI snapshot | `--validate-ui`, Windows | RenderTargetBitmap | 17 PNGs, reviewed against `macos/ui/` |
 | Stress and latency | `windows/Scripts`, Windows | Console runners | Phase 4 gate numbers |
 | Manual matrix | Founder, Windows | Checklist in Phase 4 | 98% insertion success |
