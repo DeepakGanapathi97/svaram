@@ -282,12 +282,14 @@ public final class AppState: ObservableObject {
         self.hotkeyService = GlobalHotkeyService(installMonitors: enableSystemMonitors)
         self.isAccessibilityTrusted = self.accessibilityBridge.isAccessibilityTrusted
 
-        let envKey = useKeychain ? (ProcessInfo.processInfo.environment["GEMINI_API_KEY"] ?? "") : ""
-        let keychainKey = useKeychain ? KeychainHelper.loadApiKey() : nil
-        let legacyKey = defaults.string(forKey: "svara.apiKey") ?? defaults.string(forKey: "svaram.apiKey") ?? defaults.string(forKey: "geminiflow.apiKey")
-        let initialKey = keychainKey ?? legacyKey ?? envKey
+        let trimmedEnv = useKeychain ? (ProcessInfo.processInfo.environment["GEMINI_API_KEY"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") : ""
+        let loadedKeychain = useKeychain ? KeychainHelper.loadApiKey()?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let keychainKey = (loadedKeychain?.isEmpty == false) ? loadedKeychain : nil
+        let loadedLegacy = (defaults.string(forKey: "svara.apiKey") ?? defaults.string(forKey: "svaram.apiKey") ?? defaults.string(forKey: "geminiflow.apiKey"))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let legacyKey = (loadedLegacy?.isEmpty == false) ? loadedLegacy : nil
+        let initialKey = keychainKey ?? legacyKey ?? trimmedEnv
         self.apiKey = initialKey
-        self.isApiKeySaved = !initialKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        self.isApiKeySaved = !initialKey.isEmpty
         if useKeychain && keychainKey == nil && !initialKey.isEmpty {
             KeychainHelper.saveApiKey(initialKey)
         }
@@ -533,11 +535,25 @@ public final class AppState: ObservableObject {
         // A dictation still processing keeps running and pastes when done (P4: queue, never cancel).
         clearEnhanceTransformState(for: activeEnhanceTargetId)
 
+        let resolvedTarget = target ?? ((accessibilityBridge.isOwnAppFrontmost && selectedTab == .studio) ? .studio : .external)
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            contextCaptureTask?.cancel()
+            contextCaptureTask = nil
+            prewarmKeepaliveTask?.cancel()
+            prewarmKeepaliveTask = nil
+            currentVoiceSessionId = nil
+            enhancingRecordId = nil
+            lastFailedDictation = nil
+            activeDictationTarget = resolvedTarget
+            pillState = .error(GeminiServiceError.missingApiKey.localizedDescription)
+            schedulePillReset(after: 4.0)
+            return
+        }
+
         let sessionId = UUID()
         currentVoiceSessionId = sessionId
 
-        let resolvedTarget = target ?? ((accessibilityBridge.isOwnAppFrontmost && selectedTab == .studio) ? .studio : .external)
         self.activeDictationTarget = resolvedTarget
         self.pillState = locked ? .listeningLocked : .listeningPTT
         contextCaptureTask?.cancel()

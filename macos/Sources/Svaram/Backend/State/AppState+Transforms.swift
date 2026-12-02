@@ -49,6 +49,13 @@ extension AppState {
         }
 
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            cancelTransformTask(for: recordId)
+            self.lastFailedDictation = nil
+            self.pillState = .error(GeminiServiceError.missingApiKey.localizedDescription)
+            self.schedulePillReset(after: 3.5)
+            return
+        }
 
         cancelTransformTask(for: recordId)
         let runToken = UUID()
@@ -187,6 +194,15 @@ extension AppState {
     internal func performQuickFormat(raw: String, context: ActiveAppContext, onFormatted: @escaping @MainActor (String, UUID) -> Void) {
         guard !isQuickTransforming else { return }
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            self.lastFailedDictation = nil
+            if context == .studio {
+                self.activeDictationTarget = .studio
+            }
+            self.pillState = .error(GeminiServiceError.missingApiKey.localizedDescription)
+            self.schedulePillReset(after: 3.5)
+            return
+        }
 
         isQuickTransforming = true
         let mode: OutputMode = selectedMode
@@ -296,24 +312,16 @@ extension AppState {
                     )
                 }
             } catch {
+                if context == .studio {
+                    self.activeDictationTarget = .studio
+                }
                 self.pillState = .error(error.localizedDescription)
                 self.schedulePillReset(after: 3.5)
             }
         }
     }
 
-    // MARK: - Business Cloud Service Connection Copy & Check (TCK-915)
-    public static let cloudServiceTitle = "Svaram Cloud"
-    public static let cloudServiceSubtitle = "Ready out of the box with secure, low-latency voice processing."
-    public static let cloudServiceStatusLabel = "Connected and ready"
-    public static let cloudConnectionButtonTitle = "Check"
-    public static let cloudConnectionReadyMessage = "All good. Connected and ready to dictate."
-
-    public func checkCloudConnection() {
-        replaceApiKey()
-        verifyAndSaveApiKey()
-    }
-
+    // MARK: - API Key Verification & Storage
     public func verifyAndSaveApiKey() {
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         apiKey = trimmed
@@ -322,21 +330,8 @@ extension AppState {
                 KeychainHelper.deleteApiKey()
             }
             isApiKeySaved = false
-            apiKeyVerificationState = .verifying
-            Task { @MainActor [weak self] in
-                guard let self = self else { return }
-                do {
-                    let models = try await self.geminiService.verifyBackendConnectivity()
-                    guard self.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-                    self.fetchedRemoteModels = models.sorted()
-                    self.apiKeyVerificationState = .valid(models.count)
-                    self.isApiKeySaved = false
-                } catch {
-                    guard self.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-                    self.isApiKeySaved = false
-                    self.apiKeyVerificationState = .invalid(error.localizedDescription)
-                }
-            }
+            fetchedRemoteModels = []
+            apiKeyVerificationState = .invalid(GeminiServiceError.missingApiKey.localizedDescription)
             return
         }
 

@@ -4,7 +4,7 @@ import SvaramState
 import SvaramDesign
 import SvaramComponents
 
-/// Displays Svaram Cloud Service connection status and verification action in Preferences.
+/// Temporary Preferences status card until the Gemini API key card replaces it.
 public struct CloudServiceCardView: View {
     @ObservedObject public var appState: AppState
 
@@ -13,42 +13,20 @@ public struct CloudServiceCardView: View {
     }
 
     public var body: some View {
-        // A status line, not a setting: one row with a quiet check button.
         VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
             HStack(spacing: SvaramTokens.spaceSm) {
                 Circle()
-                    .fill(SvaramTokens.statusSuccess)
+                    .fill(appState.isApiKeySaved ? SvaramTokens.statusSuccess : SvaramTokens.textMuted)
                     .frame(width: 6, height: 6)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(AppState.cloudServiceTitle)
+                    Text("Gemini API key")
                         .font(SvaramFonts.bodyStrong)
                         .foregroundStyle(SvaramTokens.textPrimary)
-                    Text(AppState.cloudServiceStatusLabel)
+                    Text(appState.isApiKeySaved ? "API key saved" : "No API key yet")
                         .font(SvaramFonts.caption)
                         .foregroundStyle(SvaramTokens.textSecondary)
                 }
                 Spacer(minLength: SvaramTokens.spaceSm)
-                Button {
-                    appState.checkCloudConnection()
-                } label: {
-                    HStack(spacing: SvaramTokens.spaceXs) {
-                        if appState.apiKeyVerificationState == .verifying {
-                            ProgressView()
-                                .controlSize(.small)
-                                .scaleEffect(0.68)
-                        }
-                        Text(AppState.cloudConnectionButtonTitle)
-                            .font(SvaramFonts.control)
-                    }
-                    .foregroundStyle(SvaramTokens.textPrimary)
-                    .padding(.horizontal, SvaramTokens.spaceMd)
-                    .frame(height: 30)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                            .strokeBorder(SvaramTokens.borderStrong, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius)))
             }
 
             statusBanner
@@ -62,13 +40,13 @@ public struct CloudServiceCardView: View {
         case .idle:
             EmptyView()
         case .verifying:
-            Text("Checking service connection")
+            Text("Checking API key")
                 .font(SvaramFonts.caption)
                 .foregroundStyle(SvaramTokens.textSecondary)
         case .valid:
             HStack(spacing: SvaramTokens.spaceSm) {
                 SvaramIcon(.check, size: 12)
-                Text(AppState.cloudConnectionReadyMessage)
+                Text("API key verified")
                     .font(SvaramFonts.captionStrong)
             }
             .foregroundStyle(SvaramTokens.statusSuccessInk)

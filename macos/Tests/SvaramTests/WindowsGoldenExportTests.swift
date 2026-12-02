@@ -376,7 +376,6 @@ struct WindowsGoldenExportTests {
             let quitDeferralTimeoutSeconds: Double
             let fidelityMinimumTranscriptWords: Int
             let fidelityMinimumRetainedRatio: Double
-            let defaultBackendBaseURL: String
         }
 
         struct UsageCurrencyEntry: Codable, Equatable {
@@ -1634,8 +1633,7 @@ struct WindowsGoldenExportTests {
             defaultStopTailPaddingSeconds: AppState.defaultStopTailPaddingSeconds,
             quitDeferralTimeoutSeconds: AppState.quitDeferralTimeoutSeconds,
             fidelityMinimumTranscriptWords: ContentFidelityGuard.minimumTranscriptWords,
-            fidelityMinimumRetainedRatio: ContentFidelityGuard.minimumRetainedRatio,
-            defaultBackendBaseURL: GeminiService.defaultBackendBaseURL.absoluteString
+            fidelityMinimumRetainedRatio: ContentFidelityGuard.minimumRetainedRatio
         )
 
         let usageCurrencies = UsageCurrency.allCases.map { cur in
