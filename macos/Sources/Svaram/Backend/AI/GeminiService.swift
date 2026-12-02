@@ -2,7 +2,7 @@ import Foundation
 import SvaramModels
 import SvaramAudio
 
-public enum GeminiServiceError: LocalizedError, Sendable {
+public enum GeminiServiceError: LocalizedError, Equatable, Sendable {
     case missingApiKey
     case emptyAudio
     case apiError(Int, String)
@@ -11,7 +11,7 @@ public enum GeminiServiceError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .missingApiKey:
-            return "Cloud service configuration unavailable. Check your connection in Preferences."
+            return "Add a Gemini API key in Preferences"
         case .emptyAudio:
             return "No audio was captured. Press your shortcut key to speak."
         case .apiError(let status, let message):
@@ -73,17 +73,7 @@ public actor GeminiService {
         "propertyOrdering": ["original_transcript", "decision", "formatted_text"]
     ]
 
-    public static let defaultBackendBaseURL = URL(string: "https://svaram-admin-console.vercel.app/api/v1/gemini")!
-    public static var backendBaseURL: URL {
-        if let envUrl = ProcessInfo.processInfo.environment["SVARAM_BACKEND_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !envUrl.isEmpty {
-            let clean = envUrl.hasSuffix("/") ? String(envUrl.dropLast()) : envUrl
-            if let url = URL(string: clean) {
-                return url
-            }
-        }
-        return defaultBackendBaseURL
-    }
+    public static let baseURL = URL(string: "https://generativelanguage.googleapis.com/v1beta")!
 
     /// When to send a backup copy of a slow request; whichever answer finishes first is used.
     public struct HedgePolicy: Sendable, Equatable {
@@ -130,29 +120,14 @@ public actor GeminiService {
     /// every request sent through it. Nil when a test injects fixed sessions.
     private let freshSessionFactory: (@Sendable () -> URLSession)?
     private let hedgePolicy: HedgePolicy
-    private let clientKey: String?
-
-    /// Header the hosted proxy checks to accept a request from a Svaram build.
-    public static let clientKeyHeader = "X-Svaram-Client-Key"
-
-    /// The key `build_app.sh` embeds in Info.plist (from `SVARAM_CLIENT_KEY` or `~/.config/svaram/client_key`).
-    /// The environment variable wins so local runs can use it without a bundle.
-    public static var bundledClientKey: String? {
-        let env = ProcessInfo.processInfo.environment["SVARAM_CLIENT_KEY"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let env, !env.isEmpty { return env }
-        let plist = (Bundle.main.object(forInfoDictionaryKey: "SvaramClientKey") as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (plist?.isEmpty == false) ? plist : nil
-    }
 
     public init(
         session: URLSession? = nil,
         backupSession: URLSession? = nil,
         hedgePolicy: HedgePolicy = .default,
-        clientKey: String? = GeminiService.bundledClientKey,
         freshSessionFactory: (@Sendable () -> URLSession)? = nil
     ) {
         self.hedgePolicy = hedgePolicy
-        self.clientKey = clientKey
         if let customSession = session {
             self.session = customSession
             self.backupSession = backupSession ?? customSession
@@ -183,17 +158,10 @@ public actor GeminiService {
 
     public func prewarmConnection(apiKey: String = "") {
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        var request: URLRequest
-        if !trimmed.isEmpty {
-            guard let directUrl = URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1") else { return }
-            request = URLRequest(url: directUrl)
-            request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
-        } else {
-            guard let proxyUrl = URL(string: "\(Self.backendBaseURL.absoluteString)/models?pageSize=1") else { return }
-            request = URLRequest(url: proxyUrl)
-            request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
-            if let clientKey { request.setValue(clientKey, forHTTPHeaderField: Self.clientKeyHeader) }
-        }
+        guard !trimmed.isEmpty,
+              let directUrl = URL(string: "\(Self.baseURL.absoluteString)/models?pageSize=1") else { return }
+        var request = URLRequest(url: directUrl)
+        request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
         request.httpMethod = "HEAD"
         session.dataTask(with: request).resume()
     }
@@ -204,7 +172,7 @@ public actor GeminiService {
             throw GeminiServiceError.missingApiKey
         }
 
-        var request = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")!)
+        var request = URLRequest(url: URL(string: "\(Self.baseURL.absoluteString)/models?pageSize=100")!)
         request.httpMethod = "GET"
         request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
 
@@ -221,34 +189,32 @@ public actor GeminiService {
         return decodeModels(from: data)
     }
 
-    public func verifyBackendConnectivity() async throws -> [String] {
-        let url = URL(string: "\(Self.backendBaseURL.absoluteString)/models?pageSize=100")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
-        if let clientKey { request.setValue(clientKey, forHTTPHeaderField: Self.clientKeyHeader) }
-
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw GeminiServiceError.apiError(0, "Invalid network response")
-        }
-
-        if !(200...299).contains(http.statusCode) {
-            let errText = GeminiStreamParser.extractErrorMessage(from: data) ?? "Cloud service error"
-            throw GeminiServiceError.apiError(http.statusCode, errText)
-        }
-
-        let names = decodeModels(from: data).filter { $0.contains("flash") || $0.contains("gemini") }
-        return names.isEmpty ? [Self.defaultModelId] : names
-    }
-
     private func decodeModels(from data: Data) -> [String] {
         struct ModelsResponse: Decodable {
-            struct ModelEntry: Decodable { let name: String }
+            struct ModelEntry: Decodable {
+                let name: String
+                let supportedGenerationMethods: [String]?
+            }
             let models: [ModelEntry]?
         }
         let decoded = try? JSONDecoder().decode(ModelsResponse.self, from: data)
-        return (decoded?.models ?? []).map { $0.name.replacingOccurrences(of: "models/", with: "") }
+        return (decoded?.models ?? [])
+            .filter { entry in
+                GeminiModelInfo.supportsAudioTranscription(
+                    entry.name,
+                    supportedGenerationMethods: entry.supportedGenerationMethods
+                )
+            }
+            .map { $0.name.replacingOccurrences(of: "models/", with: "") }
+    }
+
+    /// Resolves a text-capable formatting model ID when an STT-only transcription model is selected.
+    public nonisolated static func textTransformModelId(for modelId: String) -> String {
+        let trimmed = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || GeminiModelInfo.isTranscriptionOnlyModel(trimmed) {
+            return defaultModelId
+        }
+        return trimmed
     }
 
     // MARK: - Process Voice Audio (Single-Pass Pipeline)
@@ -298,6 +264,9 @@ public actor GeminiService {
         onStatusUpdate: (@Sendable (String) -> Void)? = nil
     ) async throws -> (originalTranscript: String, structuredOutput: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
         let normalizedMime = mimeType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "audio/wav" : mimeType.trimmingCharacters(in: .whitespacesAndNewlines)
         let minByteCount = (normalizedMime == "audio/wav") ? 1024 : 64
         guard audioData.count > minByteCount else {
@@ -331,6 +300,24 @@ public actor GeminiService {
         let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
 
         let isSmartOrStyled = (mode != .direct && !skipPolishing)
+        if GeminiModelInfo.isTranscriptionOnlyModel(effectiveModel) {
+            return try await processTranscriptionOnlyAudio(
+                base64Audio: base64Audio,
+                audioMimeType: normalizedMime,
+                audioDurationSeconds: resolvedDuration,
+                apiKey: trimmedKey,
+                modelId: effectiveModel,
+                mode: mode,
+                isSmartOrStyled: isSmartOrStyled,
+                customSystemInstruction: customSystemInstruction,
+                appContext: appContext,
+                dictionaryTerms: dictionaryTerms,
+                includeCursorContext: includeCursorContext,
+                enableDynamicPersona: enableDynamicPersona,
+                onStatusUpdate: onStatusUpdate
+            )
+        }
+
         let userInstruction = Self.dictationUserText(isSmartOrStyled: isSmartOrStyled)
 
         let responseMimeType: String? = isSmartOrStyled ? "application/json" : nil
@@ -396,6 +383,116 @@ public actor GeminiService {
         )
     }
 
+    private func processTranscriptionOnlyAudio(
+        base64Audio: String,
+        audioMimeType: String,
+        audioDurationSeconds: Double?,
+        apiKey: String,
+        modelId: String,
+        mode: OutputMode,
+        isSmartOrStyled: Bool,
+        customSystemInstruction: String,
+        appContext: ActiveAppContext,
+        dictionaryTerms: [String],
+        includeCursorContext: Bool,
+        enableDynamicPersona: Bool,
+        onStatusUpdate: (@Sendable (String) -> Void)?
+    ) async throws -> (originalTranscript: String, structuredOutput: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
+        let appName = appContext.appName.isEmpty ? "Active App" : appContext.appName
+        let (rawTranscript, sttUsage) = try await executeGenerateContent(
+            apiKey: apiKey,
+            modelId: modelId,
+            systemInstruction: "",
+            base64Audio: base64Audio,
+            audioMimeType: audioMimeType,
+            userText: Self.dictationUserText(isSmartOrStyled: false),
+            temperature: 0.0,
+            disableThinking: false,
+            expectedOutputTokens: Int((audioDurationSeconds ?? 30) * 3.5)
+        )
+        let cleanedTranscript = SmartPromptBuilder.parseResponse(
+            rawText: rawTranscript,
+            appName: appName,
+            fallbackMode: .direct,
+            appContext: appContext
+        ).structuredOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanedTranscript.isEmpty else {
+            throw GeminiServiceError.emptyModelOutput
+        }
+
+        if !isSmartOrStyled {
+            return (
+                originalTranscript: cleanedTranscript,
+                structuredOutput: cleanedTranscript,
+                actionTag: "Direct",
+                displayStatus: OutputMode.direct.completedStatusText,
+                usage: sttUsage
+            )
+        }
+
+        if mode == .smartContextual {
+            onStatusUpdate?("Formatting for \(appName)")
+            let styled = try await smartTransformText(
+                sourceText: cleanedTranscript,
+                apiKey: apiKey,
+                modelId: Self.defaultModelId,
+                appContext: appContext,
+                dictionaryTerms: dictionaryTerms,
+                includeCursorContext: includeCursorContext,
+                enableDynamicPersona: enableDynamicPersona
+            )
+            let mergedUsage = Self.combineUsage(sttUsage, styled.usage)
+            return (
+                originalTranscript: cleanedTranscript,
+                structuredOutput: styled.transformedText,
+                actionTag: styled.actionTag,
+                displayStatus: styled.displayStatus,
+                usage: mergedUsage
+            )
+        }
+
+        let transformed = try await transformText(
+            sourceText: cleanedTranscript,
+            apiKey: apiKey,
+            modelId: Self.defaultModelId,
+            targetMode: mode,
+            customSystemInstruction: customSystemInstruction,
+            appContext: appContext,
+            dictionaryTerms: dictionaryTerms,
+            includeCursorContext: includeCursorContext,
+            enableDynamicPersona: enableDynamicPersona
+        )
+        let formatted = SmartPromptBuilder.joinChatGreeting(
+            SmartPromptBuilder.stripUnspokenFraming(transformed, source: cleanedTranscript),
+            decision: mode.title
+        )
+        return (
+            originalTranscript: cleanedTranscript,
+            structuredOutput: formatted,
+            actionTag: mode.title,
+            displayStatus: "\(appName) • \(mode.title)",
+            usage: sttUsage
+        )
+    }
+
+    private nonisolated static func combineUsage(_ lhs: GeminiUsageMetadata?, _ rhs: GeminiUsageMetadata?) -> GeminiUsageMetadata? {
+        switch (lhs, rhs) {
+        case (nil, nil):
+            return nil
+        case let (a?, nil):
+            return a
+        case let (nil, b?):
+            return b
+        case let (a?, b?):
+            return GeminiUsageMetadata(
+                promptTokenCount: a.promptTokenCount + b.promptTokenCount,
+                candidatesTokenCount: a.candidatesTokenCount + b.candidatesTokenCount,
+                totalTokenCount: a.totalTokenCount + b.totalTokenCount,
+                thoughtsTokenCount: a.thoughtsTokenCount + b.thoughtsTokenCount
+            )
+        }
+    }
+
     // MARK: - Smart Contextual Polishing for Existing Text (History Re-styling)
     public func smartTransformText(
         sourceText: String,
@@ -407,6 +504,9 @@ public actor GeminiService {
         enableDynamicPersona: Bool = true
     ) async throws -> (transformedText: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
 
         let appName = appContext.appName.isEmpty ? "Active App" : appContext.appName
         let systemInstruction = SmartPromptBuilder.buildSystemInstruction(
@@ -421,7 +521,7 @@ public actor GeminiService {
 
         let wrappedSource = Self.smartTransformUserText(sourceText: sourceText)
 
-        let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
+        let effectiveModel = Self.textTransformModelId(for: modelId)
         let (rawResponse, usageMeta) = try await executeGenerateContent(
             apiKey: trimmedKey,
             modelId: effectiveModel,
@@ -499,8 +599,10 @@ public actor GeminiService {
         if targetMode == .direct {
             return sourceText
         }
-
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
 
         let systemInstruction = Self.buildTextTransformSystemInstruction(
             targetMode: targetMode,
@@ -513,7 +615,7 @@ public actor GeminiService {
         )
         let prompt = Self.transformUserText(targetMode: targetMode, sourceText: sourceText)
 
-        let effectiveModel = modelId.isEmpty ? Self.defaultModelId : modelId
+        let effectiveModel = Self.textTransformModelId(for: modelId)
         let (rawResponse, _) = try await executeGenerateContent(
             apiKey: trimmedKey,
             modelId: effectiveModel,
@@ -537,7 +639,7 @@ public actor GeminiService {
         return cleaned.isEmpty ? sourceText : cleaned
     }
 
-    // MARK: - User turn text (mirrored by Svaram Cloud's server-built prompts)
+    // MARK: - User turn text
 
     public nonisolated static func dictationUserText(isSmartOrStyled: Bool) -> String {
         isSmartOrStyled
@@ -583,7 +685,7 @@ public actor GeminiService {
     }
 
     /// Dropped connections and timeouts are worth one retry; cancellation and offline are not.
-    /// A rate-limited proxy (429) needs longer than a dropped connection before the retry.
+    /// A rate-limited response (429) needs longer than a dropped connection before the retry.
     public static func retryDelaySeconds(for error: Error) -> Double {
         if let serviceError = error as? GeminiServiceError, case .apiError(429, _) = serviceError {
             return 2.0
@@ -752,19 +854,13 @@ public actor GeminiService {
     ) async throws -> (text: String, usage: GeminiUsageMetadata?) {
         let encodedModel = modelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? modelId
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let url: URL
-        var request: URLRequest
-
-        if !trimmedKey.isEmpty {
-            url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):streamGenerateContent?alt=sse")!
-            request = URLRequest(url: url)
-            request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
-        } else {
-            url = URL(string: "\(Self.backendBaseURL.absoluteString)/models/\(encodedModel):streamGenerateContent?alt=sse")!
-            request = URLRequest(url: url)
-            request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
-            if let clientKey { request.setValue(clientKey, forHTTPHeaderField: Self.clientKeyHeader) }
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
         }
+
+        let url = URL(string: "\(Self.baseURL.absoluteString)/models/\(encodedModel):streamGenerateContent?alt=sse")!
+        var request = URLRequest(url: url)
+        request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -843,7 +939,7 @@ public actor GeminiService {
         let elapsedMs = max(1, Int(Date().timeIntervalSince(startReq) * 1000))
         let nonSSEData = nonSSELines.joined(separator: "\n").data(using: .utf8) ?? Data()
 
-        if http.statusCode == 400 && (disableThinking || responseSchema != nil) {
+        if http.statusCode == 400 && (disableThinking || responseSchema != nil || responseMimeType != nil) {
             let msg = GeminiStreamParser.extractErrorMessage(from: nonSSEData) ?? "HTTP 400"
             let lowerMsg = msg.lowercased()
             let mentionsThinking = disableThinking && (lowerMsg.contains("thinking") || lowerMsg.contains("thinkinglevel"))
@@ -854,7 +950,12 @@ public actor GeminiService {
                 || lowerMsg.contains("propertyordering")
                 || lowerMsg.contains("property_ordering")
             )
-            if mentionsThinking || mentionsSchema {
+            let mentionsMime = responseMimeType != nil && (
+                lowerMsg.contains("mime")
+                || lowerMsg.contains("json mode")
+                || lowerMsg.contains("application/json")
+            )
+            if mentionsThinking || mentionsSchema || mentionsMime {
                 NSLog("[Svaram][GeminiService] HTTP 400 in %dms (%@); retrying fallback...", elapsedMs, msg)
                 return try await performGenerateContent(
                     apiKey: apiKey,
@@ -863,8 +964,8 @@ public actor GeminiService {
                     base64Audio: base64Audio,
                     audioMimeType: audioMimeType,
                     userText: userText,
-                    responseMimeType: responseMimeType,
-                    responseSchema: mentionsSchema ? nil : responseSchema,
+                    responseMimeType: mentionsMime ? nil : responseMimeType,
+                    responseSchema: (mentionsSchema || mentionsMime) ? nil : responseSchema,
                     temperature: temperature,
                     disableThinking: mentionsThinking ? false : disableThinking,
                     progress: progress,

@@ -22,7 +22,7 @@ public struct ShortcutIntegrationCardView: View {
                     Text("Shortcut")
                         .font(SvaramFonts.cardTitle)
                         .foregroundStyle(SvaramTokens.textPrimary)
-                    Text("Press shortcut once to speak, press again to paste")
+                    Text("Hold shortcut to speak and release to finish, or double-tap to lock")
                         .font(SvaramFonts.sans(12, weight: .regular))
                         .foregroundStyle(SvaramTokens.textSecondary)
                 }

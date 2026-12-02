@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22621.0</TargetPlatformMinVersion>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWinUI>true</UseWinUI>
+    <AssemblyName>Svaram</AssemblyName>
+    <RootNamespace>Svaram.App</RootNamespace>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <ApplicationManifest>../../Packaging/app.manifest</ApplicationManifest>
+    <!-- WinUI XAML compiler emits undocumented public members (e.g., AddOtherProvider, InitializeComponent) that fail GenerateDocumentationFile + TreatWarningsAsErrors. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Backend/Models/Svaram.Models.csproj" />
+    <ProjectReference Include="../Backend/Stores/Svaram.Stores.csproj" />
+    <ProjectReference Include="../Backend/AI/Svaram.AI.csproj" />
+    <ProjectReference Include="../Backend/Audio/Svaram.Audio.csproj" />
+    <ProjectReference Include="../Backend/System/Svaram.System.csproj" />
+    <ProjectReference Include="../Backend/State/Svaram.State.csproj" />
+    <ProjectReference Include="../Backend/Platform/Svaram.Platform.csproj" />
+    <ProjectReference Include="../Frontend/Design/Svaram.Design.csproj" />
+    <ProjectReference Include="../Frontend/Components/Svaram.Components.csproj" />
+    <ProjectReference Include="../Frontend/Features/Svaram.Features.csproj" />
+  </ItemGroup>
+</Project>

@@ -338,12 +338,10 @@ public struct TranscriptsTabView: View {
     }
 
     private func detailMeta(_ rec: DictationRecord) -> String {
-        let cost = rec.formattedCost(currency: appState.selectedCurrency, usdToInrRate: appState.usdToInrRate)
         var parts = [rec.daySectionHeader, rec.formattedTimeAndDuration.replacingOccurrences(of: " | ", with: " · ")]
         if !rec.targetAppName.isEmpty { parts.append(rec.targetAppName) }
         parts.append("\(rec.wordCount) words")
         if rec.wordsPerMinute > 0 { parts.append("\(rec.wordsPerMinute) WPM") }
-        parts.append(cost)
         return parts.joined(separator: " · ")
     }
 

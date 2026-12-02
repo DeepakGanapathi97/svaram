@@ -16,5 +16,21 @@ DerivedData/
 dist/
 macos/dmg_staging/
 
-# Local AI/hook caches
+# Local AI/hook caches & C++ engine build caches
+.claude/
 .impeccable/
+engine/.cache/
+engine/.build/
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+windows/ui/*.received.png
+# Agent sandbox home caches (sandbox HOME is the working directory)
+.mono/
+.local/
+.nuget/
+.dotnet/
+windows/**/Library/

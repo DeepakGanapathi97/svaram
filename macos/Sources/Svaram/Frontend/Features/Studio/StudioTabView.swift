@@ -26,7 +26,11 @@ public struct StudioTabView: View {
     static let readingColumnWidth: CGFloat = 720
 
     private var isStudioSession: Bool { appState.activeDictationTarget == .studio }
-    private var isStudioRecording: Bool { audioService.isRecording && isStudioSession }
+    private var isStudioProcessing: Bool {
+        if case .processing = appState.pillState { return isStudioSession }
+        return false
+    }
+    private var isStudioRecording: Bool { audioService.isRecording && isStudioSession && !isStudioProcessing }
     private var isRecordingElsewhere: Bool { audioService.isRecording && !isStudioSession }
     private var hasDraft: Bool { !appState.studioDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -156,7 +160,7 @@ public struct StudioTabView: View {
                 .foregroundStyle(SvaramTokens.textMuted)
             VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
                 hintRow(keys: ["⌘", "Shift", "D"], text: "Dictate into this draft")
-                hintRow(keys: [appState.selectedHotkey.pillBadge], text: "Dictate here, or into any other app you are typing in")
+                hintRow(keys: [appState.selectedHotkey.pillBadge], text: "Hold to dictate here or in any other app, release to finish, or double-tap to lock")
             }
         }
     }
@@ -302,7 +306,7 @@ public struct StudioTabView: View {
                 Circle()
                     .fill(SvaramTokens.accentBase)
                     .frame(width: 8, height: 8)
-                Text("Listening")
+                Text(appState.pillState == .listeningLocked ? "Listening hands-free" : "Listening")
                     .font(SvaramFonts.controlStrong)
                     .foregroundStyle(SvaramTokens.textPrimary)
                     .lineLimit(1)
@@ -351,7 +355,7 @@ public struct StudioTabView: View {
         } else {
             HStack(spacing: 6) {
                 StudioKeycap(appState.selectedHotkey.pillBadge)
-                Text("works here and in any other app")
+                Text("hold to speak, double-tap to lock")
                     .lineLimit(1)
                     .truncationMode(.tail)
             }

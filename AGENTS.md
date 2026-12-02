@@ -8,8 +8,9 @@ Apply the `self-contained-app-monorepo` skill (`/Users/deepakganapathi/.gemini/c
 
 1. **Strict Self-Containment per Platform:**
    - `macos/` is the active, 100% self-contained macOS Swift Package & Application workspace (`macos/Package.swift`, `macos/build_app.sh`, `macos/Packaging/`, `macos/Sources/Svaram/`, `macos/Tests/`, `macos/Scripts/`, `macos/ui/`). Entering `cd macos` must build, test, validate UI, and package `/Applications/Svaram.app` without referencing sibling or parent directories.
-   - `backend/` is the self-contained Next.js workspace behind the hosted Gemini proxy (`backend/package.json`, `backend/package-lock.json`, `backend/vercel.json`, `backend/app/`, `backend/lib/`, `backend/tests/`). The Vercel project `svaram-admin-console` builds it as its Root Directory. Entering `cd backend` must install (`npm ci`), test (`npm test`), and build (`npm run build`) without referencing sibling or parent directories. Never commit `.env*` files other than `backend/.env.local.example`.
-   - `windows/` and `android/` remain clean stub folders containing only their `README.md` blueprints until their respective implementations begin.
+   - `engine/` (planned in Stage 2) will hold the self-contained C++ local inference worker (`svaram-engine` wrapping `transcribe-cpp`, Silero VAD, and `llama.cpp`), prebuilt and bundled into each desktop application.
+   - `windows/` is the active, self-contained .NET 10 and WinUI 3 Windows 11 workspace (`windows/Svaram.slnx`, `windows/Svaram.Portable.slnx`, `windows/global.json`, `windows/Directory.Packages.props`, `windows/Sources/`, `windows/Tests/`, `windows/Packaging/`, `windows/Scripts/`, `windows/ui/`). Entering `cd windows` builds and tests portable projects on any OS with the .NET 10 SDK (`dotnet test Svaram.Portable.slnx`) and builds, tests, validates UI, and packages the WinUI app on Windows 11 without referencing sibling or parent directories.
+   - `android/` remains a clean stub folder containing only its `README.md` blueprint until its implementation begins.
 2. **Feature + Frontend/Backend Layer Segregation (Compiler-Enforced via SwiftPM Targets):**
    - Keep `macos/Sources/Svaram/` strictly separated into separate SwiftPM library targets (`SvaramModels`, `SvaramStores`, `SvaramAudio`, `SvaramAI`, `SvaramSystem`, `SvaramState`, `SvaramDesign`, `SvaramComponents`, `SvaramFeatures`, `SvaramResources`, re-exported as `SvaramCore` from `App/`).
    - Never add direct networking, `UserDefaults`, Keychain, or Accessibility calls inside `Frontend/` views; route all state transitions through `Backend/State/` and `Backend/Stores/`.
@@ -29,10 +30,14 @@ Every time the latest macOS application is built locally (`cd macos && ./build_a
 4. **Version Rollback via Git:** Git history is the version archive. Never delete repository git branches. Only rebuild an older version if explicitly requested.
 5. **Preserve User Data:** Never delete `~/Library/Preferences/com.deepakganapathi.svaram.plist`, `~/Library/Application Support/Svaram/`, or macOS Keychain credentials during build cleanup.
 
+## 1b. Windows build rule
+
+Windows-affecting changes are done only after `pwsh ./build_app.ps1` on a Windows 11 host (once it exists in Phase 5) or, before then, after the Windows CI job (`.github/workflows/windows.yml`) passes; portable changes require `(cd windows && dotnet test Svaram.Portable.slnx)` passing. Never claim a Windows-only build, platform test, or `--validate-ui` step passed when run on another host.
+
 ## 2. Platform & Testing Safety Rules
 
-1. Focus active implementation and builds on **macOS** (`macos/`) using the stateless cloud backend (`https://svaram-admin-console.vercel.app/api/v1/gemini`) or optional local Keychain override.
-2. Keep automated tests (`cd macos && swift test`, `cd macos && swift run Svaram --validate-ui`, `node macos/Tests/E2E/e2e-*.spec.js`) completely isolated using injected `UserDefaults`, temporary storage directories, `enableSystemMonitors: false`, `useKeychain: false`, and mock `URLSession` handlers so live user settings, history, and Keychain items are never modified.
+1. Focus active implementation and builds on **macOS** (`macos/`) connecting directly to Google Gemini using the user's own API key (Keychain / `GEMINI_API_KEY`) or planned local on-device models.
+2. Keep automated tests (`cd macos && swift test`, `cd macos && swift run Svaram --validate-ui`, `node macos/Tests/E2E/e2e-*.spec.js`) completely isolated using injected `UserDefaults`, temporary storage directories, `enableSystemMonitors: false`, `useKeychain: false`, and mock `URLSession` handlers so live user settings, history, and Keychain items are never modified. Keep Windows tests (`cd windows && dotnet test Svaram.Portable.slnx`, `Tests/Svaram.Platform.Tests`) equally isolated using temporary directories for stores, injected settings, a fake clock, and a fake `HttpMessageHandler` with no real network, microphone, clipboard, hook, or registry access in `Svaram.Tests`, while tagging platform tests that touch the clipboard or keyboard `[Trait("Category","Interactive")]` and saving and restoring state.
 3. Keep `macos/ui/*.png` snapshots clean in git after inspecting `--validate-ui` output unless intentionally updating visual baselines.
 
 ## 3. Pre-Push Functionality & Latency Parity Gate
@@ -43,9 +48,11 @@ Before every `git push` on Svaram:
    - `node design-system/scripts/sync-tokens.mjs --check`,
    - `(cd macos && swift test)` (`100%` passing, isolated state),
    - `node macos/Tests/E2E/e2e-sequence-tests.spec.js && node macos/Tests/E2E/e2e-smart-polishing.spec.js`,
-   - Competitor & hygiene scrubbing grep across `macos/`, `design-system/`, and `scripts/`,
-   - `(cd macos && swift run Svaram --validate-ui)` (with clean unmodified `macos/ui/*.png` restored afterwards), and
-   - **Baseline Comparison (`macos/Scripts/parity_benchmark.swift`)** comparing Release prompt prefill sizes and per-feature pipeline latencies against the previous commit (`origin/main` / `HEAD~1`) to guarantee zero broken functionality and zero unapproved latency/token regressions.
+   - Competitor & hygiene scrubbing grep across `macos/`, `design-system/`, `scripts/`, and `windows/` (excluding `windows/Tests/Fixtures/*.gz`),
+   - `(cd macos && swift run Svaram --validate-ui)` (with clean unmodified `macos/ui/*.png` restored afterwards),
+   - **Baseline Comparison (`macos/Scripts/parity_benchmark.swift`)** comparing Release prompt prefill sizes and per-feature pipeline latencies against the previous commit (`origin/main` / `HEAD~1`) to guarantee zero broken functionality and zero unapproved latency/token regressions,
+   - `(cd windows && dotnet test Svaram.Portable.slnx)` (Windows portable tests, when the pushed range or working tree touches `windows/`, `design-system/`, `macos/Sources/Svaram/Backend/`, `macos/Tests/SvaramTests/WindowsGoldenExportTests.swift`, or `scripts/check_windows_fixtures.sh`), and
+   - `./scripts/check_windows_fixtures.sh` (Windows parity fixtures exported from macOS and verified byte-for-byte against `windows/Tests/Fixtures/*.json.gz`, under the same trigger).
 
 ## 4. Engineering Standards, Feature Workflow & Scoped Documentation
 

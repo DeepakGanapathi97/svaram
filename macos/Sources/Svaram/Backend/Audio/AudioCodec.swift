@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import AudioToolbox
 
 /// Pure RIFF/WAVE chunk parsing, trailing silence padding, PCM VAD, and in-RAM ADTS AAC encoding.
@@ -339,5 +340,45 @@ public enum AudioCodec {
             }
             return sink.data
         }
+    }
+
+    /// Extracts normalized mono Float32 samples in [-1.0, 1.0] from a 16-bit PCM WAV payload.
+    public static func pcmFloat32Samples(from wavData: Data) -> [Float]? {
+        guard wavData.count > 44,
+              let dataChunk = findDataChunk(in: wavData) else {
+            return nil
+        }
+        let start = dataChunk.payloadOffset
+        let available = max(0, min(dataChunk.payloadSize, wavData.count - start))
+        let sampleCount = available / 2
+        guard sampleCount > 0 else { return nil }
+
+        var samples = [Float](repeating: 0, count: sampleCount)
+        wavData.withUnsafeBytes { rawBuffer in
+            for idx in 0..<sampleCount {
+                let offset = start + (idx * 2)
+                let lo = UInt16(rawBuffer[offset])
+                let hi = UInt16(rawBuffer[offset + 1]) << 8
+                let intSample = Int16(bitPattern: lo | hi)
+                samples[idx] = Float(intSample) / 32768.0
+            }
+        }
+        return samples
+    }
+
+    /// Wraps 16kHz mono 16-bit PCM WAV bytes into a Float32 `AVAudioPCMBuffer` for native Speech frameworks.
+    public static func pcmBuffer(from wavData: Data, sampleRate: Double = 16000.0) -> AVAudioPCMBuffer? {
+        guard let samples = pcmFloat32Samples(from: wavData),
+              let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
+              let channelData = buffer.floatChannelData else {
+            return nil
+        }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { src in
+            guard let base = src.baseAddress else { return }
+            channelData[0].update(from: base, count: samples.count)
+        }
+        return buffer
     }
 }

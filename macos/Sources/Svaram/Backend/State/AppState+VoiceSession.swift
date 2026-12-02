@@ -10,6 +10,11 @@ import SvaramSystem
 struct PendingDictation {
     let capture: AudioCaptureResult
     let mode: OutputMode
+    let transcriptionSource: TranscriptionSource
+    let formatterSource: FormatterSource
+    let appleSpeechLocale: String
+    let localAsrModelId: String
+    let activeModelLabel: String
     let modelId: String
     let apiKey: String
     let customInstruction: String
@@ -25,6 +30,7 @@ extension AppState {
 
     public func finishVoiceSession() {
         guard !isFinishingSession else { return }
+        hotkeyService.resetInteractionState()
         statusResetTask?.cancel()
         statusResetTask = nil
         prewarmKeepaliveTask?.cancel()
@@ -132,6 +138,11 @@ extension AppState {
         PendingDictation(
             capture: capture,
             mode: selectedMode,
+            transcriptionSource: transcriptionSource,
+            formatterSource: effectiveFormatterSource,
+            appleSpeechLocale: appleSpeechLocale,
+            localAsrModelId: selectedLocalAsrModelId,
+            activeModelLabel: activeRecordModelLabel,
             modelId: effectiveModelId,
             apiKey: apiKey,
             customInstruction: instruction(for: selectedMode),
@@ -185,6 +196,13 @@ extension AppState {
                 }
             }
             do {
+                let needsGeminiForJob = (resolvedJob.transcriptionSource == .geminiCloud)
+                    || (!shouldSkip && resolvedJob.formatterSource == .gemini)
+                let trimmedJobKey = resolvedJob.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                if needsGeminiForJob && trimmedJobKey.isEmpty {
+                    throw GeminiServiceError.missingApiKey
+                }
+
                 if let targetId = targetEnhanceId, !self.history.contains(where: { $0.id == targetId }) {
                     if self.ownsPill(processingRunId) {
                         self.activeContext = .empty
@@ -196,8 +214,9 @@ extension AppState {
                 let wavSnapshot = capture.wavData
                 let wavDuration = AudioCodec.pcmDurationSeconds(in: wavSnapshot) ?? capture.duration
                 let encodeStart = Date()
+                let needsAAC = (resolvedJob.transcriptionSource == .geminiCloud)
                 let preparedAudio = await Task.detached(priority: .userInitiated) { () -> (data: Data, mimeType: String) in
-                    if let aacData = AudioCodec.compressPCMToAACADTS(wavData: wavSnapshot) {
+                    if needsAAC, let aacData = AudioCodec.compressPCMToAACADTS(wavData: wavSnapshot) {
                         return (aacData, "audio/aac")
                     }
                     return (wavSnapshot, "audio/wav")
@@ -217,11 +236,11 @@ extension AppState {
                 if let targetId = targetEnhanceId {
                     try await self.runEnhanceSessionBranch(
                         targetId: targetId,
+                        wavSnapshot: wavSnapshot,
                         preparedAudio: preparedAudio,
                         wavDuration: wavDuration,
                         captureDuration: capture.duration,
-                        currentKey: job.apiKey,
-                        currentModel: job.modelId,
+                        job: resolvedJob,
                         terms: job.dictionaryTerms,
                         currentContext: currentContext,
                         processingRunId: processingRunId
@@ -231,17 +250,20 @@ extension AppState {
 
                 let contextMs = Self.elapsedMs(since: contextStart)
                 let modelStart = Date()
-                let result = try await self.geminiService.processAudio(
-                    audioData: preparedAudio.data,
-                    mimeType: preparedAudio.mimeType,
-                    audioDurationSeconds: wavDuration,
-                    apiKey: job.apiKey,
-                    modelId: job.modelId,
+                let pipelineOut = try await self.processDictationPipeline(
+                    wavData: wavSnapshot,
+                    preparedAudio: preparedAudio,
+                    wavDuration: wavDuration,
+                    transcriptionSource: resolvedJob.transcriptionSource,
+                    formatterSource: resolvedJob.formatterSource,
+                    appleLocale: resolvedJob.appleSpeechLocale,
+                    localAsrModelId: resolvedJob.localAsrModelId,
+                    apiKey: resolvedJob.apiKey,
+                    geminiModelId: resolvedJob.modelId,
                     mode: currentMode,
-                    skipPolishing: shouldSkip,
-                    customSystemInstruction: job.customInstruction,
+                    customInstruction: resolvedJob.customInstruction,
                     appContext: currentContext,
-                    dictionaryTerms: job.dictionaryTerms,
+                    dictionaryTerms: resolvedJob.dictionaryTerms,
                     onStatusUpdate: { [weak self] status in
                         Task { @MainActor [weak self] in
                             guard let self = self,
@@ -251,6 +273,7 @@ extension AppState {
                         }
                     }
                 )
+                let result = pipelineOut.result
 
                 guard !Task.isCancelled else { return }
 
@@ -279,7 +302,7 @@ extension AppState {
                     GeminiPricingEstimator.countWords(in: output)
                 )
                 let metrics = self.computeAudioMetrics(
-                    usage: result.usage,
+                    usage: pipelineOut.usage,
                     durationSeconds: capture.duration,
                     customInstruction: job.customInstruction,
                     outputText: output,
@@ -289,7 +312,7 @@ extension AppState {
                 let record = DictationRecord(
                     durationSeconds: capture.duration,
                     activeMode: currentMode,
-                    modelId: job.modelId,
+                    modelId: resolvedJob.transcriptionSource == .geminiCloud ? resolvedJob.modelId : resolvedJob.activeModelLabel,
                     targetAppName: currentContext.appName,
                     actionTag: result.actionTag,
                     targetBundleId: currentContext.bundleId,
@@ -347,7 +370,9 @@ extension AppState {
                 // Cancelled explicitly through the pill's close button
             } catch {
                 guard !Task.isCancelled else { return }
-                if targetEnhanceId == nil {
+                if (error as? GeminiServiceError) == .missingApiKey {
+                    self.lastFailedDictation = nil
+                } else if targetEnhanceId == nil {
                     self.lastFailedDictation = resolvedJob
                 }
                 if self.ownsPill(processingRunId) {
@@ -365,11 +390,11 @@ extension AppState {
 
     private func runEnhanceSessionBranch(
         targetId: UUID,
+        wavSnapshot: Data,
         preparedAudio: (data: Data, mimeType: String),
         wavDuration: Double,
         captureDuration: Double,
-        currentKey: String,
-        currentModel: String,
+        job: PendingDictation,
         terms: [String],
         currentContext: ActiveAppContext,
         processingRunId: UUID
@@ -381,16 +406,15 @@ extension AppState {
         }
         self.pillState = .processing("Enhancing prompt")
 
-        let result = try await self.geminiService.processAudio(
-            audioData: preparedAudio.data,
-            mimeType: preparedAudio.mimeType,
-            audioDurationSeconds: wavDuration,
-            apiKey: currentKey,
-            modelId: currentModel,
-            mode: .direct,
-            skipPolishing: true,
-            customSystemInstruction: "",
-            appContext: .empty,
+        let rawSpeech = try await self.transcribeAudioOnly(
+            wavData: wavSnapshot,
+            preparedAudio: preparedAudio,
+            wavDuration: wavDuration,
+            source: job.transcriptionSource,
+            appleLocale: job.appleSpeechLocale,
+            localModelId: job.localAsrModelId,
+            apiKey: job.apiKey,
+            geminiModelId: job.modelId,
             dictionaryTerms: terms,
             onStatusUpdate: { [weak self] status in
                 Task { @MainActor [weak self] in
@@ -404,7 +428,8 @@ extension AppState {
 
         guard !Task.isCancelled else { return }
 
-        let newSpeech = result.originalTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newSpeech = DeterministicTextCleaner.clean(rawSpeech, dictionaryTerms: terms)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.isMeaningfulFollowUp(newSpeech) else {
             self.audioService.playAbortSound()
             self.pillState = .resting
@@ -426,37 +451,28 @@ extension AppState {
 
         if mode == .direct {
             updatedOutput = combinedTranscript
-        } else if mode == .smartContextual {
-            let smartResult = try await self.geminiService.smartTransformText(
+        } else {
+            let formatted = try await self.formatTextUsingSource(
                 sourceText: combinedTranscript,
-                apiKey: currentKey,
-                modelId: currentModel,
+                formatter: job.formatterSource,
+                mode: mode,
+                customSystemInstruction: activeInstruction,
                 appContext: recordContext,
-                dictionaryTerms: terms
+                dictionaryTerms: terms,
+                apiKeyOverride: job.apiKey,
+                geminiModelIdOverride: job.modelId
             )
-            updatedOutput = smartResult.transformedText
-            if !smartResult.actionTag.isEmpty {
-                updatedActionTag = smartResult.actionTag
+            updatedOutput = formatted.formattedText
+            if !formatted.actionTag.isEmpty {
+                updatedActionTag = formatted.actionTag
             }
-            if let u = smartResult.usage {
+            if let u = formatted.usage {
                 rewritePromptTokens = u.promptTokenCount
                 rewriteOutputTokens = u.billableOutputTokenCount
             } else {
                 rewritePromptTokens = GeminiPricingEstimator.estimateTextTokens(text: combinedTranscript) + 120
                 rewriteOutputTokens = max(1, GeminiPricingEstimator.estimateTextTokens(text: updatedOutput))
             }
-        } else {
-            updatedOutput = try await self.geminiService.transformText(
-                sourceText: combinedTranscript,
-                apiKey: currentKey,
-                modelId: currentModel,
-                targetMode: mode,
-                customSystemInstruction: activeInstruction,
-                appContext: recordContext,
-                dictionaryTerms: terms
-            )
-            rewritePromptTokens = GeminiPricingEstimator.estimateTextTokens(text: combinedTranscript) + 120
-            rewriteOutputTokens = max(1, GeminiPricingEstimator.estimateTextTokens(text: updatedOutput))
         }
 
         guard !Task.isCancelled else { return }
@@ -470,8 +486,8 @@ extension AppState {
         )
 
         let audioToks = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: captureDuration)
-        let sttPromptTokens = (result.usage?.promptTokenCount ?? 0) > 0 ? (result.usage?.promptTokenCount ?? 0) : (audioToks + 120)
-        let sttOutputTokens = (result.usage?.candidatesTokenCount ?? 0) > 0 ? (result.usage?.billableOutputTokenCount ?? 1) : max(1, GeminiPricingEstimator.estimateTextTokens(text: newSpeech))
+        let sttPromptTokens = audioToks + 120
+        let sttOutputTokens = max(1, GeminiPricingEstimator.estimateTextTokens(text: newSpeech))
         let totalPromptTokens = sttPromptTokens + rewritePromptTokens
         let totalOutputTokens = sttOutputTokens + rewriteOutputTokens
         let additionalInputTokens = max(0, totalPromptTokens - audioToks)
@@ -524,7 +540,11 @@ extension AppState {
             spokenOrSourceText: spokenOrSourceText,
             isCustomInstructionExplicit: !ModeStylePreset.isBuiltInSystemInstruction(customInstruction, for: mode)
         )
-        let sanitized = mode == .direct ? raw : SmartPromptBuilder.sanitizeOutput(raw, allowMarkdownStars: allowStars)
+        let sanitized = mode == .direct
+            ? raw
+            : SmartPromptBuilder.stripAIDashes(
+                SmartPromptBuilder.sanitizeOutput(raw, allowMarkdownStars: allowStars)
+            )
         return SmartPromptBuilder.stripJSONArtifactsIfNeeded(sanitized, allowMarkdownStars: allowStars)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }

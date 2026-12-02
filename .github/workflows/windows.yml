@@ -1,0 +1,98 @@
+name: windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'feat/**']
+    paths:
+      - 'windows/**'
+      - 'design-system/**'
+      - 'scripts/check_windows_fixtures.sh'
+      - 'macos/Tests/SvaramTests/WindowsGoldenExportTests.swift'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'windows/**'
+      - 'design-system/**'
+      - 'scripts/check_windows_fixtures.sh'
+      - 'macos/Tests/SvaramTests/WindowsGoldenExportTests.swift'
+      - '.github/workflows/windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: windows/global.json
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('windows/Directory.Packages.props') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+      - run: dotnet test Svaram.Portable.slnx -c Release --collect "XPlat Code Coverage" --settings Tests/coverlet.runsettings
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-portable-test-results
+          path: windows/**/TestResults
+          if-no-files-found: warn
+
+  tokens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: node design-system/scripts/sync-tokens.mjs --check
+
+  windows:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: windows/global.json
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-${{ matrix.arch }}-nuget-${{ hashFiles('windows/Directory.Packages.props') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.arch }}-nuget-
+      - run: dotnet build Sources/App/Svaram.App.csproj -c Release -r win-${{ matrix.arch }}
+      - run: dotnet test Tests/Svaram.Tests -c Release
+      - run: dotnet test Tests/Svaram.Platform.Tests -c Release --filter "Category!=Interactive"
+      # TODO(P3): Enable UI snapshot validation and PNG artifact upload in Phase 3.
+      # - run: dotnet run --project Sources/App -c Release -r win-${{ matrix.arch }} --no-build -- --validate-ui
+      # - if: ${{ !cancelled() }}
+      #   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      #   with:
+      #     name: windows-ui-${{ matrix.arch }}
+      #     path: windows/ui/*.png

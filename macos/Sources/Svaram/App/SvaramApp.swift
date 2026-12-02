@@ -366,7 +366,7 @@ public final class SvaramAppDelegate: NSObject, NSApplicationDelegate, NSWindowD
 
 // MARK: - Hub toolbar
 
-/// Hosts the brand, the section tabs (centered) and the usage/help controls as native toolbar items.
+/// Hosts the brand, the section tabs (centered) and the help button as native toolbar items.
 @MainActor
 final class HubToolbarController: NSObject, NSToolbarDelegate {
     private static let brandId = NSToolbarItem.Identifier("svaram.brand")
@@ -408,7 +408,7 @@ final class HubToolbarController: NSObject, NSToolbarDelegate {
             item.label = "Sections"
         case Self.trailingId:
             item.view = hosting(TopBarTrailingView(appState: appState))
-            item.label = "Usage and help"
+            item.label = "Help"
         default:
             return nil
         }

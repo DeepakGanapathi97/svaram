@@ -10,6 +10,36 @@ struct ModelsAndPricingTests {
         #expect(GeminiModelInfo.sortedModels.first?.modelId == "gemini-3.5-flash-lite")
         #expect(GeminiService.defaultModelId == "gemini-3.5-flash-lite")
 
+        let formattedExpectations: [(String, String)] = [
+            ("gemini-3.5-flash-lite", "Gemini 3.5 Flash Lite"),
+            ("gemini-2.5-pro", "Gemini 2.5 Pro"),
+            ("gemini-3.1-flash-lite-preview", "Gemini 3.1 Flash Lite Preview"),
+            ("gemini-3.5-transcribe", "Gemini 3.5 Transcribe"),
+            ("gemini-4-argon", "Gemini 4 Argon"),
+            ("gemini-flash-lite-latest", "Gemini Flash Lite Latest")
+        ]
+        for (rawId, expectedLabel) in formattedExpectations {
+            let formatted = GeminiModelInfo.displayName(for: rawId)
+            #expect(formatted == expectedLabel)
+            #expect(!formatted.contains("-"))
+            for token in formatted.split(separator: " ") where token.first?.isLetter == true {
+                #expect(token.first?.isUppercase == true, "Expected leading capital on \(token) in \(formatted)")
+            }
+        }
+
+        #expect(GeminiModelInfo.supportsAudioTranscription("gemini-3.5-flash-lite", supportedGenerationMethods: ["generateContent"]))
+        #expect(GeminiModelInfo.supportsAudioTranscription("gemini-4-carbon", supportedGenerationMethods: ["generateContent"]))
+        #expect(GeminiModelInfo.supportsAudioTranscription("gemini-3.5-transcribe", supportedGenerationMethods: ["generateContent"]))
+        #expect(!GeminiModelInfo.supportsAudioTranscription("antigravity-preview-09-2026", supportedGenerationMethods: ["generateContent"]))
+        #expect(!GeminiModelInfo.supportsAudioTranscription("deep-research-max-preview-04-2026", supportedGenerationMethods: ["generateContent"]))
+        #expect(!GeminiModelInfo.supportsAudioTranscription("gemini-2.5-computer-use-preview-10-2025", supportedGenerationMethods: ["generateContent"]))
+        #expect(!GeminiModelInfo.supportsAudioTranscription("gemini-3-pro-image-preview", supportedGenerationMethods: ["generateContent"]))
+        #expect(!GeminiModelInfo.supportsAudioTranscription("gemini-3.8-flash-lite-tts", supportedGenerationMethods: ["generateContent"]))
+        #expect(!GeminiModelInfo.supportsAudioTranscription("gemini-3.1-pro-preview-customtools", supportedGenerationMethods: ["generateContent"]))
+        #expect(!GeminiModelInfo.supportsAudioTranscription("gemini-3.8-live", supportedGenerationMethods: ["generateContent"]))
+        #expect(!GeminiModelInfo.supportsAudioTranscription("text-embedding-004", supportedGenerationMethods: ["embedContent"]))
+        #expect(!GeminiModelInfo.supportsAudioTranscription("gemma-3-12b-it", supportedGenerationMethods: ["generateContent"]))
+
         let expectedModeOrder: [OutputMode] = [
             .direct, .smartContextual, .structuredPrompt, .polish, .keyPoints, .formal, .short, .long
         ]
@@ -138,7 +168,7 @@ struct ModelsAndPricingTests {
         let now = Date()
         let startOfToday = Calendar.current.startOfDay(for: now)
         let events = [
-            UsageEvent(timestamp: now.addingTimeInterval(-600), audioDurationSeconds: 30, inputTokens: 100, outputTokens: 50, wordCount: 75, isPolished: true, modelSTT: GeminiService.transcriptionModelId, estimatedCostUSD: 0.0025),
+            UsageEvent(timestamp: startOfToday.addingTimeInterval(600), audioDurationSeconds: 30, inputTokens: 100, outputTokens: 50, wordCount: 75, isPolished: true, modelSTT: GeminiService.transcriptionModelId, estimatedCostUSD: 0.0025),
             UsageEvent(timestamp: startOfToday.addingTimeInterval(-3600), audioDurationSeconds: 60, inputTokens: 200, outputTokens: 100, wordCount: 150, isPolished: true, modelSTT: GeminiService.transcriptionModelId, estimatedCostUSD: 0.005),
             UsageEvent(timestamp: startOfToday.addingTimeInterval(-48 * 3600), audioDurationSeconds: 120, inputTokens: 500, outputTokens: 250, wordCount: 300, isPolished: true, modelSTT: GeminiService.transcriptionModelId, estimatedCostUSD: 0.010)
         ]

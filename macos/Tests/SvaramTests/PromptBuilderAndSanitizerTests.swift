@@ -278,6 +278,29 @@ struct PromptBuilderAndSanitizerTests {
         for technical in technicalInputs {
             #expect(SmartPromptBuilder.stripUnauthorizedMarkdownStars(technical) == technical)
         }
+
+        let dashDirtyInputs: [(input: String, expected: String)] = [
+            ("The new policy — announced without warning — affects everyone.", "The new policy, announced without warning, affects everyone."),
+            ("First check — then deploy.", "First check, then deploy."),
+            ("The release — fast as usual -- passed checks.", "The release, fast as usual, passed checks."),
+            ("— First item\n– Second item", "- First item\n- Second item"),
+            ("Summary: — deploy now —", "Summary: deploy now"),
+            ("Keep `a — b` and ```swift\nlet diff = a -- b\n``` untouched — really.", "Keep `a — b` and ```swift\nlet diff = a -- b\n``` untouched, really."),
+            ("Use high-quality real-time checks for steps 1-3.", "Use high-quality real-time checks for steps 1-3.")
+        ]
+        for pair in dashDirtyInputs {
+            #expect(SmartPromptBuilder.stripAIDashes(SmartPromptBuilder.sanitizeOutput(pair.input)) == pair.expected)
+        }
+
+        let localPrompt = LocalTextPromptHelper.buildSystemAndUserPrompts(
+            sourceText: "um keep it casual",
+            targetMode: .polish,
+            customSystemInstruction: OutputMode.polish.defaultSystemInstruction,
+            appContext: adversarialContext,
+            dictionaryTerms: ["Svaram"]
+        )
+        #expect(localPrompt.systemPrompt.contains("never with em dashes or en dashes"))
+        #expect(!localPrompt.systemPrompt.contains("—"))
     }
 
     @Test("Dynamic context routing, selective role framing, custom forwarding & prefill budgets (TCK-914)")

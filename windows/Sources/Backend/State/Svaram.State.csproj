@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Models/Svaram.Models.csproj" />
+    <ProjectReference Include="../Stores/Svaram.Stores.csproj" />
+    <ProjectReference Include="../AI/Svaram.AI.csproj" />
+    <ProjectReference Include="../Audio/Svaram.Audio.csproj" />
+    <ProjectReference Include="../System/Svaram.System.csproj" />
+  </ItemGroup>
+</Project>

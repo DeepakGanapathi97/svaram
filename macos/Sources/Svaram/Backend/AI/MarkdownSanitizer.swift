@@ -39,6 +39,10 @@ public enum MarkdownSanitizer {
         #"(?m)^Line\s*\d+\+?\s*:\s*\[(ORIGINAL|DECISION):.*?\]\s*$"#,
         #"(?m)^\[(ORIGINAL|DECISION):.*?\]\s*$"#
     ].compactMap { try? NSRegularExpression(pattern: $0, options: []) }
+    private static let leadingAIDashRegex = try? NSRegularExpression(pattern: #"(?m)^([ \t]*)[—–][ \t]+"#)
+    private static let punctuationAIDashRegex = try? NSRegularExpression(pattern: #"([.,:;!?])[ \t]*[—–][ \t]*"#)
+    private static let trailingAIDashRegex = try? NSRegularExpression(pattern: #"[ \t]*[—–][ \t]*(?=\r?\n|$)"#)
+    private static let inlineAIDashRegex = try? NSRegularExpression(pattern: #"[ \t]*—[ \t]*|[ \t]+(?:–|--)[ \t]+"#)
 
     public static func shouldAllowMarkdownStars(
         appContext: ActiveAppContext = .empty,
@@ -109,26 +113,23 @@ public enum MarkdownSanitizer {
         return false
     }
 
-    public static func stripUnauthorizedMarkdownStars(
-        _ text: String,
-        allowMarkdownStars: Bool = false
-    ) -> String {
-        if allowMarkdownStars || !text.contains("*") {
-            return text
+    private static func selectSentinels(for text: String) -> (open: String, close: String) {
+        let candidates = [
+            ("\u{E001}", "\u{E002}"),
+            ("\u{F001}", "\u{F002}"),
+            ("\u{F011}", "\u{F012}")
+        ]
+        for pair in candidates where !text.contains(pair.0) && !text.contains(pair.1) {
+            return pair
         }
+        return ("\u{E001}", "\u{E002}")
+    }
 
-        let openCandidates = ["\u{E001}", "\u{F001}", "\u{F011}"]
-        let closeCandidates = ["\u{E002}", "\u{F002}", "\u{F012}"]
-        var sentinelOpen = "\u{E001}"
-        var sentinelClose = "\u{E002}"
-        for (op, cl) in zip(openCandidates, closeCandidates) {
-            if !text.contains(op) && !text.contains(cl) {
-                sentinelOpen = op
-                sentinelClose = cl
-                break
-            }
-        }
-
+    private static func maskProtectedCode(
+        in text: String,
+        sentinelOpen: String,
+        sentinelClose: String
+    ) -> (masked: String, protectedTokens: [String]) {
         var protectedTokens: [String] = []
         var masked = ""
         masked.reserveCapacity(text.count)
@@ -160,6 +161,32 @@ public enum MarkdownSanitizer {
             masked.append(text[idx])
             idx = text.index(after: idx)
         }
+        return (masked, protectedTokens)
+    }
+
+    private static func unmaskProtectedCode(
+        in text: String,
+        protectedTokens: [String],
+        sentinelOpen: String,
+        sentinelClose: String
+    ) -> String {
+        var result = text
+        for (tokenIdx, rawToken) in protectedTokens.enumerated() {
+            result = result.replacingOccurrences(of: "\(sentinelOpen)\(tokenIdx)\(sentinelClose)", with: rawToken)
+        }
+        return result
+    }
+
+    public static func stripUnauthorizedMarkdownStars(
+        _ text: String,
+        allowMarkdownStars: Bool = false
+    ) -> String {
+        if allowMarkdownStars || !text.contains("*") {
+            return text
+        }
+
+        let (sentinelOpen, sentinelClose) = selectSentinels(for: text)
+        let (masked, protectedTokens) = maskProtectedCode(in: text, sentinelOpen: sentinelOpen, sentinelClose: sentinelClose)
 
         let lines = masked.components(separatedBy: "\n")
         var inBlockComment = false
@@ -272,10 +299,47 @@ public enum MarkdownSanitizer {
             result = finalLines.joined(separator: "\n")
         }
 
-        for (tokenIdx, rawToken) in protectedTokens.enumerated() {
-            result = result.replacingOccurrences(of: "\(sentinelOpen)\(tokenIdx)\(sentinelClose)", with: rawToken)
+        return unmaskProtectedCode(
+            in: result,
+            protectedTokens: protectedTokens,
+            sentinelOpen: sentinelOpen,
+            sentinelClose: sentinelClose
+        )
+    }
+
+    /// Replaces AI-inserted em dashes, spaced en dashes, and spaced `--` dashes in prose with natural punctuation while preserving code blocks.
+    public static func stripAIDashes(
+        _ text: String,
+        allowAIDashes: Bool = false
+    ) -> String {
+        if allowAIDashes || (!text.contains("—") && !text.contains("–") && !text.contains(" -- ")) {
+            return text
         }
-        return result
+        let (sentinelOpen, sentinelClose) = selectSentinels(for: text)
+        let (masked, protectedTokens) = maskProtectedCode(in: text, sentinelOpen: sentinelOpen, sentinelClose: sentinelClose)
+        var result = masked
+
+        let rules: [(NSRegularExpression?, String)] = [
+            (leadingAIDashRegex, "$1- "),
+            (punctuationAIDashRegex, "$1 "),
+            (trailingAIDashRegex, ""),
+            (inlineAIDashRegex, ", ")
+        ]
+        for (regex, template) in rules {
+            guard let regex else { continue }
+            result = regex.stringByReplacingMatches(
+                in: result,
+                options: [],
+                range: NSRange(location: 0, length: result.utf16.count),
+                withTemplate: template
+            )
+        }
+        return unmaskProtectedCode(
+            in: result,
+            protectedTokens: protectedTokens,
+            sentinelOpen: sentinelOpen,
+            sentinelClose: sentinelClose
+        )
     }
 
     private static let doubledMarkerRegex = try? NSRegularExpression(pattern: #"(?m)^([ \t]*)[-•·][ \t]+[•·][ \t]+"#)
@@ -337,6 +401,13 @@ public extension SmartPromptBuilder {
         allowMarkdownStars: Bool = false
     ) -> String {
         MarkdownSanitizer.stripUnauthorizedMarkdownStars(text, allowMarkdownStars: allowMarkdownStars)
+    }
+
+    static func stripAIDashes(
+        _ text: String,
+        allowAIDashes: Bool = false
+    ) -> String {
+        MarkdownSanitizer.stripAIDashes(text, allowAIDashes: allowAIDashes)
     }
 
     static func sanitizeOutput(

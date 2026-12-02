@@ -21,6 +21,15 @@ public enum PreferencesKeys {
     public static let usdToInrRate = "svaram.usdToInrRate"
     public static let lastExchangeRateFetchTime = "svaram.lastExchangeRateFetchTime"
     public static let hasSeededStarterHistory = "svaram.hasSeededStarterHistory"
+    public static let transcriptionSource = "svaram.transcriptionSource"
+    public static let formatterSource = "svaram.formatterSource"
+    public static let appleSpeechLocale = "svaram.appleSpeechLocale"
+    public static let selectedLocalAsrModelId = "svaram.selectedLocalAsrModelId"
+    public static let selectedLocalLlmModelId = "svaram.selectedLocalLlmModelId"
+    public static let engineUnloadTimeout = "svaram.engineUnloadTimeout"
+    public static let showAllCatalogModels = "svaram.showAllCatalogModels"
+    public static let ollamaBaseURL = "svaram.ollamaBaseURL"
+    public static let ollamaModelName = "svaram.ollamaModelName"
 
     private static let legacyMigrations: [(legacy: String, canonical: String)] = [
         ("svara.selectedModelId", selectedModelId),

@@ -19,9 +19,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.1</string>
+	<string>2.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>4</string>
+	<string>5</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSAppleEventsUsageDescription</key>
@@ -30,5 +30,7 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Svaram needs microphone access to record your speech and convert it into structured prompts or polished text.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Svaram uses on-device Apple Speech recognition to transcribe your dictation privately on your Mac.</string>
 </dict>
 </plist>

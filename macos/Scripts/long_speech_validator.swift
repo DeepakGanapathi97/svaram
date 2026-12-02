@@ -29,12 +29,13 @@ enum LongSpeechValidatorScript {
         log("==> Starting Svaram 3-Minute & 5-Minute Speech Validation Suite...")
         log("==================================================================")
 
-        let apiKey = KeychainHelper.loadApiKey() ?? ""
-        if apiKey.isEmpty {
-            log("✓ Routing via Svaram Vercel Serverless Cloud Proxy (Zero-Key).")
-        } else {
-            log("✓ Loaded Gemini API Key from Keychain (BYOK).")
+        let apiKey = (ProcessInfo.processInfo.environment["GEMINI_API_KEY"] ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !apiKey.isEmpty else {
+            log("❌ Error: GEMINI_API_KEY is not set. Export GEMINI_API_KEY=<your-key> and run again.")
+            exit(1)
         }
+        log("✓ Loaded Gemini API key from GEMINI_API_KEY.")
 
         let file3min = "/tmp/speech_3min.wav"
         let file5min = "/tmp/speech_5min.wav"

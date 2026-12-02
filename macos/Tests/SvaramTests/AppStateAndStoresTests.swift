@@ -129,7 +129,6 @@ struct AppStateAndStoresTests {
             state.autoPasteIntoActiveApp = false
             state.restoreClipboardAfterPaste = true
             state.showFloatingPill = false
-            state.showDailyStatistics = false
             state.historyRetention = .thirtyDays
             state.selectedCurrency = .usd
             state.usdToInrRate = 88.25
@@ -145,8 +144,6 @@ struct AppStateAndStoresTests {
             state.navigateToShortcutSettings()
             #expect(state.selectedTab == .preferences)
             #expect(state.scrollToShortcutSettingsTrigger == 1)
-            state.navigateToUsageSettings()
-            #expect(state.scrollToUsageSettingsTrigger == 1)
 
             state.flushStorageForTesting()
         }
@@ -162,7 +159,6 @@ struct AppStateAndStoresTests {
             #expect(!state2.autoPasteIntoActiveApp)
             #expect(state2.restoreClipboardAfterPaste)
             #expect(!state2.showFloatingPill)
-            #expect(!state2.showDailyStatistics)
             #expect(state2.historyRetention == .thirtyDays)
             #expect(state2.selectedCurrency == .usd)
             #expect(state2.usdToInrRate == 88.25)
@@ -173,9 +169,9 @@ struct AppStateAndStoresTests {
         }
     }
 
-    @Test("History lifecycle, zero-resurrection (BUG-08), Edge Proxy variants, Quick Compose & cloud verification")
+    @Test("History lifecycle, zero-resurrection (BUG-08), Direct path variants, Quick Compose & missing-key guards")
     @MainActor
-    func historyLifecycleQuickComposeAndCloudCopy() async throws {
+    func historyLifecycleQuickComposeAndDirectCopy() async throws {
         let suite = "com.deepakganapathi.svaram.history.\(UUID().uuidString)"
         let storageDir = FileManager.default.temporaryDirectory.appendingPathComponent("svaram_history_\(UUID().uuidString)", isDirectory: true)
         defer {
@@ -205,56 +201,51 @@ struct AppStateAndStoresTests {
             stateReloaded.prependHistory(rec)
             #expect(stateReloaded.history.count == 1)
 
+            // Missing-key fast-fail across transform, Studio, voice start, and verification
             stateReloaded.replaceApiKey()
-            AppStateMockURLProtocol.reset { req in
-                #expect(req.url?.absoluteString.contains("svaram-admin-console.vercel.app/api/v1/gemini") == true)
-                #expect(req.value(forHTTPHeaderField: "x-goog-api-key") == nil)
-                return (200, makeGeminiCandidateJSON(text: "Proxy Formal Output."))
+            AppStateMockURLProtocol.reset { _ in
+                Issue.record("Unexpected request without API key")
+                return (500, Data())
             }
             stateReloaded.selectOrGenerateVariant(for: rec.id, mode: .formal)
-            await waitUntil { !stateReloaded.isTransformingRecord(rec.id) }
-            #expect(stateReloaded.history[0].activeMode == .formal)
-            #expect(stateReloaded.history[0].displayedText == "Proxy Formal Output.")
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            #expect(!stateReloaded.isTransformingRecord(rec.id))
+            #expect(stateReloaded.history[0].activeMode == .smartContextual)
+            #expect(stateReloaded.pillState == .error(GeminiServiceError.missingApiKey.localizedDescription))
+            #expect(!stateReloaded.canRetryLastDictation)
             #expect(!stateReloaded.isApiKeySaved)
+            #expect(AppStateMockURLProtocol.recordedRequests().isEmpty)
 
-            // Consumer cloud copy & checkCloudConnection (TCK-915)
+            // Consumer error copy validation
             let userFacingStrings = [
-                AppState.cloudServiceTitle,
-                AppState.cloudServiceSubtitle,
-                AppState.cloudServiceStatusLabel,
-                AppState.cloudConnectionButtonTitle,
-                AppState.cloudConnectionReadyMessage,
                 GeminiServiceError.missingApiKey.localizedDescription,
                 GeminiServiceError.apiError(503, "Service busy").localizedDescription,
                 GeminiServiceError.emptyModelOutput.localizedDescription
             ]
-            let forbiddenJargon = ["proxy", "byok", "gemini", "models available", "optional key", "api key"]
+            #expect(GeminiServiceError.missingApiKey.localizedDescription == "Add a Gemini API key in Preferences")
+            let forbiddenJargon = ["proxy", "byok", "models available", "optional key"]
             for text in userFacingStrings {
                 #expect(!text.isEmpty)
                 for term in forbiddenJargon {
                     #expect(!text.localizedCaseInsensitiveContains(term))
                 }
             }
-            AppStateMockURLProtocol.reset(contentType: "application/json; charset=utf-8") { _ in
-                (200, Data(#"{"models":[{"name":"models/gemini-3.5-flash-lite"}]}"#.utf8))
-            }
-            stateReloaded.checkCloudConnection()
-            await waitUntil {
-                if case .valid = stateReloaded.apiKeyVerificationState { return true }
-                return false
-            }
+
+            stateReloaded.verifyAndSaveApiKey()
+            #expect(stateReloaded.apiKeyVerificationState == .invalid(GeminiServiceError.missingApiKey.localizedDescription))
             #expect(!stateReloaded.isApiKeySaved)
+            #expect(AppStateMockURLProtocol.recordedRequests().isEmpty)
 
-            // Clear cached formal variant before testing failed + retried formal transform
-            stateReloaded.history[0].variants.removeValue(forKey: OutputMode.formal.rawValue)
-            stateReloaded.history[0].activeMode = .smartContextual
-
+            // Direct variant switching works locally without a key
             stateReloaded.selectOrGenerateVariant(for: rec.id, mode: .direct)
             #expect(stateReloaded.history[0].activeMode == .direct)
             #expect(stateReloaded.history[0].displayedText == "hey team lets ship at 4pm")
 
-            AppStateMockURLProtocol.reset { _ in
-                (200, Data(#"{"models":[{"name":"models/gemini-3.5-flash-lite"}]}"#.utf8))
+            AppStateMockURLProtocol.reset { req in
+                #expect(req.url?.host == "generativelanguage.googleapis.com")
+                #expect(req.value(forHTTPHeaderField: "x-goog-api-key") == "AIzaMockVerifyKey")
+                #expect(req.value(forHTTPHeaderField: "X-Svaram-Client-Key") == nil)
+                return (200, Data(#"{"models":[{"name":"models/gemini-3.5-flash-lite"}]}"#.utf8))
             }
             stateReloaded.apiKey = "AIzaMockVerifyKey"
             stateReloaded.verifyAndSaveApiKey()
@@ -270,8 +261,11 @@ struct AppStateAndStoresTests {
             #expect(stateReloaded.history[0].activeMode == .direct)
 
             let usageBefore = stateReloaded.usageHistory.count
-            AppStateMockURLProtocol.reset { _ in
-                (200, makeGeminiCandidateJSON(text: "Dear Team,\n\nWe plan to ship at 4:00 PM."))
+            AppStateMockURLProtocol.reset { req in
+                #expect(req.url?.host == "generativelanguage.googleapis.com")
+                #expect(req.value(forHTTPHeaderField: "x-goog-api-key") == "AIzaMockVerifyKey")
+                #expect(req.value(forHTTPHeaderField: "X-Svaram-Client-Key") == nil)
+                return (200, makeGeminiCandidateJSON(text: "Dear Team,\n\nWe plan to ship at 4:00 PM."))
             }
             stateReloaded.selectOrGenerateVariant(for: rec.id, mode: .formal)
             await waitUntil { !stateReloaded.isTransformingRecord(rec.id) }
@@ -285,7 +279,10 @@ struct AppStateAndStoresTests {
             #expect(!stateReloaded.history[0].isShowingOriginal)
 
             // Quick compose with star sanitization & secure-field protection
-            AppStateMockURLProtocol.reset { _ in
+            AppStateMockURLProtocol.reset { req in
+                #expect(req.url?.host == "generativelanguage.googleapis.com")
+                #expect(req.value(forHTTPHeaderField: "x-goog-api-key") == "AIzaMockVerifyKey")
+                #expect(req.value(forHTTPHeaderField: "X-Svaram-Client-Key") == nil)
                 let json = #"{"original_transcript":"fix login timeout bug","decision":"Structured Prompt","formatted_text":"**Context & Goal:** Fix login timeout bug."}"#
                 return (200, makeGeminiCandidateJSON(text: json, promptTokens: 210, candidateTokens: 28))
             }
@@ -333,6 +330,75 @@ struct AppStateAndStoresTests {
 
         try await withIsolatedAppState(reuseSuite: suite, reuseStorageDir: storageDir, cleanup: false) { stateFinal, _, _ in
             #expect(stateFinal.history.isEmpty)
+        }
+    }
+
+    @Test("Missing Gemini key fails fast across dictation, Studio, transforms, and prewarm with zero network calls and no retry")
+    @MainActor
+    func missingKeyFailsFastInAppState() async throws {
+        try await withIsolatedAppState { state, _, _ in
+            state.showFloatingPill = true
+            state.replaceApiKey()
+            AppStateMockURLProtocol.reset { _ in
+                Issue.record("Unexpected network request without Gemini API key")
+                return (500, Data())
+            }
+
+            // 1. External dictation started without a key shows Pill error, no recording, no retry button, zero requests
+            state.startVoiceSession(locked: true, target: .external)
+            #expect(!state.audioService.isRecording)
+            #expect(state.activeDictationTarget == .external)
+            #expect(state.pillState == .error(GeminiServiceError.missingApiKey.localizedDescription))
+            #expect(state.shouldShowFloatingPill)
+            #expect(!state.canRetryLastDictation)
+
+            // 2. Studio dictation started without a key shows inline error, hides Pill, no retry button
+            state.startVoiceSession(locked: true, target: .studio)
+            #expect(!state.audioService.isRecording)
+            #expect(state.activeDictationTarget == .studio)
+            #expect(state.pillState == .error(GeminiServiceError.missingApiKey.localizedDescription))
+            #expect(!state.shouldShowFloatingPill)
+            #expect(!state.canRetryLastDictation)
+
+            // 3. Studio Format action without a key fails inline without network call or retry button
+            state.pillState = .resting
+            state.studioDraft = "format this draft without a key"
+            state.selectedMode = .polish
+            state.formatStudioDraft()
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            #expect(!state.isQuickTransforming)
+            #expect(state.studioDraft == "format this draft without a key")
+            #expect(state.activeDictationTarget == .studio)
+            #expect(!state.shouldShowFloatingPill)
+            #expect(state.pillState == .error(GeminiServiceError.missingApiKey.localizedDescription))
+            #expect(!state.canRetryLastDictation)
+
+            // 4. Quick compose without a key fails fast with error and preserves input
+            state.pillState = .resting
+            state.quickComposeText = "quick transform without key"
+            state.createCardFromQuickText()
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            #expect(!state.isQuickTransforming)
+            #expect(state.quickComposeText == "quick transform without key")
+            #expect(state.pillState == .error(GeminiServiceError.missingApiKey.localizedDescription))
+            #expect(!state.canRetryLastDictation)
+
+            // 5. Captured audio arriving with no key fails without saving a retryable dictation
+            let sine = (0..<32_000).map { i in Int16(9000.0 * sin(2.0 * .pi * 220.0 * Double(i) / 16_000.0)) }
+            let capture = AudioCaptureResult(
+                wavData: makeSyntheticWAV(samples: sine),
+                duration: 2.0,
+                hasDetectedSpeech: true,
+                peakPower: -6,
+                averagePower: -18
+            )
+            state.processCapturedAudio(capture, target: .external)
+            await waitUntil { !state.isProcessingDictation }
+            #expect(state.pillState == .error(GeminiServiceError.missingApiKey.localizedDescription))
+            #expect(!state.canRetryLastDictation)
+
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            #expect(AppStateMockURLProtocol.recordedRequests().isEmpty)
         }
     }
 
@@ -406,6 +472,113 @@ struct AppStateAndStoresTests {
             #expect(DelayedMockGeminiURLProtocol.recordedRequests().count == 1)
             #expect(state.history.count == countBefore + 1)
             state.flushStorageForTesting()
+        }
+    }
+
+    @Test("Gemini key card lifecycle: paste, invalid key preserves field, valid verify unlocks model picker, replace & copy lint")
+    @MainActor
+    func geminiKeyLifecycleAndModelSelection() async throws {
+        let suite = "com.deepakganapathi.svaram.keylifecycle.\(UUID().uuidString)"
+        let storageDir = FileManager.default.temporaryDirectory.appendingPathComponent("svaram_keylifecycle_\(UUID().uuidString)", isDirectory: true)
+        defer {
+            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: storageDir)
+        }
+
+        try await withIsolatedAppState(reuseSuite: suite, reuseStorageDir: storageDir, cleanup: false) { state, _, _ in
+            #expect(!state.isApiKeySaved)
+            #expect(state.maskedApiKey.isEmpty)
+            #expect(AppState.geminiApiKeyPortalURL.absoluteString == "https://aistudio.google.com/apikey")
+
+            // Copy lint on Gemini key card strings
+            let cardStrings = [AppState.geminiKeyTitle, AppState.geminiKeySubtitle, AppState.geminiKeyReadyStatus]
+            let forbiddenJargon = ["proxy", "byok", "models available", "optional key", "Flash-Lite"]
+            for text in cardStrings {
+                #expect(!text.isEmpty)
+                for term in forbiddenJargon {
+                    #expect(!text.localizedCaseInsensitiveContains(term))
+                }
+            }
+            #expect(AppState.geminiKeyTitle.contains("Gemini"))
+            #expect(AppState.geminiKeyTitle.localizedCaseInsensitiveContains("API key"))
+
+            // Paste helper reads isolated pasteboard and trims whitespace
+            state.accessibilityBridge.writeTextToClipboard("  AIzaBadKey4321 \n")
+            state.pasteApiKeyFromClipboard()
+            #expect(state.apiKey == "AIzaBadKey4321")
+
+            // Invalid key keeps field text so user can fix typo, and leaves isApiKeySaved false
+            AppStateMockURLProtocol.reset { _ in
+                let err = try! JSONSerialization.data(withJSONObject: ["error": ["message": "API key not valid"]])
+                return (401, err)
+            }
+            state.verifyAndSaveApiKey()
+            await waitUntil {
+                if case .invalid = state.apiKeyVerificationState { return true }
+                return false
+            }
+            #expect(!state.isApiKeySaved)
+            #expect(state.apiKey == "AIzaBadKey4321")
+            #expect(state.fetchedRemoteModels.isEmpty)
+
+            // Valid verify populates only audio-transcription models, masks key, and allows selecting an alternate model
+            AppStateMockURLProtocol.reset { _ in
+                let body = try! JSONSerialization.data(withJSONObject: [
+                    "models": [
+                        ["name": "models/antigravity-preview-latest", "supportedGenerationMethods": ["generateContent"]],
+                        ["name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]],
+                        ["name": "models/gemini-2.5-flash-preview-tts", "supportedGenerationMethods": ["generateContent"]],
+                        ["name": "models/gemini-3-pro-image", "supportedGenerationMethods": ["generateContent"]],
+                        ["name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]],
+                        ["name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]]
+                    ]
+                ])
+                return (200, body)
+            }
+            state.apiKey = "AIzaGoodKey9876"
+            state.verifyAndSaveApiKey()
+            await waitUntil { state.apiKeyVerificationState == .valid(2) }
+            #expect(state.isApiKeySaved)
+            #expect(state.maskedApiKey == "••••9876")
+            #expect(state.fetchedRemoteModels == ["gemini-2.5-flash", "gemini-3.5-flash-lite"])
+            #expect(state.selectableGeminiModels.first == "gemini-3.5-flash-lite")
+            #expect(state.selectableGeminiModels.contains("gemini-2.5-flash"))
+            #expect(GeminiModelInfo.displayName(for: "gemini-2.5-flash") == "Gemini 2.5 Flash")
+
+            // Persisted non-transcription models fall back safely to default
+            UserDefaults(suiteName: suite)?.set("gemini-2.5-flash-preview-tts", forKey: PreferencesKeys.selectedModelId)
+            state.selectModel("gemini-2.5-flash-preview-tts")
+            #expect(state.effectiveModelId == "gemini-3.5-flash-lite")
+
+            state.selectModel("gemini-2.5-flash")
+            #expect(state.selectedModelId == "gemini-2.5-flash")
+            #expect(state.effectiveModelId == "gemini-2.5-flash")
+
+            AppStateMockURLProtocol.reset { req in
+                #expect(req.url?.path.contains("models/gemini-2.5-flash:") == true)
+                return (200, makeGeminiCandidateJSON(text: "Formatted using 2.5 Flash."))
+            }
+            state.selectedMode = .formal
+            state.quickComposeText = "ship update on monday"
+            state.createCardFromQuickText()
+            await waitUntil { !state.isQuickTransforming }
+            #expect(state.history.first?.modelId == "gemini-2.5-flash")
+        }
+
+        // Reload persists selectedModelId
+        try await withIsolatedAppState(reuseSuite: suite, reuseStorageDir: storageDir) { reloaded, _, _ in
+            #expect(reloaded.selectedModelId == "gemini-2.5-flash")
+            #expect(reloaded.effectiveModelId == "gemini-2.5-flash")
+
+            reloaded.apiKey = "AIzaTempKey"
+            reloaded.isApiKeySaved = true
+            reloaded.fetchedRemoteModels = ["gemini-2.5-flash"]
+            reloaded.replaceApiKey()
+            #expect(reloaded.apiKey.isEmpty)
+            #expect(!reloaded.isApiKeySaved)
+            #expect(reloaded.maskedApiKey.isEmpty)
+            #expect(reloaded.fetchedRemoteModels.isEmpty)
+            #expect(reloaded.apiKeyVerificationState == .idle)
         }
     }
 }

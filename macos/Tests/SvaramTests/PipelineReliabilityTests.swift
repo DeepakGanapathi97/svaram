@@ -112,13 +112,13 @@ struct PipelineReliabilityTests {
         let audio = speechCapture().wavData
 
         let smart = try await service.processAudio(
-            audioData: audio, audioDurationSeconds: 30, apiKey: "", mode: .smartContextual,
+            audioData: audio, audioDurationSeconds: 30, apiKey: "test-key", mode: .smartContextual,
             appContext: claudeContext, dictionaryTerms: []
         )
         #expect(smart.structuredOutput == transcript)
 
         let short = try await service.processAudio(
-            audioData: audio, audioDurationSeconds: 30, apiKey: "", mode: .short,
+            audioData: audio, audioDurationSeconds: 30, apiKey: "test-key", mode: .short,
             appContext: claudeContext, dictionaryTerms: []
         )
         #expect(short.structuredOutput == "Is point1 ready?")
@@ -139,7 +139,7 @@ struct PipelineReliabilityTests {
             return (200, self.envelopeSSE(transcript: "hello there", decision: "Chat Message", formatted: "Hello there."))
         }
         let ok = try await service.processAudio(
-            audioData: speechCapture().wavData, audioDurationSeconds: 2, apiKey: "", mode: .smartContextual,
+            audioData: speechCapture().wavData, audioDurationSeconds: 2, apiKey: "test-key", mode: .smartContextual,
             appContext: claudeContext, dictionaryTerms: []
         )
         #expect(ok.structuredOutput == "Hello there.")
@@ -150,7 +150,7 @@ struct PipelineReliabilityTests {
         }
         await #expect(throws: (any Error).self) {
             _ = try await service.processAudio(
-                audioData: speechCapture().wavData, audioDurationSeconds: 2, apiKey: "", mode: .smartContextual,
+                audioData: speechCapture().wavData, audioDurationSeconds: 2, apiKey: "test-key", mode: .smartContextual,
                 appContext: claudeContext, dictionaryTerms: []
             )
         }
@@ -185,6 +185,7 @@ struct PipelineReliabilityTests {
     @MainActor
     func failedDictationRetry() async throws {
         try await withIsolatedAppState(geminiService: makePipelineMockGeminiService()) { state, _, _ in
+            state.apiKey = "test-key"
             state.autoPasteIntoActiveApp = false
             let seeded = state.history.count
             PipelineMockURLProtocol.reset(contentType: "application/json") { _ in
@@ -215,6 +216,7 @@ struct PipelineReliabilityTests {
     @MainActor
     func dictationRecordsStageTimings() async throws {
         try await withIsolatedAppState(geminiService: makePipelineMockGeminiService()) { state, _, _ in
+            state.apiKey = "test-key"
             state.autoPasteIntoActiveApp = false
             let seeded = state.history.count
             PipelineMockURLProtocol.reset(contentType: "text/event-stream") { _ in
@@ -236,6 +238,7 @@ struct PipelineReliabilityTests {
     @MainActor
     func newDictationDoesNotCancelInFlight() async throws {
         try await withIsolatedAppState(geminiService: makePipelineMockGeminiService()) { state, _, _ in
+            state.apiKey = "test-key"
             state.autoPasteIntoActiveApp = false
             let seeded = state.history.count
             let calls = OSAllocatedUnfairLock(initialState: 0)

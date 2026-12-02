@@ -1,0 +1,33 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/Sources/" />
+  <Folder Name="/Sources/App/">
+    <Project Path="Sources/App/Svaram.App.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+      <Platform Solution="*|ARM64" Project="ARM64" />
+      <Platform Solution="*|x64" Project="x64" />
+    </Project>
+  </Folder>
+  <Folder Name="/Sources/Backend/">
+    <Project Path="Sources/Backend/AI/Svaram.AI.csproj" />
+    <Project Path="Sources/Backend/Audio/Svaram.Audio.csproj" />
+    <Project Path="Sources/Backend/Models/Svaram.Models.csproj" />
+    <Project Path="Sources/Backend/Platform/Svaram.Platform.csproj" />
+    <Project Path="Sources/Backend/State/Svaram.State.csproj" />
+    <Project Path="Sources/Backend/Stores/Svaram.Stores.csproj" />
+    <Project Path="Sources/Backend/System/Svaram.System.csproj" />
+  </Folder>
+  <Folder Name="/Sources/Frontend/">
+    <Project Path="Sources/Frontend/Components/Svaram.Components.csproj" />
+    <Project Path="Sources/Frontend/Design/Svaram.Design.csproj" />
+    <Project Path="Sources/Frontend/Features/Svaram.Features.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Svaram.Platform.Tests/Svaram.Platform.Tests.csproj" />
+    <Project Path="Tests/Svaram.Tests/Svaram.Tests.csproj" />
+  </Folder>
+</Solution>

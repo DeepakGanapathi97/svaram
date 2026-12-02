@@ -44,6 +44,8 @@ public enum GeminiStreamParser {
             }
             if let t = part["text"] as? String {
                 texts.append(t)
+            } else if let stt = (part["audioTranscription"] as? [String: Any])?["text"] as? String {
+                texts.append(stt)
             }
         }
         let rawJoined = texts.joined()

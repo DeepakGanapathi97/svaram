@@ -2,7 +2,7 @@ import SwiftUI
 import SvaramState
 import SvaramDesign
 
-/// Two-column Warm Stone Preferences view coordinating cloud status, prompt presets, usage telemetry, shortcut setup, and retention controls.
+/// Two-column Warm Stone Preferences view coordinating shortcut setup, output modes, Gemini API key, retention, and appearance controls.
 public struct PreferencesTabView: View {
     @ObservedObject public var appState: AppState
 
@@ -16,22 +16,23 @@ public struct PreferencesTabView: View {
     public var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                // Most-used settings first: the shortcut and how text is pasted, then modes and look;
-                // usage, history and the connection status sit in the second column.
+                // Most-used settings first: shortcut and output modes on the left,
+                // AI engine, Gemini API key, transcript retention, and appearance on the right.
                 HStack(alignment: .top, spacing: SvaramTokens.spaceLg) {
                     VStack(spacing: SvaramTokens.spaceLg) {
                         ShortcutIntegrationCardView(appState: appState)
                             .id("hands_free_shortcut_section")
                         PromptModesCardView(appState: appState)
-                        AppearanceCardView(appState: appState)
                     }
                     .frame(minWidth: 0, maxWidth: .infinity)
 
                     VStack(spacing: SvaramTokens.spaceLg) {
-                        UsageEstimatorCardView(appState: appState)
-                            .id("usage_cost_estimator_section")
+                        LocalEnginesCardView(appState: appState)
+                        if appState.transcriptionSource == .geminiCloud {
+                            GeminiKeyCardView(appState: appState)
+                        }
                         HistoryRetentionCardView(appState: appState)
-                        CloudServiceCardView(appState: appState)
+                        AppearanceCardView(appState: appState)
                     }
                     .frame(minWidth: 0, maxWidth: .infinity)
                 }
@@ -43,9 +44,6 @@ public struct PreferencesTabView: View {
             .onChange(of: appState.scrollToShortcutSettingsTrigger) { _, _ in
                 scrollTo("hands_free_shortcut_section", using: proxy, delay: 0.08)
             }
-            .onChange(of: appState.scrollToUsageSettingsTrigger) { _, _ in
-                scrollTo("usage_cost_estimator_section", using: proxy, delay: 0.08)
-            }
             .onAppear {
                 if appState.draftInstructionText.isEmpty {
                     appState.editingMode = appState.selectedMode
@@ -53,8 +51,6 @@ public struct PreferencesTabView: View {
                 }
                 if appState.scrollToShortcutSettingsTrigger > 0 {
                     scrollTo("hands_free_shortcut_section", using: proxy, delay: 0.12)
-                } else if appState.scrollToUsageSettingsTrigger > 0 {
-                    scrollTo("usage_cost_estimator_section", using: proxy, delay: 0.12)
                 }
             }
         }

@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/Sources/" />
+  <Folder Name="/Sources/Backend/">
+    <Project Path="Sources/Backend/AI/Svaram.AI.csproj" />
+    <Project Path="Sources/Backend/Audio/Svaram.Audio.csproj" />
+    <Project Path="Sources/Backend/Models/Svaram.Models.csproj" />
+    <Project Path="Sources/Backend/State/Svaram.State.csproj" />
+    <Project Path="Sources/Backend/Stores/Svaram.Stores.csproj" />
+    <Project Path="Sources/Backend/System/Svaram.System.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Svaram.Tests/Svaram.Tests.csproj" />
+  </Folder>
+</Solution>

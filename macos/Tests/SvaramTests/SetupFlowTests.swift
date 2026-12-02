@@ -37,6 +37,10 @@ struct SetupFlowTests {
             #expect(steps.map(\.id) == [.microphone, .accessibility, .shortcut, .tryIt])
             #expect(steps.first(where: { $0.id == .shortcut })?.isComplete == true)
             #expect(steps.allSatisfy { !$0.title.isEmpty && !$0.detail.isEmpty })
+            #expect(!state.hasReadyEngine)
+            state.apiKey = "AIzaSetupKey1234"
+            state.isApiKeySaved = true
+            #expect(state.hasReadyEngine)
         }
     }
 }
