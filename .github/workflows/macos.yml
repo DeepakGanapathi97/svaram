@@ -32,8 +32,8 @@ jobs:
             echo "Disallowed competitor reference found." >&2
             exit 1
           fi
-          VAULT_PAT="Sec""ond Brain|obsid""ian vault|\.obsid""ian/|docs/01-"
-          if git grep -iE "$VAULT_PAT" -- README.md design-system macos/README.md windows android .github ':!scripts/verify_pre_push.sh' ':!windows/Tests/Fixtures/*.gz'; then
+          VAULT_PAT="Sec""ond Brain|obsid""ian vault|\.obsid""ian/|docs/""01-"
+          if git grep -iE "$VAULT_PAT" -- README.md design-system macos/README.md windows android .github ':!.github/workflows/macos.yml' ':!scripts/verify_pre_push.sh' ':!windows/Tests/Fixtures/*.gz'; then
             echo "Disallowed internal documentation reference found." >&2
             exit 1
           fi
