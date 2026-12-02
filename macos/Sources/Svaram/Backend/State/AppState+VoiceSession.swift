@@ -185,6 +185,11 @@ extension AppState {
                 }
             }
             do {
+                let trimmedJobKey = resolvedJob.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmedJobKey.isEmpty else {
+                    throw GeminiServiceError.missingApiKey
+                }
+
                 if let targetId = targetEnhanceId, !self.history.contains(where: { $0.id == targetId }) {
                     if self.ownsPill(processingRunId) {
                         self.activeContext = .empty
@@ -347,7 +352,9 @@ extension AppState {
                 // Cancelled explicitly through the pill's close button
             } catch {
                 guard !Task.isCancelled else { return }
-                if targetEnhanceId == nil {
+                if (error as? GeminiServiceError) == .missingApiKey {
+                    self.lastFailedDictation = nil
+                } else if targetEnhanceId == nil {
                     self.lastFailedDictation = resolvedJob
                 }
                 if self.ownsPill(processingRunId) {

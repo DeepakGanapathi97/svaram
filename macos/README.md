@@ -24,8 +24,6 @@ swift run Svaram --validate-ui
 
 > **Note (`build_app.sh`):** Enforces the Clean Latest-Build-Only workflow — terminates prior `Svaram` processes, clears stale local bundles and installer clutter while preserving user preferences/history/Keychain, installs one signed canonical bundle at `/Applications/Svaram.app`, and launches it (pass `NO_LAUNCH=1` for headless CI builds).
 
-> **Proxy client key:** when `SVARAM_CLIENT_KEY` is set, or `~/.config/svaram/client-key` exists, `build_app.sh` embeds it in `Info.plist` and the app sends it as `X-Svaram-Client-Key` on hosted-proxy requests. Never commit the key.
-
 ---
 
 ## Self-Contained Architecture (`Compiler-Enforced Feature + Frontend/Backend Modules`)

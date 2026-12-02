@@ -62,6 +62,7 @@ struct StudioWritingSurfaceTests {
     @MainActor
     func studioDictationRouting() async throws {
         try await withIsolatedAppState(geminiService: makeStudioMockGeminiService()) { state, _, _ in
+            state.apiKey = "test-key"
             state.showFloatingPill = true
             StudioMockURLProtocol.reset(contentType: "text/event-stream") { _ in (200, self.envelope("Ship the deck today.")) }
             let seeded = state.history.count
@@ -109,6 +110,7 @@ struct StudioWritingSurfaceTests {
     @MainActor
     func formatDraft() async throws {
         try await withIsolatedAppState(geminiService: makeStudioMockGeminiService()) { state, _, _ in
+            state.apiKey = "test-key"
             state.selectedMode = .polish
             StudioMockURLProtocol.reset(contentType: "application/json") { _ in
                 (200, makeGeminiCandidateJSON(text: "Polished sentence."))
@@ -144,6 +146,7 @@ struct StudioWritingSurfaceTests {
     @MainActor
     func studioDictationUsesStudioContext() async throws {
         try await withIsolatedAppState(geminiService: makeStudioMockGeminiService()) { state, _, _ in
+            state.apiKey = "test-key"
             #expect(state.selectedMode == .smartContextual)
             state.activeContext = ActiveAppContext(appName: "Slack", bundleId: "com.tinyspeck.slackmacgap", category: "Messaging / Chat")
             let json = String(data: try! JSONSerialization.data(withJSONObject: [

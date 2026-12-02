@@ -2,7 +2,7 @@ import Foundation
 import SvaramModels
 import SvaramAudio
 
-public enum GeminiServiceError: LocalizedError, Sendable {
+public enum GeminiServiceError: LocalizedError, Equatable, Sendable {
     case missingApiKey
     case emptyAudio
     case apiError(Int, String)
@@ -11,7 +11,7 @@ public enum GeminiServiceError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .missingApiKey:
-            return "Cloud service configuration unavailable. Check your connection in Preferences."
+            return "Add a Gemini API key in Preferences"
         case .emptyAudio:
             return "No audio was captured. Press your shortcut key to speak."
         case .apiError(let status, let message):
@@ -73,17 +73,7 @@ public actor GeminiService {
         "propertyOrdering": ["original_transcript", "decision", "formatted_text"]
     ]
 
-    public static let defaultBackendBaseURL = URL(string: "https://svaram-admin-console.vercel.app/api/v1/gemini")!
-    public static var backendBaseURL: URL {
-        if let envUrl = ProcessInfo.processInfo.environment["SVARAM_BACKEND_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !envUrl.isEmpty {
-            let clean = envUrl.hasSuffix("/") ? String(envUrl.dropLast()) : envUrl
-            if let url = URL(string: clean) {
-                return url
-            }
-        }
-        return defaultBackendBaseURL
-    }
+    public static let baseURL = URL(string: "https://generativelanguage.googleapis.com/v1beta")!
 
     /// When to send a backup copy of a slow request; whichever answer finishes first is used.
     public struct HedgePolicy: Sendable, Equatable {
@@ -130,29 +120,14 @@ public actor GeminiService {
     /// every request sent through it. Nil when a test injects fixed sessions.
     private let freshSessionFactory: (@Sendable () -> URLSession)?
     private let hedgePolicy: HedgePolicy
-    private let clientKey: String?
-
-    /// Header the hosted proxy checks to accept a request from a Svaram build.
-    public static let clientKeyHeader = "X-Svaram-Client-Key"
-
-    /// The key `build_app.sh` embeds in Info.plist (from `SVARAM_CLIENT_KEY` or `~/.config/svaram/client_key`).
-    /// The environment variable wins so local runs can use it without a bundle.
-    public static var bundledClientKey: String? {
-        let env = ProcessInfo.processInfo.environment["SVARAM_CLIENT_KEY"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let env, !env.isEmpty { return env }
-        let plist = (Bundle.main.object(forInfoDictionaryKey: "SvaramClientKey") as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (plist?.isEmpty == false) ? plist : nil
-    }
 
     public init(
         session: URLSession? = nil,
         backupSession: URLSession? = nil,
         hedgePolicy: HedgePolicy = .default,
-        clientKey: String? = GeminiService.bundledClientKey,
         freshSessionFactory: (@Sendable () -> URLSession)? = nil
     ) {
         self.hedgePolicy = hedgePolicy
-        self.clientKey = clientKey
         if let customSession = session {
             self.session = customSession
             self.backupSession = backupSession ?? customSession
@@ -183,17 +158,10 @@ public actor GeminiService {
 
     public func prewarmConnection(apiKey: String = "") {
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        var request: URLRequest
-        if !trimmed.isEmpty {
-            guard let directUrl = URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1") else { return }
-            request = URLRequest(url: directUrl)
-            request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
-        } else {
-            guard let proxyUrl = URL(string: "\(Self.backendBaseURL.absoluteString)/models?pageSize=1") else { return }
-            request = URLRequest(url: proxyUrl)
-            request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
-            if let clientKey { request.setValue(clientKey, forHTTPHeaderField: Self.clientKeyHeader) }
-        }
+        guard !trimmed.isEmpty,
+              let directUrl = URL(string: "\(Self.baseURL.absoluteString)/models?pageSize=1") else { return }
+        var request = URLRequest(url: directUrl)
+        request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
         request.httpMethod = "HEAD"
         session.dataTask(with: request).resume()
     }
@@ -204,7 +172,7 @@ public actor GeminiService {
             throw GeminiServiceError.missingApiKey
         }
 
-        var request = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")!)
+        var request = URLRequest(url: URL(string: "\(Self.baseURL.absoluteString)/models?pageSize=100")!)
         request.httpMethod = "GET"
         request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
 
@@ -219,27 +187,6 @@ public actor GeminiService {
         }
 
         return decodeModels(from: data)
-    }
-
-    public func verifyBackendConnectivity() async throws -> [String] {
-        let url = URL(string: "\(Self.backendBaseURL.absoluteString)/models?pageSize=100")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
-        if let clientKey { request.setValue(clientKey, forHTTPHeaderField: Self.clientKeyHeader) }
-
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw GeminiServiceError.apiError(0, "Invalid network response")
-        }
-
-        if !(200...299).contains(http.statusCode) {
-            let errText = GeminiStreamParser.extractErrorMessage(from: data) ?? "Cloud service error"
-            throw GeminiServiceError.apiError(http.statusCode, errText)
-        }
-
-        let names = decodeModels(from: data).filter { $0.contains("flash") || $0.contains("gemini") }
-        return names.isEmpty ? [Self.defaultModelId] : names
     }
 
     private func decodeModels(from data: Data) -> [String] {
@@ -298,6 +245,9 @@ public actor GeminiService {
         onStatusUpdate: (@Sendable (String) -> Void)? = nil
     ) async throws -> (originalTranscript: String, structuredOutput: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
         let normalizedMime = mimeType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "audio/wav" : mimeType.trimmingCharacters(in: .whitespacesAndNewlines)
         let minByteCount = (normalizedMime == "audio/wav") ? 1024 : 64
         guard audioData.count > minByteCount else {
@@ -407,6 +357,9 @@ public actor GeminiService {
         enableDynamicPersona: Bool = true
     ) async throws -> (transformedText: String, actionTag: String, displayStatus: String, usage: GeminiUsageMetadata?) {
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
 
         let appName = appContext.appName.isEmpty ? "Active App" : appContext.appName
         let systemInstruction = SmartPromptBuilder.buildSystemInstruction(
@@ -499,8 +452,10 @@ public actor GeminiService {
         if targetMode == .direct {
             return sourceText
         }
-
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
+        }
 
         let systemInstruction = Self.buildTextTransformSystemInstruction(
             targetMode: targetMode,
@@ -537,7 +492,7 @@ public actor GeminiService {
         return cleaned.isEmpty ? sourceText : cleaned
     }
 
-    // MARK: - User turn text (mirrored by Svaram Cloud's server-built prompts)
+    // MARK: - User turn text
 
     public nonisolated static func dictationUserText(isSmartOrStyled: Bool) -> String {
         isSmartOrStyled
@@ -583,7 +538,7 @@ public actor GeminiService {
     }
 
     /// Dropped connections and timeouts are worth one retry; cancellation and offline are not.
-    /// A rate-limited proxy (429) needs longer than a dropped connection before the retry.
+    /// A rate-limited response (429) needs longer than a dropped connection before the retry.
     public static func retryDelaySeconds(for error: Error) -> Double {
         if let serviceError = error as? GeminiServiceError, case .apiError(429, _) = serviceError {
             return 2.0
@@ -752,19 +707,13 @@ public actor GeminiService {
     ) async throws -> (text: String, usage: GeminiUsageMetadata?) {
         let encodedModel = modelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? modelId
         let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let url: URL
-        var request: URLRequest
-
-        if !trimmedKey.isEmpty {
-            url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(encodedModel):streamGenerateContent?alt=sse")!
-            request = URLRequest(url: url)
-            request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
-        } else {
-            url = URL(string: "\(Self.backendBaseURL.absoluteString)/models/\(encodedModel):streamGenerateContent?alt=sse")!
-            request = URLRequest(url: url)
-            request.setValue("Svaram/1.2.1 (macOS; arm64)", forHTTPHeaderField: "User-Agent")
-            if let clientKey { request.setValue(clientKey, forHTTPHeaderField: Self.clientKeyHeader) }
+        guard !trimmedKey.isEmpty else {
+            throw GeminiServiceError.missingApiKey
         }
+
+        let url = URL(string: "\(Self.baseURL.absoluteString)/models/\(encodedModel):streamGenerateContent?alt=sse")!
+        var request = URLRequest(url: url)
+        request.setValue(trimmedKey, forHTTPHeaderField: "x-goog-api-key")
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")

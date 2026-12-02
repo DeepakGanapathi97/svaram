@@ -185,10 +185,10 @@ struct GeminiServiceTests {
         #expect(explicitMd == "**Summary:** Exported as markdown.")
     }
 
-    @Test("SSE multi-chunk streaming, whitespace preservation, thought filtering & ADTS upload")
-    func sseStreamingAndVercelProxy() async throws {
+    @Test("SSE multi-chunk streaming, whitespace preservation, thought filtering, ADTS upload & direct prewarm")
+    func sseStreamingAndDirectPath() async throws {
         let service = makeMockGeminiService()
-        #expect(GeminiService.defaultBackendBaseURL.absoluteString == "https://svaram-admin-console.vercel.app/api/v1/gemini")
+        #expect(GeminiServiceError.missingApiKey.localizedDescription == "Add a Gemini API key in Preferences")
 
         let threeSecSine = (0..<48_000).map { i in Int16(8000.0 * sin(2.0 * .pi * 440.0 * Double(i) / 16000.0)) }
         let aac3s = try #require(AudioCaptureService.compressPCMToAACADTS(wavData: makeSyntheticWAV(samples: threeSecSine)))
@@ -212,7 +212,7 @@ struct GeminiServiceTests {
             audioData: aac3s,
             mimeType: "audio/aac",
             audioDurationSeconds: 3.0,
-            apiKey: "",
+            apiKey: "AIzaDirectSSETest",
             mode: .smartContextual,
             skipPolishing: false,
             appContext: ideContext,
@@ -233,11 +233,13 @@ struct GeminiServiceTests {
         let capturedStatuses = statusEvents.withLock { $0 }
         #expect(capturedStatuses.contains("Antigravity • Agent Directive"))
 
-        let req = MockGeminiURLProtocol.recordedRequests().first
-        #expect(req?.url.contains("svaram-admin-console.vercel.app/api/v1/gemini/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse") == true)
-        #expect(req?.headers["x-goog-api-key"] == nil)
-        #expect(req?.headers["User-Agent"] == "Svaram/1.2.1 (macOS; arm64)")
-        let genCfg = req?.bodyJSON?["generationConfig"] as? [String: Any]
+        let req = try #require(MockGeminiURLProtocol.recordedRequests().first)
+        #expect(URL(string: req.url)?.host == "generativelanguage.googleapis.com")
+        #expect(req.url == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse")
+        #expect(req.headers["x-goog-api-key"] == "AIzaDirectSSETest")
+        #expect(req.headers["X-Svaram-Client-Key"] == nil)
+        #expect(req.headers["User-Agent"] == nil)
+        let genCfg = req.bodyJSON?["generationConfig"] as? [String: Any]
         #expect((genCfg?["responseSchema"] as? [String: Any])?["propertyOrdering"] as? [String] == ["original_transcript", "decision", "formatted_text"])
 
         // Secret redaction + selective 400 retry on schema error vs fast-fail on bad API key
@@ -279,14 +281,182 @@ struct GeminiServiceTests {
         MockGeminiURLProtocol.reset(contentType: "text/event-stream; charset=utf-8") { _ in
             return (200, makeGeminiSSEData(chunks: [(text: "direct words", includeThought: false)]))
         }
-        _ = try await service.processAudio(wavData: validVoiceWav, apiKey: "", mode: .direct, appContext: ideContext, dictionaryTerms: [])
+        _ = try await service.processAudio(wavData: validVoiceWav, apiKey: "AIzaValid", mode: .direct, appContext: ideContext, dictionaryTerms: [])
         #expect((MockGeminiURLProtocol.recordedRequests().first?.bodyJSON?["generationConfig"] as? [String: Any])?["temperature"] as? Double == 0.0)
 
+        // Prewarm runs only when a key exists
         MockGeminiURLProtocol.reset { _ in (200, Data()) }
         await service.prewarmConnection(apiKey: "")
+        await service.prewarmConnection(apiKey: "   ")
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(MockGeminiURLProtocol.recordedRequests().isEmpty)
+
+        await service.prewarmConnection(apiKey: "  AIzaPrewarmKey  ")
         await waitUntil { !MockGeminiURLProtocol.recordedRequests().isEmpty }
-        let prewarmReq = MockGeminiURLProtocol.recordedRequests().first
-        #expect(prewarmReq?.method == "HEAD")
-        #expect(prewarmReq?.url.contains("svaram-admin-console.vercel.app/api/v1/gemini/models?pageSize=1") == true)
+        let prewarmReq = try #require(MockGeminiURLProtocol.recordedRequests().first)
+        #expect(prewarmReq.method == "HEAD")
+        #expect(URL(string: prewarmReq.url)?.host == "generativelanguage.googleapis.com")
+        #expect(prewarmReq.url == "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1")
+        #expect(prewarmReq.headers["x-goog-api-key"] == "AIzaPrewarmKey")
+        #expect(prewarmReq.headers["X-Svaram-Client-Key"] == nil)
+        #expect(prewarmReq.headers["User-Agent"] == nil)
+    }
+
+    @Test("Empty key fails fast with missingApiKey and zero network calls")
+    func emptyKeyFailsFastWithoutIO() async throws {
+        let service = makeMockGeminiService()
+        let validVoiceWav = makeSyntheticWAV(samples: (0..<16000).map { i in Int16(8000.0 * sin(2.0 * .pi * 400.0 * Double(i) / 16000.0)) })
+
+        MockGeminiURLProtocol.reset { _ in
+            Issue.record("Unexpected network request when API key is missing")
+            return (500, Data())
+        }
+
+        for emptyKey in ["", "   \n\t  "] {
+            do {
+                _ = try await service.processAudio(
+                    wavData: validVoiceWav,
+                    apiKey: emptyKey,
+                    mode: .smartContextual,
+                    appContext: ideContext,
+                    dictionaryTerms: []
+                )
+                Issue.record("Expected missingApiKey for processAudio")
+            } catch GeminiServiceError.missingApiKey {}
+
+            do {
+                _ = try await service.processAudio(
+                    audioData: validVoiceWav,
+                    mimeType: "audio/wav",
+                    apiKey: emptyKey,
+                    mode: .direct,
+                    appContext: ideContext,
+                    dictionaryTerms: []
+                )
+                Issue.record("Expected missingApiKey for direct processAudio")
+            } catch GeminiServiceError.missingApiKey {}
+
+            do {
+                _ = try await service.transformText(
+                    sourceText: "hello",
+                    apiKey: emptyKey,
+                    targetMode: .polish,
+                    appContext: ideContext,
+                    dictionaryTerms: []
+                )
+                Issue.record("Expected missingApiKey for transformText")
+            } catch GeminiServiceError.missingApiKey {}
+
+            do {
+                _ = try await service.smartTransformText(
+                    sourceText: "hello",
+                    apiKey: emptyKey,
+                    appContext: ideContext,
+                    dictionaryTerms: []
+                )
+                Issue.record("Expected missingApiKey for smartTransformText")
+            } catch GeminiServiceError.missingApiKey {}
+
+            await service.prewarmConnection(apiKey: emptyKey)
+        }
+
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(MockGeminiURLProtocol.recordedRequests().isEmpty)
+    }
+
+    @Test("Direct mode with empty key returns source text without network calls")
+    func directModeWithEmptyKeyReturnsSourceTextWithoutIO() async throws {
+        let service = makeMockGeminiService()
+        MockGeminiURLProtocol.reset(contentType: "application/json") { _ in
+            (500, Data())
+        }
+
+        for emptyKey in ["", "   \n\t  "] {
+            let result = try await service.transformText(
+                sourceText: "raw direct text",
+                apiKey: emptyKey,
+                targetMode: .direct,
+                appContext: ideContext,
+                dictionaryTerms: []
+            )
+            #expect(result == "raw direct text")
+        }
+
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(MockGeminiURLProtocol.recordedRequests().isEmpty)
+    }
+
+    @Test("Direct Gemini requests target generativelanguage.googleapis.com with x-goog-api-key and no client key")
+    func directPathHeadersAndHost() async throws {
+        let service = makeMockGeminiService()
+        let validVoiceWav = makeSyntheticWAV(samples: (0..<16000).map { i in Int16(8000.0 * sin(2.0 * .pi * 400.0 * Double(i) / 16000.0)) })
+
+        let callIdx = OSAllocatedUnfairLock(initialState: 0)
+        MockGeminiURLProtocol.reset { _ in
+            let n = callIdx.withLock { $0 += 1; return $0 }
+            if n <= 2 {
+                return (200, makeGeminiCandidateJSON(text: #"{"original_transcript":"hi","decision":"Polished Speech","formatted_text":"Hi."}"#))
+            }
+            return (200, makeGeminiCandidateJSON(text: "Hi."))
+        }
+        _ = try await service.processAudio(
+            wavData: validVoiceWav,
+            apiKey: "  AIzaKeyOne  ",
+            mode: .smartContextual,
+            appContext: ideContext,
+            dictionaryTerms: []
+        )
+        _ = try await service.smartTransformText(
+            sourceText: "hi",
+            apiKey: "AIzaKeyTwo",
+            appContext: ideContext,
+            dictionaryTerms: []
+        )
+        _ = try await service.transformText(
+            sourceText: "hi",
+            apiKey: "AIzaKeyThree",
+            targetMode: .polish,
+            appContext: ideContext,
+            dictionaryTerms: []
+        )
+
+        let requests = MockGeminiURLProtocol.recordedRequests()
+        #expect(requests.count == 3)
+        let expectedKeys = ["AIzaKeyOne", "AIzaKeyTwo", "AIzaKeyThree"]
+        for (req, expectedKey) in zip(requests, expectedKeys) {
+            #expect(URL(string: req.url)?.host == "generativelanguage.googleapis.com")
+            #expect(req.url.hasPrefix("https://generativelanguage.googleapis.com/v1beta/"))
+            #expect(req.headers["x-goog-api-key"] == expectedKey)
+            #expect(req.headers["X-Svaram-Client-Key"] == nil)
+            #expect(req.headers["User-Agent"] == nil)
+        }
+    }
+
+    @Test("No source file under Sources/ contains proxy or client-key strings")
+    func noProxyOrClientKeyStringsInSources() throws {
+        let sourcesRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources", isDirectory: true)
+        let forbidden = ["svaram-admin-console", "X-Svaram-Client-Key", "SvaramClientKey"]
+
+        let enumerator = FileManager.default.enumerator(at: sourcesRoot, includingPropertiesForKeys: nil)
+        var swiftFiles: [URL] = []
+        while let item = enumerator?.nextObject() as? URL {
+            if item.pathExtension == "swift" {
+                swiftFiles.append(item)
+            }
+        }
+        #expect(swiftFiles.count > 20)
+
+        var hits: [String] = []
+        for file in swiftFiles {
+            let content = try String(contentsOf: file, encoding: .utf8)
+            for needle in forbidden where content.contains(needle) {
+                hits.append("\(file.lastPathComponent): \(needle)")
+            }
+        }
+        #expect(hits.isEmpty, "Found forbidden proxy/client-key strings: \(hits.joined(separator: ", "))")
     }
 }

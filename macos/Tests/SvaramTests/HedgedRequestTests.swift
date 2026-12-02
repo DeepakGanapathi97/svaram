@@ -46,7 +46,7 @@ struct HedgedRequestTests {
         let service = makeHedgeService(.init(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5, outputTokensPerSecond: 150))
         let start = Date()
         let result = try await service.processAudio(
-            wavData: speechWAV(), mode: .direct, skipPolishing: true,
+            wavData: speechWAV(), apiKey: "AIzaHedgeTestKey", mode: .direct, skipPolishing: true,
             appContext: .empty, dictionaryTerms: []
         )
         #expect(result.structuredOutput.contains("fast answer"))
@@ -60,7 +60,7 @@ struct HedgedRequestTests {
         HedgeMockURLProtocol.reset { _, _ in (delay: 0.0, status: 200, data: directPayload("only answer")) }
         let service = makeHedgeService(.init(firstTokenDelaySeconds: 0.3, completionGraceSeconds: 5, outputTokensPerSecond: 150))
         let result = try await service.processAudio(
-            wavData: speechWAV(), mode: .direct, skipPolishing: true,
+            wavData: speechWAV(), apiKey: "AIzaHedgeTestKey", mode: .direct, skipPolishing: true,
             appContext: .empty, dictionaryTerms: []
         )
         #expect(result.structuredOutput.contains("only answer"))
@@ -74,7 +74,7 @@ struct HedgedRequestTests {
         let service = makeHedgeService(.init(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5, outputTokensPerSecond: 150))
         await #expect(throws: (any Error).self) {
             _ = try await service.processAudio(
-                wavData: speechWAV(), mode: .direct, skipPolishing: true,
+                wavData: speechWAV(), apiKey: "AIzaHedgeTestKey", mode: .direct, skipPolishing: true,
                 appContext: .empty, dictionaryTerms: []
             )
         }
@@ -99,7 +99,7 @@ struct HedgedRequestTests {
         )
         let start = Date()
         let result = try await service.processAudio(
-            wavData: speechWAV(), mode: .direct, skipPolishing: true,
+            wavData: speechWAV(), apiKey: "AIzaHedgeTestKey", mode: .direct, skipPolishing: true,
             appContext: .empty, dictionaryTerms: []
         )
         #expect(result.structuredOutput.contains("fresh connection"))
@@ -123,7 +123,7 @@ struct HedgedRequestTests {
         ))
         let start = Date()
         let result = try await service.processAudio(
-            wavData: speechWAV(), mode: .direct, skipPolishing: true,
+            wavData: speechWAV(), apiKey: "AIzaHedgeTestKey", mode: .direct, skipPolishing: true,
             appContext: .empty, dictionaryTerms: []
         )
         #expect(result.structuredOutput.contains("recovered"))
@@ -150,7 +150,7 @@ struct HedgedRequestTests {
         )
         for _ in 0..<2 {
             let result = try await service.processAudio(
-                wavData: speechWAV(), mode: .direct, skipPolishing: true, appContext: .empty, dictionaryTerms: []
+                wavData: speechWAV(), apiKey: "AIzaHedgeTestKey", mode: .direct, skipPolishing: true, appContext: .empty, dictionaryTerms: []
             )
             #expect(result.structuredOutput.contains("fresh pool"))
         }
@@ -183,7 +183,7 @@ final class BackupSessionMockURLProtocol: BaseMockURLProtocol, @unchecked Sendab
     static func recordedRequests() -> [RecordedHTTPRequest] { sharedStore.recordedRequests() }
 }
 
-final class ClientKeyMockURLProtocol: BaseMockURLProtocol, @unchecked Sendable {
+final class DirectHeaderMockURLProtocol: BaseMockURLProtocol, @unchecked Sendable {
     private static let sharedStore = MockProtocolStore()
     override class var store: MockProtocolStore { sharedStore }
 
@@ -194,32 +194,64 @@ final class ClientKeyMockURLProtocol: BaseMockURLProtocol, @unchecked Sendable {
     static func recordedRequests() -> [RecordedHTTPRequest] { sharedStore.recordedRequests() }
 }
 
-/// Backend lockdown contract: proxy requests carry the build's client key; direct Google calls never do.
-@Suite("Client key header", .serialized)
-struct ClientKeyHeaderTests {
-    private func makeService(clientKey: String?) -> GeminiService {
+/// Direct Gemini contract: requests carry x-goog-api-key to generativelanguage.googleapis.com,
+/// never carry X-Svaram-Client-Key, and fail fast before any I/O when the key is missing.
+@Suite("Direct Gemini headers and missing-key guard", .serialized)
+struct DirectGeminiHeaderTests {
+    private func makeService(hedgePolicy: GeminiService.HedgePolicy = .disabled) -> GeminiService {
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ClientKeyMockURLProtocol.self]
-        return GeminiService(session: URLSession(configuration: config), hedgePolicy: .disabled, clientKey: clientKey)
+        config.protocolClasses = [DirectHeaderMockURLProtocol.self]
+        return GeminiService(session: URLSession(configuration: config), hedgePolicy: hedgePolicy)
     }
 
-    @Test("Proxy requests send X-Svaram-Client-Key")
-    func proxySendsClientKey() async throws {
-        ClientKeyMockURLProtocol.reset { _, _ in (delay: 0.0, status: 200, data: directPayload("ok")) }
-        _ = try await makeService(clientKey: "test-client-key").processAudio(
-            wavData: speechWAV(), mode: .direct, skipPolishing: true, appContext: .empty, dictionaryTerms: []
+    @Test("Requests with the user's own Google key target generativelanguage.googleapis.com without X-Svaram-Client-Key")
+    func directKeySendsGoogleHeaderOnly() async throws {
+        DirectHeaderMockURLProtocol.reset { _, _ in (delay: 0.0, status: 200, data: directPayload("ok")) }
+        _ = try await makeService().processAudio(
+            wavData: speechWAV(), apiKey: "  user-key  ", mode: .direct, skipPolishing: true, appContext: .empty, dictionaryTerms: []
         )
-        let headers = try #require(ClientKeyMockURLProtocol.recordedRequests().first?.headers)
-        #expect(headers["X-Svaram-Client-Key"] == "test-client-key")
+        let req = try #require(DirectHeaderMockURLProtocol.recordedRequests().first)
+        #expect(URL(string: req.url)?.host == "generativelanguage.googleapis.com")
+        #expect(req.headers["x-goog-api-key"] == "user-key")
+        #expect(req.headers["X-Svaram-Client-Key"] == nil)
+        #expect(req.headers["User-Agent"] == nil)
     }
 
-    @Test("Requests with the user's own Google key never send the client key")
-    func directKeyOmitsClientKey() async throws {
-        ClientKeyMockURLProtocol.reset { _, _ in (delay: 0.0, status: 200, data: directPayload("ok")) }
-        _ = try await makeService(clientKey: "test-client-key").processAudio(
-            wavData: speechWAV(), apiKey: "user-key", mode: .direct, skipPolishing: true, appContext: .empty, dictionaryTerms: []
+    @Test("Empty key throws missingApiKey and records zero requests even when hedging is enabled")
+    func emptyKeyThrowsBeforeHedgedIO() async throws {
+        DirectHeaderMockURLProtocol.reset { _, _ in
+            Issue.record("Unexpected request without API key")
+            return (delay: 0.0, status: 500, data: Data())
+        }
+        let service = makeService(hedgePolicy: .init(firstTokenDelaySeconds: 0.1, completionGraceSeconds: 1, outputTokensPerSecond: 150))
+        do {
+            _ = try await service.processAudio(
+                wavData: speechWAV(), apiKey: "   ", mode: .direct, skipPolishing: true, appContext: .empty, dictionaryTerms: []
+            )
+            Issue.record("Expected GeminiServiceError.missingApiKey")
+        } catch GeminiServiceError.missingApiKey {}
+        #expect(DirectHeaderMockURLProtocol.recordedRequests().isEmpty)
+    }
+
+    @Test("Hedged backup request also sends x-goog-api-key to generativelanguage.googleapis.com without X-Svaram-Client-Key")
+    func hedgedBackupUsesDirectHeaders() async throws {
+        DirectHeaderMockURLProtocol.reset { index, _ in
+            index == 1
+                ? (delay: 2.0, status: 200, data: directPayload("slow"))
+                : (delay: 0.0, status: 200, data: directPayload("fast"))
+        }
+        let service = makeService(hedgePolicy: .init(firstTokenDelaySeconds: 0.15, completionGraceSeconds: 5, outputTokensPerSecond: 150))
+        let result = try await service.processAudio(
+            wavData: speechWAV(), apiKey: "user-key-hedged", mode: .direct, skipPolishing: true, appContext: .empty, dictionaryTerms: []
         )
-        let headers = try #require(ClientKeyMockURLProtocol.recordedRequests().first?.headers)
-        #expect(headers["X-Svaram-Client-Key"] == nil)
+        #expect(result.structuredOutput == "fast")
+        let reqs = DirectHeaderMockURLProtocol.recordedRequests()
+        #expect(reqs.count == 2)
+        for req in reqs {
+            #expect(URL(string: req.url)?.host == "generativelanguage.googleapis.com")
+            #expect(req.headers["x-goog-api-key"] == "user-key-hedged")
+            #expect(req.headers["X-Svaram-Client-Key"] == nil)
+            #expect(req.headers["User-Agent"] == nil)
+        }
     }
 }
