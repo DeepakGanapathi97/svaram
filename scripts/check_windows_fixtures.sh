@@ -37,6 +37,7 @@ GZ_DIR="$TMP_DIR/gz"
 mkdir -p "$RAW_DIR" "$GZ_DIR"
 
 (cd "$ROOT_DIR/macos" && SVARAM_WINDOWS_GOLDENS="$RAW_DIR" swift test --filter WindowsGoldenExport)
+(cd "$ROOT_DIR/macos" && SVARAM_PROMPT_GOLDENS="$RAW_DIR/prompts.json" swift test --filter PromptGoldenExport)
 
 FIXTURE_NAMES=(
     "post-processing.json"
@@ -44,6 +45,7 @@ FIXTURE_NAMES=(
     "context.json"
     "models.json"
     "audio.json"
+    "prompts.json"
 )
 
 for name in "${FIXTURE_NAMES[@]}"; do
