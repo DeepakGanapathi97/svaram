@@ -288,7 +288,7 @@ internal static class UiValidationRunner
             bool enableDynamicPersona = true,
             Action<string>? onStatusUpdate = null,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(new GeminiDictationResult("Sample transcript", "Sample transcript", "Formatted", null, null));
+            Task.FromResult(new GeminiDictationResult("Sample transcript", "Sample transcript", "Formatted", "Formatted", null));
 
         public Task<GeminiSmartTransformResult> SmartTransformTextAsync(
             string sourceText,
@@ -299,7 +299,7 @@ internal static class UiValidationRunner
             bool includeCursorContext = true,
             bool enableDynamicPersona = true,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(new GeminiSmartTransformResult(sourceText, "Edited", null));
+            Task.FromResult(new GeminiSmartTransformResult(sourceText, "Edited", "Edited", null));
 
         public Task<string> TransformTextAsync(
             string sourceText,
