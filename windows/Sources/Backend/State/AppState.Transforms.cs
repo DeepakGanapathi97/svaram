@@ -452,6 +452,19 @@ public sealed partial class AppState
         }
     }
 
+    private void CancelCopiedRecordReset()
+    {
+        CancellationTokenSource? previous;
+        using (_transformLock.EnterScope())
+        {
+            previous = _copiedResetCts;
+            _copiedResetCts = null;
+            _copiedResetTask = null;
+        }
+
+        CancelSafe(previous);
+    }
+
     private void ScheduleCopiedRecordReset(Guid recordId)
     {
         CancellationTokenSource? previous;
@@ -468,12 +481,20 @@ public sealed partial class AppState
 
             previous = _copiedResetCts;
             _copiedResetCts = next;
+            _copiedResetTask = null;
             _copiedRecordId = recordId;
         }
 
-        CancelAndDispose(ref previous);
+        CancelSafe(previous);
         OnPropertyChanged(nameof(CopiedRecordId));
-        _ = RunCopiedRecordResetTimerAsync(recordId, next, token);
+        Task resetTask = RunCopiedRecordResetTimerAsync(recordId, next, token);
+        using (_transformLock.EnterScope())
+        {
+            if (ReferenceEquals(_copiedResetCts, next))
+            {
+                _copiedResetTask = resetTask;
+            }
+        }
     }
 
     private async Task RunCopiedRecordResetTimerAsync(Guid recordId, CancellationTokenSource cts, CancellationToken token)
@@ -495,6 +516,7 @@ public sealed partial class AppState
                     {
                         _copiedRecordId = null;
                         _copiedResetCts = null;
+                        _copiedResetTask = null;
                         cleared = true;
                     }
                 }
@@ -515,6 +537,7 @@ public sealed partial class AppState
                 if (ReferenceEquals(_copiedResetCts, cts))
                 {
                     _copiedResetCts = null;
+                    _copiedResetTask = null;
                 }
             }
 

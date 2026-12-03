@@ -304,7 +304,8 @@ public sealed class AppStateTransformsAndStudioPropertyTests
         await Task.WhenAll(inflight);
         Assert.True(await state.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5)));
 
-        harness.Time.Advance(TimeSpan.FromSeconds(5));
+        harness.Time.Advance(TimeSpan.FromSeconds(7));
+        await state.WaitForScheduledUiResetsAsync();
         await state.FlushStorageAsync();
 
         Assert.Null(state.TransformingRecordId);

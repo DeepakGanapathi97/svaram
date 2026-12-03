@@ -23,7 +23,7 @@ public sealed partial class AppState
             return;
         }
 
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         PillState = PillIndicatorState.ListeningLocked;
         double safeDuration = double.IsFinite(durationSeconds) && durationSeconds >= 0.0
             ? durationSeconds
@@ -54,59 +54,156 @@ public sealed partial class AppState
         SchedulePillReset(delay);
     }
 
+    /// <summary>Waits until all currently scheduled pill and copy-indicator reset tasks complete.</summary>
+    public async Task WaitForScheduledUiResetsAsync(CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            Task? pillTask;
+            using (_statusResetLock.EnterScope())
+            {
+                pillTask = _statusResetTask;
+            }
+
+            Task? copiedTask;
+            using (_transformLock.EnterScope())
+            {
+                copiedTask = _copiedResetTask;
+            }
+
+            if (pillTask is null && copiedTask is null)
+            {
+                return;
+            }
+
+            if (pillTask is not null)
+            {
+                await pillTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (copiedTask is not null)
+            {
+                await copiedTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private void CancelStatusReset()
+    {
+        CancellationTokenSource? previous;
+        using (_statusResetLock.EnterScope())
+        {
+            previous = _statusResetCts;
+            _statusResetCts = null;
+            _statusResetTask = null;
+        }
+
+        CancelSafe(previous);
+    }
+
     private void SchedulePillReset(TimeSpan delay)
     {
-        CancelAndDispose(ref _statusResetCts);
-        if (_disposed)
+        CancellationTokenSource? previous;
+        CancellationTokenSource? next = null;
+        CancellationToken token = CancellationToken.None;
+
+        using (_statusResetLock.EnterScope())
+        {
+            previous = _statusResetCts;
+            _statusResetCts = null;
+            _statusResetTask = null;
+            if (!_disposed)
+            {
+                next = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
+                token = next.Token;
+                _statusResetCts = next;
+            }
+        }
+
+        CancelSafe(previous);
+        if (next is null)
         {
             return;
         }
 
-        CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
-        _statusResetCts = cts;
-        _ = RunPillResetTimerAsync(delay, cts);
+        Task resetTask = RunPillResetTimerAsync(delay, next, token);
+        using (_statusResetLock.EnterScope())
+        {
+            if (ReferenceEquals(_statusResetCts, next))
+            {
+                _statusResetTask = resetTask;
+            }
+        }
     }
 
-    private async Task RunPillResetTimerAsync(TimeSpan delay, CancellationTokenSource cts)
+    private async Task RunPillResetTimerAsync(TimeSpan delay, CancellationTokenSource cts, CancellationToken token)
     {
         try
         {
             if (delay > TimeSpan.Zero)
             {
-                await Task.Delay(delay, _timeProvider, cts.Token).ConfigureAwait(false);
+                await Task.Delay(delay, _timeProvider, token).ConfigureAwait(false);
             }
 
-            if (cts.IsCancellationRequested || _disposed)
+            if (token.IsCancellationRequested || _disposed)
             {
                 return;
             }
 
             await _uiDispatcher.InvokeAsync(() =>
             {
+                using (_statusResetLock.EnterScope())
+                {
+                    if (token.IsCancellationRequested || !ReferenceEquals(_statusResetCts, cts))
+                    {
+                        return;
+                    }
+                }
+
                 bool hasActiveProcessing;
                 using (_processingLock.EnterScope())
                 {
                     hasActiveProcessing = _activeProcessingTask is not null;
                 }
 
-                if (!cts.IsCancellationRequested && !_audioCapture.IsRecording && !_isStartingSession && !_isFinishingSession && !hasActiveProcessing)
+                if (!_audioCapture.IsRecording && !_isStartingSession && !_isFinishingSession && !hasActiveProcessing)
                 {
                     PillState = PillIndicatorState.Resting;
                     ActiveContext = EmptyWindowsContext;
                 }
-            }, cts.Token).ConfigureAwait(false);
+            }, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
         }
         finally
         {
-            if (ReferenceEquals(_statusResetCts, cts))
+            using (_statusResetLock.EnterScope())
             {
-                _statusResetCts = null;
+                if (ReferenceEquals(_statusResetCts, cts))
+                {
+                    _statusResetCts = null;
+                    _statusResetTask = null;
+                }
             }
 
             cts.Dispose();
+        }
+    }
+
+    private static void CancelSafe(CancellationTokenSource? cts)
+    {
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            cts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 }

@@ -19,7 +19,7 @@ public sealed partial class AppState
             return;
         }
 
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         ActiveDictationTarget = target;
         if (target == DictationTarget.Studio)
         {
@@ -50,7 +50,7 @@ public sealed partial class AppState
         }
 
         SetLastFailedDictation(null);
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         ActiveDictationTarget = job.Target;
         PillState = PillIndicatorState.Processing(InitialProcessingStatus(targetEnhanceId: null, job.Mode, job.Context));
         StartProcessing(job, targetEnhanceId: null, pendingContextTask: null);

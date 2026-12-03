@@ -77,7 +77,9 @@ public sealed partial class AppState : ObservableObject, IDisposable
     private Task? _activeProcessingTask;
     private Task? _micPermissionTask;
     private Task<ActiveAppContext?>? _contextCaptureTask;
+    private readonly Lock _statusResetLock = new();
     private CancellationTokenSource? _statusResetCts;
+    private Task? _statusResetTask;
     private CancellationTokenSource? _contextCaptureCts;
     private CancellationTokenSource? _prewarmKeepaliveCts;
     private CancellationTokenSource? _micPermissionCts;
@@ -85,6 +87,7 @@ public sealed partial class AppState : ObservableObject, IDisposable
     private CancellationTokenSource? _tailPaddingCts;
     private CancellationTokenSource? _studioDraftSaveCts;
     private CancellationTokenSource? _copiedResetCts;
+    private Task? _copiedResetTask;
     private CancellationTokenSource? _studioCopiedResetCts;
     private CancellationTokenSource? _quickFormatCts;
     private CancellationTokenSource? _activeProcessingCts;
@@ -397,14 +400,14 @@ public sealed partial class AppState : ObservableObject, IDisposable
         UnbindHotkeyCallbacks();
         UnbindAudioCallbacks();
 
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         CancelAndDispose(ref _contextCaptureCts);
         CancelAndDispose(ref _prewarmKeepaliveCts);
         CancelAndDispose(ref _micPermissionCts);
         CancelAndDispose(ref _startSessionCts);
         CancelAndDispose(ref _tailPaddingCts);
         CancelAndDispose(ref _studioDraftSaveCts);
-        CancelAndDispose(ref _copiedResetCts);
+        CancelCopiedRecordReset();
         CancelAndDispose(ref _studioCopiedResetCts);
         CancelAndDispose(ref _quickFormatCts);
         DisposeMidnightRefreshTimer();

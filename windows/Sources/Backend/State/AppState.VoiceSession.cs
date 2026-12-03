@@ -68,7 +68,7 @@ public sealed partial class AppState
         bool wasAwaitingPermission = _micPermissionTask is not null || _isStartingSession;
         bool wasProcessing = PillState.IsProcessing;
 
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         CancelAndDispose(ref _contextCaptureCts);
         CancelAndDispose(ref _prewarmKeepaliveCts);
         CancelAndDispose(ref _micPermissionCts);
@@ -119,7 +119,7 @@ public sealed partial class AppState
             return;
         }
 
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         CancelAndDispose(ref _contextCaptureCts);
         CancelAndDispose(ref _prewarmKeepaliveCts);
         CancelAndDispose(ref _micPermissionCts);
@@ -249,7 +249,7 @@ public sealed partial class AppState
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         ClearEnhanceTransformState(_activeEnhanceTargetId);
 
         Guid sessionId = Guid.NewGuid();
@@ -518,7 +518,7 @@ public sealed partial class AppState
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         ClearEnhanceTransformState(_activeEnhanceTargetId);
         CancelAndDispose(ref _prewarmKeepaliveCts);
         CancelAndDispose(ref _micPermissionCts);
