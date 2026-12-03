@@ -166,7 +166,10 @@ public sealed partial class AppState
                     hasActiveProcessing = _activeProcessingTask is not null;
                 }
 
-                if (!_audioCapture.IsRecording && !_isStartingSession && !_isFinishingSession && !hasActiveProcessing)
+                if (!_audioCapture.IsRecording
+                    && !_isStartingSession
+                    && !_isFinishingSession
+                    && (!hasActiveProcessing || PillState.IsError || PillState.IsCompleted))
                 {
                     PillState = PillIndicatorState.Resting;
                     ActiveContext = EmptyWindowsContext;

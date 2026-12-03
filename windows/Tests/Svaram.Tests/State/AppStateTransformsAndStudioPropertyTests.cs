@@ -204,6 +204,13 @@ public sealed class AppStateTransformsAndStudioPropertyTests
         Assert.Equal(expected, first);
     }
 
+    /// <summary>Regression test replaying exact enhance, delete, Quick Compose failure, and timer advance interleavings to ensure Error banners always settle to Resting.</summary>
+    [Fact]
+    public Task EnhanceDeleteAndQuickComposeFailureSequenceAlwaysSettlesToResting() =>
+        RandomTransformDeleteAndQuickComposeSequencesNeverThrowAndSettleCleanly(
+            [209, 109, 106, 134, 250, 19, 48, 122, 75, 41, 208, 116, 249, 251, 238, 56, 54, 48, 227, 90],
+            failCompose: true);
+
     /// <summary>Property test verifying random transcript transform, copy, delete, Quick Compose, and Enhance sequences never throw or leak active state.</summary>
     [Property(MaxTest = 1000)]
     public async Task RandomTransformDeleteAndQuickComposeSequencesNeverThrowAndSettleCleanly(byte[] rawSteps, bool failCompose)

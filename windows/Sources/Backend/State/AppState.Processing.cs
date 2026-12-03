@@ -474,6 +474,16 @@ public sealed partial class AppState
         }
         finally
         {
+            using (_processingLock.EnterScope())
+            {
+                if (_activeProcessingRunId == processingRunId)
+                {
+                    _activeProcessingRunId = null;
+                    _activeProcessingTask = null;
+                    _activeProcessingCts = null;
+                }
+            }
+
             if (targetEnhanceId is { } finishedEnhanceId)
             {
                 try
@@ -494,13 +504,6 @@ public sealed partial class AppState
                 if (_inFlightProcessingRunIds.Count == 0)
                 {
                     _allDictationsIdleTcs.TrySetResult();
-                }
-
-                if (_activeProcessingRunId == processingRunId)
-                {
-                    _activeProcessingRunId = null;
-                    _activeProcessingTask = null;
-                    _activeProcessingCts = null;
                 }
             }
 
