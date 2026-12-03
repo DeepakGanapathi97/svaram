@@ -103,7 +103,7 @@ public static class SvaramDesignResources
     private static readonly Lazy<AccessibilitySettings> CachedAccessibility = new(static () => new AccessibilitySettings());
     private static ResourceDictionary? s_fallbackIconDictionary;
 
-    private static readonly IReadOnlyDictionary<string, string> IconNameToResourceKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> IconNameToResourceKey = new(StringComparer.OrdinalIgnoreCase)
     {
         ["mic"] = "SvIconMic",
         ["history"] = "SvIconHistory",
@@ -156,7 +156,7 @@ public static class SvaramDesignResources
         ["document"] = "SvIconDocument",
     };
 
-    private static readonly IReadOnlyDictionary<string, Color> LightFallbackColors = new Dictionary<string, Color>(StringComparer.Ordinal)
+    private static readonly Dictionary<string, Color> LightFallbackColors = new(StringComparer.Ordinal)
     {
         ["SvBgCanvasBrush"] = ParseHex("#F7F6F3"),
         ["SvBgSurfaceBrush"] = ParseHex("#FFFFFF"),
@@ -197,7 +197,7 @@ public static class SvaramDesignResources
         ["SvHudErrorBrush"] = ParseHex("#FCA5A5"),
     };
 
-    private static readonly IReadOnlyDictionary<string, Color> DarkFallbackColors = new Dictionary<string, Color>(StringComparer.Ordinal)
+    private static readonly Dictionary<string, Color> DarkFallbackColors = new(StringComparer.Ordinal)
     {
         ["SvBgCanvasBrush"] = ParseHex("#141312"),
         ["SvBgSurfaceBrush"] = ParseHex("#1C1B19"),
@@ -268,7 +268,7 @@ public static class SvaramDesignResources
             return appColor;
         }
 
-        IReadOnlyDictionary<string, Color> table = theme == ElementTheme.Dark
+        Dictionary<string, Color> table = theme == ElementTheme.Dark
             ? DarkFallbackColors
             : LightFallbackColors;
 
