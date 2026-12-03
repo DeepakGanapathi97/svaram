@@ -19,7 +19,7 @@ public sealed partial class AppState
             return;
         }
 
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         ActiveDictationTarget = target;
         if (target == DictationTarget.Studio)
         {
@@ -50,7 +50,7 @@ public sealed partial class AppState
         }
 
         SetLastFailedDictation(null);
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         ActiveDictationTarget = job.Target;
         PillState = PillIndicatorState.Processing(InitialProcessingStatus(targetEnhanceId: null, job.Mode, job.Context));
         StartProcessing(job, targetEnhanceId: null, pendingContextTask: null);
@@ -91,7 +91,12 @@ public sealed partial class AppState
         new(
             Capture: capture,
             Mode: SelectedMode,
+            TranscriptionSource: TranscriptionSource,
+            FormatterSource: EffectiveFormatterSource,
+            LocalAsrModelId: SelectedLocalAsrModelId,
+            ActiveModelLabel: ActiveRecordModelLabel,
             ModelId: EffectiveModelId,
+            ApiKey: _apiKey.Trim(),
             CustomInstruction: Instruction(SelectedMode),
             DictionaryTerms: DictionaryTerms,
             Context: ActiveContext,
@@ -191,11 +196,21 @@ public sealed partial class AppState
                 return;
             }
 
+            bool shouldSkip = resolvedJob.Mode == OutputMode.Direct;
+            bool needsGeminiForJob = resolvedJob.TranscriptionSource == TranscriptionSource.GeminiCloud
+                || (targetEnhanceId is null && !shouldSkip && resolvedJob.FormatterSource == FormatterSource.Gemini);
+            if (needsGeminiForJob && string.IsNullOrWhiteSpace(resolvedJob.ApiKey))
+            {
+                throw GeminiServiceException.MissingApiKey();
+            }
+
             byte[] wavSnapshot = job.Capture.WavData.ToArray();
             double wavDuration = WavCodec.PcmDurationSeconds(wavSnapshot) ?? job.Capture.Duration;
 
             DateTimeOffset encodeStart = _timeProvider.GetUtcNow();
-            EncodedAudio preparedAudio = await EncodeAudioAsync(wavSnapshot, runCts.Token).ConfigureAwait(false);
+            EncodedAudio preparedAudio = resolvedJob.TranscriptionSource == TranscriptionSource.GeminiCloud
+                ? await EncodeAudioAsync(wavSnapshot, runCts.Token).ConfigureAwait(false)
+                : new EncodedAudio(wavSnapshot, AudioDefaults.WavMimeType);
             int encodeMs = ElapsedMs(encodeStart);
 
             DateTimeOffset contextStart = _timeProvider.GetUtcNow();
@@ -223,10 +238,11 @@ public sealed partial class AppState
             {
                 await RunEnhanceSessionBranchAsync(
                     targetId: enhanceId,
+                    wavSnapshot: wavSnapshot,
                     preparedAudio: preparedAudio,
                     wavDuration: wavDuration,
                     captureDuration: job.Capture.Duration,
-                    dictionaryTerms: resolvedJob.DictionaryTerms,
+                    job: resolvedJob,
                     currentContext: currentContext,
                     processingRunId: processingRunId,
                     startClock: startClock,
@@ -234,23 +250,22 @@ public sealed partial class AppState
                 return;
             }
 
-            ActiveAppContext composeContext = NormalizeContextForCompose(currentContext);
             OutputMode currentMode = resolvedJob.Mode;
-            bool shouldSkip = currentMode == OutputMode.Direct;
-
             DateTimeOffset modelStart = _timeProvider.GetUtcNow();
-            ComposeDictationResult result = await _composeClient.ProcessAudioAsync(
-                audioData: preparedAudio.Bytes,
-                audioDurationSeconds: wavDuration,
-                mimeType: preparedAudio.MimeType,
+            (SinglePassResult result, GeminiUsageMetadata? usage) = await ProcessDictationPipelineAsync(
+                wavSnapshot: wavSnapshot,
+                preparedAudio: preparedAudio,
+                wavDuration: wavDuration,
                 speechDurationSeconds: double.IsFinite(job.Capture.Duration) && job.Capture.Duration >= 0.0 ? job.Capture.Duration : null,
+                transcriptionSource: resolvedJob.TranscriptionSource,
+                formatterSource: resolvedJob.FormatterSource,
+                localAsrModelId: resolvedJob.LocalAsrModelId,
+                apiKey: resolvedJob.ApiKey,
+                geminiModelId: resolvedJob.ModelId,
                 mode: currentMode,
-                skipPolishing: shouldSkip,
-                customSystemInstruction: resolvedJob.CustomInstruction,
-                appContext: composeContext,
+                customInstruction: resolvedJob.CustomInstruction,
+                appContext: currentContext,
                 dictionaryTerms: resolvedJob.DictionaryTerms,
-                includeCursorContext: true,
-                enableDynamicPersona: true,
                 onStatusUpdate: status =>
                 {
                     _uiDispatcher.Enqueue(() =>
@@ -272,7 +287,8 @@ public sealed partial class AppState
                 mode: currentMode,
                 appContext: currentContext,
                 customInstruction: resolvedJob.CustomInstruction,
-                spokenOrSourceText: result.OriginalTranscript);
+                spokenOrSourceText: result.OriginalTranscript,
+                dictionaryTerms: resolvedJob.DictionaryTerms);
 
             if (string.IsNullOrEmpty(output))
             {
@@ -294,16 +310,22 @@ public sealed partial class AppState
             int spokenWords = Math.Max(
                 GeminiPricingEstimator.CountWords(result.OriginalTranscript),
                 GeminiPricingEstimator.CountWords(output));
-            (int promptTokens, int candidateTokens, int additionalInputTokens, double costUsd) = ComputeAudioMetrics(
-                result.Usage,
+            (int promptTokens, int candidateTokens, int additionalInputTokens, double computedCostUsd) = ComputeAudioMetrics(
+                usage,
                 job.Capture.Duration,
                 resolvedJob.CustomInstruction,
                 output);
+            bool usedCloudGemini = resolvedJob.TranscriptionSource == TranscriptionSource.GeminiCloud
+                || (!shouldSkip && resolvedJob.FormatterSource == FormatterSource.Gemini);
+            double costUsd = usedCloudGemini ? computedCostUsd : 0.0;
+            string recordedModelId = resolvedJob.TranscriptionSource == TranscriptionSource.GeminiCloud
+                ? resolvedJob.ModelId
+                : resolvedJob.ActiveModelLabel;
 
             DictationRecord record = DictationRecord.Create(
                 durationSeconds: job.Capture.Duration,
                 activeMode: currentMode,
-                modelId: resolvedJob.ModelId,
+                modelId: recordedModelId,
                 targetAppName: currentContext.AppName,
                 originalTranscript: result.OriginalTranscript,
                 structuredOutput: output,
@@ -334,8 +356,8 @@ public sealed partial class AppState
                     outputTokens: candidateTokens,
                     wordCount: spokenWords,
                     isPolished: !shouldSkip,
-                    modelStt: GeminiModelInfo.TranscriptionModelId,
-                    modelRewriter: shouldSkip ? null : GeminiModelInfo.RewritingModelId,
+                    modelStt: recordedModelId,
+                    modelRewriter: shouldSkip ? null : (resolvedJob.FormatterSource == FormatterSource.Gemini ? resolvedJob.ModelId : resolvedJob.FormatterSource.GetTitle()),
                     estimatedCostUsd: costUsd);
                 SetLastFailedDictation(null);
                 if (!HasDictatedOnce)
@@ -428,7 +450,7 @@ public sealed partial class AppState
                 return;
             }
 
-            int? statusCode = (ex as ComposeServiceException)?.HttpStatusCode;
+            int? statusCode = (ex as GeminiServiceException)?.HttpStatusCode;
             EmitLog("dictation_failed", durationMs: ElapsedMs(startClock), statusCode: statusCode);
 
             await _uiDispatcher.InvokeAsync(() =>
@@ -452,6 +474,16 @@ public sealed partial class AppState
         }
         finally
         {
+            using (_processingLock.EnterScope())
+            {
+                if (_activeProcessingRunId == processingRunId)
+                {
+                    _activeProcessingRunId = null;
+                    _activeProcessingTask = null;
+                    _activeProcessingCts = null;
+                }
+            }
+
             if (targetEnhanceId is { } finishedEnhanceId)
             {
                 try
@@ -472,13 +504,6 @@ public sealed partial class AppState
                 if (_inFlightProcessingRunIds.Count == 0)
                 {
                     _allDictationsIdleTcs.TrySetResult();
-                }
-
-                if (_activeProcessingRunId == processingRunId)
-                {
-                    _activeProcessingRunId = null;
-                    _activeProcessingTask = null;
-                    _activeProcessingCts = null;
                 }
             }
 

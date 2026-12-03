@@ -159,25 +159,18 @@ public sealed partial class AppState
         IReadOnlyList<string> dictionaryTerms,
         CancellationToken cancellationToken)
     {
-        if (mode == OutputMode.SmartContextual)
-        {
-            ComposeSmartTransformResult smartResult = await _composeClient.SmartTransformTextAsync(
-                sourceText: sourceText,
-                appContext: composeContext,
-                dictionaryTerms: dictionaryTerms,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-            string? tag = string.IsNullOrEmpty(smartResult.ActionTag) ? null : smartResult.ActionTag;
-            return (smartResult.TransformedText, tag, smartResult.Usage);
-        }
-
-        string transformed = await _composeClient.TransformTextAsync(
+        (string formattedText, string actionTag, GeminiUsageMetadata? usage) = await FormatTextUsingSourceAsync(
             sourceText: sourceText,
-            targetMode: mode,
+            formatter: EffectiveFormatterSource,
+            mode: mode,
             customSystemInstruction: customInstruction,
             appContext: composeContext,
             dictionaryTerms: dictionaryTerms,
+            apiKeyOverride: _apiKey,
+            geminiModelIdOverride: EffectiveModelId,
             cancellationToken: cancellationToken).ConfigureAwait(false);
-        return (transformed, null, null);
+        string? normalizedTag = string.IsNullOrEmpty(actionTag) ? null : actionTag;
+        return (formattedText, normalizedTag, usage);
     }
 
     internal void NotifyTransformPropertiesChanged(bool idsChanged, bool primaryChanged)
@@ -309,7 +302,8 @@ public sealed partial class AppState
                 mode: mode,
                 appContext: recordContext,
                 customInstruction: customInstruction,
-                spokenOrSourceText: source);
+                spokenOrSourceText: source,
+                dictionaryTerms: terms);
 
             await _uiDispatcher.InvokeAsync(() =>
             {
@@ -365,7 +359,7 @@ public sealed partial class AppState
                 return;
             }
 
-            int? statusCode = (ex as ComposeServiceException)?.HttpStatusCode;
+            int? statusCode = (ex as GeminiServiceException)?.HttpStatusCode;
             EmitLog("variant_transform_failed", durationMs: ElapsedMs(startClock), statusCode: statusCode);
 
             await _uiDispatcher.InvokeAsync(() =>
@@ -458,6 +452,19 @@ public sealed partial class AppState
         }
     }
 
+    private void CancelCopiedRecordReset()
+    {
+        CancellationTokenSource? previous;
+        using (_transformLock.EnterScope())
+        {
+            previous = _copiedResetCts;
+            _copiedResetCts = null;
+            _copiedResetTask = null;
+        }
+
+        CancelSafe(previous);
+    }
+
     private void ScheduleCopiedRecordReset(Guid recordId)
     {
         CancellationTokenSource? previous;
@@ -474,12 +481,20 @@ public sealed partial class AppState
 
             previous = _copiedResetCts;
             _copiedResetCts = next;
+            _copiedResetTask = null;
             _copiedRecordId = recordId;
         }
 
-        CancelAndDispose(ref previous);
+        CancelSafe(previous);
         OnPropertyChanged(nameof(CopiedRecordId));
-        _ = RunCopiedRecordResetTimerAsync(recordId, next, token);
+        Task resetTask = RunCopiedRecordResetTimerAsync(recordId, next, token);
+        using (_transformLock.EnterScope())
+        {
+            if (ReferenceEquals(_copiedResetCts, next))
+            {
+                _copiedResetTask = resetTask;
+            }
+        }
     }
 
     private async Task RunCopiedRecordResetTimerAsync(Guid recordId, CancellationTokenSource cts, CancellationToken token)
@@ -501,6 +516,7 @@ public sealed partial class AppState
                     {
                         _copiedRecordId = null;
                         _copiedResetCts = null;
+                        _copiedResetTask = null;
                         cleared = true;
                     }
                 }
@@ -521,6 +537,7 @@ public sealed partial class AppState
                 if (ReferenceEquals(_copiedResetCts, cts))
                 {
                     _copiedResetCts = null;
+                    _copiedResetTask = null;
                 }
             }
 

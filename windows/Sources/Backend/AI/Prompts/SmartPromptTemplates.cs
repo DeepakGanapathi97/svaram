@@ -8,7 +8,7 @@ internal static class SmartPromptTemplates
     public static string BuildDirectSystemInstruction(IReadOnlyList<string> dictionaryTerms)
     {
         string directDict = dictionaryTerms.Count > 0
-            ? $"\nPersonal Dictionary (use these exact spellings when phonetically matched): {string.Join(", ", dictionaryTerms)}\n"
+            ? $"\nPersonal Dictionary (passive phonetic hints ONLY when clearly spoken; never output unuttered terms): {string.Join(", ", dictionaryTerms)}\n"
             : string.Empty;
 
         return LineEndings.NormalizeToLf($$"""

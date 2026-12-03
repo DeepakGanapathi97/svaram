@@ -157,10 +157,11 @@ public sealed partial class AppState
 
     private async Task RunEnhanceSessionBranchAsync(
         Guid targetId,
+        byte[] wavSnapshot,
         EncodedAudio preparedAudio,
         double wavDuration,
         double captureDuration,
-        IReadOnlyList<string> dictionaryTerms,
+        PendingDictation job,
         ActiveAppContext currentContext,
         Guid processingRunId,
         DateTimeOffset startClock,
@@ -187,18 +188,15 @@ public sealed partial class AppState
             }
         }, CancellationToken.None).ConfigureAwait(false);
 
-        ComposeDictationResult result = await _composeClient.ProcessAudioAsync(
-            audioData: preparedAudio.Bytes,
-            audioDurationSeconds: wavDuration,
-            mimeType: preparedAudio.MimeType,
-            speechDurationSeconds: double.IsFinite(captureDuration) && captureDuration >= 0.0 ? captureDuration : null,
-            mode: OutputMode.Direct,
-            skipPolishing: true,
-            customSystemInstruction: string.Empty,
-            appContext: NormalizeContextForCompose(ActiveAppContext.Empty),
-            dictionaryTerms: dictionaryTerms,
-            includeCursorContext: true,
-            enableDynamicPersona: true,
+        string rawSpeech = await TranscribeAudioOnlyAsync(
+            wavSnapshot: wavSnapshot,
+            preparedAudio: preparedAudio,
+            wavDuration: wavDuration,
+            source: job.TranscriptionSource,
+            localModelId: job.LocalAsrModelId,
+            apiKey: job.ApiKey,
+            geminiModelId: job.ModelId,
+            dictionaryTerms: job.DictionaryTerms,
             onStatusUpdate: status =>
             {
                 _uiDispatcher.Enqueue(() =>
@@ -213,7 +211,7 @@ public sealed partial class AppState
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        string newSpeech = (result.OriginalTranscript ?? string.Empty).Trim();
+        string newSpeech = DeterministicTextCleaner.Clean(rawSpeech, job.DictionaryTerms).Trim();
         if (!IsMeaningfulFollowUp(newSpeech))
         {
             _soundCues.Abort();
@@ -265,7 +263,7 @@ public sealed partial class AppState
                 mode: mode,
                 composeContext: composeRecordContext,
                 customInstruction: activeInstruction,
-                dictionaryTerms: dictionaryTerms,
+                dictionaryTerms: job.DictionaryTerms,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrEmpty(resolvedTag))
             {
@@ -291,24 +289,25 @@ public sealed partial class AppState
             mode: mode,
             appContext: recordContext,
             customInstruction: activeInstruction,
-            spokenOrSourceText: combinedTranscript);
+            spokenOrSourceText: combinedTranscript,
+            dictionaryTerms: job.DictionaryTerms);
 
         int audioToks = GeminiPricingEstimator.EstimateAudioTokens(captureDuration);
-        int sttPromptTokens = (result.Usage?.PromptTokenCount ?? 0) > 0
-            ? result.Usage!.PromptTokenCount
-            : audioToks + 120;
-        int sttOutputTokens = (result.Usage?.CandidatesTokenCount ?? 0) > 0
-            ? Math.Max(1, result.Usage!.BillableOutputTokenCount)
-            : Math.Max(1, GeminiPricingEstimator.EstimateTextTokens(newSpeech));
+        int sttPromptTokens = audioToks + 120;
+        int sttOutputTokens = Math.Max(1, GeminiPricingEstimator.EstimateTextTokens(newSpeech));
         int totalPromptTokens = sttPromptTokens + rewritePromptTokens;
         int totalOutputTokens = sttOutputTokens + rewriteOutputTokens;
         int additionalInputTokens = Math.Max(0, totalPromptTokens - audioToks);
-        double enhanceCost = GeminiPricingEstimator.CalculateCost(
-            actualPromptTokens: totalPromptTokens,
-            actualCandidateTokens: totalOutputTokens,
-            audioDurationSeconds: captureDuration,
-            inputTokens: additionalInputTokens,
-            outputTokens: totalOutputTokens);
+        bool usedCloudGemini = job.TranscriptionSource == TranscriptionSource.GeminiCloud
+            || (mode != OutputMode.Direct && job.FormatterSource == FormatterSource.Gemini);
+        double enhanceCost = usedCloudGemini
+            ? GeminiPricingEstimator.CalculateCost(
+                actualPromptTokens: totalPromptTokens,
+                actualCandidateTokens: totalOutputTokens,
+                audioDurationSeconds: captureDuration,
+                inputTokens: additionalInputTokens,
+                outputTokens: totalOutputTokens)
+            : 0.0;
 
         int followUpWords = GeminiPricingEstimator.CountWords(newSpeech);
         await _uiDispatcher.InvokeAsync(() =>

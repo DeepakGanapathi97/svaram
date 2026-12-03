@@ -120,9 +120,10 @@ public sealed class KeyboardHook : IHotkeySource
 
         _stateMachine = new HotkeyStateMachine(
             selectedHotkey,
-            () => Volatile.Read(ref _activeSession)?.IsRecording() ?? false,
-            () => Volatile.Read(ref _activeSession)?.IsSessionActive() ?? false,
-            _timeProvider);
+            QueryEffectiveRecording,
+            QueryEffectiveSessionActive,
+            _timeProvider,
+            QueryEffectiveLocked);
 
         _raiseStartAction = () => StartRequested?.Invoke(this, EventArgs.Empty);
         _raisePromoteAction = () => PromoteToLockedRequested?.Invoke(this, EventArgs.Empty);
@@ -434,7 +435,7 @@ public sealed class KeyboardHook : IHotkeySource
                 CancelDoubleTapTimer();
             }
 
-            DispatchDecision(decision);
+            DispatchDecision(session, decision);
             return decision.Suppress;
         }
         finally
@@ -468,7 +469,7 @@ public sealed class KeyboardHook : IHotkeySource
         if (message == WmAppExpireDoubleTap)
         {
             HotkeyDecision expiredDecision = _stateMachine.ExpirePendingDoubleTap(_timeProvider.GetUtcNow());
-            DispatchDecision(expiredDecision);
+            DispatchDecision(session, expiredDecision);
             return;
         }
 
@@ -568,50 +569,131 @@ public sealed class KeyboardHook : IHotkeySource
         existing?.Dispose();
     }
 
-    private void DispatchDecision(HotkeyDecision decision)
+    private bool QueryEffectiveRecording()
+    {
+        HookSession? session = Volatile.Read(ref _activeSession);
+        if (session is null)
+        {
+            return false;
+        }
+
+        bool hostValue = session.IsRecording();
+        return Volatile.Read(ref session.CompletedLifecycleEpoch) < Volatile.Read(ref session.DispatchedLifecycleEpoch)
+            ? Volatile.Read(ref session.PredictedActive)
+            : hostValue;
+    }
+
+    private bool QueryEffectiveSessionActive()
+    {
+        HookSession? session = Volatile.Read(ref _activeSession);
+        if (session is null)
+        {
+            return false;
+        }
+
+        bool hostValue = session.IsSessionActive();
+        return Volatile.Read(ref session.CompletedLifecycleEpoch) < Volatile.Read(ref session.DispatchedLifecycleEpoch)
+            ? Volatile.Read(ref session.PredictedActive)
+            : hostValue;
+    }
+
+    private bool QueryEffectiveLocked()
+    {
+        HookSession? session = Volatile.Read(ref _activeSession);
+        if (session is null)
+        {
+            return false;
+        }
+
+        return Volatile.Read(ref session.CompletedPromoteEpoch) < Volatile.Read(ref session.DispatchedPromoteEpoch);
+    }
+
+    private void DispatchDecision(HookSession session, HotkeyDecision decision)
     {
         if (decision.Cancel)
         {
-            DispatchToState(decision.CancelSilently ? _raiseCancelSilentAction : _raiseCancelLoudAction);
+            DispatchTrackedLifecycle(
+                session,
+                decision.CancelSilently ? _raiseCancelSilentAction : _raiseCancelLoudAction,
+                nextActive: false);
         }
 
         if (decision.Stop)
         {
-            DispatchToState(_raiseStopAction);
+            DispatchTrackedLifecycle(session, _raiseStopAction, nextActive: false);
         }
 
         if (decision.Start)
         {
-            DispatchToState(_raiseStartAction);
+            DispatchTrackedLifecycle(session, _raiseStartAction, nextActive: true);
             if (decision.PromoteToLocked)
             {
-                DispatchToState(_raisePromoteAction);
+                DispatchTrackedPromote(session, _raisePromoteAction);
             }
         }
         else if (decision.PromoteToLocked)
         {
-            DispatchToState(_raisePromoteAction);
+            DispatchTrackedPromote(session, _raisePromoteAction);
         }
     }
 
-    private void DispatchToState(Action action)
+    private void DispatchTrackedLifecycle(HookSession session, Action action, bool nextActive)
+    {
+        Volatile.Write(ref session.PredictedActive, nextActive);
+        Interlocked.Increment(ref session.DispatchedLifecycleEpoch);
+        if (!DispatchToState(() =>
+            {
+                try
+                {
+                    action();
+                }
+                finally
+                {
+                    Interlocked.Increment(ref session.CompletedLifecycleEpoch);
+                }
+            }))
+        {
+            Interlocked.Increment(ref session.CompletedLifecycleEpoch);
+        }
+    }
+
+    private void DispatchTrackedPromote(HookSession session, Action action)
+    {
+        Interlocked.Increment(ref session.DispatchedPromoteEpoch);
+        if (!DispatchToState(() =>
+            {
+                try
+                {
+                    action();
+                }
+                finally
+                {
+                    Interlocked.Increment(ref session.CompletedPromoteEpoch);
+                }
+            }))
+        {
+            Interlocked.Increment(ref session.CompletedPromoteEpoch);
+        }
+    }
+
+    private bool DispatchToState(Action action)
     {
         if (_explicitDispatcher is not null)
         {
             _explicitDispatcher(action);
-            return;
+            return true;
         }
 
         SynchronizationContext? syncContext = Volatile.Read(ref _capturedSyncContext);
         if (syncContext is not null)
         {
             syncContext.Post(PostActionDelegate, action);
-            return;
+            return true;
         }
 
         if (Volatile.Read(ref _disposed) != 0)
         {
-            return;
+            return false;
         }
 
         BlockingCollection<Action> queue = EnsureFallbackDispatcher();
@@ -620,11 +702,15 @@ public sealed class KeyboardHook : IHotkeySource
             try
             {
                 queue.Add(action);
+                return true;
             }
             catch (InvalidOperationException)
             {
+                return false;
             }
         }
+
+        return false;
     }
 
     private BlockingCollection<Action> EnsureFallbackDispatcher()
@@ -857,5 +943,10 @@ public sealed class KeyboardHook : IHotkeySource
         public int StartupError { get; set; }
         public nuint WatchdogTimerId { get; set; }
         public SafeHookHandle? HookHandle;
+        public long DispatchedLifecycleEpoch;
+        public long CompletedLifecycleEpoch;
+        public long DispatchedPromoteEpoch;
+        public long CompletedPromoteEpoch;
+        public bool PredictedActive;
     }
 }

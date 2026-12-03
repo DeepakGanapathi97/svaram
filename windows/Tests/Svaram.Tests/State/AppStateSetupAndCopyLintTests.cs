@@ -24,9 +24,9 @@ public sealed class AppStateSetupAndCopyLintTests
         "Distills", "execution-ready", "Dynamically", "warranted", "authoritative",
     ];
 
-    private static readonly string[] CloudForbiddenJargon =
+    private static readonly string[] EngineForbiddenJargon =
     [
-        "proxy", "byok", "gemini", "models available", "optional key", "api key",
+        "proxy", "backend server", "billing gateway",
     ];
 
     /// <summary>Ports SetupFlowTests.setupLifecycle: opens Setup until completed, persists, and can reopen from Help.</summary>
@@ -54,7 +54,7 @@ public sealed class AppStateSetupAndCopyLintTests
             harness.UsageStore,
             harness.DictionaryStore,
             harness.StudioDraftStore,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -67,7 +67,11 @@ public sealed class AppStateSetupAndCopyLintTests
             harness.Time,
             harness.Dispatcher,
             enableSystemMonitors: false,
-            exchangeRateService: harness.ExchangeRateService);
+            exchangeRateService: harness.ExchangeRateService,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
         await reloaded.InitializeAsync(ct);
 
         Assert.True(reloaded.HasCompletedSetup);
@@ -136,7 +140,7 @@ public sealed class AppStateSetupAndCopyLintTests
             harness.UsageStore,
             harness.DictionaryStore,
             harness.StudioDraftStore,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -149,7 +153,11 @@ public sealed class AppStateSetupAndCopyLintTests
             harness.Time,
             harness.Dispatcher,
             enableSystemMonitors: false,
-            exchangeRateService: harness.ExchangeRateService);
+            exchangeRateService: harness.ExchangeRateService,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
         Assert.False(hookFailedState.IsHotkeyHookInstalled);
         Assert.False(hookFailedState.IsPastingReady);
         Assert.Equal(AppState.PastingUnavailableStatus, hookFailedState.PastingStatusLabel);
@@ -171,26 +179,28 @@ public sealed class AppStateSetupAndCopyLintTests
         using StateTestHarness harness = new();
         await harness.State.InitializeAsync(ct);
 
-        List<string> cloudStrings =
+        List<string> engineStrings =
         [
-            AppState.CloudServiceTitle,
-            AppState.CloudServiceSubtitle,
-            AppState.CloudServiceStatusLabel,
-            AppState.CloudConnectionButtonTitle,
-            AppState.CloudConnectionCheckingMessage,
-            AppState.CloudConnectionReadyMessage,
+            AppState.GeminiKeyTitle,
+            AppState.GeminiKeySubtitle,
+            AppState.GeminiKeyReadyStatus,
+            AppState.GeminiKeyCheckingMessage,
+            AppState.OpenSourceEngineTitle,
+            AppState.OpenSourceEngineSubtitle,
+            AppState.SetupChooseEngineTitle,
+            AppState.SetupChooseEngineDetail,
         ];
 
-        foreach (string text in cloudStrings)
+        foreach (string text in engineStrings)
         {
             Assert.False(string.IsNullOrWhiteSpace(text));
-            foreach (string term in CloudForbiddenJargon)
+            foreach (string term in EngineForbiddenJargon)
             {
                 Assert.DoesNotContain(term, text, StringComparison.OrdinalIgnoreCase);
             }
         }
 
-        List<string> allUserStrings = [.. cloudStrings];
+        List<string> allUserStrings = [.. engineStrings];
         FieldInfo[] stringConstants = typeof(AppState)
             .GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
             .Where(f => f.FieldType == typeof(string))

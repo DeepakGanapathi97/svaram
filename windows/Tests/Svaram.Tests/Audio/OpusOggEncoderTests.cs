@@ -409,11 +409,14 @@ public sealed class OpusOggEncoderTests
         Assert.NotNull(extendedFmtEncoded);
         Assert.Equal(baselineEncoded, extendedFmtEncoded);
 
-        // Even a 1-sample Ogg Opus stream satisfies ComposeAudioPayload minimum base64 length (64 chars).
+        // Even a 1-sample Ogg Opus stream exceeds GeminiRequestBuilder's 64-byte non-WAV minimum.
         EncodedAudio? oneSample = encoder.Encode(WavCodec.BuildWav([500]));
         Assert.NotNull(oneSample);
-        ComposeAudioPayload composePayload = ComposeAudioPayload.FromBytes(oneSample.Bytes.Span, oneSample.MimeType);
-        Assert.Equal("audio/ogg", composePayload.MimeType);
+        Assert.Equal("audio/ogg", oneSample.MimeType);
+        Assert.True(oneSample.Bytes.Length > GeminiRequestBuilder.MinimumNonWavAudioBytes);
+        byte[] geminiPayload = GeminiRequestBuilder.SerializeToUtf8Bytes(
+            GeminiRequestBuilder.BuildDictationRequest(oneSample.Bytes, mimeType: oneSample.MimeType, audioDurationSeconds: 0.02));
+        Assert.NotEmpty(geminiPayload);
     }
 
     /// <summary>Verifies OpusOggEncoder returns null and disposes the encoder when Lookahead overflows, Encode returns &lt;= 0, or OpusException is thrown.</summary>

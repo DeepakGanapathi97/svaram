@@ -62,7 +62,7 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
         harness.State.QuickComposeText = "hello";
         Assert.True(harness.State.CreateCardFromQuickTextCommand.CanExecute(null));
         TaskCompletionSource<string> slowFormat = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = (_, _, _) => slowFormat.Task;
+        harness.GeminiClient.TransformHandler = (_, _, _) => slowFormat.Task;
         harness.State.SelectedMode = OutputMode.Polish;
         TaskCompletionSource formatDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnFormatChanged(object? _, System.ComponentModel.PropertyChangedEventArgs a)
@@ -78,7 +78,7 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
         Assert.False(harness.State.FormatStudioDraftCommand.CanExecute(null));
         Assert.False(harness.State.CreateCardFromQuickTextCommand.CanExecute(null));
         slowFormat.SetResult("Formatted draft.");
-        harness.ComposeClient.TransformHandler = null;
+        harness.GeminiClient.TransformHandler = null;
         if (!harness.State.IsQuickTransforming)
         {
             formatDone.TrySetResult();
@@ -142,17 +142,17 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct).WaitAsync(TimeSpan.FromSeconds(4), ct);
 
         // RetryLastFailedDictationCommand CanExecute true after failure, then Execute retries.
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
-            Task.FromException<ComposeDictationResult>(ComposeServiceException.NetworkError("drop"));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
+            Task.FromException<GeminiDictationResult>(GeminiServiceException.NetworkError("drop"));
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct).WaitAsync(TimeSpan.FromSeconds(4), ct);
         Assert.True(harness.State.RetryLastFailedDictationCommand.CanExecute(null));
-        harness.ComposeClient.ProcessAudioHandler = null;
+        harness.GeminiClient.ProcessAudioHandler = null;
         harness.State.RetryLastFailedDictationCommand.Execute(null);
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct).WaitAsync(TimeSpan.FromSeconds(4), ct);
         Assert.False(harness.State.RetryLastFailedDictationCommand.CanExecute(null));
 
-        // Navigation, settings, vocabulary, cloud, FX, usage, and history commands.
+        // Navigation, settings, vocabulary, Gemini key verification, FX, usage, and history commands.
         harness.State.NavigateToShortcutSettingsCommand.Execute(null);
         harness.State.NavigateToUsageSettingsCommand.Execute(null);
         Assert.Equal(1, harness.State.ScrollToShortcutSettingsTrigger);
@@ -169,8 +169,9 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
         harness.State.RemoveDictionaryTermCommand.Execute("CommandTerm");
         Assert.DoesNotContain("CommandTerm", harness.State.DictionaryTerms);
 
-        harness.State.CheckCloudConnectionCommand.Execute(null);
-        Assert.True(harness.State.CloudConnectionState.IsConnected);
+        harness.State.ApiKey = "AIza-command-key";
+        harness.State.VerifyAndSaveApiKeyCommand.Execute(null);
+        Assert.True(harness.State.ApiKeyVerificationState.IsValid);
 
         TaskCompletionSource fxDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnFxChanged(object? _, System.ComponentModel.PropertyChangedEventArgs a)
@@ -270,8 +271,8 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
         int historyCount = harness.State.History.Count;
         int usageCount = harness.State.UsageHistory.Count;
         int clipWrites = harness.Clipboard.WrittenTexts.Count;
-        int audioCalls = harness.ComposeClient.ProcessAudioCalls.Count;
-        int transformCalls = harness.ComposeClient.TransformCalls.Count;
+        int audioCalls = harness.GeminiClient.ProcessAudioCalls.Count;
+        int transformCalls = harness.GeminiClient.TransformCalls.Count;
         int fxCalls = harness.ExchangeRateService.CallCount;
         int abortCues = harness.SoundCues.AbortCount;
         int cancelCapture = harness.AudioCapture.CancelCount;
@@ -333,8 +334,13 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
         harness.State.AddDictionaryTermFromUi();
         harness.State.NavigateToShortcutSettings();
         harness.State.NavigateToUsageSettings();
-        harness.State.CheckCloudConnection();
-        await harness.State.CheckCloudConnectionAsync(ct);
+        harness.State.VerifyAndSaveApiKey();
+        await harness.State.VerifyAndSaveApiKeyAsync(ct);
+        harness.State.ReplaceApiKey();
+        await harness.State.PasteApiKeyFromClipboardAsync(ct);
+        harness.State.RefreshLocalEngineStatuses();
+        harness.State.RefreshCatalogModels();
+        await harness.State.RefreshOllamaModelsAsync(ct);
         harness.State.RefreshExchangeRate(force: true);
         await harness.State.RefreshExchangeRateAsync(force: true, ct);
         harness.State.ResetUsage();
@@ -347,8 +353,8 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
         Assert.Equal(usageCount, harness.State.UsageHistory.Count);
         Assert.Contains("KeepTerm", harness.State.DictionaryTerms);
         Assert.Equal(clipWrites, harness.Clipboard.WrittenTexts.Count);
-        Assert.Equal(audioCalls, harness.ComposeClient.ProcessAudioCalls.Count);
-        Assert.Equal(transformCalls, harness.ComposeClient.TransformCalls.Count);
+        Assert.Equal(audioCalls, harness.GeminiClient.ProcessAudioCalls.Count);
+        Assert.Equal(transformCalls, harness.GeminiClient.TransformCalls.Count);
         Assert.Equal(fxCalls, harness.ExchangeRateService.CallCount);
         Assert.Equal(abortCues, harness.SoundCues.AbortCount);
         Assert.Equal(cancelCapture, harness.AudioCapture.CancelCount);
@@ -374,8 +380,8 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
         harness.ProcessInfo.ElevatedProcessIds.Add(0);
         harness.ContextReader.BaselineResult = new ActiveAppContext("Notes", "notes.exe", "General", processIdentifier: 0);
         harness.ContextReader.EnrichedResult = harness.ContextReader.BaselineResult;
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
-            Task.FromResult(new ComposeDictationResult("raw", "clipped only", "Polish", "Clipped status", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
+            Task.FromResult(new GeminiDictationResult("raw", "clipped only", "Polish", "Clipped status", null));
 
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture(), DictationTarget.External);
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct);
@@ -435,7 +441,7 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
         harness.State.ActiveContext = new ActiveAppContext("CustomApp", "custom.exe", "General", processIdentifier: 55);
         harness.State.SelectedMode = OutputMode.Polish;
         harness.State.QuickComposeText = "quick custom raw";
-        harness.ComposeClient.TransformHandler = (_, _, _) => Task.FromResult(string.Empty);
+        harness.GeminiClient.TransformHandler = (_, _, _) => Task.FromResult(string.Empty);
         await harness.State.CreateCardFromQuickTextAsync(ct);
         Assert.Equal("CustomApp", harness.State.History[0].TargetAppName);
         Assert.Equal("quick custom raw", harness.State.History[0].DisplayedText);
@@ -458,7 +464,7 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
         Assert.Null(harness.State.EnhancingRecordId);
 
         DictationRecord rec = harness.State.History[0];
-        harness.ComposeClient.ProcessAudioHandler = null;
+        harness.GeminiClient.ProcessAudioHandler = null;
         harness.State.ToggleEnhancePrompt(rec.Id);
         Assert.Equal(rec.Id, harness.State.EnhancingRecordId);
         harness.State.ToggleEnhancePrompt(rec.Id); // Same record -> calls FinishVoiceSession.
@@ -466,7 +472,7 @@ public sealed class StateDisposedAndEdgeMutationKillerTests
 
         TaskCompletionSource<string> firstTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int callNum = 0;
-        harness.ComposeClient.TransformHandler = (_, _, _) =>
+        harness.GeminiClient.TransformHandler = (_, _, _) =>
         {
             callNum++;
             return callNum == 1 ? firstTcs.Task : Task.FromResult("Second variant wins.");

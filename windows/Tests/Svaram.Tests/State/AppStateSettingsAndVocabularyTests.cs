@@ -122,7 +122,7 @@ public sealed class AppStateSettingsAndVocabularyTests
             reloadedUsage,
             reloadedDict,
             reloadedDraft,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -135,7 +135,11 @@ public sealed class AppStateSettingsAndVocabularyTests
             harness.Time,
             harness.Dispatcher,
             enableSystemMonitors: false,
-            exchangeRateService: harness.ExchangeRateService);
+            exchangeRateService: harness.ExchangeRateService,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
         await state2.InitializeAsync(ct);
 
         Assert.Equal(OutputMode.Polish, state2.SelectedMode);
@@ -230,7 +234,7 @@ public sealed class AppStateSettingsAndVocabularyTests
             reloadedUsage,
             reloadedDict,
             reloadedDraft,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -243,7 +247,11 @@ public sealed class AppStateSettingsAndVocabularyTests
             harness.Time,
             harness.Dispatcher,
             enableSystemMonitors: false,
-            exchangeRateService: harness.ExchangeRateService);
+            exchangeRateService: harness.ExchangeRateService,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
         await reloaded.InitializeAsync(ct);
         Assert.Contains("prepone", reloaded.DictionaryTerms);
     }
@@ -350,7 +358,7 @@ public sealed class AppStateSettingsAndVocabularyTests
             harness.UsageStore,
             harness.DictionaryStore,
             harness.StudioDraftStore,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -363,7 +371,11 @@ public sealed class AppStateSettingsAndVocabularyTests
             harness.Time,
             harness.Dispatcher,
             enableSystemMonitors: false,
-            exchangeRateService: null);
+            exchangeRateService: null,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
         Assert.Null(defaultFxState.ExchangeRateFetchStatus);
         Assert.Equal(PipelineDefaults.DefaultUsdToInrRate, defaultFxState.UsdToInrRate);
     }

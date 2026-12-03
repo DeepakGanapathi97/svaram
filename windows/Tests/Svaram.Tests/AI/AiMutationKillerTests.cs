@@ -1,15 +1,12 @@
 using System.Net;
 using System.Net.Sockets;
-using System.Reflection;
-using System.Reflection.Emit;
-using System.Text.Json;
 using Svaram.AI;
 using Svaram.Models;
 using Xunit;
 
 namespace Svaram.Tests.AI;
 
-/// <summary>Kills remaining non-trivial mutants across Svaram.AI boundaries, parsers, retry, hedging, and compose pipeline.</summary>
+/// <summary>Kills remaining non-trivial mutants across Svaram.AI boundaries, parsers, retry, hedging, and Gemini pipeline.</summary>
 public sealed class AiMutationKillerTests
 {
     private static readonly ActiveAppContext IdeContext = new("Antigravity", "antigravity.exe", "Code / IDE");
@@ -63,91 +60,83 @@ public sealed class AiMutationKillerTests
         Assert.False(RetryPolicy.IsTransient(new InvalidOperationException("non-transient")));
     }
 
-    /// <summary>Verifies ComposeAudioPayload MIME types, normalization, 64-char boundaries, and error messages.</summary>
+    /// <summary>Verifies GeminiRequestBuilder supported MIME types, case normalization, and minimum byte boundaries.</summary>
     [Theory]
-    [InlineData("audio/wav")]
-    [InlineData("audio/aac")]
-    [InlineData("audio/mp4")]
-    [InlineData("audio/ogg")]
-    [InlineData("audio/webm")]
-    [InlineData("audio/mpeg")]
-    public void ComposeAudioPayloadAcceptsAllSupportedMimeTypesAtExactMinimumLength(string mimeType)
+    [InlineData("audio/wav", 1025)]
+    [InlineData("audio/aac", 65)]
+    [InlineData("audio/mp4", 65)]
+    [InlineData("audio/m4a", 65)]
+    [InlineData("audio/ogg", 65)]
+    [InlineData("audio/webm", 65)]
+    [InlineData("audio/mpeg", 65)]
+    [InlineData("audio/flac", 65)]
+    public void GeminiRequestBuilderAcceptsSupportedMimeTypesAtExactMinimumLength(string mimeType, int minBytes)
     {
-        byte[] minBytes = new byte[48]; // 48 bytes -> exactly 64 base64 chars
-        ComposeAudioPayload payload = ComposeAudioPayload.FromBytes(minBytes, $"  {mimeType.ToUpperInvariant()}  ");
-        Assert.Equal(mimeType, payload.MimeType);
-        Assert.Equal(64, payload.Data.Length);
-
-        ComposeAudioPayload fromCtor = new(mimeType, payload.Data);
-        Assert.Equal(mimeType, fromCtor.MimeType);
+        byte[] audio = new byte[minBytes];
+        GeminiGenerateContentRequest request = GeminiRequestBuilder.BuildDictationRequest(
+            audio,
+            mimeType: $"  {mimeType.ToUpperInvariant()}  ",
+            audioDurationSeconds: 1.0,
+            mode: OutputMode.Direct);
+        GeminiInlineAudioData? inlineData = request.Contents[0].Parts[0].InlineData;
+        Assert.NotNull(inlineData);
+        Assert.Equal(mimeType, inlineData.MimeType);
+        Assert.Equal(Convert.ToBase64String(audio), inlineData.Data);
     }
 
-    /// <summary>Verifies ComposeAudioPayload, ComposeKind, ComposeParams, ComposeRequest, and ComposeServiceException validation guards.</summary>
+    /// <summary>Verifies GeminiRequestBuilder and GeminiServiceException validation guards and classification boundaries.</summary>
     [Fact]
-    public void ComposeRequestContractsAndExceptionsEnforceGuardsAndBoundaries()
+    public void GeminiContractsAndExceptionsEnforceGuardsAndBoundaries()
     {
-        Assert.Equal("audio/wav", ComposeAudioPayload.NormalizeMimeType(null));
-        Assert.Equal("audio/wav", ComposeAudioPayload.NormalizeMimeType("   "));
-        Assert.True(ComposeAudioPayload.IsSupportedMimeType("AUDIO/MP4"));
+        Assert.Equal("audio/wav", GeminiRequestBuilder.NormalizeAudioMimeType(null));
+        Assert.Equal("audio/wav", GeminiRequestBuilder.NormalizeAudioMimeType("   "));
+        Assert.Equal("audio/mp4", GeminiRequestBuilder.NormalizeAudioMimeType("  AUDIO/MP4  "));
+        Assert.True(GeminiRequestBuilder.IsSupportedAudioMimeType("audio/mp4"));
 
-        ArgumentException badMimeCtor = Assert.Throws<ArgumentException>(() => new ComposeAudioPayload("video/mp4", new string('A', 64)));
-        Assert.Contains("Unsupported audio MIME type", badMimeCtor.Message, StringComparison.Ordinal);
+        ArgumentException badMime = Assert.Throws<ArgumentException>(() =>
+            GeminiRequestBuilder.BuildDictationRequest(new byte[128], mimeType: "video/mp4"));
+        Assert.Contains("Unsupported audio MIME type", badMime.Message, StringComparison.Ordinal);
 
-        ArgumentException shortB64 = Assert.Throws<ArgumentException>(() => new ComposeAudioPayload("audio/wav", new string('A', 63)));
-        Assert.Contains("64 characters", shortB64.Message, StringComparison.Ordinal);
+        GeminiServiceException wavTooShort = Assert.Throws<GeminiServiceException>(() =>
+            GeminiRequestBuilder.BuildDictationRequest(new byte[1024], mimeType: "audio/wav"));
+        Assert.Equal(GeminiErrorKind.EmptyAudio, wavTooShort.Kind);
 
-        ArgumentException badMimeBytes = Assert.Throws<ArgumentException>(() => ComposeAudioPayload.FromBytes(new byte[48], "video/mp4"));
-        Assert.Contains("Unsupported audio MIME type", badMimeBytes.Message, StringComparison.Ordinal);
+        GeminiServiceException oggTooShort = Assert.Throws<GeminiServiceException>(() =>
+            GeminiRequestBuilder.BuildDictationRequest(new byte[64], mimeType: "audio/ogg"));
+        Assert.Equal(GeminiErrorKind.EmptyAudio, oggTooShort.Kind);
 
-        ArgumentException shortBytes = Assert.Throws<ArgumentException>(() => ComposeAudioPayload.FromBytes(new byte[45], "audio/wav"));
-        Assert.Contains("64-character base64 minimum", shortBytes.Message, StringComparison.Ordinal);
+        GeminiGenerateContentRequest smartReq = GeminiRequestBuilder.BuildSmartTransformRequest("hello", dictionaryTerms: null);
+        Assert.Contains("hello", smartReq.Contents[0].Parts[0].Text, StringComparison.Ordinal);
 
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("123", ComposeJsonContext.Default.ComposeKind));
-        JsonException badKind = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("\"other\"", ComposeJsonContext.Default.ComposeKind));
-        Assert.Contains("Unknown ComposeKind value", badKind.Message, StringComparison.Ordinal);
-
-        Assert.Throws<ArgumentException>(() => ComposeRequest.SmartTransform("   "));
-        Assert.Throws<ArgumentException>(() => ComposeRequest.Transform("   ", OutputMode.Polish));
-
-        ComposeRequest smartReq = ComposeRequest.SmartTransform("hello", dictionaryTerms: null);
-        Assert.False(smartReq.Params.SkipPolishing);
-        Assert.Empty(smartReq.Params.DictionaryTerms);
-        Assert.Equal(string.Empty, smartReq.Params.CustomInstruction);
-
-        string[] overLimitTerms = Enumerable.Range(0, ComposeParams.MaxDictionaryTerms + 50).Select(i => $"term{i}").ToArray();
-        ComposeRequest dictateZeroDuration = ComposeRequest.Dictate(
-            new byte[48],
+        GeminiGenerateContentRequest dictateZeroDuration = GeminiRequestBuilder.BuildDictationRequest(
+            new byte[65],
+            mimeType: "audio/ogg",
             audioDurationSeconds: 0.0,
-            dictionaryTerms: overLimitTerms,
-            customInstruction: null!);
-        Assert.Equal(0.0, dictateZeroDuration.Params.AudioDurationSeconds);
-        Assert.Equal(ComposeParams.MaxDictionaryTerms, dictateZeroDuration.Params.DictionaryTerms.Count);
-        Assert.Equal(string.Empty, dictateZeroDuration.Params.CustomInstruction);
-
-        ComposeRequest dictateNegDuration = ComposeRequest.Dictate(new byte[48], audioDurationSeconds: -0.5);
-        Assert.Null(dictateNegDuration.Params.AudioDurationSeconds);
-
-        Assert.Equal(string.Empty, ComposeRequest.Clip("abc", 0));
-        Assert.Equal(string.Empty, ComposeRequest.Clip(string.Empty, 10));
-        Assert.Equal("abc", ComposeRequest.Clip("abc", 3));
+            dictionaryTerms: ["a", "b"],
+            customSystemInstruction: null!);
+        Assert.NotNull(dictateZeroDuration.SystemInstruction);
 
         ActiveAppContext secureCtx = new("1Password", "1password.exe", "General", "Vault", "Secrets", "pw", "around", isSecureField: true);
-        ComposeAppContext composeCtx = ComposeAppContext.From(secureCtx, includeCursorContext: true);
-        Assert.Equal("Vault", composeCtx.WindowTitle);
-        Assert.Equal("Secrets", composeCtx.DocumentName);
-        Assert.Equal(string.Empty, composeCtx.SelectedText);
-        Assert.Equal(string.Empty, composeCtx.SurroundingText);
-        Assert.True(composeCtx.IsSecureField);
-        ComposeAppContext nonSecureCtx = ComposeAppContext.From(
-            new ActiveAppContext("Notes", "notes.exe", "General", "W", "D", "sel", "around", isSecureField: false),
+        GeminiGenerateContentRequest secureReq = GeminiRequestBuilder.BuildDictationRequest(
+            new byte[65],
+            mimeType: "audio/ogg",
+            mode: OutputMode.SmartContextual,
+            appContext: secureCtx,
             includeCursorContext: true);
-        Assert.Equal("around", nonSecureCtx.SurroundingText);
+        string secureSys = secureReq.SystemInstruction!.Parts[0].Text;
+        Assert.DoesNotContain("pw", secureSys, StringComparison.Ordinal);
+        Assert.DoesNotContain("around", secureSys, StringComparison.Ordinal);
 
-        ComposeServiceException missingKey = ComposeServiceException.MissingClientKey();
-        Assert.Contains("Preferences", missingKey.ConsumerMessage, StringComparison.Ordinal);
-        ComposeServiceException timeoutEx = ComposeServiceException.Timeout("timed out");
+        GeminiServiceException missingKey = GeminiServiceException.MissingApiKey();
+        Assert.Equal(GeminiErrorKind.MissingApiKey, missingKey.Kind);
+        Assert.Equal("Add a Gemini API key in Preferences", missingKey.ConsumerMessage);
+
+        GeminiServiceException timeoutEx = GeminiServiceException.Timeout("timed out");
+        Assert.Equal(GeminiErrorKind.Timeout, timeoutEx.Kind);
         Assert.Equal("DEADLINE_EXCEEDED", timeoutEx.ErrorStatus);
-        ComposeServiceException netEx = ComposeServiceException.NetworkError("drop");
+
+        GeminiServiceException netEx = GeminiServiceException.NetworkError("drop");
+        Assert.Equal(GeminiErrorKind.NetworkError, netEx.Kind);
         Assert.Equal("Service error (0): drop", netEx.ConsumerMessage);
     }
 
@@ -184,14 +173,14 @@ public sealed class AiMutationKillerTests
         Assert.Equal(2, handler.RequestCount);
     }
 
-    /// <summary>Verifies ComposeClient log events, 200/299/199/300 status bounds, non-SSE JSON, RetryAfter, and timeouts.</summary>
+    /// <summary>Verifies GeminiClient log events, 200/299/199/300 status bounds, non-SSE JSON, RetryAfter, and timeouts.</summary>
     [Fact(Timeout = 5000)]
-    public async Task ComposeClientEmitsLogsAndHandlesStatusBoundsHeadersAndTimeouts()
+    public async Task GeminiClientEmitsLogsAndHandlesStatusBoundsHeadersAndTimeouts()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         TestTimeProvider time = new();
         time.SetUtcNow(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));
-        List<ComposeLogEvent> logs = [];
+        List<GeminiLogEvent> logs = [];
         int scenario = 0;
 
         using FakeHttpMessageHandler primary = new(time, (_, _) =>
@@ -220,43 +209,43 @@ public sealed class AiMutationKillerTests
             };
         });
 
-        using ComposeClient client = new(
+        using GeminiClient client = new(
             primaryHandler: primary,
-            clientKeyProvider: new StaticKeyProvider("k"),
             hedgePolicy: HedgePolicy.Disabled,
             timeProvider: time,
             logSink: logs.Add);
 
-        Assert.Throws<ArgumentNullException>(() => new ComposeClient(primaryHandler: null!, hedgePolicy: HedgePolicy.Disabled));
+        Assert.Throws<ArgumentNullException>(() => new GeminiClient(primaryHandler: null!, hedgePolicy: HedgePolicy.Disabled));
 
         // 1. Prewarm emits log with status and >= 0 duration.
-        await client.PrewarmConnectionAsync(ct);
-        Assert.Contains(logs, l => l.EventName == "prewarm" && l.HttpStatusCode == 200 && l.DurationMs >= 25);
+        await client.PrewarmConnectionAsync("AIzaMutationKey", ct);
+        Assert.Contains(logs, l => l.EventName == "gemini_prewarm" && l.HttpStatusCode == 200 && l.DurationMs >= 25);
 
-        // 2. Connectivity check timeout validation & empty models list fallback + 199/300 status error.
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.VerifyBackendConnectivityAsync(TimeSpan.Zero, ct));
+        // 2. VerifyApiKey timeout validation & empty models list + 199/300 status error.
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.VerifyApiKeyAsync("AIzaMutationKey", TimeSpan.Zero, ct));
 
         scenario = 1;
-        IReadOnlyList<string> emptyModels = await client.VerifyBackendConnectivityAsync(ct);
-        Assert.Equal([GeminiModelInfo.DefaultModelId], emptyModels);
-        Assert.Contains(logs, l => l.EventName == "connectivity_check" && l.HttpStatusCode == 299);
+        IReadOnlyList<string> emptyModels = await client.VerifyApiKeyAsync("AIzaMutationKey", ct);
+        Assert.Empty(emptyModels);
+        Assert.Contains(logs, l => l.EventName == "gemini_verify" && l.HttpStatusCode == 299);
 
         scenario = 2;
-        ComposeServiceException ex199 = await Assert.ThrowsAsync<ComposeServiceException>(() => client.VerifyBackendConnectivityAsync(ct));
+        GeminiServiceException ex199 = await Assert.ThrowsAsync<GeminiServiceException>(() => client.VerifyApiKeyAsync("AIzaMutationKey", ct));
         Assert.Equal(199, ex199.HttpStatusCode);
         Assert.Equal("EARLY_REJECT", ex199.ErrorStatus);
 
         scenario = 3;
-        ComposeServiceException ex300 = await Assert.ThrowsAsync<ComposeServiceException>(() => client.VerifyBackendConnectivityAsync(ct));
+        GeminiServiceException ex300 = await Assert.ThrowsAsync<GeminiServiceException>(() => client.VerifyApiKeyAsync("AIzaMutationKey", ct));
         Assert.Equal(300, ex300.HttpStatusCode);
 
         // 3. ProcessAudioAsync with status 299, non-SSE JSON body, empty appContext, and skipPolishing=true.
         scenario = 4;
         List<string> statuses = [];
-        ComposeDictationResult res299 = await client.ProcessAudioAsync(
+        GeminiDictationResult res299 = await client.ProcessAudioAsync(
             new byte[1200],
             audioDurationSeconds: 1.5,
             mimeType: "audio/wav",
+            apiKey: "AIzaMutationKey",
             mode: OutputMode.Polish,
             skipPolishing: true,
             customSystemInstruction: null!,
@@ -266,7 +255,7 @@ public sealed class AiMutationKillerTests
             cancellationToken: ct);
         Assert.Equal("plain 299 ok", res299.StructuredOutput);
         Assert.Contains("Transcribing speech", statuses);
-        Assert.Contains(logs, l => l.EventName == "compose_success" && l.HttpStatusCode == 299 && l.PromptTokens == 10);
+        Assert.Contains(logs, l => l.EventName == "gemini_success" && l.HttpStatusCode == 299 && l.PromptTokens == 10);
 
         // Empty app name in SmartContextual reports "Formatting for Active App".
         statuses.Clear();
@@ -274,6 +263,7 @@ public sealed class AiMutationKillerTests
             new byte[1200],
             audioDurationSeconds: 1.5,
             mimeType: "audio/wav",
+            apiKey: "AIzaMutationKey",
             mode: OutputMode.SmartContextual,
             appContext: new ActiveAppContext(string.Empty),
             onStatusUpdate: statuses.Add,
@@ -282,31 +272,32 @@ public sealed class AiMutationKillerTests
 
         // 4. OperationCanceledException wrapping SocketException(TimedOut) maps to 408 Timeout and retries.
         scenario = 5;
-        Task<string> timeoutTask = client.TransformTextAsync("hello", OutputMode.Polish, cancellationToken: ct);
+        Task<string> timeoutTask = client.TransformTextAsync("hello", OutputMode.Polish, apiKey: "AIzaMutationKey", cancellationToken: ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(PipelineDefaults.TransientRetryDelaySeconds), ct);
         time.Advance(TimeSpan.FromSeconds(PipelineDefaults.TransientRetryDelaySeconds));
-        ComposeServiceException timeoutEx = await Assert.ThrowsAsync<ComposeServiceException>(() => timeoutTask);
-        Assert.Equal(ComposeErrorKind.Timeout, timeoutEx.Kind);
-        Assert.Contains(logs, l => l.EventName == "compose_error" && l.HttpStatusCode == 408);
+        GeminiServiceException timeoutEx = await Assert.ThrowsAsync<GeminiServiceException>(() => timeoutTask);
+        Assert.Equal(GeminiErrorKind.Timeout, timeoutEx.Kind);
+        Assert.Contains(logs, l => l.EventName == "gemini_error" && l.HttpStatusCode == 408);
 
         // 5. Past Retry-After date header clamps to TimeSpan.Zero.
         scenario = 6;
-        Task<string> rateLimitTask = client.TransformTextAsync("hello", OutputMode.Polish, cancellationToken: ct);
+        Task<string> rateLimitTask = client.TransformTextAsync("hello", OutputMode.Polish, apiKey: "AIzaMutationKey", cancellationToken: ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(RetryPolicy.RateLimitRetryDelaySeconds), ct);
         time.Advance(TimeSpan.FromSeconds(RetryPolicy.RateLimitRetryDelaySeconds));
-        ComposeServiceException rateLimitEx = await Assert.ThrowsAsync<ComposeServiceException>(() => rateLimitTask);
+        GeminiServiceException rateLimitEx = await Assert.ThrowsAsync<GeminiServiceException>(() => rateLimitTask);
         Assert.Equal(TimeSpan.Zero, rateLimitEx.RetryAfter);
+        Assert.Equal(GeminiErrorKind.QuotaExceeded, rateLimitEx.Kind);
 
         // 6. Disposed client throws ObjectDisposedException and Prewarm no-ops cleanly.
         client.Dispose();
         client.Dispose();
-        await client.PrewarmConnectionAsync(ct);
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.VerifyBackendConnectivityAsync(ct));
+        await client.PrewarmConnectionAsync("AIzaMutationKey", ct);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.VerifyApiKeyAsync("AIzaMutationKey", ct));
     }
 
-    /// <summary>Verifies ComposeClient 120s total resource timeout fires during retry backoff and retry attempt.</summary>
+    /// <summary>Verifies GeminiClient 120s total resource timeout fires during retry backoff and retry attempt.</summary>
     [Fact(Timeout = 5000)]
-    public async Task ComposeClient120SecondResourceTimeoutTriggersDuringRetryAndAttempt()
+    public async Task GeminiClient120SecondResourceTimeoutTriggersDuringRetryAndAttempt()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         TestTimeProvider time = new();
@@ -328,40 +319,20 @@ public sealed class AiMutationKillerTests
             };
         });
 
-        using ComposeClient client = new(
+        using GeminiClient client = new(
             primaryHandler: handler,
             hedgePolicy: HedgePolicy.Disabled,
             timeProvider: time);
 
-        Task<string> task = client.TransformTextAsync("hello", OutputMode.Polish, cancellationToken: ct);
+        Task<string> task = client.TransformTextAsync("hello", OutputMode.Polish, apiKey: "AIzaMutationKey", cancellationToken: ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(PipelineDefaults.TransientRetryDelaySeconds), ct);
         time.Advance(TimeSpan.FromSeconds(PipelineDefaults.TransientRetryDelaySeconds));
         await attemptEntered.Task.WaitAsync(ct);
 
-        // Advance to 120s total resource timeout while retry attempt is hanging (before 90s attempt timeout expires at 90.6s? Advance remaining 89s? No, at t=0.6s attempt starts with 90s timeout).
-        // Let primary hang directly for 120s via non-hedged slow response? At t=0.6s, 90s request timeout fires at 90.6s; test 120s via 429 retry-after? No, test total resource timeout when attempt finishes at t=119s?
-        // Instead, advance 89s -> attempt 2 times out at 90s? Wait: 90s fires before 120s unless primary took 40s then returned 503 then retry!
-        // Let's verify 90s attempt timeout fires and propagates cleanly:
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(90), ct);
         time.Advance(TimeSpan.FromSeconds(90));
-        ComposeServiceException ex = await Assert.ThrowsAsync<ComposeServiceException>(() => task);
-        Assert.Equal(ComposeErrorKind.Timeout, ex.Kind);
-    }
-
-    /// <summary>Verifies ResolveClientVersion handles informational versions (+sha, -prerelease), Major.Minor, and 0.0.0 fallback.</summary>
-    [Fact]
-    public void ResolveClientVersionAndUserAgentHandleAssemblyVersionFormats()
-    {
-        Assembly plusMeta = CreateDynamicAssembly("TestSvaramPlus", new Version(1, 0, 0, 0), "2.3.4+abc123");
-        Assembly preMeta = CreateDynamicAssembly("TestSvaramPre", new Version(1, 0, 0, 0), "3.1.0-beta.2");
-        Assembly asmOnly = CreateDynamicAssembly("TestSvaramVer", new Version(4, 2, 7, 0), null);
-        Assembly zeroAsm = CreateDynamicAssembly("TestSvaramZero", new Version(0, 0, 0, 0), "invalid-ver");
-
-        Assert.Equal("2.3.4", ComposeClient.ResolveClientVersion(plusMeta));
-        Assert.Equal("3.1.0", ComposeClient.ResolveClientVersion(preMeta));
-        Assert.Equal("4.2.7", ComposeClient.ResolveClientVersion(asmOnly));
-        Assert.Equal("2.0.0", ComposeClient.ResolveClientVersion(zeroAsm));
-        Assert.Equal("Svaram/2.3.4 (Windows; x64)", ComposeClient.FormatUserAgent(plusMeta, "x64"));
+        GeminiServiceException ex = await Assert.ThrowsAsync<GeminiServiceException>(() => task);
+        Assert.Equal(GeminiErrorKind.Timeout, ex.Kind);
     }
 
     /// <summary>Verifies HedgeCoordinator argument guards, decode grace delay when primary has first token, and stall callback.</summary>
@@ -431,7 +402,7 @@ public sealed class AiMutationKillerTests
         time.Advance(TimeSpan.FromSeconds(2.0));
         time.Advance(TimeSpan.FromSeconds(8.0));
 
-        await Assert.ThrowsAsync<ComposeServiceException>(() => stallTask);
+        await Assert.ThrowsAsync<GeminiServiceException>(() => stallTask);
         Assert.True(stalled);
     }
 
@@ -489,23 +460,5 @@ public sealed class AiMutationKillerTests
         Assert.Equal("/*\n* bullet\n*/\r\n`a*b` and bold", MarkdownSanitizer.StripUnauthorizedMarkdownStars("/*\n* bullet\n*/\r\n`a*b` and **bold**"));
         Assert.Equal("nested italic", MarkdownSanitizer.StripUnauthorizedMarkdownStars("**nested *italic***"));
         Assert.Equal("triple text", MarkdownSanitizer.StripUnauthorizedMarkdownStars("***triple text***"));
-    }
-
-    private static AssemblyBuilder CreateDynamicAssembly(string name, Version version, string? informationalVersion)
-    {
-        AssemblyName asmName = new(name) { Version = version };
-        AssemblyBuilder builder = AssemblyBuilder.DefineDynamicAssembly(asmName, AssemblyBuilderAccess.Run);
-        if (informationalVersion is not null)
-        {
-            ConstructorInfo ctor = typeof(AssemblyInformationalVersionAttribute).GetConstructor([typeof(string)])!;
-            builder.SetCustomAttribute(new CustomAttributeBuilder(ctor, [informationalVersion]));
-        }
-
-        return builder;
-    }
-
-    private sealed class StaticKeyProvider(string key) : IClientKeyProvider
-    {
-        public string? GetClientKey() => key;
     }
 }

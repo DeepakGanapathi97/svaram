@@ -46,7 +46,8 @@ public final class GlobalHotkeyService: ObservableObject {
     private var pendingDoubleTapDeadline: Date?
     private var isLockedSession: Bool = false
     private var ignoreReleaseUntilNextPress: Bool = false
-    private var pendingTapTimeoutTask: Task<Void, Never>?
+    private var pendingTapWorkItem: DispatchWorkItem?
+    private var pendingTapTimerId: UUID?
 
     public init(installMonitors: Bool = true) {
         if installMonitors {
@@ -260,16 +261,21 @@ public final class GlobalHotkeyService: ObservableObject {
         cancelPendingTapTimer()
         let deadline = releaseTime.addingTimeInterval(Self.doubleTapWindow)
         pendingDoubleTapDeadline = deadline
+        let timerId = UUID()
+        pendingTapTimerId = timerId
         let delay = max(0.01, doubleTapTimeoutDelay)
-        pendingTapTimeoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard let self = self,
-                  !Task.isCancelled,
-                  self.pendingDoubleTapDeadline == deadline,
-                  !self.isHotkeyPhysicallyDown,
-                  !self.isLockedSession else { return }
-            _ = self.performPendingTapExpiration()
+        let workItem = DispatchWorkItem { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self = self,
+                      self.pendingTapTimerId == timerId,
+                      self.pendingDoubleTapDeadline == deadline,
+                      !self.isHotkeyPhysicallyDown,
+                      !self.isLockedSession else { return }
+                _ = self.performPendingTapExpiration()
+            }
         }
+        pendingTapWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
     }
 
     @discardableResult
@@ -288,8 +294,9 @@ public final class GlobalHotkeyService: ObservableObject {
     }
 
     private func cancelPendingTapTimer() {
-        pendingTapTimeoutTask?.cancel()
-        pendingTapTimeoutTask = nil
+        pendingTapWorkItem?.cancel()
+        pendingTapWorkItem = nil
+        pendingTapTimerId = nil
     }
 
     private func resetAllTracking() {

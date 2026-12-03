@@ -80,8 +80,9 @@ public enum LocalTextPromptHelper {
             && appContext.bundleId != ActiveAppContext.studio.bundleId {
             contextLines.append("Target app: \(appContext.appName) (\(appContext.effectiveCategory)).")
         }
-        if !dictionaryTerms.isEmpty {
-            contextLines.append("Exact spellings to preserve if mentioned: \(dictionaryTerms.joined(separator: ", ")).")
+        let relevantDictionaryTerms = DeterministicTextCleaner.filterRelevantTerms(dictionaryTerms, for: sourceText)
+        if !relevantDictionaryTerms.isEmpty {
+            contextLines.append("Keep these exact spellings only where used: \(relevantDictionaryTerms.joined(separator: ", ")).")
         }
         let contextSuffix = contextLines.isEmpty ? "" : "\n" + contextLines.joined(separator: "\n")
 
@@ -109,7 +110,8 @@ public enum LocalTextPromptHelper {
         sourceText: String,
         targetMode: OutputMode,
         appContext: ActiveAppContext,
-        customInstruction: String
+        customInstruction: String,
+        dictionaryTerms: [String] = []
     ) -> (formattedText: String, actionTag: String) {
         let stripped = stripReasoningTags(from: rawResponse)
         let explicitCustom = !ModeStylePreset.isBuiltInSystemInstruction(customInstruction, for: targetMode)
@@ -140,11 +142,16 @@ public enum LocalTextPromptHelper {
             source: sourceText
         )
         let normalized = SmartPromptBuilder.normalizeListMarkers(unframed)
+        let leakGuarded = DeterministicTextCleaner.stripUnmentionedDictionaryDump(
+            from: normalized,
+            sourceText: sourceText,
+            dictionaryTerms: dictionaryTerms
+        )
         let safeText = ContentFidelityGuard.shouldFallBack(
             transcript: sourceText,
-            formatted: normalized,
+            formatted: leakGuarded,
             mode: targetMode
-        ) ? sourceText : normalized
+        ) ? sourceText : leakGuarded
         let cleanTag = parsed.actionTag.contains("|") ? targetMode.title : parsed.actionTag
         return (safeText.trimmingCharacters(in: .whitespacesAndNewlines), cleanTag)
     }
@@ -220,7 +227,8 @@ public final class AppleIntelligenceFormatterService: AppleIntelligenceProviding
                 sourceText: trimmedSource,
                 targetMode: targetMode,
                 appContext: appContext,
-                customInstruction: customSystemInstruction
+                customInstruction: customSystemInstruction,
+                dictionaryTerms: dictionaryTerms
             )
             guard !parsed.formattedText.isEmpty else {
                 throw AppleIntelligenceError.emptyOutput
@@ -333,7 +341,8 @@ public final class OllamaFormatterService: OllamaFormattingProviding, @unchecked
             sourceText: trimmedSource,
             targetMode: targetMode,
             appContext: appContext,
-            customInstruction: customSystemInstruction
+            customInstruction: customSystemInstruction,
+            dictionaryTerms: dictionaryTerms
         )
         guard !parsed.formattedText.isEmpty else {
             throw AppleIntelligenceError.emptyOutput

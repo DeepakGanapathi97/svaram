@@ -24,11 +24,14 @@ namespace Svaram.Models;
         typeof(DictationRecordJsonConverter),
         typeof(UsageEventJsonConverter),
         typeof(GeminiUsageMetadataJsonConverter),
+        typeof(LocalModelRoleJsonConverter),
     ])]
 [JsonSerializable(typeof(DictationRecord))]
 [JsonSerializable(typeof(List<DictationRecord>))]
 [JsonSerializable(typeof(UsageEvent))]
 [JsonSerializable(typeof(List<UsageEvent>))]
+[JsonSerializable(typeof(LocalModelEntry))]
+[JsonSerializable(typeof(List<LocalModelEntry>))]
 [JsonSerializable(typeof(ActiveAppContext))]
 [JsonSerializable(typeof(GeminiUsageMetadata))]
 [JsonSerializable(typeof(OutputMode))]

@@ -284,7 +284,8 @@ extension AppState {
                     mode: currentMode,
                     appContext: currentContext,
                     customInstruction: job.customInstruction,
-                    spokenOrSourceText: result.originalTranscript
+                    spokenOrSourceText: result.originalTranscript,
+                    dictionaryTerms: resolvedJob.dictionaryTerms
                 )
                 guard !output.isEmpty else {
                     self.audioService.playAbortSound()
@@ -482,7 +483,8 @@ extension AppState {
             mode: mode,
             appContext: recordContext,
             customInstruction: activeInstruction,
-            spokenOrSourceText: combinedTranscript
+            spokenOrSourceText: combinedTranscript,
+            dictionaryTerms: terms
         )
 
         let audioToks = GeminiPricingEstimator.estimateAudioTokens(durationSeconds: captureDuration)
@@ -532,7 +534,8 @@ extension AppState {
         mode: OutputMode,
         appContext: ActiveAppContext,
         customInstruction: String,
-        spokenOrSourceText: String
+        spokenOrSourceText: String,
+        dictionaryTerms: [String] = []
     ) -> String {
         let allowStars = mode == .direct || SmartPromptBuilder.shouldAllowMarkdownStars(
             appContext: appContext,
@@ -545,8 +548,15 @@ extension AppState {
             : SmartPromptBuilder.stripAIDashes(
                 SmartPromptBuilder.sanitizeOutput(raw, allowMarkdownStars: allowStars)
             )
-        return SmartPromptBuilder.stripJSONArtifactsIfNeeded(sanitized, allowMarkdownStars: allowStars)
+        let artifactFree = SmartPromptBuilder.stripJSONArtifactsIfNeeded(sanitized, allowMarkdownStars: allowStars)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        return mode == .direct
+            ? artifactFree
+            : DeterministicTextCleaner.stripUnmentionedDictionaryDump(
+                from: artifactFree,
+                sourceText: spokenOrSourceText,
+                dictionaryTerms: dictionaryTerms
+            )
     }
 
     private func computeAudioMetrics(

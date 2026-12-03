@@ -7,41 +7,36 @@ namespace Svaram.State;
 
 public sealed partial class AppState
 {
-    /// <summary>Consumer title for the cloud processing card in Preferences.</summary>
-    // macOS: AppState.cloudServiceTitle
-    public const string CloudServiceTitle = "Svaram Cloud";
+    /// <summary>Consumer title for the Gemini API key card in Preferences and Setup.</summary>
+    public const string GeminiKeyTitle = "Gemini API key";
 
-    /// <summary>Consumer subtitle explaining cloud voice processing readiness.</summary>
-    // macOS: AppState.cloudServiceSubtitle
-    public const string CloudServiceSubtitle = "Ready out of the box with secure, low-latency voice processing.";
+    /// <summary>Consumer subtitle explaining direct Gemini API key billing and free AI Studio keys.</summary>
+    public const string GeminiKeySubtitle = "Svaram sends your audio straight to Google with your own key. Get a free key at aistudio.google.com/apikey.";
 
-    /// <summary>Status label displayed when Svaram Cloud is configured.</summary>
-    // macOS: AppState.cloudServiceStatusLabel
-    public const string CloudServiceStatusLabel = "Connected and ready";
+    /// <summary>Status badge displayed when a verified Gemini API key is saved.</summary>
+    public const string GeminiKeyReadyStatus = "API key saved";
 
-    /// <summary>Button label for running a manual cloud connectivity check in Preferences.</summary>
-    // macOS: AppState.cloudConnectionButtonTitle
-    public const string CloudConnectionButtonTitle = "Check";
+    /// <summary>Status text shown while Gemini API key verification is in flight.</summary>
+    public const string GeminiKeyCheckingMessage = "Checking API key";
 
-    /// <summary>Status text shown while a cloud connectivity check is running.</summary>
-    // macOS: CloudServiceCardView "Checking service connection"
-    public const string CloudConnectionCheckingMessage = "Checking service connection";
+    /// <summary>Consumer title for the open-source GGUF engine option in Setup and Preferences.</summary>
+    public const string OpenSourceEngineTitle = "Open Source";
 
-    /// <summary>Confirmation message shown when the cloud connectivity check succeeds.</summary>
-    // macOS: AppState.cloudConnectionReadyMessage
-    public const string CloudConnectionReadyMessage = "All good. Connected and ready to dictate.";
+    /// <summary>Consumer subtitle explaining offline open-source speech and formatting models.</summary>
+    public const string OpenSourceEngineSubtitle = "Download GGUF speech and formatting models to run offline on your PC.";
 
-    /// <summary>UI-bound timeout applied to Preferences cloud connectivity checks.</summary>
-    // Windows: Preferences "Check" uses a 10s UI-bound timeout instead of the 90s compose default.
-    public static readonly TimeSpan CloudCheckTimeout = ComposeClient.DefaultConnectivityCheckTimeout;
+    /// <summary>Portal URL where users can create a free Google Gemini API key.</summary>
+    public static readonly Uri GeminiApiKeyPortalUri = new("https://aistudio.google.com/apikey");
+
+    /// <summary>UI-bound timeout applied when verifying a user's Gemini API key.</summary>
+    public static readonly TimeSpan ApiKeyVerificationTimeout = GeminiClient.DefaultConnectivityCheckTimeout;
 
     private const string CustomTemplatePresetId = "custom_template"; // macOS: AppState+UsageAndSettings.setInstruction
 
-    private readonly Lock _cloudCheckLock = new();
-    private CancellationTokenSource? _cloudCheckCts;
-    private Guid? _cloudCheckRunToken;
+    private readonly Lock _apiKeyVerificationLock = new();
+    private CancellationTokenSource? _apiKeyVerificationCts;
+    private Guid? _apiKeyVerificationRunToken;
 
-    private CloudConnectionState _cloudConnectionState = CloudConnectionState.Idle;
     private IReadOnlyList<string> _fetchedRemoteModels = [];
     private string _newDictionaryWord = string.Empty;
     private bool _isPillHovering;
@@ -54,18 +49,17 @@ public sealed partial class AppState
     // macOS: AppState.defaultDictionaryTerms
     public static IReadOnlyList<string> DefaultDictionaryTerms => DictionaryStore.DefaultTerms;
 
-    /// <summary>Gets the current Svaram Cloud connectivity check state.</summary>
-    public CloudConnectionState CloudConnectionState
-    {
-        get => _cloudConnectionState;
-        private set => SetProperty(ref _cloudConnectionState, value);
-    }
-
-    /// <summary>Gets the sorted remote model identifiers returned by the last cloud check.</summary>
+    /// <summary>Gets the sorted Gemini model identifiers returned by the last API key check.</summary>
     public IReadOnlyList<string> FetchedRemoteModels
     {
         get => _fetchedRemoteModels;
-        private set => SetProperty(ref _fetchedRemoteModels, value);
+        private set
+        {
+            if (SetProperty(ref _fetchedRemoteModels, value))
+            {
+                OnPropertyChanged(nameof(SelectableGeminiModels));
+            }
+        }
     }
 
     /// <summary>Gets or sets the draft term text entered in the Vocabulary add input.</summary>
@@ -114,19 +108,6 @@ public sealed partial class AppState
     // macOS: AppState.isBlacklistedTerm
     public static bool IsBlacklistedTerm(string? text) =>
         DictionaryStore.IsBlacklistedTerm(text);
-
-    /// <summary>Sets the active model identifier, normalizing to the built-in transcription model.</summary>
-    // macOS: AppState.selectModel
-    public void SelectModel(string? modelId = null)
-    {
-        _ = modelId;
-        if (_disposed)
-        {
-            return;
-        }
-
-        SelectedModelId = GeminiModelInfo.TranscriptionModelId;
-    }
 
     /// <summary>Returns the active style preset identifier for <paramref name="mode"/>.</summary>
     // macOS: AppState+UsageAndSettings.selectedPresetId
@@ -328,138 +309,11 @@ public sealed partial class AppState
         ScrollToUsageSettingsTrigger++;
     }
 
-    /// <summary>Starts a background Svaram Cloud connectivity check with a 10-second UI timeout.</summary>
-    // macOS: AppState+Transforms.checkCloudConnection
-    public void CheckCloudConnection() =>
-        _ = CheckCloudConnectionInternalAsync(observeCallerCancellation: false, CancellationToken.None);
-
-    /// <summary>Verifies Svaram Cloud connectivity with a 10-second UI timeout and updates <see cref="CloudConnectionState"/>.</summary>
-    public Task CheckCloudConnectionAsync(CancellationToken cancellationToken = default) =>
-        CheckCloudConnectionInternalAsync(observeCallerCancellation: true, cancellationToken);
-
-    private async Task CheckCloudConnectionInternalAsync(bool observeCallerCancellation, CancellationToken cancellationToken)
+    private bool IsCurrentApiKeyVerificationToken(Guid runToken)
     {
-        if (_disposed)
+        using (_apiKeyVerificationLock.EnterScope())
         {
-            return;
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-
-        Guid runToken = Guid.NewGuid();
-        CancellationTokenSource runCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, cancellationToken);
-        CancellationTokenSource? previousCts;
-
-        using (_cloudCheckLock.EnterScope())
-        {
-            if (_disposed)
-            {
-                runCts.Dispose();
-                return;
-            }
-
-            previousCts = _cloudCheckCts;
-            _cloudCheckCts = runCts;
-            _cloudCheckRunToken = runToken;
-        }
-
-        CancelAndDispose(ref previousCts);
-        CloudConnectionState = CloudConnectionState.Checking;
-        DateTimeOffset startClock = _timeProvider.GetUtcNow();
-
-        try
-        {
-            IReadOnlyList<string> models = await _composeClient
-                .VerifyBackendConnectivityAsync(CloudCheckTimeout, runCts.Token)
-                .ConfigureAwait(false);
-
-            if (runCts.IsCancellationRequested || !IsCurrentCloudCheckToken(runToken))
-            {
-                if (observeCallerCancellation && cancellationToken.IsCancellationRequested)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                return;
-            }
-
-            string[] sortedModels = models
-                .OrderBy(static m => m, StringComparer.Ordinal)
-                .ToArray();
-
-            await _uiDispatcher.InvokeAsync(() =>
-            {
-                if (_disposed || runCts.IsCancellationRequested || !IsCurrentCloudCheckToken(runToken))
-                {
-                    return;
-                }
-
-                FetchedRemoteModels = sortedModels;
-                CloudConnectionState = CloudConnectionState.Connected(sortedModels.Length);
-            }, CancellationToken.None).ConfigureAwait(false);
-
-            EmitLog("cloud_check_completed", durationMs: ElapsedMs(startClock), statusCode: 200);
-        }
-        catch (OperationCanceledException) when (observeCallerCancellation && cancellationToken.IsCancellationRequested)
-        {
-            await _uiDispatcher.InvokeAsync(() =>
-            {
-                if (!_disposed && IsCurrentCloudCheckToken(runToken))
-                {
-                    CloudConnectionState = CloudConnectionState.Idle;
-                }
-            }, CancellationToken.None).ConfigureAwait(false);
-
-            throw;
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded by a newer check or disposal.
-        }
-        catch (Exception ex)
-        {
-            if (runCts.IsCancellationRequested || _disposeCts.IsCancellationRequested || !IsCurrentCloudCheckToken(runToken))
-            {
-                return;
-            }
-
-            int? statusCode = (ex as ComposeServiceException)?.HttpStatusCode;
-            EmitLog("cloud_check_failed", durationMs: ElapsedMs(startClock), statusCode: statusCode);
-
-            await _uiDispatcher.InvokeAsync(() =>
-            {
-                if (_disposed || runCts.IsCancellationRequested || !IsCurrentCloudCheckToken(runToken))
-                {
-                    return;
-                }
-
-                CloudConnectionState = CloudConnectionState.Error(ex.Message);
-            }, CancellationToken.None).ConfigureAwait(false);
-        }
-        finally
-        {
-            using (_cloudCheckLock.EnterScope())
-            {
-                if (ReferenceEquals(_cloudCheckCts, runCts))
-                {
-                    _cloudCheckCts = null;
-                }
-
-                if (_cloudCheckRunToken == runToken)
-                {
-                    _cloudCheckRunToken = null;
-                }
-            }
-
-            runCts.Dispose();
-        }
-    }
-
-    private bool IsCurrentCloudCheckToken(Guid runToken)
-    {
-        using (_cloudCheckLock.EnterScope())
-        {
-            return _cloudCheckRunToken == runToken;
+            return _apiKeyVerificationRunToken == runToken;
         }
     }
 }

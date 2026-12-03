@@ -6,6 +6,7 @@ on:
     branches: [main, 'feat/**']
     paths:
       - 'windows/**'
+      - 'engine/**'
       - 'design-system/**'
       - 'scripts/check_windows_fixtures.sh'
       - 'macos/Tests/SvaramTests/WindowsGoldenExportTests.swift'
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - 'windows/**'
+      - 'engine/**'
       - 'design-system/**'
       - 'scripts/check_windows_fixtures.sh'
       - 'macos/Tests/SvaramTests/WindowsGoldenExportTests.swift'
@@ -86,13 +88,21 @@ jobs:
           key: ${{ runner.os }}-${{ matrix.arch }}-nuget-${{ hashFiles('windows/Directory.Packages.props') }}
           restore-keys: |
             ${{ runner.os }}-${{ matrix.arch }}-nuget-
-      - run: dotnet build Sources/App/Svaram.App.csproj -c Release -r win-${{ matrix.arch }}
+      - working-directory: .
+        run: pwsh ./engine/scripts/build_windows_engine.ps1 -Architecture ${{ matrix.arch }}
+      - run: dotnet build Sources/App/Svaram.App.csproj -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch == 'arm64' && 'ARM64' || 'x64' }}
       - run: dotnet test Tests/Svaram.Tests -c Release
       - run: dotnet test Tests/Svaram.Platform.Tests -c Release --filter "Category!=Interactive"
-      # TODO(P3): Enable UI snapshot validation and PNG artifact upload in Phase 3.
-      # - run: dotnet run --project Sources/App -c Release -r win-${{ matrix.arch }} --no-build -- --validate-ui
-      # - if: ${{ !cancelled() }}
-      #   uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      #   with:
-      #     name: windows-ui-${{ matrix.arch }}
-      #     path: windows/ui/*.png
+      - run: dotnet run --project Sources/App/Svaram.App.csproj -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch == 'arm64' && 'ARM64' || 'x64' }} --no-build -- --validate-ui
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-ui-${{ matrix.arch }}
+          path: windows/ui/*.png
+      - working-directory: windows
+        run: pwsh ./build_app.ps1 -Architecture ${{ matrix.arch }} -SkipEngineBuild -PackageZip
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-app-${{ matrix.arch }}
+          path: windows/dist/Svaram-Windows-${{ matrix.arch }}.zip

@@ -565,6 +565,137 @@ struct WindowsGoldenExportTests {
         let cases: [Case]
     }
 
+    struct GeminiRequestStubInfo: Codable, Equatable {
+        let mimeType: String
+        let base64: String
+        let durationSeconds: Double
+    }
+
+    enum GoldenJsonValue: Codable, Equatable {
+        case null
+        case bool(Bool)
+        case integer(Int64)
+        case number(Double)
+        case string(String)
+        case array([GoldenJsonValue])
+        case object([String: GoldenJsonValue])
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if container.decodeNil() {
+                self = .null
+            } else if let b = try? container.decode(Bool.self) {
+                self = .bool(b)
+            } else if let i = try? container.decode(Int64.self) {
+                self = .integer(i)
+            } else if let d = try? container.decode(Double.self) {
+                self = .number(d)
+            } else if let s = try? container.decode(String.self) {
+                self = .string(s)
+            } else if let a = try? container.decode([GoldenJsonValue].self) {
+                self = .array(a)
+            } else if let o = try? container.decode([String: GoldenJsonValue].self) {
+                self = .object(o)
+            } else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unsupported JSON value")
+            }
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            switch self {
+            case .null:
+                try container.encodeNil()
+            case .bool(let b):
+                try container.encode(b)
+            case .integer(let i):
+                try container.encode(i)
+            case .number(let d):
+                try container.encode(d)
+            case .string(let s):
+                try container.encode(s)
+            case .array(let a):
+                try container.encode(a)
+            case .object(let o):
+                try container.encode(o)
+            }
+        }
+
+        static func parse(jsonData: Data) throws -> GoldenJsonValue {
+            let raw = try JSONSerialization.jsonObject(with: jsonData, options: [.fragmentsAllowed])
+            return try convert(raw)
+        }
+
+        private static func convert(_ raw: Any) throws -> GoldenJsonValue {
+            if raw is NSNull {
+                return .null
+            }
+            if let str = raw as? String {
+                return .string(str)
+            }
+            if let arr = raw as? [Any] {
+                return .array(try arr.map(convert))
+            }
+            if let dict = raw as? [String: Any] {
+                var out: [String: GoldenJsonValue] = [:]
+                out.reserveCapacity(dict.count)
+                for (k, v) in dict {
+                    out[k] = try convert(v)
+                }
+                return .object(out)
+            }
+            if let num = raw as? NSNumber {
+                if CFGetTypeID(num) == CFBooleanGetTypeID() {
+                    return .bool(num.boolValue)
+                }
+                if CFNumberIsFloatType(num) {
+                    return .number(num.doubleValue)
+                }
+                return .integer(num.int64Value)
+            }
+            throw NSError(domain: "WindowsGoldenExportTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unexpected JSONSerialization value type"])
+        }
+    }
+
+    struct GeminiRequestsPayload: Codable, Equatable {
+        struct WireRequestSpec: Codable, Equatable {
+            let method: String
+            let url: String
+            let headers: [String: String]
+        }
+
+        struct Case: Codable, Equatable {
+            let id: String
+            let kind: String
+            let audioMimeType: String?
+            let method: String
+            let url: String
+            let headers: [String: String]
+            let body: GoldenJsonValue
+
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(id, forKey: .id)
+                try c.encode(kind, forKey: .kind)
+                if let audioMimeType {
+                    try c.encode(audioMimeType, forKey: .audioMimeType)
+                } else {
+                    try c.encodeNil(forKey: .audioMimeType)
+                }
+                try c.encode(method, forKey: .method)
+                try c.encode(url, forKey: .url)
+                try c.encode(headers, forKey: .headers)
+                try c.encode(body, forKey: .body)
+            }
+        }
+
+        let opusStub: GeminiRequestStubInfo
+        let wavStub: GeminiRequestStubInfo
+        let prewarmRequest: WireRequestSpec
+        let verifyApiKeyRequest: WireRequestSpec
+        let cases: [Case]
+    }
+
     // MARK: - Post-Processing Fixture Fixtures
 
     static let postProcessingContexts: [(String, ActiveAppContext)] = [
@@ -2172,6 +2303,321 @@ struct WindowsGoldenExportTests {
         return AudioPayload(cases: cases)
     }
 
+    private final class GoldenGeminiURLProtocol: BaseMockURLProtocol, @unchecked Sendable {
+        static let sharedStore = MockProtocolStore()
+        override class var store: MockProtocolStore { sharedStore }
+    }
+
+    private static func makeGoldenGeminiService() -> GeminiService {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [GoldenGeminiURLProtocol.self]
+        return GeminiService(session: URLSession(configuration: cfg), hedgePolicy: .disabled)
+    }
+
+    private static func makeFixedOneSecondWavStub() -> Data {
+        var samples = [Int16](repeating: 0, count: 16_000)
+        for i in 0..<samples.count {
+            samples[i] = Int16(truncatingIfNeeded: ((i * 137) % 1000) - 500)
+        }
+        let byteCount = samples.count * 2
+        var wav = Data(capacity: 44 + byteCount)
+        wav.append("RIFF".data(using: .ascii)!)
+        var riffSize = UInt32(36 + byteCount).littleEndian
+        wav.append(Data(bytes: &riffSize, count: 4))
+        wav.append("WAVE".data(using: .ascii)!)
+        wav.append("fmt ".data(using: .ascii)!)
+        var fmtSize = UInt32(16).littleEndian
+        wav.append(Data(bytes: &fmtSize, count: 4))
+        var audioFormat = UInt16(1).littleEndian
+        wav.append(Data(bytes: &audioFormat, count: 2))
+        var channels = UInt16(1).littleEndian
+        wav.append(Data(bytes: &channels, count: 2))
+        var sampleRate = UInt32(16_000).littleEndian
+        wav.append(Data(bytes: &sampleRate, count: 4))
+        var byteRate = UInt32(32_000).littleEndian
+        wav.append(Data(bytes: &byteRate, count: 4))
+        var blockAlign = UInt16(2).littleEndian
+        wav.append(Data(bytes: &blockAlign, count: 2))
+        var bitsPerSample = UInt16(16).littleEndian
+        wav.append(Data(bytes: &bitsPerSample, count: 2))
+        wav.append("data".data(using: .ascii)!)
+        var dataSize = UInt32(byteCount).littleEndian
+        wav.append(Data(bytes: &dataSize, count: 4))
+        for sample in samples {
+            var le = sample.littleEndian
+            wav.append(Data(bytes: &le, count: 2))
+        }
+        return wav
+    }
+
+    private static func makeFixedOneSecondOpusStub() -> Data {
+        var bytes: [UInt8] = Array("OggS".utf8) + [
+            0x00, 0x02, 0, 0, 0, 0, 0, 0, 0, 0,
+            0x4D, 0x52, 0x56, 0x53, 0, 0, 0, 0, 0, 0, 0, 0,
+            0x01, 0x13,
+        ]
+        bytes.append(contentsOf: Array("OpusHead".utf8))
+        bytes.append(contentsOf: [0x01, 0x01, 0x38, 0x01, 0x80, 0x3E, 0x00, 0x00, 0x00, 0x00, 0x00])
+        for i in 0..<256 {
+            bytes.append(UInt8((i * 73 + 19) & 0xFF))
+        }
+        return Data(bytes)
+    }
+
+    private static func redactHeaders(_ headers: [String: String], stubKey: String) throws -> [String: String] {
+        var normalized: [String: String] = [:]
+        for (k, v) in headers {
+            if k.caseInsensitiveCompare("Content-Length") == .orderedSame {
+                continue
+            }
+            if k.caseInsensitiveCompare("x-goog-api-key") == .orderedSame {
+                #expect(v == stubKey)
+                normalized["x-goog-api-key"] = "<key>"
+            } else {
+                normalized[k] = v
+            }
+        }
+        return normalized
+    }
+
+    private static func normalizeAudioPart(in value: GoldenJsonValue, expectedMime: String?, expectedBase64: String?) throws -> GoldenJsonValue {
+        guard case .object(var root) = value else {
+            return value
+        }
+        guard case .array(var contents) = root["contents"],
+              let firstContent = contents.first,
+              case .object(var contentObj) = firstContent,
+              case .array(var parts) = contentObj["parts"] else {
+            return value
+        }
+        var foundAudio = false
+        for i in parts.indices {
+            guard case .object(var partObj) = parts[i],
+                  case .object(var inlineData) = partObj["inline_data"] else {
+                continue
+            }
+            foundAudio = true
+            guard case .string(let mime)? = inlineData["mime_type"],
+                  case .string(let dataB64)? = inlineData["data"] else {
+                Issue.record("Missing inline_data mime_type or data")
+                break
+            }
+            if let expectedMime { #expect(mime == expectedMime) }
+            if let expectedBase64 { #expect(dataB64 == expectedBase64) }
+            inlineData["data"] = .string("<audio-base64>")
+            partObj["inline_data"] = .object(inlineData)
+            parts[i] = .object(partObj)
+        }
+        if expectedMime != nil {
+            #expect(foundAudio)
+        } else {
+            #expect(!foundAudio)
+        }
+        contentObj["parts"] = .array(parts)
+        contents[0] = .object(contentObj)
+        root["contents"] = .array(contents)
+        return .object(root)
+    }
+
+    static func buildGeminiRequestsPayload() async throws -> GeminiRequestsPayload {
+        let stubKey = "AIzaSvaramGoldenTestKey0001"
+        let service = makeGoldenGeminiService()
+        let opusData = makeFixedOneSecondOpusStub()
+        let wavData = makeFixedOneSecondWavStub()
+        let opusB64 = opusData.base64EncodedString()
+        let wavB64 = wavData.base64EncodedString()
+
+        GoldenGeminiURLProtocol.sharedStore.reset { _, _ in
+            return (0, 200, Data())
+        }
+        await service.prewarmConnection(apiKey: stubKey)
+        for _ in 0..<50 {
+            if !GoldenGeminiURLProtocol.sharedStore.recordedRequests().isEmpty { break }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let prewarmRecorded = try #require(GoldenGeminiURLProtocol.sharedStore.recordedRequests().first)
+        let prewarmSpec = GeminiRequestsPayload.WireRequestSpec(
+            method: prewarmRecorded.method,
+            url: prewarmRecorded.url,
+            headers: try redactHeaders(prewarmRecorded.headers, stubKey: stubKey)
+        )
+
+        GoldenGeminiURLProtocol.sharedStore.reset { _, _ in
+            return (0, 200, Data(#"{"models":[{"name":"models/gemini-3.5-flash-lite"}]}"#.utf8))
+        }
+        _ = try await service.verifyApiKey(stubKey)
+        let verifyRecorded = try #require(GoldenGeminiURLProtocol.sharedStore.recordedRequests().first)
+        let verifySpec = GeminiRequestsPayload.WireRequestSpec(
+            method: verifyRecorded.method,
+            url: verifyRecorded.url,
+            headers: try redactHeaders(verifyRecorded.headers, stubKey: stubKey)
+        )
+
+        let envelopeReply = Data(#"{"candidates":[{"content":{"parts":[{"text":"{\"original_transcript\":\"test\",\"decision\":\"Polished Speech\",\"formatted_text\":\"Test.\"}"}]}}]}"#.utf8)
+        let plainReply = Data(#"{"candidates":[{"content":{"parts":[{"text":"Test."}]}}]}"#.utf8)
+        let promptCases = PromptGoldenExportTests.buildCases()
+        let contextLookup = Dictionary(uniqueKeysWithValues: PromptGoldenExportTests.contexts)
+
+        var recordedCases: [GeminiRequestsPayload.Case] = []
+        recordedCases.reserveCapacity(promptCases.count + 20)
+
+        for promptCase in promptCases {
+            switch promptCase.kind {
+            case "dictate":
+                guard let firstSlash = promptCase.id.firstIndex(of: "/"),
+                      let rest = promptCase.id[promptCase.id.index(after: firstSlash)...].split(separator: "/").first,
+                      let ctx = contextLookup[String(rest)] else {
+                    Issue.record("Unknown context in prompt golden \(promptCase.id)")
+                    continue
+                }
+                let parts = promptCase.id.split(separator: "/")
+                // id: dictate/<ctx>/<mode>/d<count>/c<0|1>/i<bool>/p<bool>/t<dur>/s<bool>
+                let modeRaw = String(parts[2])
+                let dictCount = Int(parts[3].dropFirst()) ?? 0
+                let hasCustom = parts[4] == "c1"
+                let includeCursor = parts[5] == "itrue"
+                let enablePersona = parts[6] == "ptrue"
+                let durToken = String(parts[7].dropFirst())
+                let duration: Double? = durToken == "nil" ? nil : Double(durToken)
+                let skipPolishing = parts[8] == "strue"
+                let mode = try #require(OutputMode(rawValue: modeRaw))
+                let dict = dictCount > 0 ? PromptGoldenExportTests.dictionaries[1] : []
+                let custom = hasCustom ? PromptGoldenExportTests.customs[1] : ""
+
+                let variants: [(suffix: String, kind: String, audio: Data, mime: String, expectedB64: String)] =
+                    (rest == "cursor" || rest == "empty") && !hasCustom && includeCursor && enablePersona && !skipPolishing
+                    ? [
+                        ("", "dictate", opusData, "audio/ogg", opusB64),
+                        ("/wav", "dictate_wav", wavData, "audio/wav", wavB64),
+                    ]
+                    : [("", "dictate", opusData, "audio/ogg", opusB64)]
+
+                for v in variants {
+                    GoldenGeminiURLProtocol.sharedStore.reset { _, _ in (0, 200, envelopeReply) }
+                    _ = try await service.processAudio(
+                        audioData: v.audio,
+                        mimeType: v.mime,
+                        audioDurationSeconds: duration,
+                        apiKey: stubKey,
+                        mode: mode,
+                        skipPolishing: skipPolishing,
+                        customSystemInstruction: custom,
+                        appContext: ctx,
+                        dictionaryTerms: dict,
+                        includeCursorContext: includeCursor,
+                        enableDynamicPersona: enablePersona
+                    )
+                    let req = try #require(GoldenGeminiURLProtocol.sharedStore.recordedRequests().first)
+                    let rawBody = try #require(req.bodyData)
+                    let normalizedBody = try normalizeAudioPart(
+                        in: try GoldenJsonValue.parse(jsonData: rawBody),
+                        expectedMime: v.mime,
+                        expectedBase64: v.expectedB64
+                    )
+                    recordedCases.append(GeminiRequestsPayload.Case(
+                        id: promptCase.id + v.suffix,
+                        kind: v.kind,
+                        audioMimeType: v.mime,
+                        method: req.method,
+                        url: req.url,
+                        headers: try redactHeaders(req.headers, stubKey: stubKey),
+                        body: normalizedBody
+                    ))
+                }
+
+            case "smart_transform":
+                let parts = promptCase.id.split(separator: "/")
+                // smart_transform/<ctx>/<src>/i<bool>/p<bool>
+                let ctxName = String(parts[1])
+                let srcName = String(parts[2])
+                let includeCursor = parts[3] == "itrue"
+                let enablePersona = parts[4] == "ptrue"
+                let ctx = try #require(contextLookup[ctxName])
+                let src = try #require(PromptGoldenExportTests.sources.first { $0.0 == srcName }?.1)
+                let dict = ctxName == "cursor" ? PromptGoldenExportTests.dictionaries[1] : []
+
+                GoldenGeminiURLProtocol.sharedStore.reset { _, _ in (0, 200, envelopeReply) }
+                _ = try await service.smartTransformText(
+                    sourceText: src,
+                    apiKey: stubKey,
+                    appContext: ctx,
+                    dictionaryTerms: dict,
+                    includeCursorContext: includeCursor,
+                    enableDynamicPersona: enablePersona
+                )
+                let req = try #require(GoldenGeminiURLProtocol.sharedStore.recordedRequests().first)
+                let rawBody = try #require(req.bodyData)
+                let normalizedBody = try normalizeAudioPart(
+                    in: try GoldenJsonValue.parse(jsonData: rawBody),
+                    expectedMime: nil,
+                    expectedBase64: nil
+                )
+                recordedCases.append(GeminiRequestsPayload.Case(
+                    id: promptCase.id,
+                    kind: "smart_transform",
+                    audioMimeType: nil,
+                    method: req.method,
+                    url: req.url,
+                    headers: try redactHeaders(req.headers, stubKey: stubKey),
+                    body: normalizedBody
+                ))
+
+            case "transform":
+                let parts = promptCase.id.split(separator: "/")
+                // transform/<ctx>/<mode>/<src>/c<0|1>/p<bool>
+                let ctxName = String(parts[1])
+                let modeRaw = String(parts[2])
+                let srcName = String(parts[3])
+                let hasCustom = parts[4] == "c1"
+                let enablePersona = parts[5] == "ptrue"
+                let ctx = try #require(contextLookup[ctxName])
+                let mode = try #require(OutputMode(rawValue: modeRaw))
+                let src = try #require(PromptGoldenExportTests.sources.first { $0.0 == srcName }?.1)
+                let custom = hasCustom ? PromptGoldenExportTests.customs[1] : ""
+                let dict = ctxName == "cursor" ? PromptGoldenExportTests.dictionaries[1] : []
+
+                GoldenGeminiURLProtocol.sharedStore.reset { _, _ in (0, 200, plainReply) }
+                _ = try await service.transformText(
+                    sourceText: src,
+                    apiKey: stubKey,
+                    targetMode: mode,
+                    customSystemInstruction: custom,
+                    appContext: ctx,
+                    dictionaryTerms: dict,
+                    includeCursorContext: true,
+                    enableDynamicPersona: enablePersona
+                )
+                let req = try #require(GoldenGeminiURLProtocol.sharedStore.recordedRequests().first)
+                let rawBody = try #require(req.bodyData)
+                let normalizedBody = try normalizeAudioPart(
+                    in: try GoldenJsonValue.parse(jsonData: rawBody),
+                    expectedMime: nil,
+                    expectedBase64: nil
+                )
+                recordedCases.append(GeminiRequestsPayload.Case(
+                    id: promptCase.id,
+                    kind: "transform",
+                    audioMimeType: nil,
+                    method: req.method,
+                    url: req.url,
+                    headers: try redactHeaders(req.headers, stubKey: stubKey),
+                    body: normalizedBody
+                ))
+
+            default:
+                Issue.record("Unknown prompt golden kind \(promptCase.kind)")
+            }
+        }
+
+        return GeminiRequestsPayload(
+            opusStub: GeminiRequestStubInfo(mimeType: "audio/ogg", base64: opusB64, durationSeconds: 1.0),
+            wavStub: GeminiRequestStubInfo(mimeType: "audio/wav", base64: wavB64, durationSeconds: 1.0),
+            prewarmRequest: prewarmSpec,
+            verifyApiKeyRequest: verifySpec,
+            cases: recordedCases
+        )
+    }
+
     static func makeEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
@@ -2226,6 +2672,15 @@ struct WindowsGoldenExportTests {
         #expect(aud1.cases.contains { !$0.expected.hasAudibleSpeech })
         #expect(aud1 == aud2)
 
+        let gem1 = try await Self.buildGeminiRequestsPayload()
+        let gem2 = try await Self.buildGeminiRequestsPayload()
+        #expect(gem1.cases.count > 2976)
+        #expect(gem1.cases.contains { $0.kind == "dictate" && $0.audioMimeType == "audio/ogg" })
+        #expect(gem1.cases.contains { $0.kind == "dictate_wav" && $0.audioMimeType == "audio/wav" })
+        #expect(gem1.cases.contains { $0.kind == "smart_transform" })
+        #expect(gem1.cases.contains { $0.kind == "transform" })
+        #expect(gem1 == gem2)
+
         let encoder = Self.makeEncoder()
         let ppBytes1 = try encoder.encode(pp1)
         let ppBytes2 = try encoder.encode(pp2)
@@ -2237,14 +2692,17 @@ struct WindowsGoldenExportTests {
         let modBytes2 = try encoder.encode(mod2)
         let audBytes1 = try encoder.encode(aud1)
         let audBytes2 = try encoder.encode(aud2)
+        let gemBytes1 = try encoder.encode(gem1)
+        let gemBytes2 = try encoder.encode(gem2)
 
         #expect(ppBytes1 == ppBytes2)
         #expect(mpBytes1 == mpBytes2)
         #expect(ctxBytes1 == ctxBytes2)
         #expect(modBytes1 == modBytes2)
         #expect(audBytes1 == audBytes2)
+        #expect(gemBytes1 == gemBytes2)
 
-        for data in [ppBytes1, mpBytes1, ctxBytes1, modBytes1, audBytes1] {
+        for data in [ppBytes1, mpBytes1, ctxBytes1, modBytes1, audBytes1, gemBytes1] {
             let text = try #require(String(data: data, encoding: .utf8))
             #expect(!text.contains("\r\n"))
         }
@@ -2257,12 +2715,14 @@ struct WindowsGoldenExportTests {
         let ctx = buildContextPayload()
         let mod = try await buildModelsPayload()
         let aud = buildAudioPayload()
+        let gem = try await buildGeminiRequestsPayload()
 
         #expect(pp.cases.count >= 600)
         #expect(!mp.modes.isEmpty)
         #expect(ctx.categorizeCases.count >= 120)
         #expect(mod.geminiPricingCases.count >= 30)
         #expect(aud.cases.count >= 20)
+        #expect(gem.cases.count > 2976)
 
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = makeEncoder()
@@ -2272,6 +2732,7 @@ struct WindowsGoldenExportTests {
             ("context.json", encoder.encode(ctx)),
             ("models.json", encoder.encode(mod)),
             ("audio.json", encoder.encode(aud)),
+            ("gemini-requests.json", encoder.encode(gem)),
         ]
         for (filename, data) in files {
             let text = try #require(String(data: data, encoding: .utf8))

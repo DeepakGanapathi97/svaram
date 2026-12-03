@@ -70,19 +70,21 @@ public enum SmartPromptBuilder {
         }
         dropTrailingBlanks()
         var changed = false
-        if let last = lines.last?.trimmingCharacters(in: .whitespaces),
-           placeholderRegex?.firstMatch(in: last, range: NSRange(last.startIndex..., in: last)) != nil {
-            lines.removeLast()
-            dropTrailingBlanks()
-            changed = true
-        }
-        if let last = lines.last?.trimmingCharacters(in: .whitespaces), lines.count > 1 {
+        while lines.count > 1, let last = lines.last?.trimmingCharacters(in: .whitespaces) {
+            if placeholderRegex?.firstMatch(in: last, range: NSRange(last.startIndex..., in: last)) != nil {
+                lines.removeLast()
+                dropTrailingBlanks()
+                changed = true
+                continue
+            }
             let phrase = last.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ",.!; "))
             if signOffPhrases.contains(phrase) && !spoken.contains(phrase) {
                 lines.removeLast()
                 dropTrailingBlanks()
                 changed = true
+                continue
             }
+            break
         }
         return changed ? lines.joined(separator: "\n") : output
     }
@@ -100,7 +102,16 @@ public enum SmartPromptBuilder {
     /// Removes framing the model adds to messages but the speaker never said: a `Subject:` line, a bare
     /// greeting, a sign-off, a name placeholder.
     public static func stripUnspokenFraming(_ output: String, source: String) -> String {
-        stripUnspokenSignOff(stripUnspokenBareGreeting(stripUnspokenSubject(output, source: source), source: source), source: source)
+        var current = output
+        while true {
+            let next = stripUnspokenSignOff(
+                stripUnspokenBareGreeting(
+                    stripUnspokenSubject(current, source: source),
+                    source: source),
+                source: source)
+            if next == current { return next }
+            current = next
+        }
     }
 
     public static func normalizeListMarkers(_ text: String) -> String {
@@ -188,21 +199,25 @@ public enum SmartPromptBuilder {
         let category = effectiveCtx.effectiveCategory
         let surface = effectiveCtx.inferredSurface
 
+        let effectiveTerms = sourceText.map {
+            DeterministicTextCleaner.filterRelevantTerms(dictionaryTerms, for: $0)
+        } ?? dictionaryTerms
+
         var dictBlock = ""
-        if !dictionaryTerms.isEmpty {
-            let escapedTerms = dictionaryTerms.map { escapeXML($0) }.joined(separator: ", ")
+        if !effectiveTerms.isEmpty {
+            let escapedTerms = effectiveTerms.map { escapeXML($0) }.joined(separator: ", ")
             dictBlock = """
 
             <personal_dictionary>
-            Apply exact spellings when phonetically matched: \(escapedTerms)
+            Passive phonetic spelling reference ONLY if actually spoken (never output or invent unmentioned terms): \(escapedTerms)
             </personal_dictionary>
             """
         }
 
         if mode == .direct || skipPolishing {
             var directDict = ""
-            if !dictionaryTerms.isEmpty {
-                directDict = "\nPersonal Dictionary (use these exact spellings when phonetically matched): \(dictionaryTerms.joined(separator: ", "))\n"
+            if !effectiveTerms.isEmpty {
+                directDict = "\nPersonal Dictionary (passive phonetic hints ONLY when clearly spoken; never output unuttered terms): \(effectiveTerms.joined(separator: ", "))\n"
             }
             return """
             You are Svaram's professional speech-to-text recognition engine.
@@ -394,8 +409,11 @@ public enum SmartPromptBuilder {
             }
         }
 
-        if !dictionaryTerms.isEmpty {
-            instruction += "\n\nPersonal Dictionary (preserve these exact spellings when relevant): \(dictionaryTerms.joined(separator: ", "))"
+        let effectiveTerms = sourceText.map {
+            DeterministicTextCleaner.filterRelevantTerms(dictionaryTerms, for: $0)
+        } ?? dictionaryTerms
+        if !effectiveTerms.isEmpty {
+            instruction += "\n\nPersonal Dictionary (preserve exact spelling ONLY where used): \(effectiveTerms.joined(separator: ", "))"
         }
 
         return instruction

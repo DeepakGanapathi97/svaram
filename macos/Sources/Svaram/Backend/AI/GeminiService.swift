@@ -362,11 +362,18 @@ public actor GeminiService {
             isCustomInstructionExplicit: !ModeStylePreset.isBuiltInSystemInstruction(customSystemInstruction, for: effectiveFallbackMode)
         )
 
+        let leakGuarded = effectiveFallbackMode == .direct
+            ? parsed.structuredOutput
+            : DeterministicTextCleaner.stripUnmentionedDictionaryDump(
+                from: parsed.structuredOutput,
+                sourceText: parsed.originalTranscript,
+                dictionaryTerms: dictionaryTerms
+            )
         let guardedOutput = ContentFidelityGuard.shouldFallBack(
             transcript: parsed.originalTranscript,
-            formatted: parsed.structuredOutput,
+            formatted: leakGuarded,
             mode: effectiveFallbackMode
-        ) ? parsed.originalTranscript : parsed.structuredOutput
+        ) ? parsed.originalTranscript : leakGuarded
         let finalOutput = effectiveFallbackMode == .direct
             ? guardedOutput
             : SmartPromptBuilder.joinChatGreeting(
@@ -549,13 +556,18 @@ public actor GeminiService {
             appContext: appContext
         )
 
-        let finalText = SmartPromptBuilder.joinChatGreeting(SmartPromptBuilder.stripUnspokenFraming(
+        let framedText = SmartPromptBuilder.joinChatGreeting(SmartPromptBuilder.stripUnspokenFraming(
             SmartPromptBuilder.stripJSONArtifactsIfNeeded(
                 SmartPromptBuilder.sanitizeOutput(parsed.structuredOutput, allowMarkdownStars: allowStars),
                 allowMarkdownStars: allowStars
             ),
             source: sourceText
         ), decision: parsed.actionTag).trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalText = DeterministicTextCleaner.stripUnmentionedDictionaryDump(
+            from: framedText,
+            sourceText: sourceText,
+            dictionaryTerms: dictionaryTerms
+        )
 
         return (
             transformedText: finalText.isEmpty ? sourceText : finalText,
@@ -632,10 +644,14 @@ public actor GeminiService {
             spokenOrSourceText: sourceText,
             isCustomInstructionExplicit: !ModeStylePreset.isBuiltInSystemInstruction(customSystemInstruction, for: targetMode)
         )
-        let cleaned = SmartPromptBuilder.stripJSONArtifactsIfNeeded(
-            SmartPromptBuilder.sanitizeOutput(rawResponse, allowMarkdownStars: allowStars),
-            allowMarkdownStars: allowStars
-        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = DeterministicTextCleaner.stripUnmentionedDictionaryDump(
+            from: SmartPromptBuilder.stripJSONArtifactsIfNeeded(
+                SmartPromptBuilder.sanitizeOutput(rawResponse, allowMarkdownStars: allowStars),
+                allowMarkdownStars: allowStars
+            ).trimmingCharacters(in: .whitespacesAndNewlines),
+            sourceText: sourceText,
+            dictionaryTerms: dictionaryTerms
+        )
         return cleaned.isEmpty ? sourceText : cleaned
     }
 

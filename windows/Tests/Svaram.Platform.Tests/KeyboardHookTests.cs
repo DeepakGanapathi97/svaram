@@ -552,7 +552,7 @@ public sealed class KeyboardHookTests
         dispatcher.Drain();
         Assert.Equal(1, starts);
 
-        // Wrap across 0xFFFFFFFF -> 0x00000010 (delta = 96ms < 250ms) -> must be treated as flutter, NOT negative jump!
+        // Quick second tap across 0xFFFFFFFF -> 0x00000010 (delta = 96ms within double-tap window) locks hands-free without negative jump.
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmKeyDown,
@@ -566,7 +566,7 @@ public sealed class KeyboardHookTests
         dispatcher.Drain();
         Assert.Equal(0, stops);
 
-        // Advance past 250ms via tick count -> stops cleanly.
+        // Flutter press at 0x000000C0 (176ms < 250ms after lock at 0x00000010) is ignored; advancing past 250ms stops cleanly.
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmKeyDown,
@@ -578,15 +578,29 @@ public sealed class KeyboardHookTests
             Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, timeMs: 0x000000E0),
             ct);
         dispatcher.Drain();
+        Assert.Equal(0, stops);
+
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyDown,
+            Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended, timeMs: 0x00000120),
+            ct);
+        await backend.DispatchKeyOnHookThreadAsync(
+            RawLowLevelKeyEvent.HcAction,
+            RawLowLevelKeyEvent.WmKeyUp,
+            Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, timeMs: 0x00000140),
+            ct);
+        dispatcher.Drain();
         Assert.Equal(1, stops);
 
-        // Also works when tick time stays 0 and FakeTimeProvider advances.
+        // Also works with hold >= 250ms when tick time stays 0 and FakeTimeProvider advances.
         time.Advance(TimeSpan.FromSeconds(1));
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmKeyDown,
             Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended, timeMs: 0),
             ct);
+        time.Advance(TimeSpan.FromMilliseconds(300));
         await backend.DispatchKeyOnHookThreadAsync(
             RawLowLevelKeyEvent.HcAction,
             RawLowLevelKeyEvent.WmKeyUp,
@@ -594,14 +608,6 @@ public sealed class KeyboardHookTests
             ct);
         dispatcher.Drain();
         Assert.Equal(2, starts);
-
-        time.Advance(TimeSpan.FromMilliseconds(300));
-        await backend.DispatchKeyOnHookThreadAsync(
-            RawLowLevelKeyEvent.HcAction,
-            RawLowLevelKeyEvent.WmKeyDown,
-            Raw(VirtualKeys.RightControl, 0x1D, RawLowLevelKeyEvent.LlkhfExtended, timeMs: 0),
-            ct);
-        dispatcher.Drain();
         Assert.Equal(2, stops);
     }
 
@@ -1268,11 +1274,6 @@ public sealed class KeyboardHookTests
             RawLowLevelKeyEvent.WmKeyUp,
             Raw(VirtualKeys.RightMenu, 0x38, RawLowLevelKeyEvent.LlkhfExtended | RawLowLevelKeyEvent.LlkhfUp, 250),
             ct);
-        await backend.DispatchKeyOnHookThreadAsync(
-            RawLowLevelKeyEvent.HcAction,
-            RawLowLevelKeyEvent.WmSysKeyDown,
-            Raw(VirtualKeys.RightMenu, 0x38, RawLowLevelKeyEvent.LlkhfExtended, 300),
-            ct);
         dispatcher.Drain();
         Assert.Equal(1, stops);
         Assert.False(recording);
@@ -1293,10 +1294,16 @@ public sealed class KeyboardHookTests
         SynchronizationContext.SetSynchronizationContext(previous);
 
         TaskCompletionSource disposedOnFallbackTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool recording = false;
         bool stopSelfFromHookThread = false;
-        hook.StartRequested += (_, _) => throw new InvalidOperationException("Subscriber boom");
+        hook.StartRequested += (_, _) =>
+        {
+            recording = true;
+            throw new InvalidOperationException("Subscriber boom");
+        };
         hook.StopRequested += (_, _) =>
         {
+            recording = false;
             hook.Dispose();
             disposedOnFallbackTcs.TrySetResult();
         };
@@ -1312,9 +1319,9 @@ public sealed class KeyboardHookTests
                         hook.StopMonitoring();
                     }
 
-                    return false;
+                    return recording;
                 },
-                isSessionActive: () => false);
+                isSessionActive: () => recording);
         }
         finally
         {

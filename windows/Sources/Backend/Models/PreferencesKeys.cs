@@ -81,6 +81,38 @@ public static class PreferencesKeys
     // macOS: PreferencesKeys.hasSeededStarterHistory
     public const string HasSeededStarterHistory = "svaram.hasSeededStarterHistory";
 
+    /// <summary>Key for the active speech transcription source.</summary>
+    // macOS: PreferencesKeys.transcriptionSource
+    public const string TranscriptionSource = "svaram.transcriptionSource";
+
+    /// <summary>Key for the active non-direct text formatting engine.</summary>
+    // macOS: PreferencesKeys.formatterSource
+    public const string FormatterSource = "svaram.formatterSource";
+
+    /// <summary>Key for the selected open-source GGUF speech model identifier.</summary>
+    // macOS: PreferencesKeys.selectedLocalAsrModelId
+    public const string SelectedLocalAsrModelId = "svaram.selectedLocalAsrModelId";
+
+    /// <summary>Key for the selected open-source GGUF formatter model identifier.</summary>
+    // macOS: PreferencesKeys.selectedLocalLlmModelId
+    public const string SelectedLocalLlmModelId = "svaram.selectedLocalLlmModelId";
+
+    /// <summary>Key for when the isolated local inference engine unloads weights from memory.</summary>
+    // macOS: PreferencesKeys.engineUnloadTimeout
+    public const string EngineUnloadTimeout = "svaram.engineUnloadTimeout";
+
+    /// <summary>Key for whether the extended open-source model catalog is displayed.</summary>
+    // macOS: PreferencesKeys.showAllCatalogModels
+    public const string ShowAllCatalogModels = "svaram.showAllCatalogModels";
+
+    /// <summary>Key for the configured local Ollama server URL.</summary>
+    // macOS: PreferencesKeys.ollamaBaseURL
+    public const string OllamaBaseURL = "svaram.ollamaBaseURL";
+
+    /// <summary>Key for the selected local Ollama model name.</summary>
+    // macOS: PreferencesKeys.ollamaModelName
+    public const string OllamaModelName = "svaram.ollamaModelName";
+
     /// <summary>Gets a lookup of preference logical names to their canonical `svaram.*` keys.</summary>
     public static IReadOnlyDictionary<string, string> AllCanonicalKeys { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)

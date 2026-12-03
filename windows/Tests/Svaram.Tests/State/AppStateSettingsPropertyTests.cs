@@ -153,7 +153,7 @@ public sealed class AppStateSettingsPropertyTests
             reloadedUsage,
             reloadedDict,
             reloadedDraft,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -166,7 +166,11 @@ public sealed class AppStateSettingsPropertyTests
             harness.Time,
             harness.Dispatcher,
             enableSystemMonitors: false,
-            exchangeRateService: harness.ExchangeRateService);
+            exchangeRateService: harness.ExchangeRateService,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
         await reloaded.InitializeAsync();
 
         Assert.Equal(harness.State.SelectedModelId, reloaded.SelectedModelId);

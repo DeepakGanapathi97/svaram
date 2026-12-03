@@ -295,7 +295,8 @@ public actor LocalEngineSupervisor: LocalEngineProviding {
             sourceText: trimmed,
             targetMode: targetMode,
             appContext: appContext,
-            customInstruction: customSystemInstruction
+            customInstruction: customSystemInstruction,
+            dictionaryTerms: dictionaryTerms
         )
         guard !parsed.formattedText.isEmpty else {
             throw LocalEngineError.workerFailed("Local language model returned empty output.")

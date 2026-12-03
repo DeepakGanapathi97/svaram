@@ -105,7 +105,7 @@ public sealed class AppStateStudioTests
 
         // 1. Format active selection
         harness.State.SelectedMode = OutputMode.Polish;
-        harness.ComposeClient.TransformHandler = (_, _, _) => Task.FromResult("Polished sentence.");
+        harness.GeminiClient.TransformHandler = (_, _, _) => Task.FromResult("Polished sentence.");
         harness.State.StudioDraft = "keep this. um polish me";
         harness.State.StudioSelection = (11, 12);
 
@@ -125,7 +125,7 @@ public sealed class AppStateStudioTests
         // 2. Format whole draft when selection is null or zero-length
         harness.State.StudioDraft = "um rewrite whole draft";
         harness.State.StudioSelection = (3, 0);
-        harness.ComposeClient.TransformHandler = (_, _, _) => Task.FromResult("Clean whole draft.");
+        harness.GeminiClient.TransformHandler = (_, _, _) => Task.FromResult("Clean whole draft.");
         await harness.State.FormatStudioDraftAsync(ct);
         Assert.Equal("Clean whole draft.", harness.State.StudioDraft);
         Assert.Equal(("Clean whole draft.".Length, 0), harness.State.StudioSelection);
@@ -134,7 +134,7 @@ public sealed class AppStateStudioTests
         // 3. Draft modified while formatting is in flight appends formatted result as new paragraph instead of clobbering user edit
         TaskCompletionSource formatEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> formatTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = async (_, _, token) =>
+        harness.GeminiClient.TransformHandler = async (_, _, token) =>
         {
             formatEntered.TrySetResult();
             return await formatTcs.Task.WaitAsync(token);
@@ -154,11 +154,11 @@ public sealed class AppStateStudioTests
         Assert.False(harness.State.IsQuickTransforming);
 
         // 4. Empty or whitespace selection/draft does nothing
-        int callsBefore = harness.ComposeClient.TransformCalls.Count;
+        int callsBefore = harness.GeminiClient.TransformCalls.Count;
         harness.State.StudioDraft = "   \n\t ";
         harness.State.StudioSelection = null;
         await harness.State.FormatStudioDraftAsync(ct);
-        Assert.Equal(callsBefore, harness.ComposeClient.TransformCalls.Count);
+        Assert.Equal(callsBefore, harness.GeminiClient.TransformCalls.Count);
     }
 
     /// <summary>Verifies CopyStudioDraft trimming and 1.6s indicator, Clear edit operation, ToggleStudioDictation, Unicode UTF-16 edits, and commands.</summary>
@@ -199,7 +199,7 @@ public sealed class AppStateStudioTests
         harness.State.StudioDraft = prefix + target + suffix;
         harness.State.StudioSelection = (prefix.Length, target.Length);
         harness.State.SelectedMode = OutputMode.Polish;
-        harness.ComposeClient.TransformHandler = (_, call, _) =>
+        harness.GeminiClient.TransformHandler = (_, call, _) =>
         {
             Assert.Equal(target, call.SourceText);
             return Task.FromResult("Scientist draft é");
@@ -221,8 +221,8 @@ public sealed class AppStateStudioTests
         // ToggleStudioDictation: start -> Studio target, finish -> adds to Studio draft; cancel during mic permission.
         harness.AudioCapture.PermissionState = MicrophonePermissionState.Granted;
         harness.AudioCapture.NextStopResult = StateTestHarness.MakeSpeechCapture();
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult("dictated line", "Dictated line.", "Polished Speech", "Svaram Studio • Polished", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult("dictated line", "Dictated line.", "Polished Speech", "Svaram Studio • Polished", null));
 
         await harness.State.ToggleStudioDictationAsync(ct);
         Assert.True(harness.AudioCapture.IsRecording);
@@ -248,7 +248,7 @@ public sealed class AppStateStudioTests
         Assert.True(harness.State.CreateCardFromQuickTextCommand.CanExecute(null));
         Assert.True(harness.State.CopyStudioDraftCommand.CanExecute(null));
         Assert.True(harness.State.FormatStudioDraftCommand.CanExecute(null));
-        harness.ComposeClient.TransformHandler = (_, _, _) => throw ComposeServiceException.ApiError(503, "Busy");
+        harness.GeminiClient.TransformHandler = (_, _, _) => throw GeminiServiceException.ApiError(503, "Busy");
         await harness.State.FormatStudioDraftAsync(ct);
         Assert.True(harness.State.PillState.IsError);
         harness.Time.Advance(TimeSpan.FromSeconds(3.5));
@@ -279,7 +279,7 @@ public sealed class AppStateStudioTests
         using CancellationTokenSource formatCancelCts = new();
         TaskCompletionSource formatStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> hungFormat = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = (_, _, token) =>
+        harness.GeminiClient.TransformHandler = (_, _, token) =>
         {
             formatStarted.TrySetResult();
             return hungFormat.Task.WaitAsync(token);
@@ -299,7 +299,7 @@ public sealed class AppStateStudioTests
         using CancellationTokenSource quickCancelCts = new();
         TaskCompletionSource quickStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> hungQuick = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = (_, _, token) =>
+        harness.GeminiClient.TransformHandler = (_, _, token) =>
         {
             quickStarted.TrySetResult();
             return hungQuick.Task.WaitAsync(token);
@@ -309,9 +309,9 @@ public sealed class AppStateStudioTests
         await quickStarted.Task.WaitAsync(ct);
         Assert.True(harness.State.IsQuickTransforming);
 
-        int transformCallsDuringInFlight = harness.ComposeClient.TransformCalls.Count;
+        int transformCallsDuringInFlight = harness.GeminiClient.TransformCalls.Count;
         await harness.State.CreateCardFromQuickTextAsync(ct);
-        Assert.Equal(transformCallsDuringInFlight, harness.ComposeClient.TransformCalls.Count);
+        Assert.Equal(transformCallsDuringInFlight, harness.GeminiClient.TransformCalls.Count);
 
         await quickCancelCts.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstQuick);
@@ -359,7 +359,7 @@ public sealed class AppStateStudioTests
             harness.UsageStore,
             harness.DictionaryStore,
             harness.StudioDraftStore,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -371,5 +371,9 @@ public sealed class AppStateStudioTests
             harness.ProcessInfo,
             harness.Time,
             harness.Dispatcher,
-            enableSystemMonitors: false);
+            enableSystemMonitors: false,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
 }

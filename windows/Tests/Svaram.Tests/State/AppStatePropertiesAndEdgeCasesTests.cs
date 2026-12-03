@@ -112,7 +112,7 @@ public sealed class AppStatePropertiesAndEdgeCasesTests
             harness.UsageStore,
             harness.DictionaryStore,
             harness.StudioDraftStore,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -124,7 +124,11 @@ public sealed class AppStatePropertiesAndEdgeCasesTests
             harness.ProcessInfo,
             harness.Time,
             harness.Dispatcher,
-            enableSystemMonitors: false);
+            enableSystemMonitors: false,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
         await reloaded.InitializeAsync(ct);
         Assert.Equal("Updated Studio draft", reloaded.StudioDraft);
         Assert.Equal(AppearancePreference.Dark, reloaded.Appearance);
@@ -148,12 +152,12 @@ public sealed class AppStatePropertiesAndEdgeCasesTests
         harness.State.ToggleVoiceSessionFromUiCommand.Execute(null);
         Assert.True(harness.AudioCapture.IsRecording);
         harness.AudioCapture.NextStopResult = StateTestHarness.MakeSpeechCapture();
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => throw ComposeServiceException.NetworkError("offline");
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => throw GeminiServiceException.NetworkError("offline");
         harness.State.FinishVoiceSessionCommand.Execute(null);
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
         Assert.True(harness.State.RetryLastFailedDictationCommand.CanExecute(null));
 
-        harness.ComposeClient.ProcessAudioHandler = null;
+        harness.GeminiClient.ProcessAudioHandler = null;
         harness.State.RetryLastFailedDictationCommand.Execute(null);
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
         Assert.False(harness.State.RetryLastFailedDictationCommand.CanExecute(null));
@@ -215,7 +219,7 @@ public sealed class AppStatePropertiesAndEdgeCasesTests
         harness.State.FinishVoiceSession();
         harness.Time.Advance(TimeSpan.FromMilliseconds(200));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Equal("Notepad", harness.ComposeClient.ProcessAudioCalls[^1].AppContext?.AppName);
+        Assert.Equal("Notepad", harness.GeminiClient.ProcessAudioCalls[^1].AppContext?.AppName);
         hungReaderTcs.SetResult(new ActiveAppContext("Late", "late.exe", "General"));
 
         // 6. ContextReader throwing an unexpected exception falls back to baseline cleanly.
@@ -223,7 +227,7 @@ public sealed class AppStatePropertiesAndEdgeCasesTests
         harness.State.StartVoiceSession(locked: true);
         harness.State.FinishVoiceSession();
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Equal("Notepad", harness.ComposeClient.ProcessAudioCalls[^1].AppContext?.AppName);
+        Assert.Equal("Notepad", harness.GeminiClient.ProcessAudioCalls[^1].AppContext?.AppName);
     }
 
     /// <summary>Verifies CopyOnlyAutoPasteOff, failed SendPaste fallback, skipped clipboard restore on external change, wait timeout, and disposal safety.</summary>
@@ -235,8 +239,8 @@ public sealed class AppStatePropertiesAndEdgeCasesTests
         await harness.State.InitializeAsync(ct);
 
         // 1. AutoPaste=false writes clipboard without calling SendPasteInputAsync.
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult("copy only", "Copy only.", "Chat Message", "Notepad • Chat Message", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult("copy only", "Copy only.", "Chat Message", "Notepad • Chat Message", null));
         harness.State.AutoPasteIntoActiveApp = false;
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
@@ -264,9 +268,9 @@ public sealed class AppStatePropertiesAndEdgeCasesTests
         harness.Time.Advance(TimeSpan.FromSeconds(1));
         Assert.Equal(0, harness.Clipboard.RestoreCount);
 
-        // 4. WaitForPendingDictationsAsync returns false on timeout expiration (including <= 0 timeout) while compose is in flight.
-        TaskCompletionSource<ComposeDictationResult> slowTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, token) => slowTcs.Task.WaitAsync(token);
+        // 4. WaitForPendingDictationsAsync returns false on timeout expiration (including <= 0 timeout) while Gemini is in flight.
+        TaskCompletionSource<GeminiDictationResult> slowTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, token) => slowTcs.Task.WaitAsync(token);
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
         Assert.False(await harness.State.WaitForPendingDictationsAsync(TimeSpan.Zero, ct));
         Task<bool> timedWait = harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(2), ct);
@@ -278,7 +282,7 @@ public sealed class AppStatePropertiesAndEdgeCasesTests
             new HotkeyKeyEvent(VirtualKey: 0x1B, IsKeyDown: true, Timestamp: harness.Time.GetUtcNow()));
         Assert.False(escDuringProcessing.Cancel);
         Assert.True(harness.State.IsProcessingDictation);
-        slowTcs.SetResult(new ComposeDictationResult("done", "Done.", "Chat Message", "Notepad • Done", null, null));
+        slowTcs.SetResult(new GeminiDictationResult("done", "Done.", "Chat Message", "Notepad • Done", null));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
         // Setting non-matching or identical property values is safe and emits no spurious changes.
@@ -316,23 +320,23 @@ public sealed class AppStatePropertiesAndEdgeCasesTests
     public void ConstructorRejectsNullDependencies()
     {
         using StateTestHarness h = new();
-        Assert.Throws<ArgumentNullException>(() => new AppState(null!, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, null!, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, null!, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, null!, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, null!, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(null!, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, null!, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, null!, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, null!, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, null!, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
         Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, null!, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, null!, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, null!, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, null!, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, null!, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, null!, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, null!, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, null!, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, null!, h.ProcessInfo, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, null!, h.Time, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, null!, h.Dispatcher));
-        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.ComposeClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, null!));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, null!, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, null!, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, null!, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, null!, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, null!, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, null!, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, null!, h.ForegroundWatcher, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, null!, h.ProcessInfo, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, null!, h.Time, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, null!, h.Dispatcher));
+        Assert.Throws<ArgumentNullException>(() => new AppState(h.Settings, h.HistoryStore, h.UsageStore, h.DictionaryStore, h.StudioDraftStore, h.GeminiClient, h.AudioCapture, h.AudioEncoder, h.SoundCues, h.HotkeySource, h.ContextReader, h.TextInserter, h.Clipboard, h.ForegroundWatcher, h.ProcessInfo, h.Time, null!));
     }
 
     /// <summary>Verifies async start/finish helpers, permission denied flow, audio callbacks, custom instruction metrics, and Studio null-tag fallback.</summary>
@@ -368,10 +372,12 @@ public sealed class AppStatePropertiesAndEdgeCasesTests
         harness.AudioCapture.PermissionState = MicrophonePermissionState.Granted;
         harness.AudioCapture.RequestPermissionHandler = null;
         harness.AudioCapture.NextStopResult = StateTestHarness.MakeSpeechCapture();
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult("studio text", "Studio text.", ActionTag: "", DisplayStatus: "", Usage: null, PromptVersion: null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult("studio text", "Studio text.", ActionTag: "", DisplayStatus: "", Usage: null));
 
         await harness.State.StartVoiceSessionAsync(locked: true, target: DictationTarget.Studio, cancellationToken: ct);
+        Assert.True(harness.State.IsRecording);
+        Assert.True(harness.State.RecordingDurationSeconds >= 0.0);
         await harness.State.StartVoiceSessionAsync(locked: true, cancellationToken: ct); // ignored while already recording
         harness.AudioCapture.RaiseLevelsChanged([0.1, 0.5, 0.9]);
         await harness.State.FinishVoiceSessionAsync(ct);

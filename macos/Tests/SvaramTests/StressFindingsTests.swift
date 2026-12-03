@@ -40,6 +40,11 @@ struct StressFindingsTests {
 
         let formal = "We need two more weeks.\n\nSincerely,\n[Your Name]"
         #expect(SmartPromptBuilder.stripUnspokenSignOff(formal, source: "we need like two more weeks") == "We need two more weeks.")
+
+        let singlePlaceholderAfterSignOff = SmartPromptBuilder.stripUnspokenFraming("[u] \n\nBest regards\n[Your Name]", source: "")
+        #expect(singlePlaceholderAfterSignOff == "[u] ")
+        #expect(SmartPromptBuilder.stripUnspokenFraming(singlePlaceholderAfterSignOff, source: "") == "[u] ")
+        #expect(SmartPromptBuilder.stripUnspokenFraming("Hi,\nSubject: Update\nBody", source: "") == "Body")
     }
 
     @Test("An unspoken Subject line is removed; a spoken one is kept")

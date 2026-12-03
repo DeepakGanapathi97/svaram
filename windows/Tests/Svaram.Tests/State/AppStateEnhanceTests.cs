@@ -60,20 +60,19 @@ public sealed class AppStateEnhanceTests
         harness.State.ActiveContext = new ActiveAppContext("Slack", "slack.exe", "Messaging / Chat");
 
         harness.AudioCapture.NextStopResult = StateTestHarness.MakeSpeechCapture(seconds: 2.0);
-        harness.ComposeClient.ProcessAudioHandler = (_, call, _, _) =>
+        harness.GeminiClient.ProcessAudioHandler = (_, call, _, _) =>
         {
             Assert.Equal(OutputMode.Direct, call.Mode);
             Assert.True(call.SkipPolishing);
             Assert.Equal("Windows", call.AppContext!.AppName);
-            return Task.FromResult(new ComposeDictationResult(
+            return Task.FromResult(new GeminiDictationResult(
                 OriginalTranscript: "  also copy arjun  ",
                 StructuredOutput: "also copy arjun",
                 ActionTag: "Direct Transcript",
                 DisplayStatus: "Transcript pasted",
-                Usage: new GeminiUsageMetadata(184, 5, 189),
-                PromptVersion: "2026-11-30.1"));
+                Usage: new GeminiUsageMetadata(184, 5, 189)));
         };
-        harness.ComposeClient.TransformHandler = (_, call, _) =>
+        harness.GeminiClient.TransformHandler = (_, call, _) =>
         {
             Assert.Equal(OutputMode.Formal, call.TargetMode);
             Assert.Equal("Outlook", call.AppContext!.AppName);
@@ -125,17 +124,16 @@ public sealed class AppStateEnhanceTests
         harness.ContextReader.BaselineResult = new ActiveAppContext("Cursor", "cursor.exe", "Code / IDE");
         harness.ContextReader.EnrichedResult = new ActiveAppContext("Cursor", "cursor.exe", "Code / IDE", windowTitle: "PR #42");
 
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult("make it three bullets", "make it three bullets", "Direct", "Direct", null, null));
-        harness.ComposeClient.SmartTransformHandler = (_, call, _) =>
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult("make it three bullets", "make it three bullets", "Direct", "Direct", null));
+        harness.GeminiClient.SmartTransformHandler = (_, call, _) =>
         {
             Assert.Equal("Cursor", call.AppContext!.AppName);
-            return Task.FromResult(new ComposeSmartTransformResult(
+            return Task.FromResult(new GeminiSmartTransformResult(
                 TransformedText: "- Check auth\n- Check latency\n- Check tests",
                 ActionTag: "Code Review",
                 DisplayStatus: "Cursor • Code Review",
-                Usage: new GeminiUsageMetadata(300, 30, 340, thoughtsTokenCount: 10),
-                PromptVersion: "2026-11-30.1"));
+                Usage: new GeminiUsageMetadata(300, 30, 340, thoughtsTokenCount: 10)));
         };
 
         harness.State.StartEnhancingPrompt(emptyCtxSmart.Id);
@@ -156,17 +154,17 @@ public sealed class AppStateEnhanceTests
             latencyMs: 120,
             timeProvider: harness.Time);
         harness.State.PrependHistory(directRec);
-        int transformCountBeforeDirect = harness.ComposeClient.TransformCalls.Count;
-        int smartCountBeforeDirect = harness.ComposeClient.SmartTransformCalls.Count;
+        int transformCountBeforeDirect = harness.GeminiClient.TransformCalls.Count;
+        int smartCountBeforeDirect = harness.GeminiClient.SmartTransformCalls.Count;
 
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult("नमस्ते 🚀", "नमस्ते 🚀", "Direct", "Direct", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult("नमस्ते 🚀", "नमस्ते 🚀", "Direct", "Direct", null));
         harness.State.ToggleEnhancePrompt(directRec.Id);
         harness.State.FinishVoiceSession();
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
-        Assert.Equal(transformCountBeforeDirect, harness.ComposeClient.TransformCalls.Count);
-        Assert.Equal(smartCountBeforeDirect, harness.ComposeClient.SmartTransformCalls.Count);
+        Assert.Equal(transformCountBeforeDirect, harness.GeminiClient.TransformCalls.Count);
+        Assert.Equal(smartCountBeforeDirect, harness.GeminiClient.SmartTransformCalls.Count);
         Assert.Equal("first line\n\n[Additional Context]: नमस्ते 🚀", harness.State.History[0].DisplayedText);
         Assert.False(harness.State.UsageHistory[^1].IsPolished);
         Assert.Null(harness.State.UsageHistory[^1].ModelRewriter);
@@ -214,8 +212,8 @@ public sealed class AppStateEnhanceTests
         // Noise-only follow-up ("3") plays a second abort cue, resets pill to Resting, and leaves recB unchanged.
         int usageBefore = harness.State.UsageHistory.Count;
         harness.AudioCapture.NextStopResult = StateTestHarness.MakeSpeechCapture(seconds: 1.5);
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult("3", "3", "Direct", "Direct", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult("3", "3", "Direct", "Direct", null));
         harness.State.FinishVoiceSession();
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
@@ -234,11 +232,11 @@ public sealed class AppStateEnhanceTests
         Assert.Null(harness.State.EnhancingRecordId);
         Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
 
-        // Compose error during Enhance surfaces error pill for 3.0s and never populates CanRetryLastDictation.
+        // Gemini error during Enhance surfaces error pill for 3.0s and never populates CanRetryLastDictation.
         harness.AudioCapture.PermissionState = MicrophonePermissionState.Granted;
         harness.AudioCapture.RequestPermissionHandler = null;
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
-            throw ComposeServiceException.ApiError(503, "Service overloaded");
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
+            throw GeminiServiceException.ApiError(503, "Service overloaded");
 
         harness.State.ToggleEnhancePrompt(recB.Id);
         harness.State.FinishVoiceSession();
@@ -274,9 +272,9 @@ public sealed class AppStateEnhanceTests
         TaskCompletionSource rewriteEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> staleRewriteTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource enhanceSttEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> enhanceSttTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> enhanceSttTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        harness.ComposeClient.TransformHandler = (_, call, token) =>
+        harness.GeminiClient.TransformHandler = (_, call, token) =>
         {
             if (call.TargetMode == OutputMode.Formal)
             {
@@ -286,7 +284,7 @@ public sealed class AppStateEnhanceTests
 
             return Task.FromResult("Enhanced polish output.");
         };
-        harness.ComposeClient.ProcessAudioHandler = async (_, _, _, token) =>
+        harness.GeminiClient.ProcessAudioHandler = async (_, _, _, token) =>
         {
             enhanceSttEntered.TrySetResult();
             return await enhanceSttTcs.Task.WaitAsync(token);
@@ -310,7 +308,7 @@ public sealed class AppStateEnhanceTests
         Assert.Empty(harness.Clipboard.WrittenTexts);
 
         // Now Enhance completes -> Polish enhanced output wins!
-        enhanceSttTcs.SetResult(new ComposeDictationResult("add owner priya", "add owner priya", "Direct", "Direct", null, null));
+        enhanceSttTcs.SetResult(new GeminiDictationResult("add owner priya", "add owner priya", "Direct", "Direct", null));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
         Assert.False(harness.State.IsTransformingRecord(rec.Id));
         Assert.Equal(OutputMode.Polish, harness.State.History[0].ActiveMode);
@@ -319,8 +317,8 @@ public sealed class AppStateEnhanceTests
 
         // 2. Delete during Enhance processing never resurrects the record or copies anything.
         TaskCompletionSource deleteSttEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> deleteSttTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.ProcessAudioHandler = async (_, _, _, token) =>
+        TaskCompletionSource<GeminiDictationResult> deleteSttTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.GeminiClient.ProcessAudioHandler = async (_, _, _, token) =>
         {
             deleteSttEntered.TrySetResult();
             return await deleteSttTcs.Task.WaitAsync(token);
@@ -334,7 +332,7 @@ public sealed class AppStateEnhanceTests
         Assert.Empty(harness.State.History);
         Assert.False(harness.State.IsTransformingRecord(rec.Id));
 
-        deleteSttTcs.SetResult(new ComposeDictationResult("too late", "too late", "Direct", "Direct", null, null));
+        deleteSttTcs.SetResult(new GeminiDictationResult("too late", "too late", "Direct", "Direct", null));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
         Assert.Empty(harness.State.History);
         Assert.Equal(clipCountBeforeDeleteRace, harness.Clipboard.WrittenTexts.Count);
@@ -347,8 +345,8 @@ public sealed class AppStateEnhanceTests
         harness.State.PrependHistory(rec2);
 
         TaskCompletionSource cancelSttEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> cancelSttTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.ProcessAudioHandler = async (_, _, _, token) =>
+        TaskCompletionSource<GeminiDictationResult> cancelSttTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.GeminiClient.ProcessAudioHandler = async (_, _, _, token) =>
         {
             cancelSttEntered.TrySetResult();
             return await cancelSttTcs.Task.WaitAsync(token);
@@ -387,15 +385,15 @@ public sealed class AppStateEnhanceTests
 
         TaskCompletionSource transformEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> transformTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.ProcessAudioHandler = (_, _, onStatus, _) =>
+        harness.GeminiClient.ProcessAudioHandler = (_, _, onStatus, _) =>
         {
             onStatus?.Invoke("Transcribing speech");
             Assert.True(harness.State.PillState.IsProcessing);
             Assert.Equal("Transcribing speech", harness.State.PillState.Message);
-            return Task.FromResult(new ComposeDictationResult(
-                "add deadline friday", "add deadline friday", "Direct", "Direct", null, null));
+            return Task.FromResult(new GeminiDictationResult(
+                "add deadline friday", "add deadline friday", "Direct", "Direct", null));
         };
-        harness.ComposeClient.TransformHandler = (_, _, _) =>
+        harness.GeminiClient.TransformHandler = (_, _, _) =>
         {
             transformEntered.TrySetResult();
             return transformTcs.Task;
@@ -423,8 +421,8 @@ public sealed class AppStateEnhanceTests
             timeProvider: harness.Time);
         harness.State.PrependHistory(fallbackRec);
 
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult("...", "...", "Direct", "Direct", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult("...", "...", "Direct", "Direct", null));
         harness.State.ToggleEnhancePrompt(fallbackRec.Id);
         harness.AudioCapture.NextStopResult = StateTestHarness.MakeSpeechCapture();
         harness.State.FinishVoiceSession();

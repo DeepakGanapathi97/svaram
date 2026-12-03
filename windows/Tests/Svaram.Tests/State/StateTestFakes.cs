@@ -13,7 +13,10 @@ internal sealed class StateTestHarness : IDisposable
 {
     private readonly Lock _sync = new();
 
-    public StateTestHarness(bool enableSystemMonitors = false, DateTimeOffset? initialTime = null)
+    public StateTestHarness(
+        bool enableSystemMonitors = false,
+        DateTimeOffset? initialTime = null,
+        string? initialApiKey = "test-gemini-api-key")
     {
         Time = new FakeTimeProvider(initialTime ?? new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
         RootDirectory = Path.Combine(Path.GetTempPath(), $"svaram_state_tests_{Guid.NewGuid():N}");
@@ -26,6 +29,8 @@ internal sealed class StateTestHarness : IDisposable
         DictionaryStore = new DictionaryStore(Settings);
         StudioDraftStore = new StudioDraftStore(Paths, Time);
         Dispatcher = new InlineUiDispatcher();
+        SecretStore = new InMemorySecretStore(initialApiKey);
+        LocalModelStore = new FakeLocalModelStore(RootDirectory);
 
         State = new AppState(
             settingsStore: Settings,
@@ -33,7 +38,7 @@ internal sealed class StateTestHarness : IDisposable
             usageStore: UsageStore,
             dictionaryStore: DictionaryStore,
             studioDraftStore: StudioDraftStore,
-            composeClient: ComposeClient,
+            geminiClient: GeminiClient,
             audioCapture: AudioCapture,
             audioEncoder: AudioEncoder,
             soundCues: SoundCues,
@@ -53,7 +58,11 @@ internal sealed class StateTestHarness : IDisposable
                     Logs.Add(entry);
                 }
             },
-            exchangeRateService: ExchangeRateService);
+            exchangeRateService: ExchangeRateService,
+            secretStore: SecretStore,
+            localModelStore: LocalModelStore,
+            localEngineSupervisor: LocalEngineSupervisor,
+            ollamaFormatter: OllamaFormatter);
 
         State.PropertyChanged += (_, args) =>
         {
@@ -83,7 +92,11 @@ internal sealed class StateTestHarness : IDisposable
     public DictionaryStore DictionaryStore { get; }
     public StudioDraftStore StudioDraftStore { get; }
     public InlineUiDispatcher Dispatcher { get; }
-    public FakeComposeClient ComposeClient { get; } = new();
+    public InMemorySecretStore SecretStore { get; }
+    public FakeLocalModelStore LocalModelStore { get; }
+    public FakeLocalEngineSupervisor LocalEngineSupervisor { get; } = new();
+    public FakeOllamaFormatterService OllamaFormatter { get; } = new();
+    public FakeGeminiClient GeminiClient { get; } = new();
     public FakeAudioCapture AudioCapture { get; } = new();
     public FakeAudioEncoder AudioEncoder { get; } = new();
     public FakeSoundCues SoundCues { get; } = new();
@@ -154,11 +167,12 @@ internal sealed class StateTestHarness : IDisposable
     }
 }
 
-internal sealed record RecordedComposeAudioCall(
+internal sealed record RecordedGeminiAudioCall(
     byte[] AudioData,
-    double AudioDurationSeconds,
+    double? AudioDurationSeconds,
     string MimeType,
-    double? SpeechDurationSeconds,
+    string ApiKey,
+    string ModelId,
     OutputMode Mode,
     bool SkipPolishing,
     string CustomSystemInstruction,
@@ -167,23 +181,27 @@ internal sealed record RecordedComposeAudioCall(
     bool IncludeCursorContext,
     bool EnableDynamicPersona);
 
-internal sealed record RecordedSmartTransformCall(
+internal sealed record RecordedGeminiSmartTransformCall(
     string SourceText,
+    string ApiKey,
+    string ModelId,
     ActiveAppContext? AppContext,
     IReadOnlyList<string>? DictionaryTerms,
     bool IncludeCursorContext,
     bool EnableDynamicPersona);
 
-internal sealed record RecordedTransformCall(
+internal sealed record RecordedGeminiTransformCall(
     string SourceText,
     OutputMode TargetMode,
+    string ApiKey,
+    string ModelId,
     string CustomSystemInstruction,
     ActiveAppContext? AppContext,
     IReadOnlyList<string>? DictionaryTerms,
     bool IncludeCursorContext,
     bool EnableDynamicPersona);
 
-internal sealed class FakeComposeClient : IComposeClient
+internal sealed class FakeGeminiClient : IGeminiClient
 {
     private readonly Lock _sync = new();
     private int _callCounter;
@@ -192,44 +210,53 @@ internal sealed class FakeComposeClient : IComposeClient
     private int _prewarmCount;
 
     public int PrewarmCount => Volatile.Read(ref _prewarmCount);
-    public List<RecordedComposeAudioCall> ProcessAudioCalls { get; } = [];
-    public List<RecordedSmartTransformCall> SmartTransformCalls { get; } = [];
-    public List<RecordedTransformCall> TransformCalls { get; } = [];
+    public List<string> PrewarmApiKeys { get; } = [];
+    public List<RecordedGeminiAudioCall> ProcessAudioCalls { get; } = [];
+    public List<RecordedGeminiSmartTransformCall> SmartTransformCalls { get; } = [];
+    public List<RecordedGeminiTransformCall> TransformCalls { get; } = [];
 
-    public Func<int, RecordedComposeAudioCall, Action<string>?, CancellationToken, Task<ComposeDictationResult>>? ProcessAudioHandler { get; set; }
-    public Func<int, RecordedSmartTransformCall, CancellationToken, Task<ComposeSmartTransformResult>>? SmartTransformHandler { get; set; }
-    public Func<int, RecordedTransformCall, CancellationToken, Task<string>>? TransformHandler { get; set; }
-    public Func<TimeSpan, CancellationToken, Task<IReadOnlyList<string>>>? VerifyConnectivityHandler { get; set; }
-    public TimeSpan? LastConnectivityCheckTimeout { get; private set; }
-    public int VerifyConnectivityCount { get; private set; }
+    public Func<int, RecordedGeminiAudioCall, Action<string>?, CancellationToken, Task<GeminiDictationResult>>? ProcessAudioHandler { get; set; }
+    public Func<int, RecordedGeminiSmartTransformCall, CancellationToken, Task<GeminiSmartTransformResult>>? SmartTransformHandler { get; set; }
+    public Func<int, RecordedGeminiTransformCall, CancellationToken, Task<string>>? TransformHandler { get; set; }
+    public Func<string, TimeSpan, CancellationToken, Task<IReadOnlyList<string>>>? VerifyApiKeyHandler { get; set; }
+    public TimeSpan? LastVerifyTimeout { get; private set; }
+    public string? LastVerifiedApiKey { get; private set; }
+    public int VerifyApiKeyCount { get; private set; }
 
-    public Task PrewarmConnectionAsync(CancellationToken cancellationToken = default)
+    public Task PrewarmConnectionAsync(string apiKey, CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref _prewarmCount);
+        lock (_sync)
+        {
+            PrewarmApiKeys.Add(apiKey);
+        }
+
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<string>> VerifyBackendConnectivityAsync(CancellationToken cancellationToken = default) =>
-        VerifyBackendConnectivityAsync(TimeSpan.FromSeconds(PipelineDefaults.DefaultRequestTimeoutSeconds), cancellationToken);
+    public Task<IReadOnlyList<string>> VerifyApiKeyAsync(string apiKey, CancellationToken cancellationToken = default) =>
+        VerifyApiKeyAsync(apiKey, TimeSpan.FromSeconds(PipelineDefaults.DefaultRequestTimeoutSeconds), cancellationToken);
 
-    public Task<IReadOnlyList<string>> VerifyBackendConnectivityAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<string>> VerifyApiKeyAsync(string apiKey, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        LastConnectivityCheckTimeout = timeout;
-        VerifyConnectivityCount++;
+        LastVerifyTimeout = timeout;
+        LastVerifiedApiKey = apiKey;
+        VerifyApiKeyCount++;
         cancellationToken.ThrowIfCancellationRequested();
-        if (VerifyConnectivityHandler is not null)
+        if (VerifyApiKeyHandler is not null)
         {
-            return VerifyConnectivityHandler(timeout, cancellationToken);
+            return VerifyApiKeyHandler(apiKey, timeout, cancellationToken);
         }
 
         return Task.FromResult<IReadOnlyList<string>>([GeminiModelInfo.DefaultModelId]);
     }
 
-    public Task<ComposeDictationResult> ProcessAudioAsync(
+    public Task<GeminiDictationResult> ProcessAudioAsync(
         ReadOnlyMemory<byte> audioData,
-        double audioDurationSeconds,
-        string mimeType = "audio/wav",
-        double? speechDurationSeconds = null,
+        double? audioDurationSeconds = null,
+        string mimeType = GeminiRequestBuilder.DefaultOpusMimeType,
+        string apiKey = "",
+        string modelId = GeminiModelInfo.DefaultModelId,
         OutputMode mode = OutputMode.SmartContextual,
         bool skipPolishing = false,
         string customSystemInstruction = "",
@@ -241,11 +268,12 @@ internal sealed class FakeComposeClient : IComposeClient
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        RecordedComposeAudioCall call = new(
+        RecordedGeminiAudioCall call = new(
             audioData.ToArray(),
             audioDurationSeconds,
             mimeType,
-            speechDurationSeconds,
+            apiKey,
+            modelId,
             mode,
             skipPolishing,
             customSystemInstruction,
@@ -265,17 +293,18 @@ internal sealed class FakeComposeClient : IComposeClient
         }
 
         string appName = string.IsNullOrEmpty(appContext?.AppName) ? "Active App" : appContext.AppName;
-        return Task.FromResult(new ComposeDictationResult(
+        return Task.FromResult(new GeminiDictationResult(
             OriginalTranscript: "ship it",
             StructuredOutput: "Ship it.",
             ActionTag: "Chat Message",
             DisplayStatus: $"{appName} • Chat Message",
-            Usage: new GeminiUsageMetadata(900, 120, 1020),
-            PromptVersion: "2026-11-30.1"));
+            Usage: new GeminiUsageMetadata(900, 120, 1020)));
     }
 
-    public Task<ComposeSmartTransformResult> SmartTransformTextAsync(
+    public Task<GeminiSmartTransformResult> SmartTransformTextAsync(
         string sourceText,
+        string apiKey = "",
+        string modelId = GeminiModelInfo.DefaultModelId,
         ActiveAppContext? appContext = null,
         IReadOnlyList<string>? dictionaryTerms = null,
         bool includeCursorContext = true,
@@ -283,8 +312,10 @@ internal sealed class FakeComposeClient : IComposeClient
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        RecordedSmartTransformCall call = new(
+        RecordedGeminiSmartTransformCall call = new(
             sourceText,
+            apiKey,
+            modelId,
             appContext,
             dictionaryTerms?.ToArray(),
             includeCursorContext,
@@ -300,17 +331,18 @@ internal sealed class FakeComposeClient : IComposeClient
             return SmartTransformHandler(idx, call, cancellationToken);
         }
 
-        return Task.FromResult(new ComposeSmartTransformResult(
+        return Task.FromResult(new GeminiSmartTransformResult(
             sourceText,
             OutputMode.SmartContextual.GetTitle(),
             OutputMode.SmartContextual.GetCompletedStatusText(),
-            null,
             null));
     }
 
     public Task<string> TransformTextAsync(
         string sourceText,
         OutputMode targetMode,
+        string apiKey = "",
+        string modelId = GeminiModelInfo.DefaultModelId,
         string customSystemInstruction = "",
         ActiveAppContext? appContext = null,
         IReadOnlyList<string>? dictionaryTerms = null,
@@ -319,9 +351,11 @@ internal sealed class FakeComposeClient : IComposeClient
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        RecordedTransformCall call = new(
+        RecordedGeminiTransformCall call = new(
             sourceText,
             targetMode,
+            apiKey,
+            modelId,
             customSystemInstruction,
             appContext,
             dictionaryTerms?.ToArray(),
@@ -339,6 +373,180 @@ internal sealed class FakeComposeClient : IComposeClient
         }
 
         return Task.FromResult(sourceText);
+    }
+}
+
+internal sealed class FakeLocalModelStore(string rootDirectory) : ILocalModelStore
+{
+    public string ModelsDirectory { get; } = Path.Combine(rootDirectory, "Models");
+    public Dictionary<string, string> DownloadedPaths { get; } = new(StringComparer.Ordinal);
+    public Func<LocalModelEntry, Action<LocalModelDownloadProgress>, CancellationToken, Task<string>>? DownloadHandler { get; set; }
+    public Func<string, LocalModelRole, LocalModelEntry>? ImportHandler { get; set; }
+    public List<LocalModelEntry> DeletedEntries { get; } = [];
+
+    public IReadOnlyList<LocalModelEntry> LoadEntries(bool showAll) =>
+        OpenSourceModelCatalog.DefaultCatalog(showAll)
+            .Select(e => DownloadedPaths.TryGetValue(e.Id, out string? path)
+                ? e with { IsDownloaded = true, LocalPath = path }
+                : e)
+            .ToArray();
+
+    public string GetLocalFilePath(LocalModelEntry entry) =>
+        DownloadedPaths.TryGetValue(entry.Id, out string? path) ? path : Path.Combine(ModelsDirectory, entry.Filename);
+
+    public string? GetDownloadedPath(string modelId) =>
+        DownloadedPaths.TryGetValue(modelId, out string? path) ? path : null;
+
+    public LocalModelEntry ImportCustomModel(string sourceFilePath, LocalModelRole role)
+    {
+        if (ImportHandler is not null)
+        {
+            return ImportHandler(sourceFilePath, role);
+        }
+
+        string fileName = Path.GetFileName(sourceFilePath);
+        string id = $"custom_{Path.GetFileNameWithoutExtension(sourceFilePath)}";
+        string dest = Path.Combine(ModelsDirectory, fileName);
+        DownloadedPaths[id] = dest;
+        return new LocalModelEntry(
+            Id: id,
+            Name: Path.GetFileNameWithoutExtension(sourceFilePath),
+            Description: "Imported GGUF model.",
+            Repository: string.Empty,
+            Revision: "local",
+            Filename: fileName,
+            SizeBytes: 1024,
+            Sha256: string.Empty,
+            Role: role,
+            Family: role == LocalModelRole.Asr ? "Whisper" : "Custom GGUF",
+            Parameters: "Local",
+            Quantization: "Custom",
+            Languages: ["en"],
+            Curated: false,
+            SupportsStreaming: false,
+            IsDownloaded: true,
+            IsCustom: true,
+            LocalPath: dest);
+    }
+
+    public void DeleteModel(LocalModelEntry entry)
+    {
+        DeletedEntries.Add(entry);
+        DownloadedPaths.Remove(entry.Id);
+    }
+
+    public Task<string> DownloadModelAsync(
+        LocalModelEntry entry,
+        Action<LocalModelDownloadProgress> onProgress,
+        CancellationToken cancellationToken = default)
+    {
+        if (DownloadHandler is not null)
+        {
+            return DownloadHandler(entry, onProgress, cancellationToken);
+        }
+
+        string path = Path.Combine(ModelsDirectory, entry.Filename);
+        DownloadedPaths[entry.Id] = path;
+        onProgress(LocalModelDownloadProgress.Downloading(1.0, entry.SizeBytes, entry.SizeBytes));
+        return Task.FromResult(path);
+    }
+}
+
+internal sealed class FakeLocalEngineSupervisor : ILocalEngineSupervisor
+{
+    public bool IsEngineBinaryAvailable { get; set; } = true;
+    public bool IsLocalLlmExecutableAvailable { get; set; } = true;
+    public List<(byte[] WavData, string ModelPath, string? VadModelPath, string? Language)> TranscribeCalls { get; } = [];
+    public List<(string SourceText, string ModelPath, OutputMode Mode)> FormatCalls { get; } = [];
+    public List<EngineUnloadTimeout> UpdatedTimeouts { get; } = [];
+    public int UnloadCount { get; private set; }
+    public Func<ReadOnlyMemory<byte>, string, string?, string?, CancellationToken, Task<LocalAudioSpeechResult>>? TranscribeHandler { get; set; }
+    public Func<string, string, OutputMode, string, ActiveAppContext?, IReadOnlyList<string>?, CancellationToken, Task<(string, string)>>? FormatHandler { get; set; }
+
+    public Task<LocalAudioSpeechResult> TranscribeAudioAsync(
+        ReadOnlyMemory<byte> wavData,
+        string modelPath,
+        string? vadModelPath = null,
+        string? language = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        TranscribeCalls.Add((wavData.ToArray(), modelPath, vadModelPath, language));
+        if (TranscribeHandler is not null)
+        {
+            return TranscribeHandler(wavData, modelPath, vadModelPath, language, cancellationToken);
+        }
+
+        return Task.FromResult(new LocalAudioSpeechResult("local spoken text", "en", "cpu"));
+    }
+
+    public Task<(string FormattedText, string ActionTag)> FormatWithLocalLlmAsync(
+        string sourceText,
+        string modelPath,
+        OutputMode targetMode,
+        string customSystemInstruction = "",
+        ActiveAppContext? appContext = null,
+        IReadOnlyList<string>? dictionaryTerms = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        FormatCalls.Add((sourceText, modelPath, targetMode));
+        if (FormatHandler is not null)
+        {
+            return FormatHandler(sourceText, modelPath, targetMode, customSystemInstruction, appContext, dictionaryTerms, cancellationToken);
+        }
+
+        return Task.FromResult(($"{sourceText} [local]", targetMode.GetTitle()));
+    }
+
+    public Task UpdateUnloadTimeoutAsync(EngineUnloadTimeout timeout)
+    {
+        UpdatedTimeouts.Add(timeout);
+        return Task.CompletedTask;
+    }
+
+    public Task UnloadImmediatelyAsync()
+    {
+        UnloadCount++;
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class FakeOllamaFormatterService : IOllamaFormatterService
+{
+    public Func<string, CancellationToken, Task<IReadOnlyList<string>>>? ListModelsHandler { get; set; }
+    public Func<string, string, string, OutputMode, string, ActiveAppContext?, IReadOnlyList<string>?, CancellationToken, Task<(string, string)>>? FormatHandler { get; set; }
+    public List<(string SourceText, string BaseUrl, string ModelName, OutputMode Mode)> FormatCalls { get; } = [];
+
+    public Task<IReadOnlyList<string>> ListModelsAsync(string baseUrl, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (ListModelsHandler is not null)
+        {
+            return ListModelsHandler(baseUrl, cancellationToken);
+        }
+
+        return Task.FromResult<IReadOnlyList<string>>(["qwen3:1.7b", "llama3.2:3b"]);
+    }
+
+    public Task<(string FormattedText, string ActionTag)> FormatTextAsync(
+        string sourceText,
+        string baseUrl,
+        string modelName,
+        OutputMode targetMode,
+        string customSystemInstruction = "",
+        ActiveAppContext? appContext = null,
+        IReadOnlyList<string>? dictionaryTerms = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        FormatCalls.Add((sourceText, baseUrl, modelName, targetMode));
+        if (FormatHandler is not null)
+        {
+            return FormatHandler(sourceText, baseUrl, modelName, targetMode, customSystemInstruction, appContext, dictionaryTerms, cancellationToken);
+        }
+
+        return Task.FromResult(($"{sourceText} [ollama:{modelName}]", targetMode.GetTitle()));
     }
 }
 

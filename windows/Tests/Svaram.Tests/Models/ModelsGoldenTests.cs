@@ -140,8 +140,8 @@ public sealed class ModelsGoldenTests
         Assert.Equal(PipelineDefaults.DefaultStopTailPaddingSeconds, constants.GetProperty("defaultStopTailPaddingSeconds").GetDouble(), 1e-12);
         Assert.Equal(PipelineDefaults.QuitDeferralTimeoutSeconds, constants.GetProperty("quitDeferralTimeoutSeconds").GetDouble(), 1e-12);
         Assert.Equal(PipelineDefaults.FidelityMinimumTranscriptWords, constants.GetProperty("fidelityMinimumTranscriptWords").GetInt32());
+        Assert.Null(typeof(PipelineDefaults).GetProperty("DefaultBackendBaseUrl"));
         Assert.Equal(PipelineDefaults.FidelityMinimumRetainedRatio, constants.GetProperty("fidelityMinimumRetainedRatio").GetDouble(), 1e-12);
-        // OSS-5 removes DefaultBackendBaseUrl from PipelineDefaults.
 
         // Exchange rate defaults & URLs
         Assert.Equal(PipelineDefaults.DefaultUsdToInrRate, root.GetProperty("defaultUsdToInrRate").GetDouble(), 1e-12);

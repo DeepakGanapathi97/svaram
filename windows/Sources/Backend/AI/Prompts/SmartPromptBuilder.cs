@@ -142,19 +142,22 @@ public static class SmartPromptBuilder
         ActiveAppContext baseCtx = appContext ?? ActiveAppContext.Empty;
         ActiveAppContext effectiveCtx = includeCursorContext ? baseCtx : baseCtx.WithoutCursorContext();
         string[] safeTerms = NormalizeDictionaryTerms(dictionaryTerms);
+        string[] effectiveTerms = sourceText is null
+            ? safeTerms
+            : DeterministicTextCleaner.FilterRelevantTerms(safeTerms, sourceText);
         string safeCustom = customInstruction ?? string.Empty;
 
         if (mode == OutputMode.Direct || skipPolishing)
         {
-            return SmartPromptTemplates.BuildDirectSystemInstruction(safeTerms);
+            return SmartPromptTemplates.BuildDirectSystemInstruction(effectiveTerms);
         }
 
         string appName = effectiveCtx.AppName.Length == 0 ? "Active Application" : effectiveCtx.AppName;
         string category = effectiveCtx.EffectiveCategory;
         string surface = effectiveCtx.InferredSurface;
 
-        string dictBlock = safeTerms.Length > 0
-            ? $"\n<personal_dictionary>\nApply exact spellings when phonetically matched: {string.Join(", ", safeTerms.Select(EscapeXML))}\n</personal_dictionary>"
+        string dictBlock = effectiveTerms.Length > 0
+            ? $"\n<personal_dictionary>\nPassive phonetic spelling reference ONLY if actually spoken (never output or invent unmentioned terms): {string.Join(", ", effectiveTerms.Select(EscapeXML))}\n</personal_dictionary>"
             : string.Empty;
 
         PromptRoutingDecision routing = AssessRoutingNeed(
@@ -250,9 +253,13 @@ public static class SmartPromptBuilder
             enableDynamicPersona,
             isAdaptiveStructuredDefault));
 
-        if (safeTerms.Length > 0)
+        string[] effectiveTerms = sourceText is null
+            ? safeTerms
+            : DeterministicTextCleaner.FilterRelevantTerms(safeTerms, sourceText);
+
+        if (effectiveTerms.Length > 0)
         {
-            instruction.Append(CultureInfo.InvariantCulture, $"\n\nPersonal Dictionary (preserve these exact spellings when relevant): {string.Join(", ", safeTerms)}");
+            instruction.Append(CultureInfo.InvariantCulture, $"\n\nPersonal Dictionary (preserve exact spelling ONLY where used): {string.Join(", ", effectiveTerms)}");
         }
 
         return instruction.ToString();

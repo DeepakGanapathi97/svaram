@@ -68,7 +68,7 @@ public sealed partial class AppState
         bool wasAwaitingPermission = _micPermissionTask is not null || _isStartingSession;
         bool wasProcessing = PillState.IsProcessing;
 
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         CancelAndDispose(ref _contextCaptureCts);
         CancelAndDispose(ref _prewarmKeepaliveCts);
         CancelAndDispose(ref _micPermissionCts);
@@ -95,6 +95,8 @@ public sealed partial class AppState
         }
 
         _audioCapture.Cancel();
+        OnPropertyChanged(nameof(IsRecording));
+        OnPropertyChanged(nameof(RecordingDurationSeconds));
         if (playAbortSound && (wasRecording || wasAwaitingPermission || wasProcessing))
         {
             _soundCues.Abort();
@@ -117,7 +119,7 @@ public sealed partial class AppState
             return;
         }
 
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         CancelAndDispose(ref _contextCaptureCts);
         CancelAndDispose(ref _prewarmKeepaliveCts);
         CancelAndDispose(ref _micPermissionCts);
@@ -131,6 +133,8 @@ public sealed partial class AppState
         _currentVoiceSessionId = null;
 
         _audioCapture.Cancel();
+        OnPropertyChanged(nameof(IsRecording));
+        OnPropertyChanged(nameof(RecordingDurationSeconds));
         _soundCues.Abort();
         ActiveContext = EmptyWindowsContext;
         ClearEnhanceTransformState(_activeEnhanceTargetId);
@@ -231,7 +235,11 @@ public sealed partial class AppState
         });
 
     private void OnAudioLevelsChanged(object? sender, IReadOnlyList<double> levels) =>
-        _uiDispatcher.Enqueue(() => OnPropertyChanged(nameof(WaveformLevels)));
+        _uiDispatcher.Enqueue(() =>
+        {
+            OnPropertyChanged(nameof(WaveformLevels));
+            OnPropertyChanged(nameof(RecordingDurationSeconds));
+        });
 
     private async Task StartVoiceSessionInternalAsync(bool locked, DictationTarget? target, CancellationToken cancellationToken)
     {
@@ -241,7 +249,7 @@ public sealed partial class AppState
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         ClearEnhanceTransformState(_activeEnhanceTargetId);
 
         Guid sessionId = Guid.NewGuid();
@@ -361,6 +369,14 @@ public sealed partial class AppState
 
             _soundCues.Start();
             EmitLog("voice_session_start");
+            await _uiDispatcher.InvokeAsync(() =>
+            {
+                if (!_disposed)
+                {
+                    OnPropertyChanged(nameof(IsRecording));
+                    OnPropertyChanged(nameof(RecordingDurationSeconds));
+                }
+            }, CancellationToken.None).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -449,7 +465,15 @@ public sealed partial class AppState
     {
         try
         {
-            await _composeClient.PrewarmConnectionAsync(cts.Token).ConfigureAwait(false);
+            bool needsGemini = TranscriptionSource == TranscriptionSource.GeminiCloud
+                || EffectiveFormatterSource == FormatterSource.Gemini;
+            string trimmedKey = _apiKey.Trim();
+            if (!needsGemini || trimmedKey.Length == 0)
+            {
+                return;
+            }
+
+            await _geminiClient.PrewarmConnectionAsync(trimmedKey, cts.Token).ConfigureAwait(false);
             while (!cts.IsCancellationRequested && !_disposed)
             {
                 await Task.Delay(TimeSpan.FromSeconds(PrewarmKeepaliveIntervalSeconds), _timeProvider, cts.Token).ConfigureAwait(false);
@@ -458,7 +482,15 @@ public sealed partial class AppState
                     break;
                 }
 
-                await _composeClient.PrewarmConnectionAsync(cts.Token).ConfigureAwait(false);
+                bool stillNeedsGemini = TranscriptionSource == TranscriptionSource.GeminiCloud
+                    || EffectiveFormatterSource == FormatterSource.Gemini;
+                string latestKey = _apiKey.Trim();
+                if (!stillNeedsGemini || latestKey.Length == 0)
+                {
+                    break;
+                }
+
+                await _geminiClient.PrewarmConnectionAsync(latestKey, cts.Token).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -486,7 +518,7 @@ public sealed partial class AppState
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        CancelAndDispose(ref _statusResetCts);
+        CancelStatusReset();
         ClearEnhanceTransformState(_activeEnhanceTargetId);
         CancelAndDispose(ref _prewarmKeepaliveCts);
         CancelAndDispose(ref _micPermissionCts);
@@ -547,6 +579,8 @@ public sealed partial class AppState
         {
             await _uiDispatcher.InvokeAsync(() =>
             {
+                OnPropertyChanged(nameof(IsRecording));
+                OnPropertyChanged(nameof(RecordingDurationSeconds));
                 CancelAndDispose(ref _contextCaptureCts);
                 _contextCaptureTask = null;
                 ClearEnhanceTransformState(_activeEnhanceTargetId);
@@ -560,6 +594,8 @@ public sealed partial class AppState
 
         await _uiDispatcher.InvokeAsync(() =>
         {
+            OnPropertyChanged(nameof(IsRecording));
+            OnPropertyChanged(nameof(RecordingDurationSeconds));
             if (capture is null)
             {
                 CancelAndDispose(ref _contextCaptureCts);

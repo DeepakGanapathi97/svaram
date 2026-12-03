@@ -171,6 +171,65 @@ public static partial class GeminiStreamParser
         return RedactSecrets(rawText);
     }
 
+    internal static (string? Message, string? ErrorStatus, string? ErrorReason) ExtractErrorDetails(ReadOnlySpan<byte> utf8Data)
+    {
+        if (TryParseJsonObject(utf8Data, out JsonDocument? doc))
+        {
+            using (doc)
+            {
+                JsonElement root = doc.RootElement;
+                string? msg = ExtractErrorFromJsonObject(root);
+                string? status = null;
+                string? reason = null;
+
+                if (root.TryGetProperty("error", out JsonElement errObj) && errObj.ValueKind == JsonValueKind.Object)
+                {
+                    if (errObj.TryGetProperty("status", out JsonElement statusEl) && statusEl.ValueKind == JsonValueKind.String)
+                    {
+                        status = statusEl.GetString();
+                    }
+
+                    if (errObj.TryGetProperty("details", out JsonElement detailsEl) && detailsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (JsonElement detail in detailsEl.EnumerateArray())
+                        {
+                            if (detail.ValueKind == JsonValueKind.Object
+                                && detail.TryGetProperty("reason", out JsonElement reasonEl)
+                                && reasonEl.ValueKind == JsonValueKind.String)
+                            {
+                                string? candidate = reasonEl.GetString();
+                                if (!string.IsNullOrWhiteSpace(candidate))
+                                {
+                                    reason = candidate.Trim();
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                else if (root.TryGetProperty("status", out JsonElement topStatus) && topStatus.ValueKind == JsonValueKind.String)
+                {
+                    status = topStatus.GetString();
+                }
+
+                return (
+                    msg,
+                    string.IsNullOrWhiteSpace(status) ? null : status.Trim(),
+                    reason);
+            }
+        }
+
+        try
+        {
+            string plain = StrictUtf8.GetString(utf8Data);
+            return (string.IsNullOrWhiteSpace(plain) ? null : RedactSecrets(plain), null, null);
+        }
+        catch (DecoderFallbackException)
+        {
+            return (null, null, null);
+        }
+    }
+
     private static (string Text, string RawJoinedText, GeminiUsageMetadata? Usage) ExtractCandidatesAndUsage(JsonElement root)
     {
         GeminiUsageMetadata? usageMeta = null;

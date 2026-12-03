@@ -40,21 +40,20 @@ public sealed class AppStateLifecycleTests
         int seeded = harness.State.History.Count;
 
         int attempt = 0;
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
         {
             attempt++;
             if (attempt == 1)
             {
-                throw ComposeServiceException.ApiError(503, "overloaded");
+                throw GeminiServiceException.ApiError(503, "overloaded");
             }
 
-            return Task.FromResult(new ComposeDictationResult(
+            return Task.FromResult(new GeminiDictationResult(
                 OriginalTranscript: "send the deck",
                 StructuredOutput: "Send the deck.",
                 ActionTag: "Chat Message",
                 DisplayStatus: "Notepad • Chat Message",
-                Usage: new GeminiUsageMetadata(900, 120, 1050, thoughtsTokenCount: 30),
-                PromptVersion: "2026-11-30.1"));
+                Usage: new GeminiUsageMetadata(900, 120, 1050, thoughtsTokenCount: 30)));
         };
 
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
@@ -86,16 +85,15 @@ public sealed class AppStateLifecycleTests
         harness.State.AutoPasteIntoActiveApp = false;
         int seeded = harness.State.History.Count;
 
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
         {
             harness.Time.Advance(TimeSpan.FromMilliseconds(25));
-            return Task.FromResult(new ComposeDictationResult(
+            return Task.FromResult(new GeminiDictationResult(
                 OriginalTranscript: "ship it",
                 StructuredOutput: "Ship it.",
                 ActionTag: "Chat Message",
                 DisplayStatus: "Notepad • Chat Message",
-                Usage: new GeminiUsageMetadata(900, 120, 1020),
-                PromptVersion: "2026-11-30.1"));
+                Usage: new GeminiUsageMetadata(900, 120, 1020)));
         };
 
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
@@ -124,16 +122,15 @@ public sealed class AppStateLifecycleTests
         int seeded = harness.State.History.Count;
         int calls = 0;
 
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
         {
             int n = Interlocked.Increment(ref calls);
-            return Task.FromResult(new ComposeDictationResult(
+            return Task.FromResult(new GeminiDictationResult(
                 OriginalTranscript: $"note {n}",
                 StructuredOutput: $"Note {n}.",
                 ActionTag: "Chat Message",
                 DisplayStatus: "Notepad • Chat Message",
-                Usage: new GeminiUsageMetadata(900, 120, 1020),
-                PromptVersion: "2026-11-30.1"));
+                Usage: new GeminiUsageMetadata(900, 120, 1020)));
         };
 
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
@@ -162,10 +159,10 @@ public sealed class AppStateLifecycleTests
         Assert.Equal(0.4, prodHarness.State.StopTailPaddingSeconds);
 
         TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        prodHarness.ComposeClient.ProcessAudioHandler = async (_, _, _, token) =>
+        prodHarness.GeminiClient.ProcessAudioHandler = async (_, _, _, token) =>
         {
             await gate.Task.WaitAsync(token);
-            return new ComposeDictationResult("ok", "Ok.", "Chat Message", "Notepad • Chat Message", null, null);
+            return new GeminiDictationResult("ok", "Ok.", "Chat Message", "Notepad • Chat Message", null);
         };
 
         prodHarness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
@@ -192,13 +189,12 @@ public sealed class AppStateLifecycleTests
         await harness.State.InitializeAsync(ct);
 
         harness.State.ShowFloatingPill = true;
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(new ComposeDictationResult(
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(new GeminiDictationResult(
             OriginalTranscript: "raw words",
             StructuredOutput: "Ship the deck today.",
             ActionTag: "Polished Speech",
             DisplayStatus: "Svaram Studio • Polished Speech",
-            Usage: new GeminiUsageMetadata(250, 48, 298),
-            PromptVersion: "2026-11-30.1"));
+            Usage: new GeminiUsageMetadata(250, 48, 298)));
 
         int seeded = harness.State.History.Count;
         harness.State.StudioDraft = "Plan:";
@@ -243,13 +239,12 @@ public sealed class AppStateLifecycleTests
 
         Assert.Equal(OutputMode.SmartContextual, harness.State.SelectedMode);
         harness.State.ActiveContext = new ActiveAppContext("Slack", "slack.exe", "Messaging / Chat");
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(new ComposeDictationResult(
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(new GeminiDictationResult(
             OriginalTranscript: "write an email to priya saying the deck is ready",
             StructuredOutput: "Hi Priya, the deck is ready.",
             ActionTag: "Executive Email",
             DisplayStatus: "Svaram Studio • Executive Email",
-            Usage: new GeminiUsageMetadata(250, 48, 298),
-            PromptVersion: "2026-11-30.1"));
+            Usage: new GeminiUsageMetadata(250, 48, 298)));
 
         int seeded = harness.State.History.Count;
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture(), DictationTarget.Studio);
@@ -258,7 +253,7 @@ public sealed class AppStateLifecycleTests
         Assert.Equal(seeded + 1, harness.State.History.Count);
         Assert.Equal("Svaram Studio", harness.State.History[0].TargetAppName);
         Assert.Equal(PillIndicatorState.Completed("Added as Executive Email"), harness.State.PillState);
-        Assert.Equal(ActiveAppContext.Studio, harness.ComposeClient.ProcessAudioCalls[^1].AppContext);
+        Assert.Equal(ActiveAppContext.Studio, harness.GeminiClient.ProcessAudioCalls[^1].AppContext);
 
         // Non-Smart mode or empty action tag uses "Added to Studio".
         harness.State.SelectedMode = OutputMode.Polish;
@@ -334,17 +329,16 @@ public sealed class AppStateLifecycleTests
         byte[] wav = StateTestHarness.MakeSpeechWav(seconds: 2.5);
         harness.AudioCapture.NextStopResult = new AudioCaptureResult(wav, Duration: 2.1, HasDetectedSpeech: true, PeakPower: -5, AveragePower: -18);
 
-        harness.ComposeClient.ProcessAudioHandler = (_, _, onStatus, _) =>
+        harness.GeminiClient.ProcessAudioHandler = (_, _, onStatus, _) =>
         {
             onStatus?.Invoke("Formatting for Notepad");
             onStatus?.Invoke("Notepad • Chat Message");
-            return Task.FromResult(new ComposeDictationResult(
+            return Task.FromResult(new GeminiDictationResult(
                 OriginalTranscript: "deploy tonight at 9",
                 StructuredOutput: "Deploy tonight at 9:00 PM.",
                 ActionTag: "Chat Message",
                 DisplayStatus: "Notepad • Chat Message",
-                Usage: new GeminiUsageMetadata(450, 30, 490, thoughtsTokenCount: 10),
-                PromptVersion: "2026-11-30.1"));
+                Usage: new GeminiUsageMetadata(450, 30, 490, thoughtsTokenCount: 10)));
         };
 
         // 1. Start recording via UI toggle.
@@ -352,18 +346,18 @@ public sealed class AppStateLifecycleTests
         Assert.True(harness.AudioCapture.IsRecording);
         Assert.Equal(PillIndicatorState.ListeningLocked, harness.State.PillState);
         Assert.Equal(1, harness.SoundCues.StartCount);
-        Assert.Equal(1, harness.ComposeClient.PrewarmCount);
+        Assert.Equal(1, harness.GeminiClient.PrewarmCount);
         Assert.Equal(TimeSpan.FromMilliseconds(180), harness.ContextReader.LastBudget);
         Assert.Equal("notes.txt", harness.State.ActiveContext.WindowTitle);
         Assert.True(harness.State.ShouldShowFloatingPill);
 
         // Prewarm repeats every 20s while recording.
         harness.Time.Advance(TimeSpan.FromSeconds(19));
-        Assert.Equal(1, harness.ComposeClient.PrewarmCount);
+        Assert.Equal(1, harness.GeminiClient.PrewarmCount);
         harness.Time.Advance(TimeSpan.FromSeconds(1));
-        Assert.Equal(2, harness.ComposeClient.PrewarmCount);
+        Assert.Equal(2, harness.GeminiClient.PrewarmCount);
         harness.Time.Advance(TimeSpan.FromSeconds(20));
-        Assert.Equal(3, harness.ComposeClient.PrewarmCount);
+        Assert.Equal(3, harness.GeminiClient.PrewarmCount);
 
         // 2. Finish recording: 0.4s tail padding keeps mic open before stopping.
         harness.State.ToggleVoiceSessionFromUi();
@@ -372,7 +366,7 @@ public sealed class AppStateLifecycleTests
 
         harness.Time.Advance(TimeSpan.FromSeconds(0.39));
         Assert.True(harness.AudioCapture.IsRecording);
-        Assert.Empty(harness.ComposeClient.ProcessAudioCalls);
+        Assert.Empty(harness.GeminiClient.ProcessAudioCalls);
 
         harness.Time.Advance(TimeSpan.FromSeconds(0.01));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
@@ -381,12 +375,11 @@ public sealed class AppStateLifecycleTests
         Assert.False(harness.AudioCapture.IsRecording);
         Assert.Equal(1, harness.SoundCues.CompletionCount);
 
-        // Verify exact compose call arguments: Ogg Opus payload, WAV measured duration (2.5s), enriched context.
-        RecordedComposeAudioCall sent = Assert.Single(harness.ComposeClient.ProcessAudioCalls);
+        // Verify exact Gemini request arguments: Ogg Opus payload, WAV measured duration (2.5s), enriched context.
+        RecordedGeminiAudioCall sent = Assert.Single(harness.GeminiClient.ProcessAudioCalls);
         Assert.Equal("audio/ogg", sent.MimeType);
         Assert.Equal(harness.AudioEncoder.OutputToReturn!.Bytes.ToArray(), sent.AudioData);
-        Assert.Equal(2.5, sent.AudioDurationSeconds, 3);
-        Assert.Equal(2.1, sent.SpeechDurationSeconds!.Value, 3);
+        Assert.Equal(2.5, sent.AudioDurationSeconds!.Value, 3);
         Assert.Equal(OutputMode.SmartContextual, sent.Mode);
         Assert.False(sent.SkipPolishing);
         Assert.Equal("notes.txt", sent.AppContext?.WindowTitle);
@@ -418,7 +411,7 @@ public sealed class AppStateLifecycleTests
         Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
         Assert.False(harness.State.ShouldShowFloatingPill);
         harness.Time.Advance(TimeSpan.FromSeconds(30));
-        Assert.Equal(3, harness.ComposeClient.PrewarmCount);
+        Assert.Equal(3, harness.GeminiClient.PrewarmCount);
 
         // Logs must never contain transcript, output, window title, nearby text, or keys.
         string serializedLogs = JsonSerializer.Serialize(harness.Logs);
@@ -444,16 +437,16 @@ public sealed class AppStateLifecycleTests
         harness.State.FinishVoiceSession();
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
         Assert.Contains(PillIndicatorState.Processing("Transcribing speech"), harness.PillTransitions);
-        Assert.True(harness.ComposeClient.ProcessAudioCalls[^1].SkipPolishing);
-        Assert.Equal("Windows", harness.ComposeClient.ProcessAudioCalls[^1].AppContext?.AppName);
+        Assert.True(harness.GeminiClient.ProcessAudioCalls[^1].SkipPolishing);
+        Assert.Equal("Windows", harness.GeminiClient.ProcessAudioCalls[^1].AppContext?.AppName);
 
-        // SmartContextual with empty app name shows "Formatting for Active App" on pill while sending "Windows" to compose.
+        // SmartContextual with empty app name shows "Formatting for Active App" on pill while sending "Windows" to Gemini.
         harness.PillTransitions.Clear();
         harness.State.SelectedMode = OutputMode.SmartContextual;
         harness.State.ActiveContext = ActiveAppContext.Empty;
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Equal("Windows", harness.ComposeClient.ProcessAudioCalls[^1].AppContext?.AppName);
+        Assert.Equal("Windows", harness.GeminiClient.ProcessAudioCalls[^1].AppContext?.AppName);
 
         harness.State.SelectedMode = OutputMode.Formal;
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
@@ -469,21 +462,21 @@ public sealed class AppStateLifecycleTests
         using StateTestHarness harness = new();
         await harness.State.InitializeAsync(ct);
 
-        // 1. Short tap < 0.8s aborts silently to Resting with abort cue, without calling compose.
+        // 1. Short tap < 0.8s aborts silently to Resting with abort cue, without calling Gemini.
         harness.AudioCapture.NextStopResult = new AudioCaptureResult(StateTestHarness.MakeSpeechWav(0.5), Duration: 0.79, HasDetectedSpeech: true, PeakPower: -6, AveragePower: -18);
         harness.State.StartVoiceSession(locked: true);
         harness.State.FinishVoiceSession();
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(1), ct);
         Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
         Assert.Equal(1, harness.SoundCues.AbortCount);
-        Assert.Empty(harness.ComposeClient.ProcessAudioCalls);
+        Assert.Empty(harness.GeminiClient.ProcessAudioCalls);
 
         // 2. Audible PCM fallback saves recording when live VAD missed speech.
         harness.AudioCapture.NextStopResult = StateTestHarness.MakeSpeechCapture(seconds: 1.5, hasDetectedSpeech: false);
         harness.State.StartVoiceSession(locked: true);
         harness.State.FinishVoiceSession();
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Single(harness.ComposeClient.ProcessAudioCalls);
+        Assert.Single(harness.GeminiClient.ProcessAudioCalls);
         harness.Time.Advance(TimeSpan.FromSeconds(2.3));
 
         // 3. No live VAD and silent PCM -> "Didn't catch that" with 1.8s reset.

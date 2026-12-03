@@ -33,6 +33,12 @@ public sealed partial class AppState
     // macOS: AppState+Setup.setupSteps (.shortcut)
     public const string SetupShortcutDetail = "Hold it to speak and release to stop, or double-tap to lock hands-free.";
 
+    /// <summary>Title for the AI engine setup card in Setup.</summary>
+    public const string SetupChooseEngineTitle = "Choose AI engine";
+
+    /// <summary>Detail copy for the AI engine setup card in Setup.</summary>
+    public const string SetupChooseEngineDetail = "Use open-source models offline on your PC or Gemini with your own key.";
+
     /// <summary>Title for the first-dictation verification row in Setup.</summary>
     // macOS: AppState+Setup.setupSteps (.tryIt)
     public const string SetupTryItTitle = "Try a dictation";

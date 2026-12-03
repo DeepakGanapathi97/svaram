@@ -31,11 +31,11 @@ public sealed class StateMutationKillerTests
         await dispatcher.InvokeAsync(() => executed++, ct);
         Assert.Equal(2, executed);
 
-        Assert.Equal(string.Empty, CloudConnectionState.Idle.Message);
-        Assert.Equal(string.Empty, CloudConnectionState.Error(null!).Message);
-        Assert.Equal("bad gateway", CloudConnectionState.Error("bad gateway").Message);
-        Assert.Equal(0, CloudConnectionState.Connected(-5).ModelCount);
-        Assert.Equal(3, CloudConnectionState.Connected(3).ModelCount);
+        Assert.Equal(string.Empty, ApiKeyVerificationState.Idle.Message);
+        Assert.Equal(string.Empty, ApiKeyVerificationState.Invalid(null!).Message);
+        Assert.Equal("bad gateway", ApiKeyVerificationState.Invalid("bad gateway").Message);
+        Assert.Equal(0, ApiKeyVerificationState.Valid(-5).ModelCount);
+        Assert.Equal(3, ApiKeyVerificationState.Valid(3).ModelCount);
     }
 
     /// <summary>Verifies PropertyChanged, CanExecuteChanged, FloatingPillVisibilityChanged, monitors, InitializeAsync saves, and Dispose lifecycle.</summary>
@@ -126,7 +126,7 @@ public sealed class StateMutationKillerTests
             usageStore: hookFailHarness.UsageStore,
             dictionaryStore: hookFailHarness.DictionaryStore,
             studioDraftStore: hookFailHarness.StudioDraftStore,
-            composeClient: hookFailHarness.ComposeClient,
+            geminiClient: hookFailHarness.GeminiClient,
             audioCapture: hookFailHarness.AudioCapture,
             audioEncoder: hookFailHarness.AudioEncoder,
             soundCues: hookFailHarness.SoundCues,
@@ -197,8 +197,8 @@ public sealed class StateMutationKillerTests
         harness.ContextReader.BaselineResult = new ActiveAppContext("Svaram", "svaram.exe", "General", processIdentifier: 1000);
         harness.ContextReader.EnrichedResult = new ActiveAppContext("Svaram", "svaram.exe", "General", processIdentifier: 1000);
         harness.Clipboard.CurrentSnapshot = new ClipboardSnapshot([new ClipboardFormatData(13, "CF_UNICODETEXT", new byte[] { 1, 0, 0, 0 })]);
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(new ComposeDictationResult(
-            "raw", "own field text", "Polished", "Polished", new GeminiUsageMetadata(5, 5, 10), "2026-11-30.1"));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(new GeminiDictationResult(
+            "raw", "own field text", "Polished", "Polished", new GeminiUsageMetadata(5, 5, 10)));
 
         await harness.State.StartVoiceSessionAsync(locked: true, cancellationToken: ct);
         await harness.State.FinishVoiceSessionAsync(ct);
@@ -376,7 +376,7 @@ public sealed class StateMutationKillerTests
         // 2. Quick Compose in Polish mode records token metrics + emits failure log on exception.
         string nextTransformText = "Make this cleaner.";
         Exception? nextTransformException = null;
-        harness.ComposeClient.TransformHandler = (_, _, _) =>
+        harness.GeminiClient.TransformHandler = (_, _, _) =>
             nextTransformException is not null
                 ? Task.FromException<string>(nextTransformException)
                 : Task.FromResult(nextTransformText);
@@ -387,7 +387,7 @@ public sealed class StateMutationKillerTests
         Assert.Equal(7, harness.State.History.Count);
 
         harness.State.QuickComposeText = "will fail";
-        nextTransformException = ComposeServiceException.Timeout("slow");
+        nextTransformException = GeminiServiceException.Timeout("slow");
         await harness.State.CreateCardFromQuickTextAsync(ct);
         Assert.Contains(harness.Logs, static l => l.EventName == "quick_format_failed");
         nextTransformException = null;
@@ -400,12 +400,12 @@ public sealed class StateMutationKillerTests
         harness.State.ToggleShowOriginal(target.Id);
         Assert.True(harness.State.History[0].IsShowingOriginal);
 
-        harness.ComposeClient.SmartTransformHandler = (_, _, _) =>
-            Task.FromResult(new ComposeSmartTransformResult("Smart out", "Bullet Points", "Bullet Points", null, null));
+        harness.GeminiClient.SmartTransformHandler = (_, _, _) =>
+            Task.FromResult(new GeminiSmartTransformResult("Smart out", "Bullet Points", "Bullet Points", null));
         await harness.State.SelectOrGenerateVariantAsync(target.Id, OutputMode.SmartContextual, ct);
         Assert.Contains(harness.Logs, static l => l.EventName == "variant_transform_completed");
 
-        nextTransformException = ComposeServiceException.NetworkError("offline");
+        nextTransformException = GeminiServiceException.NetworkError("offline");
         await harness.State.SelectOrGenerateVariantAsync(target.Id, OutputMode.Formal, ct);
         Assert.Contains(harness.Logs, static l => l.EventName == "variant_transform_failed");
         nextTransformException = null;
@@ -436,16 +436,16 @@ public sealed class StateMutationKillerTests
         Assert.False(AppState.IsMeaningfulFollowUp("123 !@#"));
         Assert.True(AppState.IsMeaningfulFollowUp("अच्छा"));
 
-        ComposeDictationResult nextAudioResult = new(
-            "123 !", "123 !", "Direct Transcript", "Direct Transcript", new GeminiUsageMetadata(4, 2, 6), null);
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(nextAudioResult);
+        GeminiDictationResult nextAudioResult = new(
+            "123 !", "123 !", "Direct Transcript", "Direct Transcript", new GeminiUsageMetadata(4, 2, 6));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(nextAudioResult);
 
         harness.State.StartEnhancingPrompt(latestTarget.Id);
         await harness.State.FinishVoiceSessionAsync(ct);
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct);
 
-        nextAudioResult = new ComposeDictationResult(
-            "make shorter", "make shorter", "Direct Transcript", "Direct Transcript", new GeminiUsageMetadata(20, 10, 30), null);
+        nextAudioResult = new GeminiDictationResult(
+            "make shorter", "make shorter", "Direct Transcript", "Direct Transcript", new GeminiUsageMetadata(20, 10, 30));
         nextTransformText = "Short version.";
         harness.State.ToggleEnhancePrompt(latestTarget.Id);
         await harness.State.FinishVoiceSessionAsync(ct);
@@ -462,7 +462,7 @@ public sealed class StateMutationKillerTests
         await harness.State.StartVoiceSessionAsync(locked: true, cancellationToken: ct);
         await harness.State.FinishVoiceSessionAsync(ct);
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct);
-        Assert.Equal("audio/wav", harness.ComposeClient.ProcessAudioCalls[^1].MimeType);
+        Assert.Equal("audio/wav", harness.GeminiClient.ProcessAudioCalls[^1].MimeType);
         harness.AudioEncoder.ExceptionToThrow = null;
 
         harness.State.PreviewFloatingPill(double.NaN);

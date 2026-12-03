@@ -54,7 +54,7 @@ public sealed class HedgeCoordinatorTests
         backupProgress.MarkSettled();
         primaryProgress.MarkSucceeded();
 
-        backupTcs.SetException(ComposeServiceException.ApiError((int)backupStatus, "backup failed"));
+        backupTcs.SetException(GeminiServiceException.ApiError((int)backupStatus, "backup failed"));
         primaryTcs.SetResult(HedgeOutcome.FromAnswer("primary answer", fromBackup: false));
 
         HedgeWinner winner = await raceTask;
@@ -102,7 +102,7 @@ public sealed class HedgeCoordinatorTests
         backupProgress.MarkStarted();
         backupProgress.MarkSucceeded();
 
-        primaryTcs.SetException(ComposeServiceException.ApiError((int)primaryStatus, "primary failed"));
+        primaryTcs.SetException(GeminiServiceException.ApiError((int)primaryStatus, "primary failed"));
         backupTcs.SetResult(HedgeOutcome.FromAnswer("backup answer", fromBackup: true));
 
         HedgeWinner winner = await raceTask;
@@ -299,9 +299,9 @@ public sealed class HedgeCoordinatorTests
         {
             primaryProgress.MarkSettled();
             backupTcs.SetResult(HedgeOutcome.Skipped);
-            primaryTcs.SetException(ComposeServiceException.ApiError(503, "primary-503"));
+            primaryTcs.SetException(GeminiServiceException.ApiError(503, "primary-503"));
 
-            ComposeServiceException ex = await Assert.ThrowsAsync<ComposeServiceException>(() => raceTask);
+            GeminiServiceException ex = await Assert.ThrowsAsync<GeminiServiceException>(() => raceTask);
             Assert.Equal(503, ex.HttpStatusCode);
         }
     }
@@ -345,19 +345,19 @@ public sealed class HedgeCoordinatorTests
         if (primaryFirst)
         {
             primaryProgress.MarkSettled();
-            primaryTcs.SetException(ComposeServiceException.ApiError(primaryCode, "primary"));
+            primaryTcs.SetException(GeminiServiceException.ApiError(primaryCode, "primary"));
             backupProgress.MarkSettled();
-            backupTcs.SetException(ComposeServiceException.ApiError(backupCode, "backup"));
+            backupTcs.SetException(GeminiServiceException.ApiError(backupCode, "backup"));
         }
         else
         {
             backupProgress.MarkSettled();
-            backupTcs.SetException(ComposeServiceException.ApiError(backupCode, "backup"));
+            backupTcs.SetException(GeminiServiceException.ApiError(backupCode, "backup"));
             primaryProgress.MarkSettled();
-            primaryTcs.SetException(ComposeServiceException.ApiError(primaryCode, "primary"));
+            primaryTcs.SetException(GeminiServiceException.ApiError(primaryCode, "primary"));
         }
 
-        ComposeServiceException ex = await Assert.ThrowsAsync<ComposeServiceException>(() => raceTask);
+        GeminiServiceException ex = await Assert.ThrowsAsync<GeminiServiceException>(() => raceTask);
         Assert.Equal(expectedCode, ex.HttpStatusCode);
     }
 
@@ -428,7 +428,7 @@ public sealed class HedgeCoordinatorTests
             backupProgress.MarkStarted();
             stallTcs.SetException(new StallDeadlineExceededException());
 
-            ComposeServiceException ex = await Assert.ThrowsAsync<ComposeServiceException>(() => raceTask);
+            GeminiServiceException ex = await Assert.ThrowsAsync<GeminiServiceException>(() => raceTask);
             Assert.Equal("Service error (408): Request stalled past 8.5s deadline.", ex.ConsumerMessage);
         }
         finally
