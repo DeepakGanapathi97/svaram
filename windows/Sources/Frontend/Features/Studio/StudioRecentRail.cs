@@ -136,7 +136,8 @@ public sealed class StudioRecentRail : UserControl
         previewText.MaxLines = 2;
         previewText.TextTrimming = TextTrimming.CharacterEllipsis;
 
-        string timeOnly = record.FormattedTimeAndDuration.Split(" | ", StringSplitOptions.None).FirstOrDefault() ?? string.Empty;
+        string[] durationParts = record.FormattedTimeAndDuration.Split(" | ", StringSplitOptions.None);
+        string timeOnly = durationParts.Length > 0 ? durationParts[0] : string.Empty;
         string metaJoined = string.IsNullOrWhiteSpace(record.TargetAppName)
             ? timeOnly
             : (string.IsNullOrEmpty(timeOnly) ? record.TargetAppName : $"{timeOnly} · {record.TargetAppName}");

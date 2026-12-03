@@ -195,7 +195,7 @@ public sealed class TranscriptsView : UserControl
             }
         }
 
-        return records.FirstOrDefault();
+        return records.Count > 0 ? records[0] : null;
     }
 
     private void Rebuild()
@@ -300,8 +300,8 @@ public sealed class TranscriptsView : UserControl
             this);
         stack.Children.Add(title);
 
-        string time = record.FormattedTimeAndDuration.Split(" | ", StringSplitOptions.None).FirstOrDefault()
-            ?? record.FormattedTimeAndDuration;
+        string[] durationParts = record.FormattedTimeAndDuration.Split(" | ", StringSplitOptions.None);
+        string time = durationParts.Length > 0 ? durationParts[0] : record.FormattedTimeAndDuration;
         string[] metaParts = new[] { time, record.TargetAppName, record.ActiveMode.GetTitle() }
             .Where(static p => !string.IsNullOrWhiteSpace(p))
             .ToArray();

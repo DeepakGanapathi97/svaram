@@ -161,7 +161,7 @@ public sealed class SvaramModePicker : UserControl
         IReadOnlyList<ModeStylePreset> presets = ModeStylePreset.PresetsFor(_selectedMode);
         bool hasMultiple = presets.Count > 1;
         ModeStylePreset? current = presets.FirstOrDefault(p => string.Equals(p.Id, _selectedPresetId, StringComparison.Ordinal))
-            ?? presets.FirstOrDefault();
+            ?? (presets.Count > 0 ? presets[0] : null);
 
         string styleLabel = string.Equals(_selectedPresetId, "custom_template", StringComparison.Ordinal)
             ? "Custom"
