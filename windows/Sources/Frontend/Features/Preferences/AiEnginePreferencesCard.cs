@@ -505,7 +505,7 @@ public sealed class AiEnginePreferencesCard : UserControl
         Grid.SetColumn(metaCol, 0);
         top.Children.Add(metaCol);
 
-        UIElement actionWidget = BuildCatalogRowActions(entry, dlState, isSelected);
+        FrameworkElement actionWidget = BuildCatalogRowActions(entry, dlState, isSelected);
         Grid.SetColumn(actionWidget, 1);
         top.Children.Add(actionWidget);
         cardStack.Children.Add(top);
@@ -564,7 +564,7 @@ public sealed class AiEnginePreferencesCard : UserControl
         return card;
     }
 
-    private UIElement BuildCatalogRowActions(LocalModelEntry entry, LocalModelDownloadProgress dlState, bool isSelected)
+    private FrameworkElement BuildCatalogRowActions(LocalModelEntry entry, LocalModelDownloadProgress dlState, bool isSelected)
     {
         if (dlState.IsDownloading || dlState.IsVerifying)
         {

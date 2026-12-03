@@ -167,7 +167,7 @@ public sealed class SetupView : UserControl
         Grid.SetColumn(textCol, 1);
         row.Children.Add(textCol);
 
-        UIElement action = BuildStepAction(step);
+        FrameworkElement action = BuildStepAction(step);
         Grid.SetColumn(action, 2);
         row.Children.Add(action);
         return row;
@@ -315,7 +315,7 @@ public sealed class SetupView : UserControl
             statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            UIElement? banner = GeminiKeyPreferencesCard.BuildStatusBanner(_appState.ApiKeyVerificationState, this);
+            FrameworkElement? banner = GeminiKeyPreferencesCard.BuildStatusBanner(_appState.ApiKeyVerificationState, this);
             if (banner is not null)
             {
                 Grid.SetColumn(banner, 0);
@@ -377,7 +377,7 @@ public sealed class SetupView : UserControl
         return grid;
     }
 
-    private UIElement BuildStepAction(SetupStep step)
+    private FrameworkElement BuildStepAction(SetupStep step)
     {
         switch (step.Id)
         {

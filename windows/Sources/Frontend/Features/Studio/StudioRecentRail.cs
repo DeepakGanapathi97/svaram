@@ -164,7 +164,7 @@ public sealed class StudioRecentRail : UserControl
             cornerRadius: SvaramDesignResources.RadiusMicro + 2,
             horizontalPadding: 6,
             tooltip: "Insert into the draft at the cursor",
-            onClick: () => _appState.InsertIntoStudioDraft(record.DisplayedText)));
+            onClick: () => _appState.InsertIntoStudioDraft(record.DisplayedText ?? string.Empty)));
 
         btns.Children.Add(SvaramUiControls.CreateIconButton(
             isCopied ? "check" : "copy",

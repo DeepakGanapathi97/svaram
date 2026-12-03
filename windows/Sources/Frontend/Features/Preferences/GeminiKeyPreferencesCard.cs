@@ -171,7 +171,7 @@ public sealed class GeminiKeyPreferencesCard : UserControl
         return row;
     }
 
-    internal static UIElement? BuildStatusBanner(ApiKeyVerificationState state, FrameworkElement scope)
+    internal static FrameworkElement? BuildStatusBanner(ApiKeyVerificationState state, FrameworkElement scope)
     {
         if (state.IsVerifying)
         {
@@ -217,7 +217,7 @@ public sealed class GeminiKeyPreferencesCard : UserControl
             };
             stack.Children.Add(new SvaramIcon("alert", size: 12, brushKey: "SvStatusErrorInkBrush"));
             stack.Children.Add(SvaramDesignResources.CreateTextBlock(
-                state.ErrorMessage,
+                state.Message,
                 SvaramTextRole.CaptionStrong,
                 scope,
                 "SvStatusErrorInkBrush",

@@ -300,13 +300,13 @@ public sealed class StudioView : UserControl
         {
             string current = _draftEditor.Text ?? string.Empty;
             int length = current.Length;
-            int loc = Math.Clamp(op.Location, 0, length);
-            int replaceLen = Math.Clamp(op.Length, 0, length - loc);
+            int loc = Math.Clamp(op.RangeLocation, 0, length);
+            int replaceLen = Math.Clamp(op.RangeLength, 0, length - loc);
             string next = current.Remove(loc, replaceLen).Insert(loc, op.ReplacementText);
             _draftEditor.Text = next;
-            int cursor = Math.Clamp(op.ResultSelectionLocation, 0, next.Length);
+            int cursor = Math.Clamp(op.SelectionLocation, 0, next.Length);
             _draftEditor.SelectionStart = cursor;
-            _draftEditor.SelectionLength = Math.Clamp(op.ResultSelectionLength, 0, next.Length - cursor);
+            _draftEditor.SelectionLength = Math.Clamp(op.SelectionLength, 0, next.Length - cursor);
             if (!string.Equals(_appState.StudioDraft, next, StringComparison.Ordinal))
             {
                 _appState.StudioDraft = next;
