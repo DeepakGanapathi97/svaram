@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Svaram.AI;
 using Svaram.Audio;
-using Svaram.Models;
 using Svaram.Platform;
 using Svaram.State;
 using Svaram.Stores;
@@ -12,7 +11,7 @@ using Svaram.Stores;
 namespace Svaram.App;
 
 /// <summary>WinUI desktop composition root coordinating single-instance lifetime, tray icon, windows, and Svaram state.</summary>
-public sealed partial class App : Application
+public sealed partial class App : Application, IDisposable
 {
     private SingleInstanceGuard? _singleInstanceGuard;
     private WinUiDispatcher? _uiDispatcher;
@@ -213,6 +212,13 @@ public sealed partial class App : Application
             await _appState.FlushStorageAsync().ConfigureAwait(true);
         }
 
+        Dispose();
+        Exit();
+    }
+
+    /// <summary>Disposes managed desktop services and closes native windows.</summary>
+    public void Dispose()
+    {
         _trayIcon?.Dispose();
         _trayIcon = null;
 
@@ -226,21 +232,32 @@ public sealed partial class App : Application
         _appState = null;
 
         _hotkeySource?.Dispose();
+        _hotkeySource = null;
         _foregroundWatcher?.Dispose();
+        _foregroundWatcher = null;
         _audioCapture?.Dispose();
+        _audioCapture = null;
         _soundCues?.Dispose();
+        _soundCues = null;
         _clipboard?.Dispose();
+        _clipboard = null;
         _ollamaFormatter?.Dispose();
+        _ollamaFormatter = null;
         _localEngineSupervisor?.Dispose();
+        _localEngineSupervisor = null;
         _localModelStore?.Dispose();
+        _localModelStore = null;
         _geminiClient?.Dispose();
+        _geminiClient = null;
         _studioDraftStore?.Dispose();
+        _studioDraftStore = null;
         _usageStore?.Dispose();
+        _usageStore = null;
         _historyStore?.Dispose();
+        _historyStore = null;
         _settingsStore?.Dispose();
+        _settingsStore = null;
         _singleInstanceGuard?.Dispose();
         _singleInstanceGuard = null;
-
-        Exit();
     }
 }
