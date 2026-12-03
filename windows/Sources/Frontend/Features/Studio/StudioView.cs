@@ -221,7 +221,7 @@ public sealed class StudioView : UserControl
         RegisterKeyboardAccelerators();
         _appState.PropertyChanged += OnAppStatePropertyChanged;
         _appState.StudioTextEditRequested += OnStudioTextEditRequested;
-        ActualThemeChanged += (_, _) => Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
         Rebuild();
     }
 

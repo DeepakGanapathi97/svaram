@@ -70,6 +70,24 @@ public sealed class PreferencesView : UserControl
     /// <summary>Detaches event handlers from <see cref="AppState"/>.</summary>
     public void Detach() => _appState.PropertyChanged -= OnAppStatePropertyChanged;
 
+    internal void ApplyTheme(ElementTheme theme)
+    {
+        RequestedTheme = theme;
+        _shortcutCard.RequestedTheme = theme;
+        _promptModesCard.RequestedTheme = theme;
+        _aiEngineCard.RequestedTheme = theme;
+        _geminiKeyCard.RequestedTheme = theme;
+        _historyCard.RequestedTheme = theme;
+        _appearanceCard.RequestedTheme = theme;
+
+        _shortcutCard.Rebuild();
+        _promptModesCard.Rebuild();
+        _aiEngineCard.Rebuild();
+        _geminiKeyCard.Rebuild();
+        _historyCard.Rebuild();
+        _appearanceCard.Rebuild();
+    }
+
     private void UpdateGeminiKeyVisibility() =>
         _geminiKeyCard.Visibility = _appState.TranscriptionSource == TranscriptionSource.GeminiCloud
             ? Visibility.Visible

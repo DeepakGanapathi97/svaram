@@ -21,7 +21,7 @@ public sealed class PromptModesPreferencesCard : UserControl
         _root = new StackPanel { Spacing = SvaramDesignResources.SpaceLg };
         Content = SvaramUiControls.CreateCard(_root);
 
-        ActualThemeChanged += (_, _) => Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
         SyncEditorToMode(_appState.SelectedMode);
         Rebuild();
     }

@@ -198,9 +198,11 @@ internal static class UiValidationRunner
         host.RequestedTheme = theme;
         shell.RequestedTheme = theme;
         host.Children.Add(shell);
+        shell.RefreshTheme(theme);
 
         host.UpdateLayout();
         await Task.Delay(120).ConfigureAwait(true);
+        shell.RefreshTheme(theme);
         host.Background = SvaramDesignResources.ResolveBrush(host, "SvBgCanvasBrush");
         host.UpdateLayout();
         await RenderElementToPngAsync(host, outputPath).ConfigureAwait(true);

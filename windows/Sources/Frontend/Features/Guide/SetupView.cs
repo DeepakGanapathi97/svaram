@@ -37,7 +37,7 @@ public sealed class SetupView : UserControl
         };
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
-        ActualThemeChanged += (_, _) => Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
         _appState.RefreshLocalEngineStatuses();
         Rebuild();
     }

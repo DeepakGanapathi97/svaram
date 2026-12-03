@@ -59,7 +59,7 @@ public sealed class SvaramIcon : UserControl
         VerticalAlignment = VerticalAlignment.Center;
         Content = _viewbox;
 
-        ActualThemeChanged += (_, _) => UpdateBrush();
+        SvaramUiControls.RegisterThemeUpdater(this, UpdateBrush);
         UpdateGeometry();
         UpdateStroke();
         UpdateBrush();

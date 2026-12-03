@@ -280,17 +280,20 @@ public static class SvaramDesignResources
     /// <summary>Determines the effective Light or Dark theme for <paramref name="scope"/>.</summary>
     public static ElementTheme ResolveEffectiveTheme(FrameworkElement? scope)
     {
-        if (scope is not null)
+        DependencyObject? cursor = scope;
+        while (cursor is not null)
         {
-            if (scope.RequestedTheme is ElementTheme.Dark or ElementTheme.Light)
+            if (cursor is FrameworkElement fe && fe.RequestedTheme is ElementTheme.Dark or ElementTheme.Light)
             {
-                return scope.RequestedTheme;
+                return fe.RequestedTheme;
             }
 
-            if (scope.ActualTheme is ElementTheme.Dark or ElementTheme.Light)
-            {
-                return scope.ActualTheme;
-            }
+            cursor = VisualTreeHelper.GetParent(cursor) ?? (cursor as FrameworkElement)?.Parent;
+        }
+
+        if (scope is not null && scope.ActualTheme is ElementTheme.Dark or ElementTheme.Light)
+        {
+            return scope.ActualTheme;
         }
 
         return Application.Current?.RequestedTheme == ApplicationTheme.Dark

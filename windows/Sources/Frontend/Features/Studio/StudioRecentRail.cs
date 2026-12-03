@@ -71,7 +71,7 @@ public sealed class StudioRecentRail : UserControl
         Content = SvaramUiControls.CreateCard(layout, padding: new Thickness(0));
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
-        ActualThemeChanged += (_, _) => Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
         Rebuild();
     }
 

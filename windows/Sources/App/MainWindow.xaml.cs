@@ -74,12 +74,14 @@ public sealed partial class MainWindow : Window
 
     internal void ApplyAppearance(AppearancePreference preference)
     {
-        RootGrid.RequestedTheme = preference switch
+        ElementTheme targetTheme = preference switch
         {
             AppearancePreference.Light => ElementTheme.Light,
             AppearancePreference.Dark => ElementTheme.Dark,
             _ => ElementTheme.Default,
         };
+        RootGrid.RequestedTheme = targetTheme;
+        _shellView?.RefreshTheme(targetTheme);
     }
 
     private void DetachState()

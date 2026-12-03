@@ -32,7 +32,7 @@ public sealed class MarkdownTextBlock : UserControl
 
         HorizontalAlignment = HorizontalAlignment.Stretch;
         Content = _root;
-        ActualThemeChanged += (_, _) => Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
     }
 
     /// <summary>Updates the rendered Markdown text and reading font size.</summary>

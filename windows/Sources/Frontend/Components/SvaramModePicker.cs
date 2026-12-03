@@ -40,7 +40,7 @@ public sealed class SvaramModePicker : UserControl
         _modeTrack = SvaramUiControls.CreateSegmentedTrack(out _modeTrackPanel);
         Content = _container;
 
-        ActualThemeChanged += (_, _) => Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
         Rebuild();
     }
 

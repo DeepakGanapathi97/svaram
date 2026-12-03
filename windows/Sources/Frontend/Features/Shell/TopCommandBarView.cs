@@ -113,7 +113,7 @@ public sealed class TopCommandBarView : UserControl
         Content = _surfaceBorder;
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
-        ActualThemeChanged += (_, _) => Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
         Rebuild();
     }
 

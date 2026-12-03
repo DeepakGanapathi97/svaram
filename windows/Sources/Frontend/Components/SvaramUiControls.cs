@@ -30,6 +30,76 @@ public enum SvaramButtonTone
 /// <summary>Reusable Calm Stone button and segmented-track factories matching macOS component specs.</summary>
 public static class SvaramUiControls
 {
+    /// <summary>Attached callback invoked whenever an element's theme changes or an explicit tree refresh runs.</summary>
+    public static readonly DependencyProperty ThemeUpdaterProperty = DependencyProperty.RegisterAttached(
+        "ThemeUpdater",
+        typeof(Action),
+        typeof(SvaramUiControls),
+        new PropertyMetadata(null));
+
+    /// <summary>Registers a theme refresh callback invoked on <c>ActualThemeChanged</c>, <c>Loaded</c>, and <see cref="RefreshThemeTree"/>.</summary>
+    public static void RegisterThemeUpdater(FrameworkElement element, Action updater)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(updater);
+
+        element.SetValue(ThemeUpdaterProperty, updater);
+        element.ActualThemeChanged += (_, _) => updater();
+        element.Loaded += (_, _) => updater();
+    }
+
+    /// <summary>Recursively invokes registered theme callbacks across visual and cached child subtrees.</summary>
+    public static void RefreshThemeTree(DependencyObject root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        HashSet<DependencyObject> visited = new();
+        RefreshThemeNode(root, visited);
+    }
+
+    private static void RefreshThemeNode(DependencyObject node, HashSet<DependencyObject> visited)
+    {
+        if (!visited.Add(node))
+        {
+            return;
+        }
+
+        if (node.GetValue(ThemeUpdaterProperty) is Action updater)
+        {
+            updater();
+        }
+
+        int childCount = VisualTreeHelper.GetChildrenCount(node);
+        if (childCount > 0)
+        {
+            for (int i = 0; i < childCount; i++)
+            {
+                RefreshThemeNode(VisualTreeHelper.GetChild(node, i), visited);
+            }
+
+            return;
+        }
+
+        switch (node)
+        {
+            case Border { Child: { } borderChild }:
+                RefreshThemeNode(borderChild, visited);
+                break;
+            case UserControl { Content: DependencyObject ucContent }:
+                RefreshThemeNode(ucContent, visited);
+                break;
+            case ContentControl { Content: DependencyObject contentObj }:
+                RefreshThemeNode(contentObj, visited);
+                break;
+            case Panel panel:
+                foreach (UIElement child in panel.Children)
+                {
+                    RefreshThemeNode(child, visited);
+                }
+
+                break;
+        }
+    }
+
     /// <summary>Creates a flat WinUI <see cref="Button"/> styled with Svaram Warm Stone tokens.</summary>
     public static Button CreateButton(
         string? label,
@@ -77,7 +147,7 @@ public static class SvaramUiControls
             isHovered = false;
             Refresh();
         };
-        button.ActualThemeChanged += (_, _) => Refresh();
+        RegisterThemeUpdater(button, Refresh);
 
         if (!string.IsNullOrWhiteSpace(tooltip))
         {
@@ -151,7 +221,7 @@ public static class SvaramUiControls
             isHovered = false;
             Refresh();
         };
-        button.ActualThemeChanged += (_, _) => Refresh();
+        RegisterThemeUpdater(button, Refresh);
 
         if (!string.IsNullOrWhiteSpace(tooltip))
         {
@@ -184,7 +254,7 @@ public static class SvaramUiControls
             card.BorderBrush = SvaramDesignResources.ResolveBrush(card, "SvBorderHairlineBrush");
         }
 
-        card.ActualThemeChanged += (_, _) => ApplyColors();
+        RegisterThemeUpdater(card, ApplyColors);
         ApplyColors();
         return card;
     }
@@ -200,7 +270,7 @@ public static class SvaramUiControls
         };
 
         void ApplyColor() => line.Background = SvaramDesignResources.ResolveBrush(line, "SvBorderHairlineBrush");
-        line.ActualThemeChanged += (_, _) => ApplyColor();
+        RegisterThemeUpdater(line, ApplyColor);
         ApplyColor();
         return line;
     }
@@ -216,7 +286,7 @@ public static class SvaramUiControls
         };
 
         void ApplyColor() => line.Background = SvaramDesignResources.ResolveBrush(line, "SvBorderHairlineBrush");
-        line.ActualThemeChanged += (_, _) => ApplyColor();
+        RegisterThemeUpdater(line, ApplyColor);
         ApplyColor();
         return line;
     }
@@ -238,7 +308,7 @@ public static class SvaramUiControls
         };
 
         void ApplyColors() => track.Background = SvaramDesignResources.ResolveBrush(track, "SvBgRaisedBrush");
-        track.ActualThemeChanged += (_, _) => ApplyColors();
+        RegisterThemeUpdater(track, ApplyColors);
         ApplyColors();
         return track;
     }
@@ -325,7 +395,7 @@ public static class SvaramUiControls
             isHovered = false;
             Refresh();
         };
-        button.ActualThemeChanged += (_, _) => Refresh();
+        RegisterThemeUpdater(button, Refresh);
         button.Click += (_, _) => onClick();
 
         Refresh();

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Svaram.Components;
 using Svaram.Design;
 
 namespace Svaram.Features;
@@ -33,7 +34,7 @@ internal static class FeatureUiHelpers
             text.Foreground = SvaramDesignResources.ResolveBrush(cap, "SvTextSecondaryBrush");
         }
 
-        cap.ActualThemeChanged += (_, _) => Apply();
+        SvaramUiControls.RegisterThemeUpdater(cap, Apply);
         Apply();
         return cap;
     }
@@ -60,7 +61,7 @@ internal static class FeatureUiHelpers
             box.Foreground = SvaramDesignResources.ResolveBrush(box, "SvTextPrimaryBrush");
         }
 
-        box.ActualThemeChanged += (_, _) => Apply();
+        SvaramUiControls.RegisterThemeUpdater(box, Apply);
         Apply();
         return box;
     }

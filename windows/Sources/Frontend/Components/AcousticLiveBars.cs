@@ -63,7 +63,7 @@ public sealed class AcousticLiveBars : UserControl
 
         Height = _maxHeight;
         Content = panel;
-        ActualThemeChanged += (_, _) => UpdateBars();
+        SvaramUiControls.RegisterThemeUpdater(this, UpdateBars);
         UpdateBars();
     }
 

@@ -99,11 +99,11 @@ public sealed class TranscriptsView : UserControl
             BorderThickness = new Thickness(1),
             Child = searchShellGrid,
         };
-        searchContainer.ActualThemeChanged += (_, _) =>
+        SvaramUiControls.RegisterThemeUpdater(searchContainer, () =>
         {
             searchContainer.Background = SvaramDesignResources.ResolveBrush(searchContainer, "SvBgInsetBrush");
             searchContainer.BorderBrush = SvaramDesignResources.ResolveBrush(searchContainer, "SvBorderHairlineBrush");
-        };
+        });
         searchContainer.Background = SvaramDesignResources.ResolveBrush(this, "SvBgInsetBrush");
         searchContainer.BorderBrush = SvaramDesignResources.ResolveBrush(this, "SvBorderHairlineBrush");
 
@@ -140,7 +140,7 @@ public sealed class TranscriptsView : UserControl
         Content = outer;
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
-        ActualThemeChanged += (_, _) => Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
 
         if (_appState.SelectedTranscriptRecordId is null && _appState.FilteredHistory.Count > 0)
         {

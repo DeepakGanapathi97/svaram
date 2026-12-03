@@ -20,7 +20,7 @@ public sealed class HistoryRetentionPreferencesCard : UserControl
         _root = new StackPanel { Spacing = SvaramDesignResources.SpaceMd };
         Content = SvaramUiControls.CreateCard(_root);
 
-        ActualThemeChanged += (_, _) => Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
         Rebuild();
     }
 
@@ -111,7 +111,7 @@ public sealed class AppearancePreferencesCard : UserControl
         _root = new StackPanel();
         Content = SvaramUiControls.CreateCard(_root);
 
-        ActualThemeChanged += (_, _) => Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
         Rebuild();
     }
 

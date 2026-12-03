@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Svaram.Components;
 using Svaram.Design;
 using Svaram.Models;
 using Svaram.State;
@@ -14,7 +15,7 @@ public sealed class HubShellView : UserControl
     private readonly IPlatformUiServices _platformUi;
     private readonly Grid _root;
     private readonly TopCommandBarView _topBar;
-    private readonly ContentPresenter _contentHost;
+    private readonly Grid _contentHost;
 
     private StudioView? _studioView;
     private TranscriptsView? _transcriptsView;
@@ -40,12 +41,10 @@ public sealed class HubShellView : UserControl
         Grid.SetRow(_topBar, 0);
         _root.Children.Add(_topBar);
 
-        _contentHost = new ContentPresenter
+        _contentHost = new Grid
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Stretch,
         };
         Grid.SetRow(_contentHost, 1);
         _root.Children.Add(_contentHost);
@@ -53,9 +52,50 @@ public sealed class HubShellView : UserControl
         Content = _root;
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
-        ActualThemeChanged += (_, _) => UpdateThemeBrush();
-        UpdateThemeBrush();
+        ActualThemeChanged += (_, _) => RefreshTheme();
         UpdateActiveTab();
+        RefreshTheme();
+    }
+
+    /// <summary>Propagates theme changes synchronously across the shell, cached tabs, and cards.</summary>
+    public void RefreshTheme(ElementTheme? explicitTheme = null)
+    {
+        if (explicitTheme is ElementTheme explicitValue)
+        {
+            RequestedTheme = explicitValue;
+        }
+
+        ElementTheme effective = explicitTheme is ElementTheme.Dark or ElementTheme.Light
+            ? explicitTheme.Value
+            : SvaramDesignResources.ResolveEffectiveTheme(this);
+
+        _topBar.RequestedTheme = effective;
+        _root.RequestedTheme = effective;
+        _root.Background = SvaramDesignResources.ResolveBrush(this, "SvBgCanvasBrush");
+
+        if (_studioView is not null)
+        {
+            _studioView.RequestedTheme = effective;
+        }
+
+        if (_transcriptsView is not null)
+        {
+            _transcriptsView.RequestedTheme = effective;
+        }
+
+        if (_vocabularyView is not null)
+        {
+            _vocabularyView.RequestedTheme = effective;
+        }
+
+        _preferencesView?.ApplyTheme(effective);
+
+        if (_setupView is not null)
+        {
+            _setupView.RequestedTheme = effective;
+        }
+
+        SvaramUiControls.RefreshThemeTree(this);
     }
 
     /// <summary>Detaches event listeners across the shell and cached tab views.</summary>
@@ -74,17 +114,14 @@ public sealed class HubShellView : UserControl
     {
         if (e.PropertyName is nameof(AppState.SelectedTab) or nameof(AppState.Appearance) or null)
         {
-            UpdateThemeBrush();
             UpdateActiveTab();
+            RefreshTheme();
         }
     }
 
-    private void UpdateThemeBrush() =>
-        _root.Background = SvaramDesignResources.ResolveBrush(this, "SvBgCanvasBrush");
-
     private void UpdateActiveTab()
     {
-        _contentHost.Content = _appState.SelectedTab switch
+        FrameworkElement nextView = _appState.SelectedTab switch
         {
             HubTab.Studio => _studioView ??= new StudioView(_appState),
             HubTab.Transcripts => _transcriptsView ??= new TranscriptsView(_appState),
@@ -93,5 +130,18 @@ public sealed class HubShellView : UserControl
             HubTab.Guide => _setupView ??= new SetupView(_appState, _platformUi),
             _ => _studioView ??= new StudioView(_appState),
         };
+
+        ElementTheme effective = SvaramDesignResources.ResolveEffectiveTheme(this);
+        nextView.RequestedTheme = effective;
+        if (nextView is PreferencesView prefs)
+        {
+            prefs.ApplyTheme(effective);
+        }
+
+        if (_contentHost.Children.Count != 1 || !ReferenceEquals(_contentHost.Children[0], nextView))
+        {
+            _contentHost.Children.Clear();
+            _contentHost.Children.Add(nextView);
+        }
     }
 }
