@@ -130,6 +130,21 @@ public sealed class GeminiPropertyTests
         Assert.Equal(first, idempotent);
     }
 
+    /// <summary>Regression test verifying placeholder lines after stripped sign-offs or stacked framing remain idempotent.</summary>
+    [Fact]
+    public void OutputFramingPreservesSingleRemainingPlaceholderLineAndIsIdempotentOnStackedFraming()
+    {
+        string first = OutputFraming.JoinChatGreeting(
+            OutputFraming.StripUnspokenFraming("[u] \n\nBest regards\n[Your Name]", string.Empty),
+            "Chat Message");
+        string second = OutputFraming.JoinChatGreeting(
+            OutputFraming.StripUnspokenFraming(first, string.Empty),
+            "Chat Message");
+        Assert.Equal("[u] ", first);
+        Assert.Equal(first, second);
+        Assert.Equal("Body", OutputFraming.StripUnspokenFraming("Hi,\nSubject: Update\nBody", string.Empty));
+    }
+
     /// <summary>Verifies RetryPolicy transient and delay invariants across arbitrary HTTP status codes.</summary>
     [Property(MaxTest = 1000)]
     public void RetryPolicyInvariantsHold(int statusCode)

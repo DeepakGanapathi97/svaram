@@ -45,7 +45,7 @@ internal static partial class OutputFraming
         DropTrailingBlanks(lines);
         bool changed = false;
 
-        if (lines.Count > 0)
+        while (lines.Count > 1)
         {
             string last = MarkdownSanitizer.TrimHorizontalWhitespace(lines[^1]);
             if (PlaceholderRegex().IsMatch(last))
@@ -53,19 +53,19 @@ internal static partial class OutputFraming
                 lines.RemoveAt(lines.Count - 1);
                 DropTrailingBlanks(lines);
                 changed = true;
+                continue;
             }
-        }
 
-        if (lines.Count > 1)
-        {
-            string last = MarkdownSanitizer.TrimHorizontalWhitespace(lines[^1]);
             string phrase = last.ToLowerInvariant().Trim(SignOffTrimChars);
             if (SignOffPhrases.Contains(phrase) && !spoken.Contains(phrase, StringComparison.Ordinal))
             {
                 lines.RemoveAt(lines.Count - 1);
                 DropTrailingBlanks(lines);
                 changed = true;
+                continue;
             }
+
+            break;
         }
 
         return changed ? string.Join('\n', lines) : output;
@@ -128,11 +128,21 @@ internal static partial class OutputFraming
     public static string StripUnspokenFraming(string output, string source)
     {
         string safeSource = source ?? string.Empty;
-        return StripUnspokenSignOff(
-            StripUnspokenBareGreeting(
-                StripUnspokenSubject(output ?? string.Empty, safeSource),
-                safeSource),
-            safeSource);
+        string current = output ?? string.Empty;
+        while (true)
+        {
+            string next = StripUnspokenSignOff(
+                StripUnspokenBareGreeting(
+                    StripUnspokenSubject(current, safeSource),
+                    safeSource),
+                safeSource);
+            if (string.Equals(next, current, StringComparison.Ordinal))
+            {
+                return next;
+            }
+
+            current = next;
+        }
     }
 
     // macOS: SmartPromptBuilder.joinChatGreeting

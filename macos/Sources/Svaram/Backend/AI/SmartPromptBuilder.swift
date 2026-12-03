@@ -70,19 +70,21 @@ public enum SmartPromptBuilder {
         }
         dropTrailingBlanks()
         var changed = false
-        if let last = lines.last?.trimmingCharacters(in: .whitespaces),
-           placeholderRegex?.firstMatch(in: last, range: NSRange(last.startIndex..., in: last)) != nil {
-            lines.removeLast()
-            dropTrailingBlanks()
-            changed = true
-        }
-        if let last = lines.last?.trimmingCharacters(in: .whitespaces), lines.count > 1 {
+        while lines.count > 1, let last = lines.last?.trimmingCharacters(in: .whitespaces) {
+            if placeholderRegex?.firstMatch(in: last, range: NSRange(last.startIndex..., in: last)) != nil {
+                lines.removeLast()
+                dropTrailingBlanks()
+                changed = true
+                continue
+            }
             let phrase = last.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ",.!; "))
             if signOffPhrases.contains(phrase) && !spoken.contains(phrase) {
                 lines.removeLast()
                 dropTrailingBlanks()
                 changed = true
+                continue
             }
+            break
         }
         return changed ? lines.joined(separator: "\n") : output
     }
@@ -100,7 +102,16 @@ public enum SmartPromptBuilder {
     /// Removes framing the model adds to messages but the speaker never said: a `Subject:` line, a bare
     /// greeting, a sign-off, a name placeholder.
     public static func stripUnspokenFraming(_ output: String, source: String) -> String {
-        stripUnspokenSignOff(stripUnspokenBareGreeting(stripUnspokenSubject(output, source: source), source: source), source: source)
+        var current = output
+        while true {
+            let next = stripUnspokenSignOff(
+                stripUnspokenBareGreeting(
+                    stripUnspokenSubject(current, source: source),
+                    source: source),
+                source: source)
+            if next == current { return next }
+            current = next
+        }
     }
 
     public static func normalizeListMarkers(_ text: String) -> String {
