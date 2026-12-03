@@ -216,7 +216,7 @@ internal static class HedgeCoordinator
         if (stallExceeded)
         {
             onStallCanceled?.Invoke();
-            throw ComposeServiceException.Timeout(
+            throw GeminiServiceException.Timeout(
                 string.Create(CultureInfo.InvariantCulture, $"Request stalled past {deadline.TotalSeconds:0.0}s deadline."));
         }
 

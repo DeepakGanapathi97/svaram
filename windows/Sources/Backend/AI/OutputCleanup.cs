@@ -13,7 +13,8 @@ public static class OutputCleanup
         ActiveAppContext? appContext = null,
         string customInstruction = "",
         bool? isCustomInstructionExplicit = null,
-        string spokenOrSourceText = "")
+        string spokenOrSourceText = "",
+        IReadOnlyList<string>? dictionaryTerms = null)
     {
         string safeRaw = raw ?? string.Empty;
         ActiveAppContext effectiveContext = appContext ?? ActiveAppContext.Empty;
@@ -33,6 +34,12 @@ public static class OutputCleanup
             : MarkdownSanitizer.StripAIDashes(
                 MarkdownSanitizer.SanitizeOutput(safeRaw, allowMarkdownStars: allowStars));
 
-        return ResponseParser.StripJSONArtifactsIfNeeded(sanitized, allowMarkdownStars: allowStars).Trim();
+        string artifactFree = ResponseParser.StripJSONArtifactsIfNeeded(sanitized, allowMarkdownStars: allowStars).Trim();
+        return mode == OutputMode.Direct
+            ? artifactFree
+            : DeterministicTextCleaner.StripUnmentionedDictionaryDump(
+                artifactFree,
+                safeSource,
+                dictionaryTerms);
     }
 }

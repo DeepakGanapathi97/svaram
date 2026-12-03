@@ -132,6 +132,54 @@ public interface ISettingsStore : IDisposable, IAsyncDisposable
     /// <summary>Sets whether starter showcase history has already been seeded.</summary>
     void SetHasSeededStarterHistory(bool value);
 
+    /// <summary>Tries to read the explicitly saved transcription source, returning <see langword="false"/> if unset.</summary>
+    bool TryGetTranscriptionSource(out TranscriptionSource value);
+
+    /// <summary>Persists the selected transcription source.</summary>
+    void SetTranscriptionSource(TranscriptionSource value);
+
+    /// <summary>Tries to read the explicitly saved formatter source, returning <see langword="false"/> if unset.</summary>
+    bool TryGetFormatterSource(out FormatterSource value);
+
+    /// <summary>Persists the selected formatter source.</summary>
+    void SetFormatterSource(FormatterSource value);
+
+    /// <summary>Gets the selected local open-source speech model identifier.</summary>
+    string GetSelectedLocalAsrModelId();
+
+    /// <summary>Sets the selected local open-source speech model identifier.</summary>
+    void SetSelectedLocalAsrModelId(string value);
+
+    /// <summary>Gets the selected local open-source formatter model identifier.</summary>
+    string GetSelectedLocalLlmModelId();
+
+    /// <summary>Sets the selected local open-source formatter model identifier.</summary>
+    void SetSelectedLocalLlmModelId(string value);
+
+    /// <summary>Gets the idle timeout controlling when open-source engine weights unload from memory.</summary>
+    EngineUnloadTimeout GetEngineUnloadTimeout();
+
+    /// <summary>Sets the open-source engine memory unload timeout.</summary>
+    void SetEngineUnloadTimeout(EngineUnloadTimeout value);
+
+    /// <summary>Gets whether the extended open-source model catalog is shown.</summary>
+    bool GetShowAllCatalogModels();
+
+    /// <summary>Sets whether the extended open-source model catalog is shown.</summary>
+    void SetShowAllCatalogModels(bool value);
+
+    /// <summary>Gets the configured loopback Ollama base URL.</summary>
+    string GetOllamaBaseUrl();
+
+    /// <summary>Sets the loopback Ollama base URL.</summary>
+    void SetOllamaBaseUrl(string value);
+
+    /// <summary>Gets the selected Ollama model name.</summary>
+    string GetOllamaModelName();
+
+    /// <summary>Sets the selected Ollama model name.</summary>
+    void SetOllamaModelName(string value);
+
     /// <summary>Returns whether a setting key exists in the store.</summary>
     bool ContainsKey(string key);
 

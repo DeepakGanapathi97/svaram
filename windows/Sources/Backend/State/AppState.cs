@@ -28,7 +28,14 @@ public sealed partial class AppState : ObservableObject, IDisposable
     private readonly UsageStore _usageStore;
     private readonly DictionaryStore _dictionaryStore;
     private readonly StudioDraftStore _studioDraftStore;
-    private readonly IComposeClient _composeClient;
+    private readonly IGeminiClient _geminiClient;
+    private readonly ISecretStore _secretStore;
+    private readonly ILocalModelStore _localModelStore;
+    private readonly bool _ownsLocalModelStore;
+    private readonly ILocalEngineSupervisor _localEngineSupervisor;
+    private readonly bool _ownsLocalEngineSupervisor;
+    private readonly IOllamaFormatterService _ollamaFormatter;
+    private readonly bool _ownsOllamaFormatter;
     private readonly IAudioCapture _audioCapture;
     private readonly IAudioEncoder _audioEncoder;
     private readonly ISoundCues _soundCues;
@@ -90,7 +97,7 @@ public sealed partial class AppState : ObservableObject, IDisposable
         UsageStore usageStore,
         DictionaryStore dictionaryStore,
         StudioDraftStore studioDraftStore,
-        IComposeClient composeClient,
+        IGeminiClient geminiClient,
         IAudioCapture audioCapture,
         IAudioEncoder audioEncoder,
         ISoundCues soundCues,
@@ -104,14 +111,67 @@ public sealed partial class AppState : ObservableObject, IDisposable
         IUiDispatcher uiDispatcher,
         bool enableSystemMonitors = true,
         Action<StateLogEvent>? logSink = null,
-        IExchangeRateService? exchangeRateService = null)
+        IExchangeRateService? exchangeRateService = null,
+        ISecretStore? secretStore = null,
+        ILocalModelStore? localModelStore = null,
+        ILocalEngineSupervisor? localEngineSupervisor = null,
+        IOllamaFormatterService? ollamaFormatter = null)
     {
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         _historyStore = historyStore ?? throw new ArgumentNullException(nameof(historyStore));
         _usageStore = usageStore ?? throw new ArgumentNullException(nameof(usageStore));
         _dictionaryStore = dictionaryStore ?? throw new ArgumentNullException(nameof(dictionaryStore));
         _studioDraftStore = studioDraftStore ?? throw new ArgumentNullException(nameof(studioDraftStore));
-        _composeClient = composeClient ?? throw new ArgumentNullException(nameof(composeClient));
+        _geminiClient = geminiClient ?? throw new ArgumentNullException(nameof(geminiClient));
+        _secretStore = secretStore ?? new InMemorySecretStore();
+        if (localModelStore is not null)
+        {
+            _localModelStore = localModelStore;
+            _ownsLocalModelStore = false;
+        }
+        else if (enableSystemMonitors)
+        {
+            _localModelStore = new LocalModelStore(new StoragePaths(), discoverHuggingFaceCache: true);
+            _ownsLocalModelStore = true;
+        }
+        else
+        {
+            _localModelStore = new NoOpLocalModelStore();
+            _ownsLocalModelStore = false;
+        }
+
+        if (localEngineSupervisor is not null)
+        {
+            _localEngineSupervisor = localEngineSupervisor;
+            _ownsLocalEngineSupervisor = false;
+        }
+        else if (enableSystemMonitors)
+        {
+            _localEngineSupervisor = new LocalEngineSupervisor(timeProvider: timeProvider ?? TimeProvider.System);
+            _ownsLocalEngineSupervisor = true;
+        }
+        else
+        {
+            _localEngineSupervisor = new NoOpLocalEngineSupervisor();
+            _ownsLocalEngineSupervisor = false;
+        }
+
+        if (ollamaFormatter is not null)
+        {
+            _ollamaFormatter = ollamaFormatter;
+            _ownsOllamaFormatter = false;
+        }
+        else if (enableSystemMonitors)
+        {
+            _ollamaFormatter = new OllamaFormatterService();
+            _ownsOllamaFormatter = true;
+        }
+        else
+        {
+            _ollamaFormatter = new NoOpOllamaFormatterService();
+            _ownsOllamaFormatter = false;
+        }
+
         _audioCapture = audioCapture ?? throw new ArgumentNullException(nameof(audioCapture));
         _audioEncoder = audioEncoder ?? throw new ArgumentNullException(nameof(audioEncoder));
         _soundCues = soundCues ?? throw new ArgumentNullException(nameof(soundCues));
@@ -152,7 +212,12 @@ public sealed partial class AppState : ObservableObject, IDisposable
         FlushStudioDraftCommand = new RelayCommand(FlushStudioDraft);
         NavigateToShortcutSettingsCommand = new RelayCommand(NavigateToShortcutSettings);
         NavigateToUsageSettingsCommand = new RelayCommand(NavigateToUsageSettings);
-        CheckCloudConnectionCommand = new RelayCommand(CheckCloudConnection);
+        VerifyAndSaveApiKeyCommand = new RelayCommand(VerifyAndSaveApiKey);
+        PasteApiKeyFromClipboardCommand = new RelayCommand(PasteApiKeyFromClipboard);
+        ReplaceApiKeyCommand = new RelayCommand(ReplaceApiKey);
+        RefreshLocalEngineStatusesCommand = new RelayCommand(RefreshLocalEngineStatuses);
+        RefreshOllamaModelsCommand = new RelayCommand(RefreshOllamaModels);
+        SelectModelCommand = new RelayCommand<string>(modelId => SelectModel(modelId));
         RefreshExchangeRateCommand = new RelayCommand(() => RefreshExchangeRate(force: true));
         ResetUsageCommand = new RelayCommand(ResetUsage);
         ClearHistoryCommand = new RelayCommand(ClearHistory);
@@ -216,8 +281,23 @@ public sealed partial class AppState : ObservableObject, IDisposable
     /// <summary>Gets the command that switches to Preferences and scrolls to usage settings.</summary>
     public IRelayCommand NavigateToUsageSettingsCommand { get; }
 
-    /// <summary>Gets the command that checks Svaram Cloud connectivity.</summary>
-    public IRelayCommand CheckCloudConnectionCommand { get; }
+    /// <summary>Gets the command that verifies <see cref="ApiKey"/> against Gemini and saves valid keys securely.</summary>
+    public IRelayCommand VerifyAndSaveApiKeyCommand { get; }
+
+    /// <summary>Gets the command that reads the clipboard into <see cref="ApiKey"/>.</summary>
+    public IRelayCommand PasteApiKeyFromClipboardCommand { get; }
+
+    /// <summary>Gets the command that clears the saved Gemini API key so a new one can be entered.</summary>
+    public IRelayCommand ReplaceApiKeyCommand { get; }
+
+    /// <summary>Gets the command that refreshes open-source catalog downloads and local helper status.</summary>
+    public IRelayCommand RefreshLocalEngineStatusesCommand { get; }
+
+    /// <summary>Gets the command that queries installed models from the configured loopback Ollama server.</summary>
+    public IRelayCommand RefreshOllamaModelsCommand { get; }
+
+    /// <summary>Gets the command that selects a transcription-capable Gemini model identifier.</summary>
+    public IRelayCommand<string> SelectModelCommand { get; }
 
     /// <summary>Gets the command that forces a live USD-to-INR exchange rate refresh.</summary>
     public IRelayCommand RefreshExchangeRateCommand { get; }
@@ -293,11 +373,13 @@ public sealed partial class AppState : ObservableObject, IDisposable
         {
             if (!_disposed)
             {
+                RefreshCatalogModels();
                 OnPropertyChanged(nameof(IsMicrophonePermissionGranted));
                 OnPropertyChanged(nameof(SetupSteps));
                 if (_enableSystemMonitors)
                 {
                     RefreshExchangeRate(force: false);
+                    _ = _localEngineSupervisor.UpdateUnloadTimeoutAsync(_engineUnloadTimeout);
                 }
             }
         }, cancellationToken).ConfigureAwait(false);
@@ -328,12 +410,28 @@ public sealed partial class AppState : ObservableObject, IDisposable
         DisposeMidnightRefreshTimer();
         DisposeRetentionSweepTimer();
         CancelAndDispose(ref _exchangeRateCts);
-        CancelAndDispose(ref _cloudCheckCts);
+        CancelAndDispose(ref _apiKeyVerificationCts);
+        DisposeLocalEngineResourcesOnDispose();
         CancelAllTransformTasksOnDispose();
 
         if (_ownsExchangeRateService && _exchangeRateService is IDisposable disposableFx)
         {
             disposableFx.Dispose();
+        }
+
+        if (_ownsLocalModelStore && _localModelStore is IDisposable disposableModelStore)
+        {
+            disposableModelStore.Dispose();
+        }
+
+        if (_ownsLocalEngineSupervisor && _localEngineSupervisor is IDisposable disposableSupervisor)
+        {
+            disposableSupervisor.Dispose();
+        }
+
+        if (_ownsOllamaFormatter && _ollamaFormatter is IDisposable disposableOllama)
+        {
+            disposableOllama.Dispose();
         }
 
         using (_processingLock.EnterScope())
@@ -356,6 +454,7 @@ public sealed partial class AppState : ObservableObject, IDisposable
 
     private void HydrateSettingsFromStore(bool notify)
     {
+        _settingsStore.PurgeDeprecatedKeys();
         _selectedModelId = _settingsStore.GetSelectedModelId();
         _selectedMode = _settingsStore.GetSelectedMode();
         _promptStructurePreset = _settingsStore.GetPromptStructurePreset();
@@ -373,6 +472,46 @@ public sealed partial class AppState : ObservableObject, IDisposable
         _dictionaryTerms = _settingsStore.GetDictionaryTerms();
         _selectedCurrency = _settingsStore.GetSelectedCurrency();
         _usdToInrRate = _settingsStore.GetUsdToInrRate();
+
+        _selectedLocalAsrModelId = _settingsStore.GetSelectedLocalAsrModelId();
+        _selectedLocalLlmModelId = _settingsStore.GetSelectedLocalLlmModelId();
+        _engineUnloadTimeout = _settingsStore.GetEngineUnloadTimeout();
+        _showAllCatalogModels = _settingsStore.GetShowAllCatalogModels();
+        _ollamaBaseUrl = _settingsStore.GetOllamaBaseUrl();
+        _ollamaModelName = _settingsStore.GetOllamaModelName();
+
+        string? storedKey = _secretStore.LoadApiKey();
+        _apiKey = storedKey?.Trim() ?? string.Empty;
+        _isApiKeySaved = !string.IsNullOrWhiteSpace(_apiKey);
+        if (_isApiKeySaved)
+        {
+            _apiKeyVerificationState = ApiKeyVerificationState.Valid(0);
+        }
+        else if (_apiKeyVerificationState.IsValid)
+        {
+            _apiKeyVerificationState = ApiKeyVerificationState.Idle;
+        }
+
+        if (_settingsStore.TryGetTranscriptionSource(out TranscriptionSource savedSource))
+        {
+            _transcriptionSource = savedSource;
+        }
+        else if (!string.IsNullOrWhiteSpace(_apiKey) || !_enableSystemMonitors)
+        {
+            _transcriptionSource = TranscriptionSource.GeminiCloud;
+        }
+        else
+        {
+            _transcriptionSource = TranscriptionSource.LocalOpenSource;
+        }
+
+        _formatterSource = DefaultFormatter(
+            _transcriptionSource,
+            _settingsStore.TryGetFormatterSource(out FormatterSource storedFormatter)
+                ? storedFormatter
+                : null);
+
+        _catalogModels = _localModelStore.LoadEntries(_showAllCatalogModels);
         _editingMode = _selectedMode;
         _draftInstructionText = Instruction(_selectedMode);
         _hotkeySource.SelectedHotkey = _selectedHotkey;

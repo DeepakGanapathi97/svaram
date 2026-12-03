@@ -174,7 +174,8 @@ public sealed partial class AppState
                 mode: mode,
                 appContext: currentContext,
                 customInstruction: customInst,
-                spokenOrSourceText: raw);
+                spokenOrSourceText: raw,
+                dictionaryTerms: terms);
             string finalOut = string.IsNullOrEmpty(cleanedOut) ? raw : cleanedOut;
 
             int latencyMs = ElapsedMs(startClock);
@@ -239,7 +240,7 @@ public sealed partial class AppState
                 return;
             }
 
-            int? statusCode = (ex as ComposeServiceException)?.HttpStatusCode;
+            int? statusCode = (ex as GeminiServiceException)?.HttpStatusCode;
             EmitLog("quick_format_failed", durationMs: ElapsedMs(startClock), statusCode: statusCode);
 
             await _uiDispatcher.InvokeAsync(() =>

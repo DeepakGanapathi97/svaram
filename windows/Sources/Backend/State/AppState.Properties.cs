@@ -67,13 +67,16 @@ public sealed partial class AppState
             {
                 _settingsStore.SetSelectedModelId(normalized);
                 ModelChanged?.Invoke(normalized);
+                OnPropertyChanged(nameof(EffectiveModelId));
+                OnPropertyChanged(nameof(SelectableGeminiModels));
+                OnPropertyChanged(nameof(ActiveRecordModelLabel));
             }
         }
     }
 
-    /// <summary>Gets the active transcription model identifier.</summary>
+    /// <summary>Gets the active Gemini transcription model identifier.</summary>
     public string EffectiveModelId =>
-        string.Equals(_selectedModelId, GeminiModelInfo.TranscriptionModelId, StringComparison.Ordinal)
+        GeminiModelInfo.SupportsAudioTranscription(_selectedModelId)
             ? _selectedModelId
             : GeminiModelInfo.TranscriptionModelId;
 
@@ -95,6 +98,7 @@ public sealed partial class AppState
                 EditingMode = value;
                 DraftInstructionText = Instruction(value);
                 ModeChanged?.Invoke(value);
+                OnPropertyChanged(nameof(NeedsGeminiKeyForFormatting));
             }
         }
     }
@@ -396,6 +400,12 @@ public sealed partial class AppState
 
     /// <summary>Gets or sets the stop tail padding in seconds used for this instance.</summary>
     public double StopTailPaddingSeconds { get; set; }
+
+    /// <summary>Gets whether microphone capture is currently active.</summary>
+    public bool IsRecording => _audioCapture.IsRecording;
+
+    /// <summary>Gets elapsed seconds for the active microphone capture session.</summary>
+    public double RecordingDurationSeconds => _audioCapture.RecordingDurationSeconds;
 
     /// <summary>Gets the rolling live waveform meter levels from audio capture.</summary>
     public IReadOnlyList<double> WaveformLevels => _audioCapture.WaveformLevels;

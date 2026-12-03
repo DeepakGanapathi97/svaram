@@ -30,9 +30,9 @@ public static class RetryPolicy
             return false;
         }
 
-        if (exception is ComposeServiceException serviceEx)
+        if (exception is GeminiServiceException serviceEx)
         {
-            if (serviceEx.Kind is ComposeErrorKind.Timeout or ComposeErrorKind.NetworkError)
+            if (serviceEx.Kind is GeminiErrorKind.Timeout or GeminiErrorKind.NetworkError)
             {
                 return true;
             }
@@ -82,7 +82,7 @@ public static class RetryPolicy
     // macOS: GeminiService.retryDelaySeconds(for:)
     public static TimeSpan GetRetryDelay(Exception? exception)
     {
-        if (exception is ComposeServiceException { HttpStatusCode: 429 }
+        if (exception is GeminiServiceException { HttpStatusCode: 429 }
             || exception is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests })
         {
             return TimeSpan.FromSeconds(RateLimitRetryDelaySeconds);

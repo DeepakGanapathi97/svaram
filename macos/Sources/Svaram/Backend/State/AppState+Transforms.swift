@@ -102,7 +102,8 @@ extension AppState {
                     mode: mode,
                     appContext: recordContext,
                     customInstruction: customInstruction,
-                    spokenOrSourceText: source
+                    spokenOrSourceText: source,
+                    dictionaryTerms: terms
                 )
                 if let currentIdx = self.history.firstIndex(where: { $0.id == recordId }), !transformed.isEmpty {
                     self.history[currentIdx].variants[mode.rawValue] = transformed
@@ -237,7 +238,8 @@ extension AppState {
                     mode: mode,
                     appContext: currentContext,
                     customInstruction: customInst,
-                    spokenOrSourceText: raw
+                    spokenOrSourceText: raw,
+                    dictionaryTerms: terms
                 )
                 let finalOut = cleanedOut.isEmpty ? raw : cleanedOut
 

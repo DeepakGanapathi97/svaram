@@ -8,7 +8,12 @@ namespace Svaram.State;
 internal sealed record PendingDictation(
     AudioCaptureResult Capture,
     OutputMode Mode,
+    TranscriptionSource TranscriptionSource,
+    FormatterSource FormatterSource,
+    string LocalAsrModelId,
+    string ActiveModelLabel,
     string ModelId,
+    string ApiKey,
     string CustomInstruction,
     IReadOnlyList<string> DictionaryTerms,
     ActiveAppContext Context,

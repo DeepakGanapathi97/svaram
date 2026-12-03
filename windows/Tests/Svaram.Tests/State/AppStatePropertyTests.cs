@@ -64,7 +64,7 @@ public sealed class AppStatePropertyTests
             return Task.CompletedTask;
         };
 
-        harness.ComposeClient.ProcessAudioHandler = (_, call, _, _) =>
+        harness.GeminiClient.ProcessAudioHandler = (_, call, _, _) =>
         {
             // Encode fallback keeps WAV length or uses FakeAudioEncoder; correlate token deterministically via sequence.
             int tokenId = currentUtteranceId > 0 ? currentUtteranceId : Interlocked.Increment(ref nextUtteranceId);
@@ -73,16 +73,15 @@ public sealed class AppStatePropertyTests
             {
                 failFirstAttempt = false;
                 failedTokensSeen.Add(token);
-                throw ComposeServiceException.ApiError(503, "transient");
+                throw GeminiServiceException.ApiError(503, "transient");
             }
 
-            return Task.FromResult(new ComposeDictationResult(
+            return Task.FromResult(new GeminiDictationResult(
                 OriginalTranscript: token,
                 StructuredOutput: token,
                 ActionTag: "Chat Message",
                 DisplayStatus: "Notepad • Chat Message",
-                Usage: new GeminiUsageMetadata(100, 10, 110),
-                PromptVersion: "2026-11-30.1"));
+                Usage: new GeminiUsageMetadata(100, 10, 110)));
         };
 
         harness.TextInserter.SendPasteHandler = (_, _) =>

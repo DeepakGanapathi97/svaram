@@ -119,7 +119,7 @@ public sealed class ExchangeRateService : IDisposable
             return null;
         }
 
-        ExchangeRatePayload? payload = JsonSerializer.Deserialize(utf8Json, ComposeJsonContext.Default.ExchangeRatePayload);
+        ExchangeRatePayload? payload = JsonSerializer.Deserialize(utf8Json, GeminiJsonContext.Default.ExchangeRatePayload);
         if (payload?.Rates is null
             || !payload.Rates.TryGetValue("INR", out JsonElement inrElement)
             || inrElement.ValueKind != JsonValueKind.Number

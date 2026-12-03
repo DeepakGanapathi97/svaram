@@ -544,4 +544,44 @@ struct LocalEnginesTests {
         }
         await supervisor.unloadImmediately()
     }
+
+    @Test("LocalTextPromptHelper omits unrelated saved vocabulary and strips hallucinated dumps")
+    func localPromptHelperBlocksVocabularyLeak() {
+        let terms = DictionaryStore.defaultTerms
+        let promptsWithoutMatch = LocalTextPromptHelper.buildSystemAndUserPrompts(
+            sourceText: "okay let's deploy today",
+            targetMode: .structuredPrompt,
+            customSystemInstruction: OutputMode.structuredPrompt.defaultSystemInstruction,
+            appContext: .studio,
+            dictionaryTerms: terms
+        )
+        #expect(!promptsWithoutMatch.systemPrompt.contains("Gemini 3.5 Flash-Lite"))
+        #expect(!promptsWithoutMatch.systemPrompt.contains("Quick Dictation"))
+
+        let promptsWithMatch = LocalTextPromptHelper.buildSystemAndUserPrompts(
+            sourceText: "update svaram macos build",
+            targetMode: .polish,
+            customSystemInstruction: OutputMode.polish.defaultSystemInstruction,
+            appContext: .studio,
+            dictionaryTerms: terms
+        )
+        #expect(promptsWithMatch.systemPrompt.contains("Svaram"))
+        #expect(promptsWithMatch.systemPrompt.contains("macOS"))
+        #expect(!promptsWithMatch.systemPrompt.contains("Quick Dictation"))
+
+        let leaked = """
+        Objective: Deploy today.
+        Requirements: Use Svaram, Gemini 3.5 Flash-Lite, Smart Contextual, Quick Dictation on macOS with Hinglish.
+        Constraints: No prepone, lakh, crore.
+        """
+        let parsed = LocalTextPromptHelper.parseFormattedOutput(
+            rawResponse: leaked,
+            sourceText: "okay let's deploy today",
+            targetMode: .structuredPrompt,
+            appContext: .studio,
+            customInstruction: OutputMode.structuredPrompt.defaultSystemInstruction,
+            dictionaryTerms: terms
+        )
+        #expect(parsed.formattedText == "Objective: Deploy today.")
+    }
 }

@@ -454,4 +454,58 @@ struct PromptBuilderAndSanitizerTests {
         #expect(cleaned.contains("Svaram"))
         #expect(cleaned.contains("Antigravity"))
     }
+
+    @Test("Dictionary relevance filter and post-generation dump guard stop unrelated vocabulary leaks")
+    func dictionaryRelevanceAndLeakGuard() {
+        let terms = DictionaryStore.defaultTerms + ["CustomTermXYZ"]
+        #expect(DeterministicTextCleaner.filterRelevantTerms(terms, for: "okay let's deploy today").isEmpty)
+
+        let matched = DeterministicTextCleaner.filterRelevantTerms(terms, for: "deploy swaram on macos with lakh")
+        #expect(matched.contains("Svaram"))
+        #expect(matched.contains("macOS"))
+        #expect(matched.contains("lakh"))
+        #expect(!matched.contains("Quick Dictation"))
+        #expect(!matched.contains("CustomTermXYZ"))
+
+        let smartTextPrompt = SmartPromptBuilder.buildSystemInstruction(
+            mode: .smartContextual,
+            skipPolishing: false,
+            appContext: .studio,
+            dictionaryTerms: terms,
+            sourceText: "can you check this pull request"
+        )
+        #expect(!smartTextPrompt.contains("<personal_dictionary>"))
+        #expect(!smartTextPrompt.contains("CustomTermXYZ"))
+
+        let transformPrompt = SmartPromptBuilder.buildTextTransformSystemInstruction(
+            targetMode: .structuredPrompt,
+            customSystemInstruction: "",
+            appContext: .studio,
+            dictionaryTerms: terms,
+            sourceText: "deploy Svaram today"
+        )
+        #expect(transformPrompt.contains("Svaram"))
+        #expect(!transformPrompt.contains("CustomTermXYZ"))
+        #expect(!transformPrompt.contains("Quick Dictation"))
+
+        let leakedModelResponse = """
+        Objective: Deploy today.
+        Requirements: Use Svaram, Gemini 3.5 Flash-Lite, Smart Contextual, Quick Dictation on macOS with Hinglish.
+        Constraints: No prepone, lakh, crore.
+        """
+        let stripped = DeterministicTextCleaner.stripUnmentionedDictionaryDump(
+            from: leakedModelResponse,
+            sourceText: "okay let's deploy today",
+            dictionaryTerms: terms
+        )
+        #expect(stripped == "Objective: Deploy today.")
+
+        let legitimateSpeech = "Objective: Ship Svaram with Gemini 3.5 Flash-Lite on macOS using Smart Contextual."
+        let preserved = DeterministicTextCleaner.stripUnmentionedDictionaryDump(
+            from: legitimateSpeech,
+            sourceText: "ship Svaram with Gemini 3.5 Flash-Lite on macOS using Smart Contextual",
+            dictionaryTerms: terms
+        )
+        #expect(preserved == legitimateSpeech)
+    }
 }

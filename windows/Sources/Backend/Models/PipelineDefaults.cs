@@ -39,11 +39,6 @@ public static class PipelineDefaults
     // macOS: AppState.usdToInrRate fallback (86.50)
     public const double DefaultUsdToInrRate = 86.50;
 
-    /// <summary>Gets the default Svaram Cloud backend base URI.</summary>
-    // macOS: GeminiService.defaultBackendBaseURL
-    public static Uri DefaultBackendBaseUrl { get; } =
-        new("https://svaram-admin-console.vercel.app/api/v1/gemini");
-
     /// <summary>Gets the ordered primary and fallback exchange rate endpoints for USD to INR.</summary>
     // macOS: ExchangeRateService.fetchUSDToINRRate URLs
     public static IReadOnlyList<Uri> ExchangeRateUrls { get; } =

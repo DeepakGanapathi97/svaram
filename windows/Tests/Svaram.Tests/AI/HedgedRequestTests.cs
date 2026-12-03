@@ -8,10 +8,11 @@ using Xunit;
 
 namespace Svaram.Tests.AI;
 
-/// <summary>Ports HedgedRequestTests, ClientKeyHeaderTests, RetryTimingFindingsTests, and concurrency/disposal edge cases.</summary>
+/// <summary>Ports HedgedRequestTests, DirectGeminiHeaderTests, RetryTimingFindingsTests, and concurrency/disposal edge cases.</summary>
 public sealed class HedgedRequestTests
 {
-    private static readonly byte[] SpeechWav = ComposeClientTests.MakeSyntheticWav(32_000);
+    private const string TestApiKey = "AIzaHedgedTestKey0001";
+    private static readonly byte[] SpeechWav = GeminiClientTests.MakeSyntheticWav(32_000);
 
     /// <summary>Ports HedgedRequestTests.slowPrimaryIsHedged.</summary>
     [Fact(Timeout = 5000)]
@@ -29,23 +30,23 @@ public sealed class HedgedRequestTests
                 InitialDelay = TimeSpan.FromSeconds(2.0),
                 StatusCode = HttpStatusCode.OK,
                 ContentType = "application/json",
-                Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("slow answer")))],
+                Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("slow answer")))],
                 OnRequestReceived = _ => primaryArrived.TrySetResult(),
                 OnResponseDisposed = () => Interlocked.Increment(ref disposedResponses),
             }
-            : ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("fast answer")));
+            : ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("fast answer")));
 
         HedgePolicy policy = new(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5, outputTokensPerSecond: 150);
-        using ComposeClient client = new(primaryHandler: handler, hedgePolicy: policy, timeProvider: time);
+        using GeminiClient client = new(primaryHandler: handler, hedgePolicy: policy, timeProvider: time);
 
         DateTimeOffset start = time.GetUtcNow();
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(2.0), ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time.Advance(TimeSpan.FromSeconds(0.2));
 
-        ComposeDictationResult result = await task;
+        GeminiDictationResult result = await task;
         Assert.Contains("fast answer", result.StructuredOutput, StringComparison.Ordinal);
         Assert.True((time.GetUtcNow() - start) < TimeSpan.FromSeconds(1.5));
         Assert.Equal(2, handler.RequestCount);
@@ -61,12 +62,12 @@ public sealed class HedgedRequestTests
         TestTimeProvider time = new();
 
         using FakeHttpMessageHandler handler = new(time, (_, _) =>
-            ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("only answer")));
+            ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("only answer")));
 
         HedgePolicy policy = new(firstTokenDelaySeconds: 0.3, completionGraceSeconds: 5, outputTokensPerSecond: 150);
-        using ComposeClient client = new(primaryHandler: handler, hedgePolicy: policy, timeProvider: time);
+        using GeminiClient client = new(primaryHandler: handler, hedgePolicy: policy, timeProvider: time);
 
-        ComposeDictationResult result = await client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        GeminiDictationResult result = await client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         Assert.Contains("only answer", result.StructuredOutput, StringComparison.Ordinal);
 
         time.Advance(TimeSpan.FromMilliseconds(500));
@@ -86,10 +87,10 @@ public sealed class HedgedRequestTests
             ScriptedHttpResponse.Json(HttpStatusCode.BadRequest, """{"error":{"message":"bad request","status":"INVALID_ARGUMENT"}}"""));
 
         HedgePolicy policy = new(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5, outputTokensPerSecond: 150);
-        using ComposeClient client = new(primaryHandler: handler, hedgePolicy: policy, timeProvider: time);
+        using GeminiClient client = new(primaryHandler: handler, hedgePolicy: policy, timeProvider: time);
 
-        await Assert.ThrowsAsync<ComposeServiceException>(() =>
-            client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct));
+        await Assert.ThrowsAsync<GeminiServiceException>(() =>
+            client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct));
 
         time.Advance(TimeSpan.FromMilliseconds(400));
         await Task.Yield();
@@ -110,23 +111,23 @@ public sealed class HedgedRequestTests
             InitialDelay = TimeSpan.FromSeconds(3.0),
             StatusCode = HttpStatusCode.OK,
             ContentType = "application/json",
-            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("stalled connection")))],
+            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("stalled connection")))],
             OnRequestReceived = _ => primaryArrived.TrySetResult(),
         });
         using FakeHttpMessageHandler backup = new(time, (_, _) =>
-            ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("fresh connection")));
+            ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("fresh connection")));
 
         HedgePolicy policy = new(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5, outputTokensPerSecond: 150);
-        using ComposeClient client = new(primaryHandler: primary, backupHandler: backup, hedgePolicy: policy, timeProvider: time);
+        using GeminiClient client = new(primaryHandler: primary, backupHandler: backup, hedgePolicy: policy, timeProvider: time);
 
         DateTimeOffset start = time.GetUtcNow();
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(3.0), ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time.Advance(TimeSpan.FromSeconds(0.2));
 
-        ComposeDictationResult result = await task;
+        GeminiDictationResult result = await task;
         Assert.Contains("fresh connection", result.StructuredOutput, StringComparison.Ordinal);
         Assert.True((time.GetUtcNow() - start) < TimeSpan.FromSeconds(1.5));
         Assert.Equal(1, primary.RequestCount);
@@ -152,7 +153,7 @@ public sealed class HedgedRequestTests
                 InitialDelay = TimeSpan.FromSeconds(6.0),
                 StatusCode = HttpStatusCode.OK,
                 ContentType = "application/json",
-                Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("stalled")))],
+                Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("stalled")))],
                 OnRequestReceived = _ => primaryArrived.TrySetResult(),
             };
         });
@@ -164,14 +165,14 @@ public sealed class HedgedRequestTests
                 InitialDelay = TimeSpan.FromSeconds(6.0),
                 StatusCode = HttpStatusCode.OK,
                 ContentType = "application/json",
-                Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("stalled backup")))],
+                Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("stalled backup")))],
                 OnRequestReceived = _ => backupArrived.TrySetResult(),
             };
         });
         List<FakeHttpMessageHandler> freshHandlers = [];
 
         HedgePolicy policy = new(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5, outputTokensPerSecond: 150, stallDeadlineSeconds: 0.6);
-        using ComposeClient client = new(
+        using GeminiClient client = new(
             primaryHandler: primaryHandler,
             backupHandler: backupHandler,
             freshHandlerFactory: () =>
@@ -179,7 +180,7 @@ public sealed class HedgedRequestTests
                 FakeHttpMessageHandler h = new(time, (_, _) =>
                 {
                     Interlocked.Increment(ref totalAttempts);
-                    return ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("recovered"));
+                    return ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("recovered"));
                 });
                 freshHandlers.Add(h);
                 return h;
@@ -188,7 +189,7 @@ public sealed class HedgedRequestTests
             timeProvider: time);
 
         DateTimeOffset start = time.GetUtcNow();
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(6.0), ct);
@@ -202,7 +203,7 @@ public sealed class HedgedRequestTests
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
         time.Advance(TimeSpan.FromSeconds(0.6));
 
-        ComposeDictationResult result = await task;
+        GeminiDictationResult result = await task;
         Assert.Contains("recovered", result.StructuredOutput, StringComparison.Ordinal);
         Assert.True((time.GetUtcNow() - start) < TimeSpan.FromSeconds(2.5));
         Assert.Equal(3, totalAttempts);
@@ -226,7 +227,7 @@ public sealed class HedgedRequestTests
             InitialDelay = TimeSpan.FromSeconds(3.0),
             StatusCode = HttpStatusCode.OK,
             ContentType = "application/json",
-            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("slow pool")))],
+            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("slow pool")))],
             OnRequestReceived = _ => initialPrimaryArrived.TrySetResult(),
         });
 
@@ -235,29 +236,29 @@ public sealed class HedgedRequestTests
             FakeHttpMessageHandler h = new(time, (_, _) =>
             {
                 Interlocked.Increment(ref backupRequests);
-                return ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("fresh pool"));
+                return ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("fresh pool"));
             });
             createdFreshHandlers.Add(h);
             return h;
         }
 
         HedgePolicy policy = new(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5, outputTokensPerSecond: 150);
-        using (ComposeClient client = new(
+        using (GeminiClient client = new(
             primaryHandler: initialPrimary,
             freshHandlerFactory: CreateFreshBackup,
             hedgePolicy: policy,
             timeProvider: time))
         {
-            Task<ComposeDictationResult> task1 = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+            Task<GeminiDictationResult> task1 = client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
             await initialPrimaryArrived.Task.WaitAsync(ct);
             await time.WaitForTimerAsync(TimeSpan.FromSeconds(3.0), ct);
             await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
             time.Advance(TimeSpan.FromSeconds(0.2));
-            ComposeDictationResult res1 = await task1;
+            GeminiDictationResult res1 = await task1;
             Assert.Contains("fresh pool", res1.StructuredOutput, StringComparison.Ordinal);
 
             // Second call must go straight to the promoted backup pool without touching initialPrimary.
-            ComposeDictationResult res2 = await client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+            GeminiDictationResult res2 = await client.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
             Assert.Contains("fresh pool", res2.StructuredOutput, StringComparison.Ordinal);
 
             Assert.Equal(1, initialPrimary.RequestCount);
@@ -277,13 +278,13 @@ public sealed class HedgedRequestTests
             InitialDelay = TimeSpan.FromSeconds(3.0),
             StatusCode = HttpStatusCode.OK,
             ContentType = "application/json",
-            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("slow seeded")))],
+            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("slow seeded")))],
             OnRequestReceived = _ => seededPrimaryArrived.TrySetResult(),
         });
         using FakeHttpMessageHandler seededBackup = new(promoTime, (_, _) =>
-            ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("promoted seeded backup")));
+            ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("promoted seeded backup")));
         FakeHttpMessageHandler? replacementBackup = null;
-        using ComposeClient seededClient = new(
+        using GeminiClient seededClient = new(
             primaryHandler: seededPrimary,
             backupHandler: seededBackup,
             freshHandlerFactory: () =>
@@ -291,14 +292,14 @@ public sealed class HedgedRequestTests
                 replacementBackup = new FakeHttpMessageHandler(promoTime, (_, _) =>
                 {
                     Interlocked.Increment(ref replacedBackupCalls);
-                    return ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("replacement"));
+                    return ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("replacement"));
                 });
                 return replacementBackup;
             },
             hedgePolicy: policy,
             timeProvider: promoTime);
 
-        Task<ComposeDictationResult> promoTask = seededClient.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> promoTask = seededClient.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await seededPrimaryArrived.Task.WaitAsync(ct);
         await promoTime.WaitForTimerAsync(TimeSpan.FromSeconds(3.0), ct);
         await promoTime.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
@@ -317,11 +318,11 @@ public sealed class HedgedRequestTests
             InitialDelay = TimeSpan.FromSeconds(0.5),
             StatusCode = HttpStatusCode.OK,
             ContentType = "application/json",
-            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("primary wins")))],
+            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("primary wins")))],
             OnRequestReceived = _ => fastPrimaryArrived.TrySetResult(),
         });
 
-        using ComposeClient loserDisposalClient = new(
+        using GeminiClient loserDisposalClient = new(
             primaryHandler: fastPrimary,
             freshHandlerFactory: () =>
             {
@@ -331,7 +332,7 @@ public sealed class HedgedRequestTests
                     InitialDelay = TimeSpan.FromSeconds(2.0),
                     StatusCode = HttpStatusCode.OK,
                     ContentType = "application/json",
-                    Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("backup loses")))],
+                    Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("backup loses")))],
                     OnRequestReceived = _ => slowBackupArrived.TrySetResult(),
                 });
                 return slowBackupInstance;
@@ -339,7 +340,7 @@ public sealed class HedgedRequestTests
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5, outputTokensPerSecond: 150),
             timeProvider: time);
 
-        Task<ComposeDictationResult> winTask = loserDisposalClient.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> winTask = loserDisposalClient.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await fastPrimaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.5), ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
@@ -349,7 +350,7 @@ public sealed class HedgedRequestTests
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(2.0), ct);
         time.Advance(TimeSpan.FromSeconds(0.3)); // primary reaches 0.5s while backup is still delayed to 2.2s
 
-        ComposeDictationResult winRes = await winTask;
+        GeminiDictationResult winRes = await winTask;
         Assert.Contains("primary wins", winRes.StructuredOutput, StringComparison.Ordinal);
         Assert.Equal(1, slowBackupCreated);
         Assert.NotNull(slowBackupInstance);
@@ -380,34 +381,71 @@ public sealed class HedgedRequestTests
         Assert.False(HedgePolicy.Disabled.IsEnabled);
     }
 
-    /// <summary>Ports ClientKeyHeaderTests adapted for Windows IClientKeyProvider.</summary>
+    /// <summary>Ports DirectGeminiHeaderTests.directKeySendsGoogleHeaderOnly, emptyKeyThrowsBeforeHedgedIO, and hedgedBackupUsesDirectHeaders.</summary>
     [Fact(Timeout = 5000)]
-    [Trait("Parity", "ClientKeyHeaderTests.proxySendsClientKey")]
-    public async Task ClientKeyHeaderIsSentWhenConfiguredAndOmittedWhenNull()
+    [Trait("Parity", "DirectGeminiHeaderTests.directKeySendsGoogleHeaderOnly")]
+    [Trait("Parity", "DirectGeminiHeaderTests.emptyKeyThrowsBeforeHedgedIO")]
+    [Trait("Parity", "DirectGeminiHeaderTests.hedgedBackupUsesDirectHeaders")]
+    public async Task DirectGeminiHeaderAndEmptyKeyTestsMatchMacOS()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        TestTimeProvider time = new();
-        using FakeHttpMessageHandler handler = new(time, (_, _) =>
-            ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("ok")));
 
-        using ComposeClient withKey = new(
-            primaryHandler: handler,
-            clientKeyProvider: new StaticKeyProvider("test-client-key"),
-            hedgePolicy: HedgePolicy.Disabled,
-            timeProvider: time);
+        // 1. Direct request sends x-goog-api-key and neither X-Svaram-Client-Key nor User-Agent.
+        TestTimeProvider t1 = new();
+        using FakeHttpMessageHandler h1 = new(t1, (_, _) =>
+            ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("ok")));
+        using GeminiClient c1 = new(primaryHandler: h1, hedgePolicy: HedgePolicy.Disabled, timeProvider: t1);
+        _ = await c1.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", apiKey: "AIzaDirectHeaderTest", mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
 
-        await withKey.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
-        Assert.Equal("test-client-key", handler.RecordedRequests[^1].TryGetHeader("X-Svaram-Client-Key"));
-        Assert.Null(handler.RecordedRequests[^1].TryGetHeader("x-goog-api-key"));
+        RecordedHttpRequest directReq = Assert.Single(h1.RecordedRequests);
+        Assert.Equal("generativelanguage.googleapis.com", directReq.RequestUri?.Host);
+        Assert.Equal("AIzaDirectHeaderTest", directReq.TryGetHeader("x-goog-api-key"));
+        Assert.Null(directReq.TryGetHeader(string.Concat("X-Svaram-", "Client-Key")));
+        Assert.Null(directReq.TryGetHeader("User-Agent"));
 
-        using ComposeClient withoutKey = new(
-            primaryHandler: handler,
-            clientKeyProvider: new StaticKeyProvider("   "),
-            hedgePolicy: HedgePolicy.Disabled,
-            timeProvider: time);
+        // 2. Empty or whitespace key throws MissingApiKey before any hedged network I/O.
+        TestTimeProvider t2 = new();
+        using FakeHttpMessageHandler h2 = new(t2, (_, _) => ScriptedHttpResponse.Json(HttpStatusCode.OK, "{}"));
+        using GeminiClient c2 = new(primaryHandler: h2, hedgePolicy: HedgePolicy.Default, timeProvider: t2);
+        GeminiServiceException ex = await Assert.ThrowsAsync<GeminiServiceException>(() =>
+            c2.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", apiKey: "   \n  ", mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct));
+        Assert.Equal(GeminiErrorKind.MissingApiKey, ex.Kind);
+        Assert.Equal("Add a Gemini API key in Preferences", ex.ConsumerMessage);
+        Assert.Equal(0, h2.RequestCount);
 
-        await withoutKey.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
-        Assert.Null(handler.RecordedRequests[^1].TryGetHeader("X-Svaram-Client-Key"));
+        // 3. Hedged backup copy also sends x-goog-api-key and neither X-Svaram-Client-Key nor User-Agent.
+        TestTimeProvider t3 = new();
+        TaskCompletionSource pArrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using FakeHttpMessageHandler h3 = new(t3, (idx, _) => idx == 1
+            ? new ScriptedHttpResponse
+            {
+                InitialDelay = TimeSpan.FromSeconds(1.5),
+                StatusCode = HttpStatusCode.OK,
+                ContentType = "application/json",
+                Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("slow primary")))],
+                OnRequestReceived = _ => pArrived.TrySetResult(),
+            }
+            : ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("fast backup")));
+        using GeminiClient c3 = new(
+            primaryHandler: h3,
+            hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.15, completionGraceSeconds: 5.0, outputTokensPerSecond: 150),
+            timeProvider: t3);
+
+        Task<GeminiDictationResult> hedgedTask = c3.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", apiKey: "AIzaHedgeDirectKey", mode: OutputMode.Direct, skipPolishing: true, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        await pArrived.Task.WaitAsync(ct);
+        await t3.WaitForTimerAsync(TimeSpan.FromSeconds(1.5), ct);
+        await t3.WaitForTimerAsync(TimeSpan.FromSeconds(0.15), ct);
+        t3.Advance(TimeSpan.FromSeconds(0.15));
+
+        GeminiDictationResult hedgedRes = await hedgedTask;
+        Assert.Equal("fast backup", hedgedRes.StructuredOutput);
+        Assert.Equal(2, h3.RecordedRequests.Count);
+        Assert.All(h3.RecordedRequests, r =>
+        {
+            Assert.Equal("AIzaHedgeDirectKey", r.TryGetHeader("x-goog-api-key"));
+            Assert.Null(r.TryGetHeader(string.Concat("X-Svaram-", "Client-Key")));
+            Assert.Null(r.TryGetHeader("User-Agent"));
+        });
     }
 
     /// <summary>Ports RetryTimingFindingsTests.rateLimitBacksOffLonger and verifies actual virtual delay timing for 429 vs 408/socket/DNS/TLS.</summary>
@@ -416,7 +454,7 @@ public sealed class HedgedRequestTests
     public async Task RateLimit429Waits2SecondsAndOtherTransientsWait0Point6Seconds()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        Assert.True(RetryPolicy.GetRetryDelay(ComposeServiceException.ApiError(429, "Too many requests")) >= TimeSpan.FromSeconds(2.0));
+        Assert.True(RetryPolicy.GetRetryDelay(GeminiServiceException.ApiError(429, "Too many requests")) >= TimeSpan.FromSeconds(2.0));
         Assert.Equal(TimeSpan.FromSeconds(0.6), RetryPolicy.GetRetryDelay(new TimeoutException()));
 
         // Verify 429 waits 2.0s before retry.
@@ -430,15 +468,15 @@ public sealed class HedgedRequestTests
         using FakeHttpMessageHandler retry429 = new(time429, (_, _) =>
         {
             attemptTimes429.Add(time429.GetUtcNow());
-            return ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("ok after 429"));
+            return ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("ok after 429"));
         });
-        using ComposeClient client429 = new(primaryHandler: handler429, freshHandlerFactory: () => retry429, hedgePolicy: HedgePolicy.Disabled, timeProvider: time429);
+        using GeminiClient client429 = new(primaryHandler: handler429, freshHandlerFactory: () => retry429, hedgePolicy: HedgePolicy.Disabled, timeProvider: time429);
 
-        Task<ComposeDictationResult> task429 = client429.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task429 = client429.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await time429.WaitForTimerAsync(TimeSpan.FromSeconds(2.0), ct);
         time429.Advance(TimeSpan.FromSeconds(2.0));
 
-        ComposeDictationResult res429 = await task429;
+        GeminiDictationResult res429 = await task429;
         Assert.Equal("ok after 429", res429.StructuredOutput);
         Assert.Equal(2, attemptTimes429.Count);
         Assert.Equal(TimeSpan.FromSeconds(2.0), attemptTimes429[1] - attemptTimes429[0]);
@@ -463,10 +501,10 @@ public sealed class HedgedRequestTests
             using FakeHttpMessageHandler retryH = new(time, (_, _) =>
             {
                 times.Add(time.GetUtcNow());
-                return ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("ok after transport"));
+                return ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("ok after transport"));
             });
-            using ComposeClient c = new(primaryHandler: h, freshHandlerFactory: () => retryH, hedgePolicy: HedgePolicy.Disabled, timeProvider: time);
-            Task<ComposeDictationResult> t = c.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+            using GeminiClient c = new(primaryHandler: h, freshHandlerFactory: () => retryH, hedgePolicy: HedgePolicy.Disabled, timeProvider: time);
+            Task<GeminiDictationResult> t = c.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
             await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
             time.Advance(TimeSpan.FromSeconds(0.6));
 
@@ -486,10 +524,10 @@ public sealed class HedgedRequestTests
         using FakeHttpMessageHandler retry408 = new(time408, (_, _) =>
         {
             times408.Add(time408.GetUtcNow());
-            return ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("ok after 408"));
+            return ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("ok after 408"));
         });
-        using ComposeClient c408 = new(primaryHandler: h408, freshHandlerFactory: () => retry408, hedgePolicy: HedgePolicy.Disabled, timeProvider: time408);
-        Task<ComposeDictationResult> t408 = c408.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        using GeminiClient c408 = new(primaryHandler: h408, freshHandlerFactory: () => retry408, hedgePolicy: HedgePolicy.Disabled, timeProvider: time408);
+        Task<GeminiDictationResult> t408 = c408.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await time408.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
         time408.Advance(TimeSpan.FromSeconds(0.6));
 
@@ -526,16 +564,18 @@ public sealed class HedgedRequestTests
         {
             StatusCode = HttpStatusCode.OK,
             ContentType = "application/json",
-            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("backup complete")))],
+            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("backup complete")))],
             OnRequestReceived = _ => backupArrived.TrySetResult(),
         });
 
         HedgePolicy policy = new(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 0.3, outputTokensPerSecond: 150, stallDeadlineSeconds: 8.0);
-        using ComposeClient client = new(primaryHandler: primary, backupHandler: backup, hedgePolicy: policy, timeProvider: time);
+        using GeminiClient client = new(primaryHandler: primary, backupHandler: backup, hedgePolicy: policy, timeProvider: time);
 
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(
+        Task<GeminiDictationResult> task = client.ProcessAudioAsync(
             SpeechWav,
             audioDurationSeconds: 2.0,
+            mimeType: "audio/wav",
+            apiKey: TestApiKey,
             mode: OutputMode.Direct,
             appContext: ActiveAppContext.Empty,
             cancellationToken: ct);
@@ -552,7 +592,7 @@ public sealed class HedgedRequestTests
         time.Advance(TimeSpan.FromMilliseconds(200));
         await backupArrived.Task.WaitAsync(ct);
 
-        ComposeDictationResult result = await task;
+        GeminiDictationResult result = await task;
         Assert.Equal("backup complete", result.StructuredOutput);
         Assert.Equal(1, primary.RequestCount);
         Assert.Equal(1, backup.RequestCount);
@@ -580,14 +620,16 @@ public sealed class HedgedRequestTests
         {
             StatusCode = HttpStatusCode.OK,
             ContentType = "application/json",
-            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("""{"original_transcript":"hi","decision":"Chat Message","formatted_text":"Hi team."}""")))],
+            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("""{"original_transcript":"hi","decision":"Chat Message","formatted_text":"Hi team."}""")))],
             OnRequestReceived = _ => smartBackupArrived.TrySetResult(),
         });
-        using ComposeClient smartClient = new(primaryHandler: smartPrimary, backupHandler: smartBackup, hedgePolicy: policy, timeProvider: smartTime);
+        using GeminiClient smartClient = new(primaryHandler: smartPrimary, backupHandler: smartBackup, hedgePolicy: policy, timeProvider: smartTime);
 
-        Task<ComposeDictationResult> smartTask = smartClient.ProcessAudioAsync(
+        Task<GeminiDictationResult> smartTask = smartClient.ProcessAudioAsync(
             SpeechWav,
             audioDurationSeconds: 2.0,
+            mimeType: "audio/wav",
+            apiKey: TestApiKey,
             mode: OutputMode.SmartContextual,
             appContext: ActiveAppContext.Empty,
             onStatusUpdate: status =>
@@ -622,7 +664,7 @@ public sealed class HedgedRequestTests
             InitialDelay = TimeSpan.FromSeconds(1.0),
             StatusCode = HttpStatusCode.OK,
             ContentType = "application/json",
-            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("primary survived backup 503")))],
+            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("primary survived backup 503")))],
             OnRequestReceived = _ => primary2Arrived.TrySetResult(),
         });
         using FakeHttpMessageHandler backupFastErr = new(time2, (_, _) => new ScriptedHttpResponse
@@ -634,13 +676,13 @@ public sealed class HedgedRequestTests
             OnResponseDisposed = () => backup2Disposed.TrySetResult(),
         });
 
-        using ComposeClient client2 = new(
+        using GeminiClient client2 = new(
             primaryHandler: primarySlowOk,
             backupHandler: backupFastErr,
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5.0, outputTokensPerSecond: 150),
             timeProvider: time2);
 
-        Task<ComposeDictationResult> task2 = client2.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task2 = client2.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primary2Arrived.Task.WaitAsync(ct);
         await time2.WaitForTimerAsync(TimeSpan.FromSeconds(1.0), ct);
         await time2.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
@@ -682,15 +724,17 @@ public sealed class HedgedRequestTests
             OnRequestReceived = _ => backup1Arrived.TrySetResult(),
         });
 
-        using ComposeClient client1 = new(
+        using GeminiClient client1 = new(
             primaryHandler: primaryLate503,
             backupHandler: backupSlowerOk,
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5.0, outputTokensPerSecond: 150),
             timeProvider: time1);
 
-        Task<ComposeDictationResult> t1 = client1.ProcessAudioAsync(
+        Task<GeminiDictationResult> t1 = client1.ProcessAudioAsync(
             SpeechWav,
             audioDurationSeconds: 2.0,
+            mimeType: "audio/wav",
+            apiKey: TestApiKey,
             mode: OutputMode.SmartContextual,
             appContext: ActiveAppContext.Empty,
             onStatusUpdate: decisionStatuses.Add,
@@ -705,7 +749,7 @@ public sealed class HedgedRequestTests
         await primary1Disposed.Task.WaitAsync(ct);
         time1.Advance(TimeSpan.FromSeconds(0.2)); // backup succeeds at 0.5s
 
-        ComposeDictationResult res1 = await t1;
+        GeminiDictationResult res1 = await t1;
         Assert.Equal("Hi.", res1.StructuredOutput);
         Assert.Contains("Mac • Chat Message", decisionStatuses);
 
@@ -732,13 +776,13 @@ public sealed class HedgedRequestTests
             OnRequestReceived = _ => backup2Arrived.TrySetResult(),
         });
 
-        using ComposeClient client2 = new(
+        using GeminiClient client2 = new(
             primaryHandler: primaryLate400,
             backupHandler: backupLate503,
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5.0, outputTokensPerSecond: 150),
             timeProvider: time2);
 
-        Task<ComposeDictationResult> t2 = client2.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> t2 = client2.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primary2Arrived.Task.WaitAsync(ct);
         await time2.WaitForTimerAsync(TimeSpan.FromSeconds(0.3), ct);
         await time2.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
@@ -749,7 +793,7 @@ public sealed class HedgedRequestTests
         await primary2Disposed.Task.WaitAsync(ct);
         time2.Advance(TimeSpan.FromSeconds(0.2));
 
-        ComposeServiceException ex2 = await Assert.ThrowsAsync<ComposeServiceException>(() => t2);
+        GeminiServiceException ex2 = await Assert.ThrowsAsync<GeminiServiceException>(() => t2);
         Assert.Equal(400, ex2.HttpStatusCode);
         Assert.Equal(1, primaryLate400.RequestCount);
         Assert.Equal(1, backupLate503.RequestCount);
@@ -762,13 +806,13 @@ public sealed class HedgedRequestTests
         using FakeHttpMessageHandler p3 = new(time3, (_, _) => new ScriptedHttpResponse { HangForever = true, OnRequestReceived = _ => p3Arrived.TrySetResult() });
         using FakeHttpMessageHandler b3 = new(time3, (_, _) => new ScriptedHttpResponse { HangForever = true, OnRequestReceived = _ => b3Arrived.TrySetResult() });
 
-        using ComposeClient client3 = new(
+        using GeminiClient client3 = new(
             primaryHandler: p3,
             backupHandler: b3,
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5.0, outputTokensPerSecond: 150),
             timeProvider: time3);
 
-        Task<ComposeDictationResult> t3 = client3.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: userCts.Token);
+        Task<GeminiDictationResult> t3 = client3.ProcessAudioAsync(SpeechWav, audioDurationSeconds: 2.0, mimeType: "audio/wav", apiKey: TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: userCts.Token);
         await p3Arrived.Task.WaitAsync(ct);
         await time3.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time3.Advance(TimeSpan.FromSeconds(0.2));
@@ -787,29 +831,24 @@ public sealed class HedgedRequestTests
             InitialDelay = TimeSpan.FromSeconds(5.0),
             StatusCode = HttpStatusCode.OK,
             ContentType = "application/json",
-            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(ComposeClientTests.MakeGeminiCandidateJson("slow")))],
+            Chunks = [new ScriptedStreamChunk(Encoding.UTF8.GetBytes(GeminiClientTests.MakeGeminiCandidateJson("slow")))],
             OnRequestReceived = _ => smartPrimaryArrived.TrySetResult(),
         });
         using FakeHttpMessageHandler fastTransformBackup = new(time4, (_, _) =>
-            ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson("""{"original_transcript":"hi","decision":"Chat Message","formatted_text":"Hi team."}""")));
+            ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson("""{"original_transcript":"hi","decision":"Chat Message","formatted_text":"Hi team."}""")));
 
-        using ComposeClient client4 = new(
+        using GeminiClient client4 = new(
             primaryHandler: slowTransformPrimary,
             backupHandler: fastTransformBackup,
             hedgePolicy: new HedgePolicy(firstTokenDelaySeconds: 0.2, completionGraceSeconds: 5.0, outputTokensPerSecond: 150),
             timeProvider: time4);
 
-        Task<ComposeSmartTransformResult> smartTask = client4.SmartTransformTextAsync("hi", ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiSmartTransformResult> smartTask = client4.SmartTransformTextAsync("hi", apiKey: TestApiKey, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await smartPrimaryArrived.Task.WaitAsync(ct);
         await time4.WaitForTimerAsync(TimeSpan.FromSeconds(5.0), ct);
         await time4.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time4.Advance(TimeSpan.FromSeconds(0.2));
-        ComposeSmartTransformResult smartRes = await smartTask;
+        GeminiSmartTransformResult smartRes = await smartTask;
         Assert.Equal("Hi team.", smartRes.TransformedText);
-    }
-
-    private sealed class StaticKeyProvider(string? key) : IClientKeyProvider
-    {
-        public string? GetClientKey() => key;
     }
 }

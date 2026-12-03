@@ -386,7 +386,6 @@ public sealed class ModesAndPresetsGoldenTests
             AssertNoCarriageReturn($"WindowsAppCatalog.Browser[{browser}]", browser);
         }
 
-        AssertNoCarriageReturn("PipelineDefaults.DefaultBackendBaseUrl", PipelineDefaults.DefaultBackendBaseUrl.ToString());
         foreach (Uri rateUrl in PipelineDefaults.ExchangeRateUrls)
         {
             AssertNoCarriageReturn("PipelineDefaults.ExchangeRateUrl", rateUrl.ToString());
@@ -399,12 +398,14 @@ public sealed class ModesAndPresetsGoldenTests
         AssertNoCarriageReturn("SystemStrings.FormatPastingIntoApp", SystemStrings.FormatPastingIntoApp("Notepad"));
         AssertNoCarriageReturn("SystemStrings.FormatPastingIntoApp(null)", SystemStrings.FormatPastingIntoApp(null));
 
-        AssertNoCarriageReturn("ComposeServiceException.MissingClientKey", ComposeServiceException.MissingClientKey().ConsumerMessage);
-        AssertNoCarriageReturn("ComposeServiceException.EmptyAudio", ComposeServiceException.EmptyAudio().ConsumerMessage);
-        AssertNoCarriageReturn("ComposeServiceException.EmptyModelOutput", ComposeServiceException.EmptyModelOutput().ConsumerMessage);
-        AssertNoCarriageReturn("ComposeServiceException.ApiError", ComposeServiceException.ApiError(500, "Backend failure").ConsumerMessage);
-        AssertNoCarriageReturn("ComposeServiceException.Timeout", ComposeServiceException.Timeout("Stalled").ConsumerMessage);
-        AssertNoCarriageReturn("ComposeServiceException.NetworkError", ComposeServiceException.NetworkError("Offline").ConsumerMessage);
+        AssertNoCarriageReturn("GeminiServiceException.MissingApiKey", GeminiServiceException.MissingApiKey().ConsumerMessage);
+        AssertNoCarriageReturn("GeminiServiceException.InvalidApiKey(401)", GeminiServiceException.ApiError(401, "API key not valid").ConsumerMessage);
+        AssertNoCarriageReturn("GeminiServiceException.QuotaExceeded(429)", GeminiServiceException.ApiError(429, "Quota exceeded").ConsumerMessage);
+        AssertNoCarriageReturn("GeminiServiceException.EmptyAudio", GeminiServiceException.EmptyAudio().ConsumerMessage);
+        AssertNoCarriageReturn("GeminiServiceException.EmptyModelOutput", GeminiServiceException.EmptyModelOutput().ConsumerMessage);
+        AssertNoCarriageReturn("GeminiServiceException.ApiError", GeminiServiceException.ApiError(500, "Backend failure").ConsumerMessage);
+        AssertNoCarriageReturn("GeminiServiceException.Timeout", GeminiServiceException.Timeout("Stalled").ConsumerMessage);
+        AssertNoCarriageReturn("GeminiServiceException.NetworkError", GeminiServiceException.NetworkError("Offline").ConsumerMessage);
 
         foreach (string term in DictionaryStore.DefaultTerms)
         {
@@ -436,7 +437,7 @@ public sealed class ModesAndPresetsGoldenTests
         }
     }
 
-    /// <summary>Verifies ModeStylePreset, SettingsResolver, and server-bound ComposeRequest instructions normalize CRLF and CR to LF.</summary>
+    /// <summary>Verifies ModeStylePreset, SettingsResolver, and GeminiRequestBuilder instructions normalize CRLF and CR to LF.</summary>
     [Fact]
     public void ModeStylePresetAndResolvedInstructionsNormalizeCarriageReturns()
     {
@@ -467,20 +468,22 @@ public sealed class ModesAndPresetsGoldenTests
             customMap);
         Assert.Equal("Keep short.\nUse numbers.\nEnd.", resolved);
 
-        ComposeRequest dictate = ComposeRequest.Dictate(
-            audioData: new byte[64],
-            mimeType: "audio/aac",
+        GeminiGenerateContentRequest dictate = GeminiRequestBuilder.BuildDictationRequest(
+            audioData: new byte[128],
+            mimeType: "audio/ogg",
             mode: OutputMode.Formal,
-            customInstruction: "First line\r\nSecond line\rThird line");
-        Assert.Equal("First line\nSecond line\nThird line", dictate.Params.CustomInstruction);
-        Assert.DoesNotContain("\r", dictate.ToJsonString(), StringComparison.Ordinal);
+            customSystemInstruction: "First line\r\nSecond line\rThird line");
+        string dictateJson = System.Text.Encoding.UTF8.GetString(GeminiRequestBuilder.SerializeToUtf8Bytes(dictate));
+        Assert.DoesNotContain("\r", dictateJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\r", dictateJson, StringComparison.Ordinal);
 
-        ComposeRequest transform = ComposeRequest.Transform(
+        GeminiGenerateContentRequest transform = GeminiRequestBuilder.BuildTransformRequest(
             sourceText: "spoken text",
             targetMode: OutputMode.Polish,
-            customInstruction: "Rule A\r\nRule B");
-        Assert.Equal("Rule A\nRule B", transform.Params.CustomInstruction);
-        Assert.DoesNotContain("\r", transform.Params.CustomInstruction, StringComparison.Ordinal);
+            customSystemInstruction: "Rule A\r\nRule B");
+        string transformJson = System.Text.Encoding.UTF8.GetString(GeminiRequestBuilder.SerializeToUtf8Bytes(transform));
+        Assert.DoesNotContain("\r", transformJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\r", transformJson, StringComparison.Ordinal);
     }
 
     /// <summary>Verifies LineEndings.NormalizeToLf handles empty input, mixed line breaks, zero-allocation LF passthrough, and Unicode.</summary>

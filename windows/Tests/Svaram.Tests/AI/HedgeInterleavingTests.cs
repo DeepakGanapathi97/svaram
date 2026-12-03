@@ -10,10 +10,11 @@ namespace Svaram.Tests.AI;
 /// <summary>Verifies every hedged primary/backup interleaving and completion order deterministically.</summary>
 public sealed class HedgeInterleavingTests
 {
-    private static readonly byte[] SpeechWav = ComposeClientTests.MakeSyntheticWav(32_000);
+    private const string TestApiKey = "AIzaInterleaveKey001";
+    private static readonly byte[] SpeechWav = GeminiClientTests.MakeSyntheticWav(32_000);
 
     private static ScriptedHttpResponse OkResponse(string text) =>
-        ScriptedHttpResponse.Json(HttpStatusCode.OK, ComposeClientTests.MakeGeminiCandidateJson(text));
+        ScriptedHttpResponse.Json(HttpStatusCode.OK, GeminiClientTests.MakeGeminiCandidateJson(text));
 
     private static ScriptedHttpResponse ErrorResponse(HttpStatusCode statusCode, string message) =>
         ScriptedHttpResponse.Json(
@@ -45,13 +46,13 @@ public sealed class HedgeInterleavingTests
             Interlocked.Increment(ref backupCalls1);
             return OkResponse("unused backup");
         });
-        using ComposeClient client1 = new(primaryHandler: primary1, backupHandler: backup1, hedgePolicy: TestPolicy(), timeProvider: time1);
+        using GeminiClient client1 = new(primaryHandler: primary1, backupHandler: backup1, hedgePolicy: TestPolicy(), timeProvider: time1);
 
-        Task<ComposeDictationResult> task1 = client1.ProcessAudioAsync(SpeechWav, 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task1 = client1.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived1.Task.WaitAsync(ct);
         primaryGate1.SetResult(OkResponse("primary fast"));
 
-        ComposeDictationResult res1 = await task1;
+        GeminiDictationResult res1 = await task1;
         Assert.Equal("primary fast", res1.StructuredOutput);
         Assert.Equal(0, backupCalls1);
 
@@ -79,16 +80,16 @@ public sealed class HedgeInterleavingTests
             Interlocked.Increment(ref backupCalls2);
             return OkResponse("unused backup 2");
         });
-        using ComposeClient client2 = new(primaryHandler: primary2, backupHandler: backup2, hedgePolicy: TestPolicy(), timeProvider: time2);
+        using GeminiClient client2 = new(primaryHandler: primary2, backupHandler: backup2, hedgePolicy: TestPolicy(), timeProvider: time2);
 
-        Task<ComposeDictationResult> task2 = client2.ProcessAudioAsync(SpeechWav, 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task2 = client2.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived2.Task.WaitAsync(ct);
         await firstChunkConsumed.Task.WaitAsync(ct);
         await time2.WaitForTimerAsync(TimeSpan.FromMilliseconds(50), ct);
         await time2.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time2.Advance(TimeSpan.FromMilliseconds(50)); // completes before 0.2s + grace
 
-        ComposeDictationResult res2 = await task2;
+        GeminiDictationResult res2 = await task2;
         Assert.Equal("part1 part2", res2.StructuredOutput);
         Assert.Equal(0, backupCalls2);
     }
@@ -140,7 +141,7 @@ public sealed class HedgeInterleavingTests
             return await backupGate.Task.WaitAsync(token);
         });
 
-        using ComposeClient client = new(
+        using GeminiClient client = new(
             primaryHandler: primary,
             backupHandler: backup,
             freshHandlerFactory: () => new FakeHttpMessageHandler(time, (_, _) =>
@@ -151,7 +152,7 @@ public sealed class HedgeInterleavingTests
             hedgePolicy: TestPolicy(),
             timeProvider: time);
 
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
 
         if (primaryHadFirstToken)
@@ -174,14 +175,14 @@ public sealed class HedgeInterleavingTests
         if (primaryCompletesFirst)
         {
             primaryGate.SetResult(OkResponse("primary won"));
-            ComposeDictationResult res = await task;
+            GeminiDictationResult res = await task;
             Assert.Equal("primary won", res.StructuredOutput);
             Assert.Equal(0, freshCalls);
         }
         else
         {
             backupGate.SetResult(OkResponse("backup won"));
-            ComposeDictationResult res = await task;
+            GeminiDictationResult res = await task;
             Assert.Equal("backup won", res.StructuredOutput);
             Assert.Equal(0, freshCalls);
 
@@ -195,10 +196,10 @@ public sealed class HedgeInterleavingTests
             if (!primaryHadFirstToken)
             {
                 // Promoted backup pool becomes primary and handles the next request immediately.
-                Task<ComposeDictationResult> nextTask = client.ProcessAudioAsync(SpeechWav, 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+                Task<GeminiDictationResult> nextTask = client.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
                 await backupArrived.Task.WaitAsync(ct);
                 backupGate.SetResult(OkResponse("from promoted"));
-                ComposeDictationResult nextRes = await nextTask;
+                GeminiDictationResult nextRes = await nextTask;
                 Assert.Equal("from promoted", nextRes.StructuredOutput);
                 Assert.Equal(primaryRequestsBefore, primary.RequestCount);
                 Assert.Equal(backupRequestsBefore + 1, backup.RequestCount);
@@ -208,13 +209,13 @@ public sealed class HedgeInterleavingTests
                 // Backup won after primary emitted first token, so primary pool was NOT replaced.
                 primaryArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 primaryFirstToken = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                Task<ComposeDictationResult> nextTask = client.ProcessAudioAsync(SpeechWav, 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+                Task<GeminiDictationResult> nextTask = client.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
                 await primaryArrived.Task.WaitAsync(ct);
                 await primaryFirstToken.Task.WaitAsync(ct);
                 Assert.Equal(primaryRequestsBefore + 1, primary.RequestCount);
                 await time.WaitForTimerAsync(TimeSpan.FromSeconds(5.0), ct);
                 time.Advance(TimeSpan.FromSeconds(5.0));
-                ComposeDictationResult nextRes = await nextTask;
+                GeminiDictationResult nextRes = await nextTask;
                 Assert.Equal("slow primary", nextRes.StructuredOutput);
             }
         }
@@ -259,7 +260,7 @@ public sealed class HedgeInterleavingTests
             };
         });
 
-        using ComposeClient client = new(
+        using GeminiClient client = new(
             primaryHandler: primary,
             backupHandler: backup,
             freshHandlerFactory: () => new FakeHttpMessageHandler(time, (_, _) =>
@@ -270,7 +271,7 @@ public sealed class HedgeInterleavingTests
             hedgePolicy: TestPolicy(),
             timeProvider: time);
 
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time.Advance(TimeSpan.FromSeconds(0.2));
@@ -293,7 +294,7 @@ public sealed class HedgeInterleavingTests
             primaryGate.SetResult(OkResponse("primary survived"));
         }
 
-        ComposeDictationResult res = await task;
+        GeminiDictationResult res = await task;
         Assert.Equal("primary survived", res.StructuredOutput);
         Assert.Equal(0, freshCalls);
     }
@@ -322,7 +323,7 @@ public sealed class HedgeInterleavingTests
             return OkResponse("unused");
         });
 
-        using ComposeClient client = new(
+        using GeminiClient client = new(
             primaryHandler: primary,
             backupHandler: backup,
             freshHandlerFactory: () => new FakeHttpMessageHandler(time, (_, _) =>
@@ -333,13 +334,13 @@ public sealed class HedgeInterleavingTests
             hedgePolicy: TestPolicy(),
             timeProvider: time);
 
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
         primaryGate.SetResult(ErrorResponse(primaryStatus, "primary error"));
 
         if (primaryStatus == HttpStatusCode.BadRequest)
         {
-            ComposeServiceException ex = await Assert.ThrowsAsync<ComposeServiceException>(() => task);
+            GeminiServiceException ex = await Assert.ThrowsAsync<GeminiServiceException>(() => task);
             Assert.Equal(400, ex.HttpStatusCode);
             Assert.Equal(0, backupCalls);
             Assert.Equal(0, freshCalls);
@@ -348,7 +349,7 @@ public sealed class HedgeInterleavingTests
         {
             await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
             time.Advance(TimeSpan.FromSeconds(0.6));
-            ComposeDictationResult res = await task;
+            GeminiDictationResult res = await task;
             Assert.Equal("recovered", res.StructuredOutput);
             Assert.Equal(0, backupCalls);
             Assert.Equal(1, freshCalls);
@@ -394,7 +395,7 @@ public sealed class HedgeInterleavingTests
             return await backupGate.Task.WaitAsync(token);
         });
 
-        using ComposeClient client = new(
+        using GeminiClient client = new(
             primaryHandler: primary,
             backupHandler: backup,
             freshHandlerFactory: () => new FakeHttpMessageHandler(time, (_, _) =>
@@ -405,7 +406,7 @@ public sealed class HedgeInterleavingTests
             hedgePolicy: TestPolicy(),
             timeProvider: time);
 
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time.Advance(TimeSpan.FromSeconds(0.2));
@@ -428,7 +429,7 @@ public sealed class HedgeInterleavingTests
             backupGate.SetResult(OkResponse("backup survived"));
         }
 
-        ComposeDictationResult res = await task;
+        GeminiDictationResult res = await task;
         Assert.Equal("backup survived", res.StructuredOutput);
         Assert.Equal(0, freshCalls);
     }
@@ -482,7 +483,7 @@ public sealed class HedgeInterleavingTests
             };
         });
 
-        using ComposeClient client = new(
+        using GeminiClient client = new(
             primaryHandler: primary,
             backupHandler: backup,
             freshHandlerFactory: () => new FakeHttpMessageHandler(time, (_, _) =>
@@ -493,7 +494,7 @@ public sealed class HedgeInterleavingTests
             hedgePolicy: TestPolicy(),
             timeProvider: time);
 
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.2), ct);
         time.Advance(TimeSpan.FromSeconds(0.2));
@@ -521,13 +522,13 @@ public sealed class HedgeInterleavingTests
         {
             await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
             time.Advance(TimeSpan.FromSeconds(0.6));
-            ComposeDictationResult res = await task;
+            GeminiDictationResult res = await task;
             Assert.Equal("recovered on retry", res.StructuredOutput);
             Assert.Equal(1, freshCalls);
         }
         else
         {
-            ComposeServiceException ex = await Assert.ThrowsAsync<ComposeServiceException>(() => task);
+            GeminiServiceException ex = await Assert.ThrowsAsync<GeminiServiceException>(() => task);
             Assert.Equal(400, ex.HttpStatusCode);
             Assert.Equal(0, freshCalls);
         }
@@ -579,7 +580,7 @@ public sealed class HedgeInterleavingTests
             };
         });
 
-        using ComposeClient client = new(
+        using GeminiClient client = new(
             primaryHandler: primary,
             backupHandler: backup,
             freshHandlerFactory: () => new FakeHttpMessageHandler(time, (_, _) =>
@@ -590,7 +591,7 @@ public sealed class HedgeInterleavingTests
             hedgePolicy: policy,
             timeProvider: time);
 
-        Task<ComposeDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
+        Task<GeminiDictationResult> task = client.ProcessAudioAsync(SpeechWav, 2.0, "audio/wav", TestApiKey, mode: OutputMode.Direct, appContext: ActiveAppContext.Empty, cancellationToken: ct);
         await primaryArrived.Task.WaitAsync(ct);
 
         if (scenario == "backup-not-started")
@@ -600,7 +601,7 @@ public sealed class HedgeInterleavingTests
             await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
             time.Advance(TimeSpan.FromSeconds(0.6));
 
-            ComposeDictationResult res = await task;
+            GeminiDictationResult res = await task;
             Assert.Equal("recovered after stall", res.StructuredOutput);
             Assert.Equal(0, backupCalls);
             Assert.Equal(1, freshCalls);
@@ -615,7 +616,7 @@ public sealed class HedgeInterleavingTests
         if (scenario == "backup-succeeded")
         {
             backupGate.SetResult(OkResponse("backup won"));
-            ComposeDictationResult res = await task;
+            GeminiDictationResult res = await task;
             Assert.Equal("backup won", res.StructuredOutput);
             Assert.Equal(0, freshCalls);
             return;
@@ -634,7 +635,7 @@ public sealed class HedgeInterleavingTests
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(0.6), ct);
         time.Advance(TimeSpan.FromSeconds(0.6));
 
-        ComposeDictationResult recovered = await task;
+        GeminiDictationResult recovered = await task;
         Assert.Equal("recovered after stall", recovered.StructuredOutput);
         Assert.Equal(1, freshCalls);
     }

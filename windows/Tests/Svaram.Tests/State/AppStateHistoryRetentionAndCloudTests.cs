@@ -2,6 +2,7 @@ using System.Net;
 using Svaram.AI;
 using Svaram.Models;
 using Svaram.State;
+using Svaram.SystemServices;
 using Svaram.Tests.AI;
 using Xunit;
 
@@ -10,37 +11,41 @@ namespace Svaram.Tests.State;
 /// <summary>Verifies history prepend/200-cap/purge/clear, 60s retention sweep timer, and Svaram Cloud check with 10s UI timeout.</summary>
 public sealed class AppStateHistoryRetentionAndCloudTests
 {
-    /// <summary>Ports AppStateAndStoresTests.historyLifecycleQuickComposeAndCloudCopy cloud check and clearHistory assertions.</summary>
+    /// <summary>Ports AppStateAndStoresTests.historyLifecycleQuickComposeAndCloudCopy API key verification and clearHistory assertions.</summary>
     [Fact(Timeout = 5000)]
     [Trait("Parity", "AppStateAndStoresTests.historyLifecycleQuickComposeAndCloudCopy")]
-    public async Task CheckCloudConnectionAndClearHistoryMatchMacOS()
+    public async Task VerifyAndSaveApiKeyAndClearHistoryMatchMacOS()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        using StateTestHarness harness = new();
+        using StateTestHarness harness = new(initialApiKey: null);
         await harness.State.InitializeAsync(ct);
 
-        Assert.Equal(CloudConnectionState.Idle, harness.State.CloudConnectionState);
+        Assert.Equal(ApiKeyVerificationState.Idle, harness.State.ApiKeyVerificationState);
 
         TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<IReadOnlyList<string>> checkTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.VerifyConnectivityHandler = (timeout, token) =>
+        harness.GeminiClient.VerifyApiKeyHandler = (apiKey, timeout, token) =>
         {
+            Assert.Equal("AIza-test-verified-key", apiKey);
             Assert.Equal(TimeSpan.FromSeconds(10), timeout);
             entered.TrySetResult();
             return checkTcs.Task.WaitAsync(token);
         };
 
-        Task checkTask = harness.State.CheckCloudConnectionAsync(ct);
+        harness.State.ApiKey = "AIza-test-verified-key";
+        Task checkTask = harness.State.VerifyAndSaveApiKeyAsync(ct);
         await entered.Task.WaitAsync(ct);
-        Assert.True(harness.State.CloudConnectionState.IsChecking);
-        Assert.Equal(AppState.CloudConnectionCheckingMessage, harness.State.CloudConnectionState.Message);
+        Assert.True(harness.State.ApiKeyVerificationState.IsVerifying);
+        Assert.Equal(AppState.GeminiKeyCheckingMessage, harness.State.ApiKeyVerificationState.Message);
 
         checkTcs.SetResult(["gemini-2.5-pro", "gemini-3.5-flash-lite"]);
         await checkTask;
 
-        Assert.True(harness.State.CloudConnectionState.IsConnected);
-        Assert.Equal(2, harness.State.CloudConnectionState.ModelCount);
-        Assert.Equal(AppState.CloudConnectionReadyMessage, harness.State.CloudConnectionState.Message);
+        Assert.True(harness.State.ApiKeyVerificationState.IsValid);
+        Assert.Equal(2, harness.State.ApiKeyVerificationState.ModelCount);
+        Assert.Equal(AppState.GeminiKeyReadyStatus, harness.State.ApiKeyVerificationState.Message);
+        Assert.True(harness.State.IsApiKeySaved);
+        Assert.Equal("AIza-test-verified-key", harness.SecretStore.LoadApiKey());
         Assert.Equal(["gemini-2.5-pro", "gemini-3.5-flash-lite"], harness.State.FetchedRemoteModels);
 
         // ClearHistory cancels active transforms, empties history, clears selections, and prevents starter resurrection.
@@ -49,7 +54,7 @@ public sealed class AppStateHistoryRetentionAndCloudTests
 
         TaskCompletionSource rewriteStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> hungRewrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = (_, _, token) =>
+        harness.GeminiClient.TransformHandler = (_, _, token) =>
         {
             rewriteStarted.TrySetResult();
             return hungRewrite.Task.WaitAsync(token);
@@ -74,7 +79,7 @@ public sealed class AppStateHistoryRetentionAndCloudTests
             harness.UsageStore,
             harness.DictionaryStore,
             harness.StudioDraftStore,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -87,14 +92,18 @@ public sealed class AppStateHistoryRetentionAndCloudTests
             harness.Time,
             harness.Dispatcher,
             enableSystemMonitors: false,
-            exchangeRateService: harness.ExchangeRateService);
+            exchangeRateService: harness.ExchangeRateService,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
         await reloaded.InitializeAsync(ct);
         Assert.Empty(reloaded.History);
     }
 
-    /// <summary>Verifies 10s Check timeout against real ComposeClient, HTTP 503 error state, out-of-order supersede, and caller cancellation.</summary>
+    /// <summary>Verifies 10s Check timeout against real GeminiClient, HTTP 503 error state, out-of-order supersede, and caller cancellation.</summary>
     [Fact(Timeout = 5000)]
-    public async Task CloudCheckUses10SecondTimeoutMapsErrorsSupersedesAndCancelsCleanly()
+    public async Task ApiKeyCheckUses10SecondTimeoutMapsErrorsSupersedesAndCancelsCleanly()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         TestTimeProvider time = new();
@@ -112,9 +121,8 @@ public sealed class AppStateHistoryRetentionAndCloudTests
             _ => ScriptedHttpResponse.Json(HttpStatusCode.OK, """{"models":[{"name":"models/gemini-3.5-flash-lite"}]}"""),
         });
 
-        using ComposeClient realClient = new(
+        using GeminiClient directClient = new(
             primaryHandler: handler,
-            clientKeyProvider: new FixedClientKeyProvider("ck-test"),
             hedgePolicy: HedgePolicy.Disabled,
             timeProvider: time);
 
@@ -125,7 +133,7 @@ public sealed class AppStateHistoryRetentionAndCloudTests
             harness.UsageStore,
             harness.DictionaryStore,
             harness.StudioDraftStore,
-            realClient,
+            directClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -138,31 +146,37 @@ public sealed class AppStateHistoryRetentionAndCloudTests
             time,
             harness.Dispatcher,
             enableSystemMonitors: false,
-            exchangeRateService: harness.ExchangeRateService);
+            exchangeRateService: harness.ExchangeRateService,
+            secretStore: new InMemorySecretStore(),
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
 
-        // 1. 10s UI-bound timeout (NOT 90s) transitions to Error state with timeout copy.
+        state.ApiKey = "AIza-state-check-key";
+
+        // 1. 10s UI-bound timeout (NOT 90s) transitions to Invalid state with timeout copy.
         scenario = 0;
-        Task timeoutCheck = state.CheckCloudConnectionAsync(ct);
+        Task timeoutCheck = state.VerifyAndSaveApiKeyAsync(ct);
         await hangEntered.Task.WaitAsync(ct);
         await time.WaitForTimerAsync(TimeSpan.FromSeconds(10), ct);
         time.Advance(TimeSpan.FromSeconds(10));
         await timeoutCheck;
 
-        Assert.True(state.CloudConnectionState.IsError);
-        Assert.Equal("Service error (408): Connectivity check timed out.", state.CloudConnectionState.Message);
+        Assert.True(state.ApiKeyVerificationState.IsInvalid);
+        Assert.Equal("Service error (408): Connectivity check timed out.", state.ApiKeyVerificationState.Message);
 
         // 2. HTTP 503 surfaces server message.
         scenario = 1;
-        await state.CheckCloudConnectionAsync(ct);
-        Assert.True(state.CloudConnectionState.IsError);
-        Assert.Equal("Service error (503): Service busy", state.CloudConnectionState.Message);
+        await state.VerifyAndSaveApiKeyAsync(ct);
+        Assert.True(state.ApiKeyVerificationState.IsInvalid);
+        Assert.Equal("Service error (503): Service busy", state.ApiKeyVerificationState.Message);
 
-        // 3. Out-of-order completion & cancellation with FakeComposeClient.
+        // 3. Out-of-order completion & cancellation with FakeGeminiClient.
         TaskCompletionSource firstEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<IReadOnlyList<string>> firstSlow = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<IReadOnlyList<string>> secondFast = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int callIdx = 0;
-        harness.ComposeClient.VerifyConnectivityHandler = (_, _) =>
+        harness.GeminiClient.VerifyApiKeyHandler = (_, _, _) =>
         {
             if (Interlocked.Increment(ref callIdx) == 1)
             {
@@ -173,34 +187,35 @@ public sealed class AppStateHistoryRetentionAndCloudTests
             return secondFast.Task;
         };
 
-        Task firstCheck = harness.State.CheckCloudConnectionAsync(ct);
+        harness.State.ApiKey = "AIza-out-of-order-key";
+        Task firstCheck = harness.State.VerifyAndSaveApiKeyAsync(ct);
         await firstEntered.Task.WaitAsync(ct);
-        Task secondCheck = harness.State.CheckCloudConnectionAsync(ct);
+        Task secondCheck = harness.State.VerifyAndSaveApiKeyAsync(ct);
         secondFast.SetResult(["gemini-3.5-flash-lite"]);
         await secondCheck;
-        Assert.True(harness.State.CloudConnectionState.IsConnected);
+        Assert.True(harness.State.ApiKeyVerificationState.IsValid);
 
-        // Late failure from superseded first check cannot overwrite second check's Connected state.
-        firstSlow.SetException(ComposeServiceException.ApiError(500, "Stale error"));
+        // Late failure from superseded first check cannot overwrite second check's Valid state.
+        firstSlow.SetException(GeminiServiceException.ApiError(500, "Stale error"));
         await firstCheck;
-        Assert.True(harness.State.CloudConnectionState.IsConnected);
+        Assert.True(harness.State.ApiKeyVerificationState.IsValid);
         Assert.Equal(["gemini-3.5-flash-lite"], harness.State.FetchedRemoteModels);
 
-        // Caller cancellation resets Checking -> Idle and throws OperationCanceledException.
+        // Caller cancellation resets Verifying -> Idle and throws OperationCanceledException.
         TaskCompletionSource thirdEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<IReadOnlyList<string>> thirdHung = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.VerifyConnectivityHandler = (_, token) =>
+        harness.GeminiClient.VerifyApiKeyHandler = (_, _, token) =>
         {
             thirdEntered.TrySetResult();
             return thirdHung.Task.WaitAsync(token);
         };
         using CancellationTokenSource cancelCts = new();
-        Task cancelledCheck = harness.State.CheckCloudConnectionAsync(cancelCts.Token);
+        Task cancelledCheck = harness.State.VerifyAndSaveApiKeyAsync(cancelCts.Token);
         await thirdEntered.Task.WaitAsync(ct);
-        Assert.True(harness.State.CloudConnectionState.IsChecking);
+        Assert.True(harness.State.ApiKeyVerificationState.IsVerifying);
         await cancelCts.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledCheck);
-        Assert.True(harness.State.CloudConnectionState.IsIdle);
+        Assert.True(harness.State.ApiKeyVerificationState.IsIdle);
     }
 
     /// <summary>Verifies PrependHistory 200-item cap and 60s retention sweep timer driven by FakeTimeProvider.</summary>
@@ -256,10 +271,10 @@ public sealed class AppStateHistoryRetentionAndCloudTests
         using StateTestHarness harness = new(enableSystemMonitors: true, initialTime: start);
         await harness.State.InitializeAsync(ct);
 
-        // Superseding cloud check: first run is cancelled by second check and only second updates state.
+        // Superseding verification check: first run is cancelled by second check and only second updates state.
         TaskCompletionSource firstEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int invocation = 0;
-        harness.ComposeClient.VerifyConnectivityHandler = async (timeout, token) =>
+        harness.GeminiClient.VerifyApiKeyHandler = async (_, timeout, token) =>
         {
             Assert.Equal(TimeSpan.FromSeconds(10), timeout);
             int current = Interlocked.Increment(ref invocation);
@@ -273,24 +288,25 @@ public sealed class AppStateHistoryRetentionAndCloudTests
             return ["gemini-b", "gemini-a"];
         };
 
-        Task firstCheck = harness.State.CheckCloudConnectionAsync(ct);
+        harness.State.ApiKey = "AIza-supersede-key";
+        Task firstCheck = harness.State.VerifyAndSaveApiKeyAsync(ct);
         await firstEntered.Task.WaitAsync(ct);
-        await harness.State.CheckCloudConnectionAsync(ct);
+        await harness.State.VerifyAndSaveApiKeyAsync(ct);
         await firstCheck;
-        Assert.Equal(CloudConnectionKind.Connected, harness.State.CloudConnectionState.Kind);
+        Assert.Equal(ApiKeyVerificationKind.Valid, harness.State.ApiKeyVerificationState.Kind);
         Assert.Equal(["gemini-a", "gemini-b"], harness.State.FetchedRemoteModels);
 
-        // Error path with ComposeServiceException surfaces statusCode in log and error message in state.
-        harness.ComposeClient.VerifyConnectivityHandler = (_, _) =>
-            Task.FromException<IReadOnlyList<string>>(ComposeServiceException.ApiError(503, "Service unavailable"));
-        await harness.State.CheckCloudConnectionAsync(ct);
-        Assert.Equal(CloudConnectionKind.Error, harness.State.CloudConnectionState.Kind);
-        Assert.Equal("Service error (503): Service unavailable", harness.State.CloudConnectionState.Message);
-        Assert.Contains(harness.Logs, log => log.EventName == "cloud_check_failed" && log.StatusCode == 503);
+        // Error path with GeminiServiceException surfaces statusCode in log and error message in state.
+        harness.GeminiClient.VerifyApiKeyHandler = (_, _, _) =>
+            Task.FromException<IReadOnlyList<string>>(GeminiServiceException.ApiError(503, "Service unavailable"));
+        await harness.State.VerifyAndSaveApiKeyAsync(ct);
+        Assert.Equal(ApiKeyVerificationKind.Invalid, harness.State.ApiKeyVerificationState.Kind);
+        Assert.Equal("Service error (503): Service unavailable", harness.State.ApiKeyVerificationState.Message);
+        Assert.Contains(harness.Logs, log => log.EventName == "api_key_verification_failed" && log.StatusCode == 503);
 
         // Commands execute cleanly.
-        harness.State.CheckCloudConnection();
-        harness.State.CheckCloudConnectionCommand.Execute(null);
+        harness.State.VerifyAndSaveApiKey();
+        harness.State.VerifyAndSaveApiKeyCommand.Execute(null);
 
         // HistoryRetention change / PurgeExpiredHistory repairs both PendingDeleteRecordId and SelectedTranscriptRecordId.
         harness.State.ClearHistory();
@@ -321,12 +337,7 @@ public sealed class AppStateHistoryRetentionAndCloudTests
         harness.State.PrependHistory(freshRec);
         harness.State.PurgeExpiredHistory();
         harness.State.ClearHistory();
-        harness.State.CheckCloudConnection();
-        await harness.State.CheckCloudConnectionAsync(ct);
-    }
-
-    private sealed class FixedClientKeyProvider(string clientKey) : IClientKeyProvider
-    {
-        public string? GetClientKey() => clientKey;
+        harness.State.VerifyAndSaveApiKey();
+        await harness.State.VerifyAndSaveApiKeyAsync(ct);
     }
 }

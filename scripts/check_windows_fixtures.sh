@@ -46,6 +46,7 @@ FIXTURE_NAMES=(
     "models.json"
     "audio.json"
     "prompts.json"
+    "gemini-requests.json"
 )
 
 for name in "${FIXTURE_NAMES[@]}"; do

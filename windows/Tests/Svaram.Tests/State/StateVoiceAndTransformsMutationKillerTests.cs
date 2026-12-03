@@ -60,15 +60,15 @@ public sealed class StateVoiceAndTransformsMutationKillerTests
         harness.AudioCapture.StartHandler = null;
 
         // 5. Keepalive prewarm runs every 20s while recording, SilenceTimedOut & LevelsChanged fire, and Context timeout hits budget.
-        int prewarmBefore = harness.ComposeClient.PrewarmCount;
+        int prewarmBefore = harness.GeminiClient.PrewarmCount;
         harness.ContextReader.CaptureAsyncHandler = (_, token) =>
             new TaskCompletionSource<ActiveAppContext>(TaskCreationOptions.RunContinuationsAsynchronously).Task.WaitAsync(token);
         await harness.State.StartVoiceSessionAsync(locked: true, cancellationToken: ct);
-        Assert.True(harness.ComposeClient.PrewarmCount > prewarmBefore);
-        int prewarmAfterStart = harness.ComposeClient.PrewarmCount;
+        Assert.True(harness.GeminiClient.PrewarmCount > prewarmBefore);
+        int prewarmAfterStart = harness.GeminiClient.PrewarmCount;
 
         harness.Time.Advance(TimeSpan.FromSeconds(20));
-        Assert.True(harness.ComposeClient.PrewarmCount > prewarmAfterStart);
+        Assert.True(harness.GeminiClient.PrewarmCount > prewarmAfterStart);
 
         double[] updatedLevels = [0.5, 0.7, 0.9];
         string? levelProp = null;
@@ -135,11 +135,11 @@ public sealed class StateVoiceAndTransformsMutationKillerTests
 
         // 1. Studio target ProcessCapturedAudio with empty custom instruction & SmartContextual tag formatting.
         harness.State.SelectedMode = OutputMode.SmartContextual;
-        harness.ComposeClient.ProcessAudioHandler = (_, _, onStatus, _) =>
+        harness.GeminiClient.ProcessAudioHandler = (_, _, onStatus, _) =>
         {
             onStatus?.Invoke("Streaming draft");
-            return Task.FromResult(new ComposeDictationResult(
-                "stream text", "Stream text.", "Action Note", "Studio • Action Note", new GeminiUsageMetadata(100, 20, 120), "2026-11-30.1"));
+            return Task.FromResult(new GeminiDictationResult(
+                "stream text", "Stream text.", "Action Note", "Studio • Action Note", new GeminiUsageMetadata(100, 20, 120)));
         };
 
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture(), DictationTarget.Studio);
@@ -156,16 +156,16 @@ public sealed class StateVoiceAndTransformsMutationKillerTests
 
         // 2. Empty cleaned model output -> "Nothing came back. Try again" + CanRetryLastDictation = true.
         harness.State.SelectedMode = OutputMode.Polish;
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
-            Task.FromResult(new ComposeDictationResult("", "", "Polish", "Polish", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
+            Task.FromResult(new GeminiDictationResult("", "", "Polish", "Polish", null));
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture(), DictationTarget.External);
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct);
         Assert.Equal("Nothing came back. Try again", harness.State.PillState.Message);
         Assert.True(harness.State.CanRetryLastDictation);
 
         // 3. In-flight wait timeout returns false, and pill cancelVoiceSession aborts active processing run.
-        TaskCompletionSource<ComposeDictationResult> slowTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, token) => slowTcs.Task.WaitAsync(token);
+        TaskCompletionSource<GeminiDictationResult> slowTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, token) => slowTcs.Task.WaitAsync(token);
         harness.State.RetryLastFailedDictation();
         Assert.False(harness.State.CanRetryLastDictation);
 
@@ -178,18 +178,18 @@ public sealed class StateVoiceAndTransformsMutationKillerTests
         harness.State.CancelVoiceSession();
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
-        // 4. Failing ComposeClient holds failed dictation for retry; RetryLastFailedDictation succeeds with usage: null + non-empty CustomInstruction.
+        // 4. Failing GeminiClient holds failed dictation for retry; RetryLastFailedDictation succeeds with usage: null + non-empty CustomInstruction.
         harness.State.SetInstruction("Always keep concise.", OutputMode.Polish);
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
-            Task.FromException<ComposeDictationResult>(ComposeServiceException.ApiError(503, "busy"));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
+            Task.FromException<GeminiDictationResult>(GeminiServiceException.ApiError(503, "busy"));
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture(), DictationTarget.External);
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct);
 
         Assert.True(harness.State.CanRetryLastDictation);
         Assert.Contains(harness.Logs, static l => l.EventName == "dictation_failed" && l.StatusCode == 503);
 
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
-            Task.FromResult(new ComposeDictationResult("raw", "Retried text.", "Polish", string.Empty, null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
+            Task.FromResult(new GeminiDictationResult("raw", "Retried text.", "Polish", string.Empty, null));
         harness.State.RetryLastFailedDictation();
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct);
         Assert.False(harness.State.CanRetryLastDictation);
@@ -252,26 +252,27 @@ public sealed class StateVoiceAndTransformsMutationKillerTests
         harness.State.UpdateHotkeyHookStatus(isInstalled: false);
         Assert.False(harness.State.IsHotkeyHookInstalled);
 
-        // Cloud connection checks: sorted models + caller cancellation -> Idle + error -> Error state & log.
-        harness.ComposeClient.VerifyConnectivityHandler = (_, _) =>
+        // API key verification checks: sorted models + caller cancellation -> Idle + error -> Invalid state & log.
+        harness.GeminiClient.VerifyApiKeyHandler = (_, _, _) =>
             Task.FromResult<IReadOnlyList<string>>(["gemini-z", "gemini-a"]);
-        await harness.State.CheckCloudConnectionAsync(ct);
+        harness.State.ApiKey = "AIza-voice-check-key";
+        await harness.State.VerifyAndSaveApiKeyAsync(ct);
         Assert.Equal(["gemini-a", "gemini-z"], harness.State.FetchedRemoteModels);
-        Assert.True(harness.State.CloudConnectionState.IsConnected);
+        Assert.True(harness.State.ApiKeyVerificationState.IsValid);
 
-        TaskCompletionSource<IReadOnlyList<string>> cloudTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.VerifyConnectivityHandler = (_, token) => cloudTcs.Task.WaitAsync(token);
+        TaskCompletionSource<IReadOnlyList<string>> keyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.GeminiClient.VerifyApiKeyHandler = (_, _, token) => keyTcs.Task.WaitAsync(token);
         using CancellationTokenSource callerCts = new();
-        Task cancelledCloudTask = harness.State.CheckCloudConnectionAsync(callerCts.Token);
+        Task cancelledKeyTask = harness.State.VerifyAndSaveApiKeyAsync(callerCts.Token);
         await callerCts.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledCloudTask);
-        Assert.True(harness.State.CloudConnectionState.IsIdle);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelledKeyTask);
+        Assert.True(harness.State.ApiKeyVerificationState.IsIdle);
 
-        harness.ComposeClient.VerifyConnectivityHandler = (_, _) =>
-            Task.FromException<IReadOnlyList<string>>(ComposeServiceException.ApiError(502, "bad gateway"));
-        await harness.State.CheckCloudConnectionAsync(ct);
-        Assert.True(harness.State.CloudConnectionState.IsError);
-        Assert.Contains(harness.Logs, static l => l.EventName == "cloud_check_failed" && l.StatusCode == 502);
+        harness.GeminiClient.VerifyApiKeyHandler = (_, _, _) =>
+            Task.FromException<IReadOnlyList<string>>(GeminiServiceException.ApiError(502, "bad gateway"));
+        await harness.State.VerifyAndSaveApiKeyAsync(ct);
+        Assert.True(harness.State.ApiKeyVerificationState.IsInvalid);
+        Assert.Contains(harness.Logs, static l => l.EventName == "api_key_verification_failed" && l.StatusCode == 502);
 
         // Debounced Studio draft save fires at 400ms, retention timer sweeps expired records at 60s, midnight timer refreshes at 24h.
         harness.State.StudioDraft = "persisted draft text";
@@ -307,8 +308,8 @@ public sealed class StateVoiceAndTransformsMutationKillerTests
         Assert.Contains(harness.Clipboard.WrittenTexts, w => w.Text == recA.OriginalTranscript);
 
         // 2. Direct-mode Enhance appends additional context without rewriting.
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
-            Task.FromResult(new ComposeDictationResult("extra info", "extra info", "Direct Transcript", "Direct Transcript", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
+            Task.FromResult(new GeminiDictationResult("extra info", "extra info", "Direct Transcript", "Direct Transcript", null));
         harness.State.ToggleEnhancePrompt(recA.Id);
         await harness.State.FinishVoiceSessionAsync(ct);
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct);
@@ -324,19 +325,19 @@ public sealed class StateVoiceAndTransformsMutationKillerTests
         Assert.Null(harness.State.EnhancingRecordId);
 
         // 4. Target deleted mid-Enhance aborts cleanly before persisting.
-        TaskCompletionSource<ComposeDictationResult> enhanceTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => enhanceTcs.Task;
+        TaskCompletionSource<GeminiDictationResult> enhanceTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => enhanceTcs.Task;
         harness.State.StartEnhancingPrompt(recB.Id);
         await harness.State.FinishVoiceSessionAsync(ct);
         harness.State.DeleteHistoryRecord(recB.Id);
-        enhanceTcs.SetResult(new ComposeDictationResult("more words", "more words", "Polish", "Polish", null, null));
+        enhanceTcs.SetResult(new GeminiDictationResult("more words", "more words", "Polish", "Polish", null));
         await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct);
         Assert.DoesNotContain(harness.State.History, r => r.Id == recB.Id);
 
         // 5. Variant generation caller cancellation propagates OperationCanceledException and clears TransformingRecordIds.
         DictationRecord recC = harness.State.History[0];
         TaskCompletionSource<string> variantTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = (_, _, token) => variantTcs.Task.WaitAsync(token);
+        harness.GeminiClient.TransformHandler = (_, _, token) => variantTcs.Task.WaitAsync(token);
         using CancellationTokenSource variantCts = new();
         Task pendingVariant = harness.State.SelectOrGenerateVariantAsync(recC.Id, OutputMode.ShortForm, variantCts.Token);
         Assert.True(harness.State.IsTransformingRecord(recC.Id));

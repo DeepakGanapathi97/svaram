@@ -112,7 +112,7 @@ public sealed class AppStateUsageAndExchangeRateTests
             harness.UsageStore,
             harness.DictionaryStore,
             harness.StudioDraftStore,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -125,7 +125,11 @@ public sealed class AppStateUsageAndExchangeRateTests
             harness.Time,
             harness.Dispatcher,
             enableSystemMonitors: true,
-            exchangeRateService: harness.ExchangeRateService);
+            exchangeRateService: harness.ExchangeRateService,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
 
         await harness.UsageStore.SaveAsync(
             [
@@ -247,7 +251,7 @@ public sealed class AppStateUsageAndExchangeRateTests
             harness.UsageStore,
             harness.DictionaryStore,
             harness.StudioDraftStore,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -260,7 +264,11 @@ public sealed class AppStateUsageAndExchangeRateTests
             httpTime,
             harness.Dispatcher,
             enableSystemMonitors: false,
-            exchangeRateService: new ExchangeRateServiceAdapter(realServiceOverFakeHttp));
+            exchangeRateService: new ExchangeRateServiceAdapter(realServiceOverFakeHttp),
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
 
         Task realRefresh = wiredState.RefreshExchangeRateAsync(force: true, cancellationToken: ct);
         httpTime.Advance(TimeSpan.FromMilliseconds(350));

@@ -130,7 +130,7 @@ public sealed class AppStateTransformsAndStudioPropertyTests
                     break;
 
                 case StudioEditStep.FormatCurrent:
-                    harness.ComposeClient.TransformHandler = (_, call, _) =>
+                    harness.GeminiClient.TransformHandler = (_, call, _) =>
                         Task.FromResult(string.IsNullOrWhiteSpace(call.SourceText) ? "Clean" : $"Clean: {call.SourceText.Trim()}");
                     currentMirror = state.StudioDraft;
                     await state.FormatStudioDraftAsync();
@@ -140,7 +140,7 @@ public sealed class AppStateTransformsAndStudioPropertyTests
                 case StudioEditStep.FormatConcurrentModify:
                     TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
                     TaskCompletionSource<string> gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    harness.ComposeClient.TransformHandler = async (_, _, token) =>
+                    harness.GeminiClient.TransformHandler = async (_, _, token) =>
                     {
                         entered.TrySetResult();
                         return await gate.Task.WaitAsync(token);
@@ -223,7 +223,7 @@ public sealed class AppStateTransformsAndStudioPropertyTests
             6, OutputMode.SmartContextual, GeminiModelInfo.TranscriptionModelId, "Slack",
             "second transcript", "Second transcript.", 110, timeProvider: harness.Time));
 
-        harness.ComposeClient.TransformHandler = (_, call, _) =>
+        harness.GeminiClient.TransformHandler = (_, call, _) =>
         {
             if (failCompose)
             {
@@ -232,15 +232,15 @@ public sealed class AppStateTransformsAndStudioPropertyTests
 
             return Task.FromResult($"[{call.TargetMode}] {call.SourceText}");
         };
-        harness.ComposeClient.SmartTransformHandler = (_, call, _) =>
+        harness.GeminiClient.SmartTransformHandler = (_, call, _) =>
         {
             if (failCompose)
             {
                 throw new InvalidOperationException("mock smart failure");
             }
 
-            return Task.FromResult(new ComposeSmartTransformResult(
-                $"Smart: {call.SourceText}", "Polished Speech", "Active App • Polished Speech", null, null));
+            return Task.FromResult(new GeminiSmartTransformResult(
+                $"Smart: {call.SourceText}", "Polished Speech", "Active App • Polished Speech", null));
         };
 
         List<Task> inflight = [];

@@ -299,6 +299,102 @@ public sealed class JsonSettingsStore : ISettingsStore
     public void SetHasSeededStarterHistory(bool value) => SetBoolean(PreferencesKeys.HasSeededStarterHistory, value);
 
     /// <inheritdoc />
+    public bool TryGetTranscriptionSource(out TranscriptionSource value)
+    {
+        if (TryGetString(PreferencesKeys.TranscriptionSource, out string? raw)
+            && TranscriptionSourceExtensions.TryParseRawValue(raw, out TranscriptionSource parsed))
+        {
+            value = parsed;
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    /// <inheritdoc />
+    public void SetTranscriptionSource(TranscriptionSource value) =>
+        SetString(PreferencesKeys.TranscriptionSource, value.ToRawValue());
+
+    /// <inheritdoc />
+    public bool TryGetFormatterSource(out FormatterSource value)
+    {
+        if (TryGetString(PreferencesKeys.FormatterSource, out string? raw)
+            && FormatterSourceExtensions.TryParseRawValue(raw, out FormatterSource parsed))
+        {
+            value = parsed;
+            return true;
+        }
+
+        value = default;
+        return false;
+    }
+
+    /// <inheritdoc />
+    public void SetFormatterSource(FormatterSource value) =>
+        SetString(PreferencesKeys.FormatterSource, value.ToRawValue());
+
+    /// <inheritdoc />
+    public string GetSelectedLocalAsrModelId() =>
+        TryGetString(PreferencesKeys.SelectedLocalAsrModelId, out string? value) && !string.IsNullOrWhiteSpace(value)
+            ? value.Trim()
+            : OpenSourceModelCatalog.DefaultSpeechModelId;
+
+    /// <inheritdoc />
+    public void SetSelectedLocalAsrModelId(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        SetString(PreferencesKeys.SelectedLocalAsrModelId, value.Trim());
+    }
+
+    /// <inheritdoc />
+    public string GetSelectedLocalLlmModelId() =>
+        TryGetString(PreferencesKeys.SelectedLocalLlmModelId, out string? value) && !string.IsNullOrWhiteSpace(value)
+            ? value.Trim()
+            : OpenSourceModelCatalog.DefaultLlmModelId;
+
+    /// <inheritdoc />
+    public void SetSelectedLocalLlmModelId(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        SetString(PreferencesKeys.SelectedLocalLlmModelId, value.Trim());
+    }
+
+    /// <inheritdoc />
+    public EngineUnloadTimeout GetEngineUnloadTimeout() =>
+        GetEnum(PreferencesKeys.EngineUnloadTimeout, EngineUnloadTimeout.Minutes5, EngineUnloadTimeoutExtensions.TryParseRawValue);
+
+    /// <inheritdoc />
+    public void SetEngineUnloadTimeout(EngineUnloadTimeout value) =>
+        SetString(PreferencesKeys.EngineUnloadTimeout, value.ToRawValue());
+
+    /// <inheritdoc />
+    public bool GetShowAllCatalogModels() => GetBool(PreferencesKeys.ShowAllCatalogModels, defaultValue: false);
+
+    /// <inheritdoc />
+    public void SetShowAllCatalogModels(bool value) => SetBoolean(PreferencesKeys.ShowAllCatalogModels, value);
+
+    /// <inheritdoc />
+    public string GetOllamaBaseUrl() =>
+        TryGetString(PreferencesKeys.OllamaBaseURL, out string? value) && !string.IsNullOrWhiteSpace(value)
+            ? value.Trim()
+            : OpenSourceModelCatalog.DefaultOllamaBaseUrl;
+
+    /// <inheritdoc />
+    public void SetOllamaBaseUrl(string value) =>
+        SetString(PreferencesKeys.OllamaBaseURL, string.IsNullOrWhiteSpace(value) ? OpenSourceModelCatalog.DefaultOllamaBaseUrl : value.Trim());
+
+    /// <inheritdoc />
+    public string GetOllamaModelName() =>
+        TryGetString(PreferencesKeys.OllamaModelName, out string? value) && value is not null
+            ? value.Trim()
+            : string.Empty;
+
+    /// <inheritdoc />
+    public void SetOllamaModelName(string value) =>
+        SetString(PreferencesKeys.OllamaModelName, (value ?? string.Empty).Trim());
+
+    /// <inheritdoc />
     public bool ContainsKey(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);

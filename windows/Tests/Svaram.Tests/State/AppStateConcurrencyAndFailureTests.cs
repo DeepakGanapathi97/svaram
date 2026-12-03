@@ -23,8 +23,8 @@ public sealed class AppStateConcurrencyAndFailureTests
         TaskCompletionSource run1Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run2Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run2Returned = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run1Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run2Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run1Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run2Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         List<string> pastedOrder = [];
 
         harness.TextInserter.SendPasteHandler = (_, _) =>
@@ -34,19 +34,19 @@ public sealed class AppStateConcurrencyAndFailureTests
             return Task.FromResult(true);
         };
 
-        harness.ComposeClient.ProcessAudioHandler = async (_, call, onStatus, token) =>
+        harness.GeminiClient.ProcessAudioHandler = async (_, call, onStatus, token) =>
         {
             if (call.AudioDurationSeconds < 2.5)
             {
                 run1Entered.TrySetResult();
-                ComposeDictationResult res1 = await run1Tcs.Task.WaitAsync(token);
+                GeminiDictationResult res1 = await run1Tcs.Task.WaitAsync(token);
                 onStatus?.Invoke("Notepad • Stale Tag 1");
                 return res1;
             }
 
             run2Entered.TrySetResult();
             onStatus?.Invoke("Notepad • Newest Tag 2");
-            ComposeDictationResult res2 = await run2Tcs.Task.WaitAsync(token);
+            GeminiDictationResult res2 = await run2Tcs.Task.WaitAsync(token);
             run2Returned.TrySetResult();
             return res2;
         };
@@ -59,14 +59,14 @@ public sealed class AppStateConcurrencyAndFailureTests
         await run1Entered.Task.WaitAsync(ct);
         await run2Entered.Task.WaitAsync(ct);
 
-        // Run 2 finishes compose BEFORE Run 1 (out-of-order completion)!
-        run2Tcs.SetResult(new ComposeDictationResult("second spoken", "Second spoken.", "Chat Message", "Notepad • Second", null, null));
+        // Run 2 finishes Gemini BEFORE Run 1 (out-of-order completion)!
+        run2Tcs.SetResult(new GeminiDictationResult("second spoken", "Second spoken.", "Chat Message", "Notepad • Second", null));
         await run2Returned.Task.WaitAsync(ct);
         await Task.Yield();
         Assert.Empty(pastedOrder); // Run 2 must wait for Run 1 to paste first.
 
-        // Run 1 finishes compose: Run 1 pastes first WITHOUT overwriting Run 2's pill, then Run 2 pastes second and owns the pill!
-        run1Tcs.SetResult(new ComposeDictationResult("first spoken", "First spoken.", "Chat Message", "Notepad • First", null, null));
+        // Run 1 finishes Gemini: Run 1 pastes first WITHOUT overwriting Run 2's pill, then Run 2 pastes second and owns the pill!
+        run1Tcs.SetResult(new GeminiDictationResult("first spoken", "First spoken.", "Chat Message", "Notepad • First", null));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
         Assert.Equal(["First spoken.", "Second spoken."], pastedOrder);
@@ -84,9 +84,9 @@ public sealed class AppStateConcurrencyAndFailureTests
         await harness.State.InitializeAsync(ct);
 
         TaskCompletionSource run1Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run1Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run1Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run2Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run2Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run2Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run1Pasted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harness.TextInserter.SendPasteHandler = (_, _) =>
@@ -95,7 +95,7 @@ public sealed class AppStateConcurrencyAndFailureTests
             return Task.FromResult(true);
         };
 
-        harness.ComposeClient.ProcessAudioHandler = async (idx, _, _, token) =>
+        harness.GeminiClient.ProcessAudioHandler = async (idx, _, _, token) =>
         {
             if (idx == 1)
             {
@@ -125,7 +125,7 @@ public sealed class AppStateConcurrencyAndFailureTests
         Assert.Equal(PillIndicatorState.ListeningLocked, harness.State.PillState);
 
         // Run 1 finishes while Run 3 is listening -> Run 1 delivers silently without overriding listening pill!
-        run1Tcs.SetResult(new ComposeDictationResult("run one", "Run one.", "Chat Message", "Notepad • Chat Message", null, null));
+        run1Tcs.SetResult(new GeminiDictationResult("run one", "Run one.", "Chat Message", "Notepad • Chat Message", null));
         await run1Pasted.Task.WaitAsync(ct);
         Assert.Equal(PillIndicatorState.ListeningLocked, harness.State.PillState);
         Assert.Contains(harness.Clipboard.WrittenTexts, x => x.Text == "Run one.");
@@ -145,8 +145,8 @@ public sealed class AppStateConcurrencyAndFailureTests
         harness.State.AutoPasteIntoActiveApp = false;
 
         // 1. Permanent 4xx sets LastFailedDictation, CanRetryLastDictation, error pill, and resets after 6.0s.
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) =>
-            throw ComposeServiceException.ApiError(403, "Model is not allowed", "PERMISSION_DENIED");
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) =>
+            throw GeminiServiceException.ApiError(403, "Model is not allowed", "PERMISSION_DENIED");
 
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
@@ -159,8 +159,8 @@ public sealed class AppStateConcurrencyAndFailureTests
         Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
 
         // 2. Empty output after cleanup -> abort cue, "Nothing came back. Try again", CanRetryLastDictation = true, 6.0s reset.
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult("...", "   ", "Polished Speech", "Notepad • Polished", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult("...", "   ", "Polished Speech", "Notepad • Polished", null));
 
         int abortsBefore = harness.SoundCues.AbortCount;
         harness.State.RetryLastFailedDictation();
@@ -173,28 +173,28 @@ public sealed class AppStateConcurrencyAndFailureTests
 
         // 3. Encoder returning null, empty bytes, blank MIME type, OR throwing falls back to WAV seamlessly.
         harness.AudioEncoder.OutputToReturn = null;
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult("wav fallback", "Wav fallback.", "Chat Message", "Notepad • Chat", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult("wav fallback", "Wav fallback.", "Chat Message", "Notepad • Chat", null));
 
         harness.State.RetryLastFailedDictation();
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Equal("audio/wav", harness.ComposeClient.ProcessAudioCalls[^1].MimeType);
+        Assert.Equal("audio/wav", harness.GeminiClient.ProcessAudioCalls[^1].MimeType);
         Assert.False(harness.State.CanRetryLastDictation);
 
         harness.AudioEncoder.OutputToReturn = new EncodedAudio(ReadOnlyMemory<byte>.Empty, "audio/ogg");
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Equal("audio/wav", harness.ComposeClient.ProcessAudioCalls[^1].MimeType);
+        Assert.Equal("audio/wav", harness.GeminiClient.ProcessAudioCalls[^1].MimeType);
 
         harness.AudioEncoder.OutputToReturn = new EncodedAudio(new byte[] { 0x4F, 0x67, 0x67, 0x53 }, "   ");
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Equal("audio/wav", harness.ComposeClient.ProcessAudioCalls[^1].MimeType);
+        Assert.Equal("audio/wav", harness.GeminiClient.ProcessAudioCalls[^1].MimeType);
 
         harness.AudioEncoder.ExceptionToThrow = new InvalidOperationException("Opus encoder failure");
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Equal("audio/wav", harness.ComposeClient.ProcessAudioCalls[^1].MimeType);
+        Assert.Equal("audio/wav", harness.GeminiClient.ProcessAudioCalls[^1].MimeType);
         harness.AudioEncoder.ExceptionToThrow = null;
         harness.AudioEncoder.OutputToReturn = new EncodedAudio(new byte[] { 0x4F, 0x67, 0x67, 0x53, 0x00, 0x02 }, "audio/ogg");
 
@@ -211,7 +211,7 @@ public sealed class AppStateConcurrencyAndFailureTests
         harness.State.FinishVoiceSession();
         harness.Time.Advance(TimeSpan.FromMilliseconds(200)); // triggers 180ms context budget timeout
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Equal("Cursor", harness.ComposeClient.ProcessAudioCalls[^1].AppContext?.AppName);
+        Assert.Equal("Cursor", harness.GeminiClient.ProcessAudioCalls[^1].AppContext?.AppName);
 
         // 5. Stale enriched context from a cancelled session never overwrites a newer session's context.
         TaskCompletionSource<ActiveAppContext> staleCtxTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -249,8 +249,8 @@ public sealed class AppStateConcurrencyAndFailureTests
         using StateTestHarness harness = new();
         await harness.State.InitializeAsync(ct);
 
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult("hello", "Hello.", "Chat Message", "Notepad • Chat Message", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult("hello", "Hello.", "Chat Message", "Notepad • Chat Message", null));
 
         // 1. Elevated target -> CopyOnlyElevated without SendInput.
         harness.ProcessInfo.ElevatedProcessIds.Add(5000);
@@ -342,12 +342,12 @@ public sealed class AppStateConcurrencyAndFailureTests
         harness.State.CancelVoiceSession();
         Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
         harness.Time.Advance(TimeSpan.FromSeconds(0.5));
-        Assert.Empty(harness.ComposeClient.ProcessAudioCalls);
+        Assert.Empty(harness.GeminiClient.ProcessAudioCalls);
 
         // 3. Unicode (Hindi, Telugu, emoji, combining marks) and very large transcript round-trip cleanly.
         string richUnicode = "नमस्ते తెలుగు 🚀 👩\u200D🔬 e\u0301 " + new string('अ', 4000);
-        harness.ComposeClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
-            new ComposeDictationResult(richUnicode, richUnicode, "Polished Speech", "Notepad • Polished", null, null));
+        harness.GeminiClient.ProcessAudioHandler = (_, _, _, _) => Task.FromResult(
+            new GeminiDictationResult(richUnicode, richUnicode, "Polished Speech", "Notepad • Polished", null));
 
         harness.State.AutoPasteIntoActiveApp = false;
         harness.State.ActiveContext = new ActiveAppContext("Notepad", "notepad.exe", "Notes / Docs", processIdentifier: 2000);
@@ -378,8 +378,8 @@ public sealed class AppStateConcurrencyAndFailureTests
         // Case A: Run 2 finishes compose BEFORE Run 1 (out-of-order) and awaits Run 1; Run 1 then fails with 503.
         TaskCompletionSource run1Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run2Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run1Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run2Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run1Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run2Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run2SavedHistory = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harness.State.PropertyChanged += (_, args) =>
@@ -390,7 +390,7 @@ public sealed class AppStateConcurrencyAndFailureTests
             }
         };
 
-        harness.ComposeClient.ProcessAudioHandler = async (_, call, onStatus, token) =>
+        harness.GeminiClient.ProcessAudioHandler = async (_, call, onStatus, token) =>
         {
             if (call.AudioDurationSeconds < 2.5)
             {
@@ -410,11 +410,11 @@ public sealed class AppStateConcurrencyAndFailureTests
         await run1Entered.Task.WaitAsync(ct);
         await run2Entered.Task.WaitAsync(ct);
 
-        run2Tcs.SetResult(new ComposeDictationResult("second spoken", "Second spoken.", "Chat Message", "Notepad • Second", null, null));
+        run2Tcs.SetResult(new GeminiDictationResult("second spoken", "Second spoken.", "Chat Message", "Notepad • Second", null));
         await run2SavedHistory.Task.WaitAsync(ct);
         Assert.Empty(pastedOrder); // Run 2 waits behind Run 1 before pasting.
 
-        run1Tcs.SetException(ComposeServiceException.ApiError(503, "overloaded"));
+        run1Tcs.SetException(GeminiServiceException.ApiError(503, "overloaded"));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
         Assert.Equal(["Second spoken."], pastedOrder);
@@ -426,7 +426,7 @@ public sealed class AppStateConcurrencyAndFailureTests
         harness.Time.Advance(TimeSpan.FromSeconds(2.2));
         Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
 
-        // Case B: Run 1 fails BEFORE Run 2 finishes compose -> Run 1 sets retry without overriding Run 2's pill, then Run 2 delivers and clears retry.
+        // Case B: Run 1 fails BEFORE Run 2 finishes Gemini -> Run 1 sets retry without overriding Run 2's pill, then Run 2 delivers and clears retry.
         using StateTestHarness harnessB = new();
         await harnessB.State.InitializeAsync(ct);
         List<string> pastedOrderB = [];
@@ -438,8 +438,8 @@ public sealed class AppStateConcurrencyAndFailureTests
 
         TaskCompletionSource run3Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run4Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run3Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run4Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run3Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run4Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run3FailedObserved = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harnessB.State.PropertyChanged += (_, args) =>
@@ -450,7 +450,7 @@ public sealed class AppStateConcurrencyAndFailureTests
             }
         };
 
-        harnessB.ComposeClient.ProcessAudioHandler = async (_, call, _, token) =>
+        harnessB.GeminiClient.ProcessAudioHandler = async (_, call, _, token) =>
         {
             if (call.AudioDurationSeconds < 2.5)
             {
@@ -468,12 +468,12 @@ public sealed class AppStateConcurrencyAndFailureTests
         await run3Entered.Task.WaitAsync(ct);
         await run4Entered.Task.WaitAsync(ct);
 
-        run3Tcs.SetException(ComposeServiceException.ApiError(400, "bad payload"));
+        run3Tcs.SetException(GeminiServiceException.ApiError(400, "bad payload"));
         await run3FailedObserved.Task.WaitAsync(ct);
         Assert.True(harnessB.State.CanRetryLastDictation);
         Assert.True(harnessB.State.PillState.IsProcessing);
 
-        run4Tcs.SetResult(new ComposeDictationResult("fourth spoken", "Fourth spoken.", "Chat Message", "Notepad • Fourth", null, null));
+        run4Tcs.SetResult(new GeminiDictationResult("fourth spoken", "Fourth spoken.", "Chat Message", "Notepad • Fourth", null));
         Assert.True(await harnessB.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
         Assert.Equal(["Fourth spoken."], pastedOrderB);
@@ -503,8 +503,8 @@ public sealed class AppStateConcurrencyAndFailureTests
         // Case A: Out-of-order — Run 2 finishes compose first and awaits Run 1; Run 1 then returns empty output.
         TaskCompletionSource run1Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run2Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run1Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run2Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run1Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run2Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run2SavedHistory = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harness.State.PropertyChanged += (_, args) =>
@@ -515,7 +515,7 @@ public sealed class AppStateConcurrencyAndFailureTests
             }
         };
 
-        harness.ComposeClient.ProcessAudioHandler = async (_, call, _, token) =>
+        harness.GeminiClient.ProcessAudioHandler = async (_, call, _, token) =>
         {
             if (call.AudioDurationSeconds < 2.5)
             {
@@ -533,11 +533,11 @@ public sealed class AppStateConcurrencyAndFailureTests
         await run1Entered.Task.WaitAsync(ct);
         await run2Entered.Task.WaitAsync(ct);
 
-        run2Tcs.SetResult(new ComposeDictationResult("later valid", "Later valid.", "Chat Message", "Notepad • Valid", null, null));
+        run2Tcs.SetResult(new GeminiDictationResult("later valid", "Later valid.", "Chat Message", "Notepad • Valid", null));
         await run2SavedHistory.Task.WaitAsync(ct);
         Assert.Empty(pastedOrder);
 
-        run1Tcs.SetResult(new ComposeDictationResult("...", "   ", "Polished Speech", "Notepad • Polished", null, null));
+        run1Tcs.SetResult(new GeminiDictationResult("...", "   ", "Polished Speech", "Notepad • Polished", null));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
         Assert.Equal(1, harness.SoundCues.AbortCount);
@@ -549,7 +549,7 @@ public sealed class AppStateConcurrencyAndFailureTests
         harness.Time.Advance(TimeSpan.FromSeconds(2.2));
         Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
 
-        // Case B: Run 1 returns empty output BEFORE Run 2 finishes compose -> retry held until Run 2 succeeds; pill never flashes empty-output error.
+        // Case B: Run 1 returns empty output BEFORE Run 2 finishes Gemini -> retry held until Run 2 succeeds; pill never flashes empty-output error.
         using StateTestHarness harnessB = new();
         await harnessB.State.InitializeAsync(ct);
         List<string> pastedOrderB = [];
@@ -561,8 +561,8 @@ public sealed class AppStateConcurrencyAndFailureTests
 
         TaskCompletionSource run3Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run4Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run3Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run4Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run3Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run4Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run3EmptyObserved = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harnessB.State.PropertyChanged += (_, args) =>
@@ -573,7 +573,7 @@ public sealed class AppStateConcurrencyAndFailureTests
             }
         };
 
-        harnessB.ComposeClient.ProcessAudioHandler = async (_, call, _, token) =>
+        harnessB.GeminiClient.ProcessAudioHandler = async (_, call, _, token) =>
         {
             if (call.AudioDurationSeconds < 2.5)
             {
@@ -591,12 +591,12 @@ public sealed class AppStateConcurrencyAndFailureTests
         await run3Entered.Task.WaitAsync(ct);
         await run4Entered.Task.WaitAsync(ct);
 
-        run3Tcs.SetResult(new ComposeDictationResult(string.Empty, string.Empty, "Polished Speech", "Notepad • Empty", null, null));
+        run3Tcs.SetResult(new GeminiDictationResult(string.Empty, string.Empty, "Polished Speech", "Notepad • Empty", null));
         await run3EmptyObserved.Task.WaitAsync(ct);
         Assert.True(harnessB.State.CanRetryLastDictation);
         Assert.True(harnessB.State.PillState.IsProcessing);
 
-        run4Tcs.SetResult(new ComposeDictationResult("later after empty", "Later after empty.", "Chat Message", "Notepad • After Empty", null, null));
+        run4Tcs.SetResult(new GeminiDictationResult("later after empty", "Later after empty.", "Chat Message", "Notepad • After Empty", null));
         Assert.True(await harnessB.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
         Assert.Equal(["Later after empty."], pastedOrderB);
@@ -627,16 +627,16 @@ public sealed class AppStateConcurrencyAndFailureTests
         TaskCompletionSource run1Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run1UnwindGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource run2Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> run2Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> run2Tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        harness.ComposeClient.ProcessAudioHandler = async (idx, _, _, token) =>
+        harness.GeminiClient.ProcessAudioHandler = async (idx, _, _, token) =>
         {
             if (idx == 1)
             {
                 run1Entered.TrySetResult();
                 await run1UnwindGate.Task.WaitAsync(ct);
                 token.ThrowIfCancellationRequested();
-                return new ComposeDictationResult("stale one", "Stale one.", "Chat Message", "Notepad • Stale", null, null);
+                return new GeminiDictationResult("stale one", "Stale one.", "Chat Message", "Notepad • Stale", null);
             }
 
             run2Entered.TrySetResult();
@@ -656,7 +656,7 @@ public sealed class AppStateConcurrencyAndFailureTests
         await run2Entered.Task.WaitAsync(ct);
 
         run1UnwindGate.SetResult();
-        run2Tcs.SetResult(new ComposeDictationResult("run two", "Run two.", "Chat Message", "Notepad • Two", null, null));
+        run2Tcs.SetResult(new GeminiDictationResult("run two", "Run two.", "Chat Message", "Notepad • Two", null));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
         Assert.Equal(["Run two."], pastedOrder);
@@ -673,9 +673,9 @@ public sealed class AppStateConcurrencyAndFailureTests
         TaskCompletionSource firstEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource secondEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource thirdEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> firstTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> secondTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> thirdTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> firstTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> secondTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<GeminiDictationResult> thirdTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource firstPasted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         harness.TextInserter.SendPasteHandler = (_, _) =>
@@ -690,7 +690,7 @@ public sealed class AppStateConcurrencyAndFailureTests
             return Task.FromResult(true);
         };
 
-        harness.ComposeClient.ProcessAudioHandler = async (idx, _, _, token) =>
+        harness.GeminiClient.ProcessAudioHandler = async (idx, _, _, token) =>
         {
             return idx switch
             {
@@ -700,9 +700,9 @@ public sealed class AppStateConcurrencyAndFailureTests
             };
         };
 
-        static async Task<ComposeDictationResult> WaitAndReturn(
+        static async Task<GeminiDictationResult> WaitAndReturn(
             TaskCompletionSource entered,
-            TaskCompletionSource<ComposeDictationResult> gate,
+            TaskCompletionSource<GeminiDictationResult> gate,
             CancellationToken token)
         {
             entered.TrySetResult();
@@ -723,12 +723,12 @@ public sealed class AppStateConcurrencyAndFailureTests
         harness.State.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture());
         await thirdEntered.Task.WaitAsync(ct);
 
-        firstTcs.SetResult(new ComposeDictationResult("first kept", "First kept.", "Chat Message", "Notepad • First Kept", null, null));
+        firstTcs.SetResult(new GeminiDictationResult("first kept", "First kept.", "Chat Message", "Notepad • First Kept", null));
         await firstPasted.Task.WaitAsync(ct);
         Assert.True(harness.State.PillState.IsProcessing);
         Assert.DoesNotContain(PillIndicatorState.Completed("Notepad • First Kept"), harness.PillTransitions);
 
-        thirdTcs.SetResult(new ComposeDictationResult("third spoken", "Third spoken.", "Chat Message", "Notepad • Third", null, null));
+        thirdTcs.SetResult(new GeminiDictationResult("third spoken", "Third spoken.", "Chat Message", "Notepad • Third", null));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
         Assert.Equal(["First kept.", "Third spoken."], pastedOrder);
@@ -787,7 +787,7 @@ public sealed class AppStateConcurrencyAndFailureTests
         Assert.Equal(PillIndicatorState.Resting, harness.State.PillState);
         releaseEncode.Set();
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Empty(harness.ComposeClient.ProcessAudioCalls);
+        Assert.Empty(harness.GeminiClient.ProcessAudioCalls);
 
         // 2. Real OpusOggEncoder wired into AppState sends valid audio/ogg on normal + Enhance flows and falls back on invalid WAV.
         using StateTestHarness realHarness = new();
@@ -797,7 +797,7 @@ public sealed class AppStateConcurrencyAndFailureTests
             realHarness.UsageStore,
             realHarness.DictionaryStore,
             realHarness.StudioDraftStore,
-            realHarness.ComposeClient,
+            realHarness.GeminiClient,
             realHarness.AudioCapture,
             new OpusOggEncoder(),
             realHarness.SoundCues,
@@ -810,14 +810,18 @@ public sealed class AppStateConcurrencyAndFailureTests
             realHarness.Time,
             realHarness.Dispatcher,
             enableSystemMonitors: false,
-            exchangeRateService: realHarness.ExchangeRateService);
+            exchangeRateService: realHarness.ExchangeRateService,
+            secretStore: realHarness.SecretStore,
+            localModelStore: realHarness.LocalModelStore,
+            localEngineSupervisor: realHarness.LocalEngineSupervisor,
+            ollamaFormatter: realHarness.OllamaFormatter);
         await realOpusState.InitializeAsync(ct);
         realOpusState.AutoPasteIntoActiveApp = false;
 
         realOpusState.ProcessCapturedAudio(StateTestHarness.MakeSpeechCapture(seconds: 1.5));
         Assert.True(await realOpusState.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
-        RecordedComposeAudioCall dictateCall = Assert.Single(realHarness.ComposeClient.ProcessAudioCalls);
+        RecordedGeminiAudioCall dictateCall = Assert.Single(realHarness.GeminiClient.ProcessAudioCalls);
         Assert.Equal("audio/ogg", dictateCall.MimeType);
         OggOpusTestValidator.Validate(dictateCall.AudioData);
 
@@ -828,15 +832,15 @@ public sealed class AppStateConcurrencyAndFailureTests
         realOpusState.FinishVoiceSession();
         Assert.True(await realOpusState.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
-        Assert.Equal(2, realHarness.ComposeClient.ProcessAudioCalls.Count);
-        Assert.Equal("audio/ogg", realHarness.ComposeClient.ProcessAudioCalls[1].MimeType);
-        OggOpusTestValidator.Validate(realHarness.ComposeClient.ProcessAudioCalls[1].AudioData);
+        Assert.Equal(2, realHarness.GeminiClient.ProcessAudioCalls.Count);
+        Assert.Equal("audio/ogg", realHarness.GeminiClient.ProcessAudioCalls[1].MimeType);
+        OggOpusTestValidator.Validate(realHarness.GeminiClient.ProcessAudioCalls[1].AudioData);
 
         // Invalid WAV causes real OpusOggEncoder to return null, triggering seamless audio/wav fallback.
         byte[] nonWav = Enumerable.Repeat((byte)0x55, 2000).ToArray();
         realOpusState.ProcessCapturedAudio(new AudioCaptureResult(nonWav, 1.0, true, -10.0f, -20.0f));
         Assert.True(await realOpusState.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
-        Assert.Equal("audio/wav", realHarness.ComposeClient.ProcessAudioCalls[2].MimeType);
-        Assert.Equal(nonWav, realHarness.ComposeClient.ProcessAudioCalls[2].AudioData);
+        Assert.Equal("audio/wav", realHarness.GeminiClient.ProcessAudioCalls[2].MimeType);
+        Assert.Equal(nonWav, realHarness.GeminiClient.ProcessAudioCalls[2].AudioData);
     }
 }

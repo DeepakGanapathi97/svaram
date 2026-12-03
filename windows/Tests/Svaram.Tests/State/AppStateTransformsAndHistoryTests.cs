@@ -48,21 +48,21 @@ public sealed class AppStateTransformsAndHistoryTests
         Assert.Single(harness.State.History);
 
         // Formal variant generation calls TransformTextAsync and copies output with 1.5s copied indicator.
-        harness.ComposeClient.TransformHandler = (_, _, _) => Task.FromResult("Proxy Formal Output.");
+        harness.GeminiClient.TransformHandler = (_, _, _) => Task.FromResult("Gemini Formal Output.");
         await harness.State.SelectOrGenerateVariantAsync(rec.Id, OutputMode.Formal, ct);
         Assert.False(harness.State.IsTransformingRecord(rec.Id));
         Assert.Equal(OutputMode.Formal, harness.State.History[0].ActiveMode);
-        Assert.Equal("Proxy Formal Output.", harness.State.History[0].DisplayedText);
+        Assert.Equal("Gemini Formal Output.", harness.State.History[0].DisplayedText);
         Assert.Equal(rec.Id, harness.State.CopiedRecordId);
-        Assert.Equal("Proxy Formal Output.", harness.Clipboard.WrittenTexts[^1].Text);
+        Assert.Equal("Gemini Formal Output.", harness.Clipboard.WrittenTexts[^1].Text);
 
         harness.Time.Advance(TimeSpan.FromSeconds(1.4));
         Assert.Equal(rec.Id, harness.State.CopiedRecordId);
         harness.Time.Advance(TimeSpan.FromSeconds(0.1));
         Assert.Null(harness.State.CopiedRecordId);
 
-        // Clear cached formal variant and test Direct switch (synchronous, no compose call).
-        harness.ComposeClient.TransformCalls.Clear();
+        // Clear cached formal variant and test Direct switch (synchronous, no Gemini call).
+        harness.GeminiClient.TransformCalls.Clear();
         harness.State.DeleteHistoryRecord(rec.Id);
         DictationRecord rec2 = DictationRecord.Create(
             durationSeconds: 12.0,
@@ -78,11 +78,11 @@ public sealed class AppStateTransformsAndHistoryTests
         harness.State.SelectOrGenerateVariant(rec2.Id, OutputMode.Direct);
         Assert.Equal(OutputMode.Direct, harness.State.History[0].ActiveMode);
         Assert.Equal("hey team lets ship at 4pm", harness.State.History[0].DisplayedText);
-        Assert.Empty(harness.ComposeClient.TransformCalls);
+        Assert.Empty(harness.GeminiClient.TransformCalls);
 
         // Failed 429 formal transform keeps ActiveMode at Direct and resets error pill after 3.5s.
-        harness.ComposeClient.TransformHandler = (_, _, _) =>
-            throw ComposeServiceException.ApiError(429, "Rate limit");
+        harness.GeminiClient.TransformHandler = (_, _, _) =>
+            throw GeminiServiceException.ApiError(429, "Rate limit");
         await harness.State.SelectOrGenerateVariantAsync(rec2.Id, OutputMode.Formal, ct);
         Assert.False(harness.State.IsTransformingRecord(rec2.Id));
         Assert.Equal(OutputMode.Direct, harness.State.History[0].ActiveMode);
@@ -94,7 +94,7 @@ public sealed class AppStateTransformsAndHistoryTests
 
         // Retry formal transform succeeds, adds usage event, and copies formatted output.
         int usageBefore = harness.State.UsageHistory.Count;
-        harness.ComposeClient.TransformHandler = (_, _, _) =>
+        harness.GeminiClient.TransformHandler = (_, _, _) =>
             Task.FromResult("Dear Team,\n\nWe plan to ship at 4:00 PM.");
         await harness.State.SelectOrGenerateVariantAsync(rec2.Id, OutputMode.Formal, ct);
         Assert.False(harness.State.IsTransformingRecord(rec2.Id));
@@ -112,12 +112,11 @@ public sealed class AppStateTransformsAndHistoryTests
         Assert.Equal("Dear Team,\n\nWe plan to ship at 4:00 PM.", harness.State.History[0].DisplayedText);
 
         // Quick Compose with Smart Contextual, star sanitization, and secure-field protection.
-        harness.ComposeClient.SmartTransformHandler = (_, _, _) => Task.FromResult(new ComposeSmartTransformResult(
+        harness.GeminiClient.SmartTransformHandler = (_, _, _) => Task.FromResult(new GeminiSmartTransformResult(
             TransformedText: "**Context & Goal:** Fix login timeout bug.",
             ActionTag: "Structured Prompt",
             DisplayStatus: "1Password • Structured Prompt",
-            Usage: new GeminiUsageMetadata(210, 28, 238),
-            PromptVersion: "2026-11-30.1"));
+            Usage: new GeminiUsageMetadata(210, 28, 238)));
         harness.State.SelectedMode = OutputMode.SmartContextual;
         harness.State.ActiveContext = new ActiveAppContext(
             appName: "1Password",
@@ -139,11 +138,14 @@ public sealed class AppStateTransformsAndHistoryTests
         Assert.Equal(harness.State.History[0].Id, harness.State.CopiedRecordId);
         Assert.Equal("Context & Goal: Fix login timeout bug.", harness.Clipboard.WrittenTexts[^1].Text);
 
-        RecordedSmartTransformCall smartCall = Assert.Single(harness.ComposeClient.SmartTransformCalls);
+        RecordedGeminiSmartTransformCall smartCall = Assert.Single(harness.GeminiClient.SmartTransformCalls);
         Assert.True(smartCall.AppContext!.IsSecureField);
-        ComposeAppContext serializedCtx = ComposeAppContext.From(smartCall.AppContext);
-        Assert.Equal(string.Empty, serializedCtx.SelectedText);
-        Assert.Equal(string.Empty, serializedCtx.SurroundingText);
+        GeminiGenerateContentRequest built = GeminiRequestBuilder.BuildSmartTransformRequest(
+            smartCall.SourceText,
+            appContext: smartCall.AppContext);
+        string sysPrompt = built.SystemInstruction!.Parts[0].Text;
+        Assert.DoesNotContain("TOP_SECRET_CREDENTIAL", sysPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("MASTER_PASSWORD", sysPrompt, StringComparison.Ordinal);
 
         // Delete every record and verify persisted empty state across relaunch.
         foreach (DictationRecord item in harness.State.History.ToArray())
@@ -184,7 +186,7 @@ public sealed class AppStateTransformsAndHistoryTests
         TaskCompletionSource shortEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> shortTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        harness.ComposeClient.TransformHandler = async (_, call, token) =>
+        harness.GeminiClient.TransformHandler = async (_, call, token) =>
         {
             if (call.TargetMode == OutputMode.Formal)
             {
@@ -206,7 +208,7 @@ public sealed class AppStateTransformsAndHistoryTests
         await shortEntered.Task.WaitAsync(ct);
 
         // Even if the superseded Formal call throws AFTER cancellation or completes stale, it must not clear transforming or show error pill.
-        formalTcs.TrySetException(ComposeServiceException.ApiError(500, "Stale formal failure"));
+        formalTcs.TrySetException(GeminiServiceException.ApiError(500, "Stale formal failure"));
         await formalTask;
         Assert.True(harness.State.IsTransformingRecord(rec.Id));
         Assert.False(harness.State.PillState.IsError);
@@ -221,7 +223,7 @@ public sealed class AppStateTransformsAndHistoryTests
         // Start KeyPoints slowly (ignoring token to test token guard on out-of-order late return), then switch to Direct immediately.
         TaskCompletionSource kpEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> kpTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = (_, _, _) =>
+        harness.GeminiClient.TransformHandler = (_, _, _) =>
         {
             kpEntered.TrySetResult();
             return kpTcs.Task;
@@ -241,10 +243,10 @@ public sealed class AppStateTransformsAndHistoryTests
         Assert.False(harness.State.History[0].Variants.ContainsKey(OutputMode.KeyPoints.ToRawValue()));
 
         // Quick Compose double-submit guard: two synchronous clicks execute only one transform and create one card.
-        harness.ComposeClient.TransformCalls.Clear();
+        harness.GeminiClient.TransformCalls.Clear();
         TaskCompletionSource quickEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> quickTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = async (_, _, token) =>
+        harness.GeminiClient.TransformHandler = async (_, _, token) =>
         {
             quickEntered.TrySetResult();
             return await quickTcs.Task.WaitAsync(token);
@@ -263,7 +265,7 @@ public sealed class AppStateTransformsAndHistoryTests
         await Task.WhenAll(q1, q2);
 
         Assert.False(harness.State.IsQuickTransforming);
-        Assert.Single(harness.ComposeClient.TransformCalls);
+        Assert.Single(harness.GeminiClient.TransformCalls);
         Assert.Equal(countBefore + 1, harness.State.History.Count);
         Assert.Equal("Structured quick output", harness.State.History[0].DisplayedText);
     }
@@ -319,7 +321,7 @@ public sealed class AppStateTransformsAndHistoryTests
         harness.State.ActiveContext = new ActiveAppContext("Slack", "slack.exe", "Messaging / Chat");
 
         await harness.State.SelectOrGenerateVariantAsync(studioRec.Id, OutputMode.StructuredPrompt, ct);
-        RecordedTransformCall call = Assert.Single(harness.ComposeClient.TransformCalls);
+        RecordedGeminiTransformCall call = Assert.Single(harness.GeminiClient.TransformCalls);
         Assert.Equal(ActiveAppContext.Studio.AppName, call.AppContext!.AppName);
         Assert.Equal(ActiveAppContext.Studio.Category, call.AppContext.Category);
     }
@@ -356,12 +358,12 @@ public sealed class AppStateTransformsAndHistoryTests
         harness.State.DeleteHistoryRecord(Guid.NewGuid());
         Assert.Single(harness.State.History);
 
-        // Cache hit on existing variant makes zero compose calls and copies cached text.
-        harness.ComposeClient.TransformCalls.Clear();
+        // Cache hit on existing variant makes zero Gemini calls and copies cached text.
+        harness.GeminiClient.TransformCalls.Clear();
         harness.State.ToggleShowOriginal(first.Id);
         Assert.True(harness.State.History[0].IsShowingOriginal);
         harness.State.SelectOrGenerateVariant(first.Id, OutputMode.Polish);
-        Assert.Empty(harness.ComposeClient.TransformCalls);
+        Assert.Empty(harness.GeminiClient.TransformCalls);
         Assert.False(harness.State.History[0].IsShowingOriginal);
         Assert.Equal("नमस्ते తెలుగు 🚀 e\u0301", harness.Clipboard.WrittenTexts[^1].Text);
 
@@ -373,7 +375,7 @@ public sealed class AppStateTransformsAndHistoryTests
 
         TaskCompletionSource<string> firstSlow = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> thirdSlow = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = (_, call, token) =>
+        harness.GeminiClient.TransformHandler = (_, call, token) =>
             call.SourceText.Length > 100 ? thirdSlow.Task.WaitAsync(token) : firstSlow.Task.WaitAsync(token);
 
         Task tFirst = harness.State.SelectOrGenerateVariantAsync(first.Id, OutputMode.Formal, ct);
@@ -398,27 +400,26 @@ public sealed class AppStateTransformsAndHistoryTests
         Assert.DoesNotContain(harness.State.History, r => r.Id == first.Id);
 
         // SmartContextual variant transform updates ActionTag.
-        harness.ComposeClient.SmartTransformHandler = (_, _, _) => Task.FromResult(new ComposeSmartTransformResult(
+        harness.GeminiClient.SmartTransformHandler = (_, _, _) => Task.FromResult(new GeminiSmartTransformResult(
             TransformedText: "Smart rewritten 🚀",
             ActionTag: "Executive Email",
             DisplayStatus: "Cursor • Executive Email",
-            Usage: null,
-            PromptVersion: "2026-11-30.1"));
+            Usage: null));
         await harness.State.SelectOrGenerateVariantAsync(third.Id, OutputMode.SmartContextual, ct);
         Assert.Equal("Executive Email", harness.State.History[0].ActionTag);
         Assert.Equal("Smart rewritten 🚀", harness.State.History[0].DisplayedText);
 
-        // Direct Quick Compose skips compose, records null tokens/cost, and emits no usage event.
-        harness.ComposeClient.TransformCalls.Clear();
-        harness.ComposeClient.SmartTransformCalls.Clear();
+        // Direct Quick Compose skips Gemini, records null tokens/cost, and emits no usage event.
+        harness.GeminiClient.TransformCalls.Clear();
+        harness.GeminiClient.SmartTransformCalls.Clear();
         int usageBeforeDirect = harness.State.UsageHistory.Count;
         harness.State.SelectedMode = OutputMode.Direct;
         harness.State.ActiveContext = new ActiveAppContext("Svaram", "svaram.exe", "General");
         harness.State.QuickComposeText = "  direct quick note  ";
         await harness.State.CreateCardFromQuickTextAsync(ct);
 
-        Assert.Empty(harness.ComposeClient.TransformCalls);
-        Assert.Empty(harness.ComposeClient.SmartTransformCalls);
+        Assert.Empty(harness.GeminiClient.TransformCalls);
+        Assert.Empty(harness.GeminiClient.SmartTransformCalls);
         Assert.Equal(usageBeforeDirect, harness.State.UsageHistory.Count);
         Assert.Equal("Svaram Studio", harness.State.History[0].TargetAppName);
         Assert.Null(harness.State.History[0].PromptTokens);
@@ -429,7 +430,7 @@ public sealed class AppStateTransformsAndHistoryTests
         using CancellationTokenSource callerCts = new();
         TaskCompletionSource transformStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> hungTransform = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = (_, _, token) =>
+        harness.GeminiClient.TransformHandler = (_, _, token) =>
         {
             transformStarted.TrySetResult();
             return hungTransform.Task.WaitAsync(token);
@@ -443,8 +444,8 @@ public sealed class AppStateTransformsAndHistoryTests
         Assert.False(harness.State.PillState.IsError);
 
         // Timeout surfaces error pill and resets after 3.5s.
-        harness.ComposeClient.TransformHandler = (_, _, _) =>
-            throw ComposeServiceException.Timeout("Request timed out");
+        harness.GeminiClient.TransformHandler = (_, _, _) =>
+            throw GeminiServiceException.Timeout("Request timed out");
         harness.State.SelectedMode = OutputMode.Polish;
         harness.State.QuickComposeText = "will timeout";
         await harness.State.CreateCardFromQuickTextAsync(ct);
@@ -489,7 +490,7 @@ public sealed class AppStateTransformsAndHistoryTests
         Assert.False(harness.State.History[0].IsShowingOriginal);
 
         // Sanitized-to-empty transform output preserves existing variants and does not copy empty text.
-        harness.ComposeClient.TransformHandler = (_, _, _) => Task.FromResult("[SILENT]");
+        harness.GeminiClient.TransformHandler = (_, _, _) => Task.FromResult("[SILENT]");
         await harness.State.SelectOrGenerateVariantAsync(rec.Id, OutputMode.Formal, ct);
         Assert.False(harness.State.IsTransformingRecord(rec.Id));
         Assert.Equal("Hello world.", harness.State.History[0].DisplayedText);
@@ -499,8 +500,8 @@ public sealed class AppStateTransformsAndHistoryTests
         // Variant generation is ignored while an Enhance session targets the same record.
         harness.AudioCapture.PermissionState = MicrophonePermissionState.Granted;
         TaskCompletionSource enhanceEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<ComposeDictationResult> enhanceTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.ProcessAudioHandler = async (_, _, _, token) =>
+        TaskCompletionSource<GeminiDictationResult> enhanceTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.GeminiClient.ProcessAudioHandler = async (_, _, _, token) =>
         {
             enhanceEntered.TrySetResult();
             return await enhanceTcs.Task.WaitAsync(token);
@@ -510,18 +511,18 @@ public sealed class AppStateTransformsAndHistoryTests
         harness.State.FinishVoiceSession();
         await enhanceEntered.Task.WaitAsync(ct);
 
-        int callsBefore = harness.ComposeClient.TransformCalls.Count;
+        int callsBefore = harness.GeminiClient.TransformCalls.Count;
         harness.State.SelectOrGenerateVariant(rec.Id, OutputMode.KeyPoints);
         await harness.State.SelectOrGenerateVariantAsync(rec.Id, OutputMode.ShortForm, ct);
-        Assert.Equal(callsBefore, harness.ComposeClient.TransformCalls.Count);
+        Assert.Equal(callsBefore, harness.GeminiClient.TransformCalls.Count);
 
         // Deleting record during in-flight rewrite prevents resurrection; finish Enhance cleanly first.
-        enhanceTcs.SetResult(new ComposeDictationResult("...", "...", "Direct", "Direct", null, null));
+        enhanceTcs.SetResult(new GeminiDictationResult("...", "...", "Direct", "Direct", null));
         Assert.True(await harness.State.WaitForPendingDictationsAsync(TimeSpan.FromSeconds(5), ct));
 
         TaskCompletionSource rewriteStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<string> rewriteTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.ComposeClient.TransformHandler = (_, _, _) =>
+        harness.GeminiClient.TransformHandler = (_, _, _) =>
         {
             rewriteStarted.TrySetResult();
             return rewriteTcs.Task;
@@ -575,7 +576,7 @@ public sealed class AppStateTransformsAndHistoryTests
             harness.UsageStore,
             harness.DictionaryStore,
             harness.StudioDraftStore,
-            harness.ComposeClient,
+            harness.GeminiClient,
             harness.AudioCapture,
             harness.AudioEncoder,
             harness.SoundCues,
@@ -587,5 +588,9 @@ public sealed class AppStateTransformsAndHistoryTests
             harness.ProcessInfo,
             harness.Time,
             harness.Dispatcher,
-            enableSystemMonitors: false);
+            enableSystemMonitors: false,
+            secretStore: harness.SecretStore,
+            localModelStore: harness.LocalModelStore,
+            localEngineSupervisor: harness.LocalEngineSupervisor,
+            ollamaFormatter: harness.OllamaFormatter);
 }

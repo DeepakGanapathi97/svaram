@@ -9,7 +9,11 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#ifdef _WIN32
+#include <process.h>
+#else
 #include <unistd.h>
+#endif
 #include <vector>
 
 #include "transcribe.h"
@@ -194,6 +198,7 @@ int main() {
 
     std::string line;
     while (std::getline(std::cin, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
         const std::string cmd = extract_json_string(line, "cmd");
 

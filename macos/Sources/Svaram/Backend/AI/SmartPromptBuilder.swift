@@ -188,21 +188,25 @@ public enum SmartPromptBuilder {
         let category = effectiveCtx.effectiveCategory
         let surface = effectiveCtx.inferredSurface
 
+        let effectiveTerms = sourceText.map {
+            DeterministicTextCleaner.filterRelevantTerms(dictionaryTerms, for: $0)
+        } ?? dictionaryTerms
+
         var dictBlock = ""
-        if !dictionaryTerms.isEmpty {
-            let escapedTerms = dictionaryTerms.map { escapeXML($0) }.joined(separator: ", ")
+        if !effectiveTerms.isEmpty {
+            let escapedTerms = effectiveTerms.map { escapeXML($0) }.joined(separator: ", ")
             dictBlock = """
 
             <personal_dictionary>
-            Apply exact spellings when phonetically matched: \(escapedTerms)
+            Passive phonetic spelling reference ONLY if actually spoken (never output or invent unmentioned terms): \(escapedTerms)
             </personal_dictionary>
             """
         }
 
         if mode == .direct || skipPolishing {
             var directDict = ""
-            if !dictionaryTerms.isEmpty {
-                directDict = "\nPersonal Dictionary (use these exact spellings when phonetically matched): \(dictionaryTerms.joined(separator: ", "))\n"
+            if !effectiveTerms.isEmpty {
+                directDict = "\nPersonal Dictionary (passive phonetic hints ONLY when clearly spoken; never output unuttered terms): \(effectiveTerms.joined(separator: ", "))\n"
             }
             return """
             You are Svaram's professional speech-to-text recognition engine.
@@ -394,8 +398,11 @@ public enum SmartPromptBuilder {
             }
         }
 
-        if !dictionaryTerms.isEmpty {
-            instruction += "\n\nPersonal Dictionary (preserve these exact spellings when relevant): \(dictionaryTerms.joined(separator: ", "))"
+        let effectiveTerms = sourceText.map {
+            DeterministicTextCleaner.filterRelevantTerms(dictionaryTerms, for: $0)
+        } ?? dictionaryTerms
+        if !effectiveTerms.isEmpty {
+            instruction += "\n\nPersonal Dictionary (preserve exact spelling ONLY where used): \(effectiveTerms.joined(separator: ", "))"
         }
 
         return instruction

@@ -12,6 +12,10 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <ApplicationManifest>../../Packaging/app.manifest</ApplicationManifest>
+    <ApplicationIcon>../../Packaging/Svaram.ico</ApplicationIcon>
+    <EngineRuntimeArch Condition="'$(Platform)' == 'ARM64'">arm64</EngineRuntimeArch>
+    <EngineRuntimeArch Condition="'$(EngineRuntimeArch)' == ''">x64</EngineRuntimeArch>
+    <EngineRuntimeDir>$(MSBuildThisFileDirectory)../../../engine/.build/windows-$(EngineRuntimeArch)/runtime</EngineRuntimeDir>
     <!-- WinUI XAML compiler emits undocumented public members (e.g., AddOtherProvider, InitializeComponent) that fail GenerateDocumentationFile + TreatWarningsAsErrors. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
@@ -19,6 +23,12 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="../../../design-system/fonts/Inter-Variable.ttf" Link="Fonts/Inter-Variable.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../Packaging/Svaram.ico" Link="Assets/Svaram.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(EngineRuntimeDir)/**/*" Link="Helpers/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(EngineRuntimeDir)')" />
   </ItemGroup>
 
   <ItemGroup>

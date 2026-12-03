@@ -6,13 +6,23 @@
     "macos_arm64_url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.2/transcribe-native-0.5.2-macos-arm64-metal.tar.gz",
     "macos_arm64_sha256": "e61421afccf8fb3d93154e6c84b518b485fb45a06e33038628555d96f8e720f7",
     "macos_x86_64_url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.2/transcribe-native-0.5.2-macos-x86_64-cpu.tar.gz",
-    "macos_x86_64_sha256": "f2aec2d32908ec471ace9fdebc595752117bdb23421837db9d9334263fb976e2"
+    "macos_x86_64_sha256": "f2aec2d32908ec471ace9fdebc595752117bdb23421837db9d9334263fb976e2",
+    "windows_x86_64_url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.5.2/transcribe-native-0.5.2-windows-x86_64-cpu-vulkan.tar.gz",
+    "windows_x86_64_sha256": "1a6e671b2cbf12020772583b14aad0ee0b23b8264cd5fec376fee1112eb028ae"
   },
   "llama_cpp": {
     "version": "b12927",
     "macos_arm64_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12927/llama-b12927-bin-macos-arm64.tar.gz",
     "macos_arm64_sha256": "6a1ddb4b73d89569138a81ac04e4646621cc12fb4484753f78f6b7069be965ab",
     "macos_x86_64_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12927/llama-b12927-bin-macos-x64.tar.gz",
-    "macos_x86_64_sha256": "9b0909fcc6bd82867dad2e351d76d5bf2a01e9c8a0161c5a5f312c8ce64931f9"
+    "macos_x86_64_sha256": "9b0909fcc6bd82867dad2e351d76d5bf2a01e9c8a0161c5a5f312c8ce64931f9",
+    "windows_x86_64_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12927/llama-b12927-bin-win-vulkan-x64.zip",
+    "windows_x86_64_sha256": "c46118e5519f1b5f3718f6326cf3fb68bfc1b7e0dfd103ee70ace4a95f086ad8",
+    "windows_x86_64_cpu_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12927/llama-b12927-bin-win-cpu-x64.zip",
+    "windows_x86_64_cpu_sha256": "b69818710c098cb5bc8ea523916e9ea655d7247c1bd16a37853af6f81d5e018d",
+    "windows_arm64_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12927/llama-b12927-bin-win-vulkan-arm64.zip",
+    "windows_arm64_sha256": "37b1981f6d8313ff808204b38a30552dc97cc7b7bb3f6498271813041bb02e5e",
+    "windows_arm64_cpu_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12927/llama-b12927-bin-win-cpu-arm64.zip",
+    "windows_arm64_cpu_sha256": "697f40e5176c9473041ba7fc942ab7414909fba6764c13ac2127c6b0dd86dcec"
   }
 }
