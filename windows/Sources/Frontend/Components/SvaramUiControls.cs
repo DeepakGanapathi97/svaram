@@ -364,7 +364,7 @@ public static class SvaramUiControls
         void Refresh()
         {
             string fgKey = isSelected ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush";
-            Brush fg = SvaramDesignResources.ResolveBrush(chrome, fgKey);
+            Brush fg = SvaramDesignResources.ResolveBrush(button, fgKey);
             text.Foreground = fg;
             if (icon is not null)
             {
@@ -373,13 +373,13 @@ public static class SvaramUiControls
 
             if (isSelected)
             {
-                chrome.Background = SvaramDesignResources.ResolveBrush(chrome, "SvBgSurfaceBrush");
-                chrome.BorderBrush = SvaramDesignResources.ResolveBrush(chrome, "SvBorderHairlineBrush");
+                chrome.Background = SvaramDesignResources.ResolveBrush(button, "SvBgSurfaceBrush");
+                chrome.BorderBrush = SvaramDesignResources.ResolveBrush(button, "SvBorderHairlineBrush");
             }
             else
             {
                 chrome.Background = isHovered
-                    ? SvaramDesignResources.ResolveBrush(chrome, "SvBgSurfaceBrush", opacity: 0.45)
+                    ? SvaramDesignResources.ResolveBrush(button, "SvBgSurfaceBrush", opacity: 0.45)
                     : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
                 chrome.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             }
