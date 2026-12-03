@@ -60,7 +60,6 @@ public sealed class TranscriptsView : UserControl
             FontFamily = SvaramDesignResources.FontFamily,
             FontSize = 13,
             BorderThickness = new Thickness(0),
-            Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
         };

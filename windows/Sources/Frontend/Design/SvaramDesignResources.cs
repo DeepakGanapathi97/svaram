@@ -407,22 +407,38 @@ public static class SvaramDesignResources
         }
 
         if (CachedAccessibility.Value.HighContrast &&
-            resources.ThemeDictionaries.TryGetValue("HighContrast", out object? hcObj) &&
-            hcObj is ResourceDictionary hcDict &&
-            TryExtractColor(hcDict, brushKey, out color))
+            TryLookupInThemeDictionaries(resources, "HighContrast", brushKey, out color))
         {
             return true;
         }
 
         string themeKey = theme == ElementTheme.Dark ? "Dark" : "Light";
-        if (resources.ThemeDictionaries.TryGetValue(themeKey, out object? dictObj) &&
-            dictObj is ResourceDictionary dict &&
-            TryExtractColor(dict, brushKey, out color))
+        return TryLookupInThemeDictionaries(resources, themeKey, brushKey, out color);
+    }
+
+    private static bool TryLookupInThemeDictionaries(
+        ResourceDictionary dict,
+        string themeKey,
+        string brushKey,
+        out Color color)
+    {
+        if (dict.ThemeDictionaries.TryGetValue(themeKey, out object? dictObj) &&
+            dictObj is ResourceDictionary themeDict &&
+            TryExtractColor(themeDict, brushKey, out color))
         {
             return true;
         }
 
-        return TryExtractColor(resources, brushKey, out color);
+        foreach (ResourceDictionary merged in dict.MergedDictionaries)
+        {
+            if (TryLookupInThemeDictionaries(merged, themeKey, brushKey, out color))
+            {
+                return true;
+            }
+        }
+
+        color = default;
+        return false;
     }
 
     private static bool TryExtractColor(ResourceDictionary dict, string key, out Color color)

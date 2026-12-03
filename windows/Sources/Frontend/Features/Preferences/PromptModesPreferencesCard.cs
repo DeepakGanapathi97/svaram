@@ -61,7 +61,7 @@ public sealed class PromptModesPreferencesCard : UserControl
 
         // Mode picker
         SvaramModePicker picker = new();
-        picker.Update(mode, _appState.SelectedPresetId(mode));
+        picker.Update(mode, _appState.SelectedPresetId(mode), stackStyleRow: true);
         picker.ModeSelected += selected =>
         {
             _appState.SelectedMode = selected;

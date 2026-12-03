@@ -19,6 +19,7 @@ public sealed class SvaramModePicker : UserControl
     private OutputMode _selectedMode = OutputMode.SmartContextual;
     private string? _selectedPresetId;
     private bool _isDisabled;
+    private bool _stackStyleRow;
 
     /// <summary>Occurs when the user selects a primary or overflow <see cref="OutputMode"/>.</summary>
     public event Action<OutputMode>? ModeSelected;
@@ -43,12 +44,17 @@ public sealed class SvaramModePicker : UserControl
         Rebuild();
     }
 
-    /// <summary>Updates the picker selection, active preset id (pass null to hide the Style menu), and disabled state.</summary>
-    public void Update(OutputMode selectedMode, string? selectedPresetId = null, bool disabled = false)
+    /// <summary>Updates the picker selection, active preset id (pass null to hide the Style menu), disabled state, and wrapping.</summary>
+    public void Update(
+        OutputMode selectedMode,
+        string? selectedPresetId = null,
+        bool disabled = false,
+        bool stackStyleRow = false)
     {
         _selectedMode = selectedMode;
         _selectedPresetId = selectedPresetId;
         _isDisabled = disabled;
+        _stackStyleRow = stackStyleRow;
         Rebuild();
     }
 
@@ -56,6 +62,9 @@ public sealed class SvaramModePicker : UserControl
     {
         _container.Children.Clear();
         _modeTrackPanel.Children.Clear();
+        _container.Orientation = _stackStyleRow ? Orientation.Vertical : Orientation.Horizontal;
+        _container.HorizontalAlignment = HorizontalAlignment.Left;
+        _container.VerticalAlignment = _stackStyleRow ? VerticalAlignment.Top : VerticalAlignment.Center;
 
         foreach (OutputMode mode in OutputModeExtensions.PrimaryPickerModes)
         {
@@ -189,7 +198,9 @@ public sealed class SvaramModePicker : UserControl
             VerticalAlignment = VerticalAlignment.Center,
         };
         stack.Children.Add(SvaramDesignResources.CreateTextBlock("Style:", SvaramTextRole.Control, this, "SvTextMutedBrush"));
-        stack.Children.Add(SvaramDesignResources.CreateTextBlock(styleLabel, SvaramTextRole.ControlStrong, this, "SvTextPrimaryBrush"));
+        TextBlock labelBlock = SvaramDesignResources.CreateTextBlock(styleLabel, SvaramTextRole.ControlStrong, this, "SvTextPrimaryBrush");
+        labelBlock.MaxWidth = _stackStyleRow ? 360 : 210;
+        stack.Children.Add(labelBlock);
         if (hasMultiple)
         {
             stack.Children.Add(new SvaramIcon("chevron.down", size: 12, brushKey: "SvTextSecondaryBrush"));

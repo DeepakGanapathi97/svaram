@@ -32,7 +32,7 @@ public sealed class VocabularyView : UserControl
         };
 
         // Header
-        Grid header = new();
+        Grid header = new() { ColumnSpacing = SvaramDesignResources.SpaceLg };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
