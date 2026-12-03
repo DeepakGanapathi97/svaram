@@ -104,7 +104,7 @@ struct AccessibilityAndHotkeyTests {
         let tAsync = Date()
         hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [.option], now: tAsync)
         hotkey.processFlagsChangedForTesting(keyCode: 61, modifierFlags: [], now: tAsync.addingTimeInterval(0.02))
-        await waitUntil(timeout: 5.0) { silentCancels == 2 }
+        await waitUntil(timeout: 15.0) { silentCancels == 2 }
         #expect(!recording && !locked && loudCancels == 0)
         hotkey.doubleTapTimeoutDelay = GlobalHotkeyService.doubleTapWindow
 

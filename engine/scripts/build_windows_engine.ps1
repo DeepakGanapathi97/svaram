@@ -121,6 +121,37 @@ try {
         }
     }
 
+    $dllFile = Get-ChildItem -Path $RuntimeDir -Filter "*transcribe*.dll" | Select-Object -First 1
+    if (-not $transcribeLib -and $dllFile) {
+        $dumpbinCmd = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+        $libCmd = Get-Command lib.exe -ErrorAction SilentlyContinue
+        if ($dumpbinCmd -and $libCmd) {
+            Write-Host "==> Generating x64 import library from $($dllFile.Name)..."
+            $exportsOutput = & dumpbin.exe /EXPORTS $dllFile.FullName
+            $defPath = Join-Path $StageTmp "transcribe.def"
+            $generatedLib = Join-Path $StageTmp "transcribe.lib"
+            $defLines = [System.Collections.Generic.List[string]]::new()
+            $defLines.Add("LIBRARY $($dllFile.BaseName)")
+            $defLines.Add("EXPORTS")
+            foreach ($line in $exportsOutput) {
+                if ($line -match '^\s*\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+([A-Za-z_][A-Za-z0-9_@$?]*)') {
+                    $sym = $matches[1]
+                    if ($sym -ne '[NONAME]') {
+                        $defLines.Add("    $sym")
+                    }
+                }
+            }
+            if ($defLines.Count -le 2) {
+                throw "No exports extracted from $($dllFile.FullName)"
+            }
+            Set-Content -Path $defPath -Value $defLines -Encoding ASCII
+            & lib.exe /NOLOGO "/DEF:$defPath" "/OUT:$generatedLib" /MACHINE:X64
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $generatedLib)) {
+                $transcribeLib = Get-Item $generatedLib
+            }
+        }
+    }
+
     $outputExe = Join-Path $RuntimeDir "svaram-engine.exe"
     $mainCpp = Join-Path $EngineDir "src\main.cpp"
 
@@ -131,16 +162,15 @@ try {
             throw "cl.exe failed building svaram-engine.exe"
         }
     }
-    elseif (Get-Command clang++.exe -ErrorAction SilentlyContinue) {
-        Write-Host "==> Compiling svaram-engine.exe (clang++)..."
-        $dllFile = Get-ChildItem -Path $RuntimeDir -Filter "*transcribe*.dll" | Select-Object -First 1
-        & clang++.exe -std=c++17 -O2 "-I$($transcribeHeader.DirectoryName)" $mainCpp $dllFile.FullName -o $outputExe
+    elseif ((Get-Command clang++.exe -ErrorAction SilentlyContinue) -and $transcribeLib) {
+        Write-Host "==> Compiling svaram-engine.exe (x64 clang++)..."
+        & clang++.exe --target=x86_64-pc-windows-msvc -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH -std=c++17 -O2 "-I$($transcribeHeader.DirectoryName)" $mainCpp $transcribeLib.FullName -o $outputExe
         if ($LASTEXITCODE -ne 0) {
             throw "clang++ failed building svaram-engine.exe"
         }
     }
     else {
-        Write-Warning "Skipping svaram-engine.exe compilation because MSVC/clang++ was not found; llama-completion runtime is staged."
+        throw "Could not locate MSVC/clang++ and import library to compile svaram-engine.exe."
     }
 
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $PWD "main.obj")
