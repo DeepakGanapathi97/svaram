@@ -11,7 +11,7 @@ using Svaram.State;
 namespace Svaram.Features;
 
 /// <summary>
-/// Top navigation bar: clickable Svaram mark on the left, section tabs centered, and optional daily usage + Setup help on the right.
+/// Top navigation bar: clickable Svaram mark on the left, section tabs centered, and Setup help on the right.
 /// </summary>
 public sealed class TopCommandBarView : UserControl
 {
@@ -122,11 +122,7 @@ public sealed class TopCommandBarView : UserControl
 
     private void OnAppStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(AppState.SelectedTab)
-            or nameof(AppState.ShowDailyStatistics)
-            or nameof(AppState.TodaySummaryText)
-            or nameof(AppState.TodayCostFormatted)
-            or null)
+        if (e.PropertyName is nameof(AppState.SelectedTab) or null)
         {
             Rebuild();
         }
@@ -151,22 +147,6 @@ public sealed class TopCommandBarView : UserControl
         }
 
         _trailingPanel.Children.Clear();
-        if (_appState.ShowDailyStatistics)
-        {
-            string summary = string.IsNullOrWhiteSpace(_appState.TodayCostFormatted)
-                ? _appState.TodaySummaryText
-                : $"{_appState.TodaySummaryText} · {_appState.TodayCostFormatted}";
-            Button statsBtn = SvaramUiControls.CreateButton(
-                summary,
-                iconName: "waveform",
-                tone: SvaramButtonTone.Raised,
-                height: 28,
-                horizontalPadding: SvaramDesignResources.SpaceSm,
-                tooltip: "Open Preferences",
-                onClick: () => _appState.SelectedTab = HubTab.Preferences);
-            _trailingPanel.Children.Add(statsBtn);
-        }
-
         bool helpSelected = _appState.SelectedTab == HubTab.Guide;
         Button helpBtn = SvaramUiControls.CreateIconButton(
             "help",

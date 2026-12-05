@@ -104,12 +104,6 @@ public sealed class ShortcutPreferencesCard : UserControl
             "Show the dictation pill at the bottom of the screen",
             _appState.ShowFloatingPill,
             value => _appState.ShowFloatingPill = value));
-        toggles.Children.Add(SvaramUiControls.CreateHairlineDivider(
-            new Thickness(SvaramDesignResources.SpaceMd, 0, SvaramDesignResources.SpaceMd, 0)));
-        toggles.Children.Add(BuildToggleRow(
-            "Show daily usage count and cost",
-            _appState.ShowDailyStatistics,
-            value => _appState.ShowDailyStatistics = value));
 
         _root.Children.Add(SvaramUiControls.CreateCard(
             toggles,

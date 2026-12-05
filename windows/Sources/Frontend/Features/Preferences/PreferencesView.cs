@@ -104,7 +104,6 @@ public sealed class PreferencesView : UserControl
             case nameof(AppState.AutoPasteIntoActiveApp):
             case nameof(AppState.RestoreClipboardAfterPaste):
             case nameof(AppState.ShowFloatingPill):
-            case nameof(AppState.ShowDailyStatistics):
                 _shortcutCard.Rebuild();
                 break;
 
