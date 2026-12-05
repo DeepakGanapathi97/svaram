@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Svaram.AI;
 using Svaram.Audio;
+using Svaram.Models;
 using Svaram.Platform;
 using Svaram.State;
 using Svaram.Stores;
@@ -145,6 +146,23 @@ public sealed partial class App : Application, IDisposable
                 _mainWindow?.ShowAndActivate();
             },
             onQuit: BeginShutdown,
+            onPreviewPill: () => _appState?.PreviewFloatingPill(),
+            onToggleFloatingPill: () =>
+            {
+                if (_appState is not null)
+                {
+                    _appState.ShowFloatingPill = !_appState.ShowFloatingPill;
+                }
+            },
+            getSelectedMode: () => _appState?.SelectedMode ?? OutputMode.SmartContextual,
+            onSelectMode: mode =>
+            {
+                if (_appState is not null)
+                {
+                    _appState.SelectedMode = mode;
+                }
+            },
+            getFloatingPillVisible: () => _appState?.ShowFloatingPill ?? false,
             tooltip: "Svaram",
             iconFilePath: File.Exists(iconPath) ? iconPath : null,
             uiDispatcher: action => _uiDispatcher.Enqueue(action));
