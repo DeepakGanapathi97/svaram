@@ -15,7 +15,7 @@ behavior reference; this folder never reads it at build or test time.
 - `dotnet test Tests/Svaram.Tests`                       (portable, required on every change)
 - `dotnet test Tests/Svaram.Platform.Tests`              (Windows only)
 - `dotnet run --project Sources/App -- --validate-ui`    (Windows only, writes ui/*.png)
-- `pwsh ./build_app.ps1`                                 (Windows only; NO_LAUNCH=1 in CI)
+- `pwsh ./build_app.ps1`                                 (Windows only)
 
 ## Layering (enforced by project references)
 - Windows APIs live only in `Sources/Backend/Platform`. Portable projects declare interfaces.
@@ -24,7 +24,7 @@ behavior reference; this folder never reads it at build or test time.
 - New package: add to `Directory.Packages.props` with a reason in the PR; prefer the BCL.
 
 ## How to port a feature
-1. Find the row in the parity matrix (in `README.md`) and read the macOS source and its tests.
+1. Find the matching feature notes in `README.md` and read the macOS source and its tests.
 2. Write the C# test first from the macOS test or golden. Run it red.
 3. Implement until green. Keep names, raw values, timings and copy identical to macOS.
 4. Where Windows must differ, add a `// Windows:` comment with the reason and a test for it.

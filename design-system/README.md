@@ -1,6 +1,6 @@
 # Svaram Design System (`design-system/`)
 
-The visual source of truth for Svaram on macOS, Windows and Android: color tokens for light and dark, the Inter type scale, the Lucide icon set and the brand mark. Platforms never read this folder at runtime. Each one copies the values into its own project through a sync step (macOS: `node design-system/scripts/sync-tokens.mjs`, verified in the pre-push gate with `--check`).
+The visual source of truth for Svaram on macOS and Windows: color tokens for light and dark, the Inter type scale, the Lucide icon set and the brand mark. Platforms never read this folder at runtime. Each one copies the values into its own project through a sync step (macOS: `node design-system/scripts/sync-tokens.mjs`, verified in the pre-push gate with `--check`).
 
 ## Principles
 
@@ -14,7 +14,7 @@ The visual source of truth for Svaram on macOS, Windows and Android: color token
 
 | Path | Contents |
 | :--- | :--- |
-| `tokens.json` (v4.0.0) | Semantic colors with `light` and `dark` values, fixed `hud` colors, radii, spacing, icon sizes, motion and the type scale |
+| `tokens.json` (v4.1.0) | Semantic colors with `light` and `dark` values, fixed `hud` colors, radii, spacing, icon sizes, motion and the type scale |
 | `icons/*.svg` | Lucide originals (`lucide-static@1.84.0`, ISC, `icons/LICENSE-lucide.txt`) |
 | `icons/manifest.json` | Svaram icon names mapped to Lucide files, shared by every platform |
 | `fonts/Inter-Variable.ttf` | Inter variable font (weights 100 to 900, optical size), SIL OFL 1.1 (`fonts/OFL-Inter.txt`) |
@@ -87,7 +87,6 @@ A warm obsidian squircle (`#22201C` to `#121110`) with five rounded bars. Four a
 | :--- | :--- | :--- | :--- |
 | macOS (SwiftUI + AppKit) | `macos/Sources/Svaram/Frontend/Design/{SvaramTokens,SvaramIcons}.swift`, `macos/Sources/Svaram/Resources/Fonts/Inter-Variable.ttf` | `node design-system/scripts/sync-tokens.mjs` (`--check` in the pre-push gate) | Active |
 | Windows (WinUI 3) | `windows/Sources/Frontend/Design/{SvaramTokens,SvaramIcons}.xaml`, `windows/Sources/Resources/Fonts/Inter-Variable.ttf` | `node design-system/scripts/sync-tokens.mjs` (`--check` covers both XAML files) | Active |
-| Android (Jetpack Compose) | `Color.kt` light and dark schemes, `Type.kt` with Inter, VectorDrawables from Lucide | Generate from `tokens.json` and `icons/manifest.json` when the Android build starts | Planned |
 
 ### Windows XAML naming convention
 
@@ -103,4 +102,4 @@ A warm obsidian squircle (`#22201C` to `#121110`) with five rounded bars. Four a
 
 ## Consumer copy
 
-Use plain, user-friendly product copy: describe the Gemini API key card, model selection, and setup steps clearly while keeping internal implementation terms (such as TCC, proxy, or internal pipeline labels) out of the interface.
+Use plain, user-friendly product copy: describe the Gemini API key card, model selection, and setup steps clearly while keeping internal implementation terms (such as TCC or internal pipeline labels) out of the interface.

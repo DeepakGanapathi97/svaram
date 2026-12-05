@@ -1,6 +1,6 @@
 # Svaram for macOS (`macos/`)
 
-**100% self-contained native macOS Swift Package and application bundle** targeting **macOS 14+ (Apple Silicon)**. You can build, test, validate UI snapshots, and package `/Applications/Svaram.app` directly from inside `macos/` with zero external workspace dependencies.
+**Self-contained native macOS Swift Package and application bundle** targeting **macOS 14+ (Apple Silicon)**. The Swift package builds and tests entirely from inside `macos/`; `build_app.sh` stages the shared `engine/` runtime and packages `/Applications/Svaram.app`.
 
 ---
 
@@ -30,7 +30,7 @@ swift run Svaram --validate-ui
 
 ```text
 macos/
-├── Package.swift                 # Swift 6 Package enforcing 11 modular targets (SvaramCore umbrella, Svaram, SvaramTests)
+├── Package.swift                 # Swift 6 package with 11 library targets, the Svaram executable, and SvaramTests
 ├── build_app.sh                  # Release compile, codesign, clean swap, & launch script
 ├── Packaging/                    # Bundle metadata & app icons (excluded from SPM target sources)
 │   ├── Info.plist
@@ -49,7 +49,7 @@ macos/
 │       │   ├── AI/               # Routing (`PromptRouter`), prompts (`SmartPromptBuilder`), Apple Speech & Intelligence (`AppleSpeechTranscriptionService`, `AppleIntelligenceFormatterService`), isolated local worker (`LocalEngineSupervisor`), deterministic cleanup (`DeterministicTextCleaner`), Gemini SSE (`GeminiService`, `GeminiStreamParser`)
 │       │   └── System/           # AXUIElement reader/paste (`AccessibilityBridge*.swift`), hotkeys (`GlobalHotkeyService`), Keychain, `SoundCuePlayer`
 │       ├── Frontend/             # Pure SwiftUI presentation modules (`SvaramDesign`, `SvaramComponents`, `SvaramFeatures`)
-│       │   ├── Design/           # Local tokens, bundled font registration & 43 geometric shapes
+│       │   ├── Design/           # Local tokens, bundled font registration & 43 icons
 │       │   ├── Components/       # Decoupled UI controls (`MarkdownTextView`, `SvaramBrandMark`, `SvaramModeControls`, `SvaramWrapLayout`)
 │       │   └── Features/         # Segregated by user-facing screen/surface
 │       │       ├── Shell/        # `HubWindowView`, `TopCommandBarView`

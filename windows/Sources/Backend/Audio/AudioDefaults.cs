@@ -112,23 +112,23 @@ public static class AudioDefaults
     public const string WavMimeType = "audio/wav";
 
     /// <summary>MIME type for Ogg Opus encoded audio uploads.</summary>
-    // Windows: CodecSpike P2-S1 Ogg Opus upload MIME type ("audio/ogg")
+    // Windows: Ogg Opus upload MIME type ("audio/ogg")
     public const string OpusOggMimeType = "audio/ogg";
 
     /// <summary>Input sample rate in hertz used by the managed Ogg Opus encoder.</summary>
-    // Windows: CodecSpike P2-S1 (16 kHz mono matches capture rate without resampling)
+    // Windows: 16 kHz mono matches capture rate without resampling
     public const int OpusSampleRateHz = TargetSampleRateHz;
 
     /// <summary>Input channel count used by the managed Ogg Opus encoder.</summary>
-    // Windows: CodecSpike P2-S1 mono upload
+    // Windows: mono upload
     public const short OpusChannels = TargetChannels;
 
     /// <summary>Target bitrate in bits per second used by the Ogg Opus VOIP encoder.</summary>
-    // Windows: CodecSpike P2-S1 (24 kbps VOIP)
+    // Windows: 24 kbps VOIP
     public const int OpusBitrateBps = 24_000;
 
     /// <summary>Opus frame duration in milliseconds used for packetization.</summary>
-    // Windows: CodecSpike P2-S1 20 ms frame sizing
+    // Windows: 20 ms frame sizing
     public const int OpusFrameDurationMs = 20;
 
     /// <summary>Samples per 20 ms frame at the 16 kHz Opus input sample rate.</summary>
@@ -140,7 +140,7 @@ public static class AudioDefaults
     /// <summary>RFC 7845 granule increment per 20 ms frame at 48 kHz.</summary>
     public const int OpusGranuleFrameSamples = OpusGranuleRateHz * OpusFrameDurationMs / 1000;
 
-    /// <summary>Concentus encoder complexity (0-10) matching Concentus' default used in the P2-S1 codec spike.</summary>
-    // Windows: CodecSpike P2-S1 validated Ogg Opus at Concentus default complexity 10.
+    /// <summary>Concentus encoder complexity (0-10) matching Concentus' default.</summary>
+    // Windows: validated Ogg Opus at Concentus default complexity 10.
     public const int OpusComplexity = 10;
 }

@@ -2,7 +2,7 @@ import SwiftUI
 import SvaramState
 import SvaramDesign
 
-/// Two-column Warm Stone Preferences view coordinating shortcut setup, output modes, Gemini API key, retention, and appearance controls.
+/// Two-column Warm Stone Preferences view coordinating shortcut setup, output modes, AI engine, optional Gemini key, retention, and appearance controls.
 public struct PreferencesTabView: View {
     @ObservedObject public var appState: AppState
 

@@ -1,6 +1,6 @@
 # Svaram for Windows (`windows/`)
 
-**100% self-contained .NET 10 and WinUI 3 desktop workspace** targeting **Windows 11 (22H2+, `x64` and `ARM64`)**, matching the behavior, design tokens, prompt pipeline, and golden-fixture parity of `../macos/`.
+**Self-contained .NET 10 and WinUI 3 desktop workspace** targeting **Windows 11 (22H2+, `x64` and `ARM64`)**, matching the behavior, design tokens, prompt pipeline, and golden-fixture parity of `../macos/`. Portable projects build on any host with the .NET 10 SDK; the WinUI app and packaging run on Windows 11, and packaging stages the shared `engine/` runtime into `Helpers/`.
 
 ---
 
@@ -15,7 +15,7 @@
 | Prompts | `PromptRouter`, `SmartPromptBuilder`, and `UserTurnBuilder` (`Svaram.AI/Prompts`) in C#, verified against exported macOS prompt goldens |
 | Output cleanup | `ResponseParser`, `MarkdownSanitizer`, `ContentFidelityGuard`, `DeterministicTextCleaner`, `LocalTextPromptHelper`, and `VocabularyGuard` |
 | Audio codec | WASAPI shared event-driven 16 kHz mono PCM capture + VAD + Ogg Opus (`audio/ogg`, 24 kbps via `Concentus` 2.2.3 and RFC 7845 writer) for Gemini, or direct PCM/WAV pass-through for local Open Source speech models |
-| Default hotkey | `Ctrl + Win` push-to-talk hold (`>= 0.25s`) or double-tap hands-free lock (`<= 0.35s`) (`Ctrl + Win`, `Right Ctrl`, `Right Alt`, `Left Alt`) |
+| Default hotkey | `Ctrl + Win` push-to-talk hold (`>= 0.25s`) or double-tap hands-free lock (`<= 0.35s`) (`Ctrl + Win`, `Right Alt`, `Right Ctrl`) |
 | Settings and data | `%LocalAppData%\Svaram\` holding `settings.json` (`svaram.*` keys matching macOS), `history.json`, `usage.json`, `studio-draft.txt`, and `Models\` |
 | Distribution | `build_app.ps1` builds native engine runtime (`Helpers/`), publishes self-contained binaries for `win-x64` / `win-arm64`, and packages release `.zip` artifacts |
 | Dependencies | Windows App SDK, `CommunityToolkit.Mvvm`, `Microsoft.Windows.CsWin32`, `Concentus` 2.2.3 (BSD-3-Clause), xUnit v3, FsCheck |

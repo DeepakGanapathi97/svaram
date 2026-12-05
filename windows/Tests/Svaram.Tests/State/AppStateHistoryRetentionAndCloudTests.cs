@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Svaram.Tests.State;
 
-/// <summary>Verifies history prepend/200-cap/purge/clear, 60s retention sweep timer, and Svaram Cloud check with 10s UI timeout.</summary>
+/// <summary>Verifies history prepend/200-cap/purge/clear, 60s retention sweep timer, and Gemini API key check with 10s UI timeout.</summary>
 public sealed class AppStateHistoryRetentionAndCloudTests
 {
     /// <summary>Ports AppStateAndStoresTests.historyLifecycleQuickComposeAndCloudCopy API key verification and clearHistory assertions.</summary>

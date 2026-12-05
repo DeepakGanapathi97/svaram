@@ -2,7 +2,7 @@
 
 ## Reporting a Vulnerability
 
-Please report security issues privately by emailing the maintainer or opening a private GitHub Security Advisory on the repository rather than filing a public issue with exploit details.
+Please report security issues through GitHub's private vulnerability reporting: open the repository's **Security** tab, choose **Advisories**, and select **Report a vulnerability**. Do not open a public issue with exploit details.
 
 ## Credential & Privacy Boundaries
 

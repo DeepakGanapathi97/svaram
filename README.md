@@ -36,7 +36,7 @@ You speak roughly **3x faster** than you type, but raw speech-to-text leaves beh
 
 ## Downloads & Installation
 
-Pre-built binaries are published from `main` on **[GitHub Releases](https://github.com/DeepakGanapathi97/svaram/releases/latest)**.
+Release tags are cut from `main` and built by GitHub Actions. Pre-built binaries are published on **[GitHub Releases](https://github.com/DeepakGanapathi97/svaram/releases/latest)**.
 
 ### macOS (Apple Silicon M1/M2/M3/M4, macOS 14+)
 
@@ -69,7 +69,7 @@ Pre-built binaries are published from `main` on **[GitHub Releases](https://gith
 
 1. Download and extract **`Svaram-Windows-x64.zip`** (or **`Svaram-Windows-arm64.zip`**).
 2. Run **`Svaram.exe`** and complete the 5-step **Setup** view (Microphone privacy permission, Pasting check, Shortcut, AI Engine, and test dictation).
-3. **Svaram** stays accessible in the Windows system tray and listens globally with `Ctrl + Win`, `Right Ctrl`, `Right Alt`, or `Left Alt`.
+3. **Svaram** stays accessible in the Windows system tray and listens globally with `Ctrl + Win` (default), `Right Alt`, or `Right Ctrl`.
 
 ---
 
@@ -172,7 +172,7 @@ Svaram shares one Warm Stone visual system across macOS and Windows with five co
 
 ## Repository Layout
 
-Each platform workspace is **100% self-contained** so contributors can build, test, and verify from inside that folder:
+Each platform workspace keeps its own source, tests, and build scripts. The shared C++ inference runtime is built from `engine/` and staged into the app bundle during packaging:
 
 | Directory | Purpose | Details |
 | :--- | :--- | :--- |
@@ -180,14 +180,13 @@ Each platform workspace is **100% self-contained** so contributors can build, te
 | [`windows/`](windows/README.md) | **Windows 11 application** (`.NET 10`, WinUI 3, `WindowsAppSDK 2.0`) | Portable tests cross-platform + native WinUI build, `--validate-ui`, ZIP packaging |
 | [`engine/`](engine/README.md) | **Local C++ inference helper runtime** (`svaram-engine` + `llama-completion`) | Verified binary downloads + reproducible macOS & Windows builds |
 | [`design-system/`](design-system/README.md) | **Design tokens & brand source of truth** (`tokens.json`, 43 Lucide SVG icons, Inter font, `sync-tokens.mjs`) | Light/Dark palette, typography & token parity validation |
-| [`android/`](android/README.md) | **Planned Android client** | Architectural blueprint stub |
 
 ---
 
 ## Building from Source
 
 ### Prerequisites (macOS)
-- **macOS 14+** (macOS 26+ required for Apple Speech / Apple Intelligence APIs, Apple Silicon recommended)
+- **macOS 14+ on Apple Silicon** (macOS 26+ required for Apple Speech / Apple Intelligence APIs)
 - **Swift 6 / Xcode Command Line Tools** (`xcode-select --install`)
 - **Node.js 24** (`sync-tokens.mjs` and E2E pipeline specs)
 

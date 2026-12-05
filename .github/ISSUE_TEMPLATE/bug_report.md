@@ -7,10 +7,10 @@ labels: bug
 
 ## Environment
 
-- **Svaram Version:** (e.g., `v2.0.0`)
-- **OS Version:** (e.g., `macOS 26.2 Apple Silicon`)
+- **Svaram Version:** (e.g., `v2.1.0`)
+- **OS Version:** (e.g., `macOS 26.2 Apple Silicon`, `Windows 11 24H2 x64`)
 - **AI Engine Selected:** (Apple / Open Source / Gemini)
-- **Output Mode:** (Clean / Smart / Code / Email / Quick / Rewrite / Custom)
+- **Output Mode:** (Smart Contextual / Direct Transcript / Polish / Structured Prompt / Key Points / Formal / Short / Long)
 
 ## What happened
 

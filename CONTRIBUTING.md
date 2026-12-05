@@ -8,13 +8,12 @@ Thank you for helping improve Svaram!
 - `engine/`: Local C++ inference worker (`svaram-engine` wrapping `transcribe.cpp`, Silero VAD, and `llama.cpp`) (`engine/README.md`).
 - `design-system/`: Single source of truth for tokens, typography, and Lucide icons (`design-system/README.md`).
 - `windows/`: Self-contained `.NET 10` / WinUI 3 Windows 11 workspace (`windows/README.md`).
-- `android/`: Planned Kotlin + Jetpack Compose blueprint (`android/README.md`).
 
 ## Branch & Merge Policy
 
 - `main` is strictly protected: direct pushes and force-pushes are disabled for everyone.
 - Open a Pull Request targeting `main` from your fork or feature branch.
-- Every Pull Request must pass automated CI checks (`tokens-and-hygiene`, `macos`, plus `windows` checks when touching Windows files) and receive review approval from the repository owner (`@DeepakGanapathi97`) via [CODEOWNERS](.github/CODEOWNERS).
+- Every Pull Request must pass the automated CI checks (`tokens-and-hygiene`, `macos`, `portable`, `tokens`, and `windows`) and receive review approval from the repository owner (`@DeepakGanapathi97`) via [CODEOWNERS](.github/CODEOWNERS).
 
 ## Build and Test Commands
 

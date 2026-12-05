@@ -5,7 +5,7 @@ import SvaramState
 import SvaramDesign
 import SvaramComponents
 
-/// First-launch setup: microphone, pasting permission, shortcut, Gemini API key, and a first dictation.
+/// First-launch setup: microphone, pasting permission, shortcut, AI engine, and a first dictation.
 /// Opens on first launch and from the help button or Help menu afterwards.
 public struct SetupTabView: View {
     @ObservedObject public var appState: AppState

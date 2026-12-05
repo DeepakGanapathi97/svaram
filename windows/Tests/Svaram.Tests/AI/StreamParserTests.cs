@@ -165,7 +165,7 @@ public sealed class StreamParserTests
         Assert.Null(GeminiStreamParser.ExtractCompletedDecisionTag(string.Empty));
     }
 
-    /// <summary>Verifies every Gemini and Svaram Cloud proxy error JSON shape from backend/README.md plus invalid payloads.</summary>
+    /// <summary>Verifies every Gemini and legacy proxy error JSON shape plus invalid payloads.</summary>
     [Fact]
     public void BackendErrorShapesAndInvalidPayloadsAreParsedAndRedacted()
     {

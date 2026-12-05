@@ -6,7 +6,7 @@ This directory holds the automated UI verification PNG captures for **Svaram (ma
 cd macos && swift run Svaram --validate-ui
 ```
 
-All `16` PNG renders (`01` to `15`, including `04b`; `13` to `15` in the dark theme) are captured inside an isolated `AppState` instance (ephemeral `UserDefaults` domain, temporary storage directory, zero live Keychain mutation) as visual regression baselines for macOS.
+All `17` PNG renders (`01` to `16`, including `04b`) are captured inside an isolated `AppState` instance (ephemeral `UserDefaults` domain, temporary storage directory, zero live Keychain mutation) as visual regression baselines for macOS.
 
 ---
 
@@ -19,13 +19,13 @@ All `16` PNG renders (`01` to `15`, including `04b`; `13` to `15` in the dark th
 | **01** | `01_record_tab.png` | **Studio (`StudioTabView`)** | Document card (mode picker with Style menu, a one-line mode description that teaches Smart's spoken cues, word count, edit-instructions icon; left-aligned 720 pt editor; capture bar with the 40 pt amber `Dictate ⌘⇧D`, resting five-bar meter, hotkey hint, `Format all`/`Format selection`, `Copy`, `Clear`) beside the Recent rail (last eight dictations: open in Transcripts, `Insert`, copy). Today's usage stays in the top bar on every tab. |
 | **02** | `02_history_tab.png` | **Transcripts (`TranscriptsTabView`)** | Date-grouped list (first line of output, then `time · app · mode`), neutral raised selection, detail with one meta line, `Copy` / `Enhance` / `Delete`, reading-size output, `Show original`, and `Rewrite as` using the shared mode picker. |
 | **03** | `03_dictionaries_tab.png` | **Vocabulary (`VocabularyTabView`)** | Add field with an ink `Add` button above a hairline-divided list of saved terms with trash actions. |
-| **04** | `04_settings_compact_default.png` | **Preferences (`PreferencesTabView`)** | Two equal columns: Cloud Service, Output Modes (shared picker, Style menu, collapsible instructions), Appearance; Usage (segmented INR/USD, neutral Reset with confirmation), Shortcut (neutral permission chips with an amber attention dot), Transcript History (segmented retention, Clear All with confirmation). |
+| **04** | `04_settings_compact_default.png` | **Preferences (`PreferencesTabView`)** | Two equal columns: Shortcut and Output Modes on the left; AI Engine, Gemini key (visible when Gemini is selected), Transcript History, and Appearance on the right. All sections start collapsed. |
 | **04b** | `04b_settings_direct_verbatim_mode.png` | **Preferences (Direct)** | Same layout with `Direct` selected (no Style menu, `No rewriting`) and the collapsed `Direct Transcript Details` row. |
-| **05** | `05_settings_model_selector_expanded.png` | **Preferences (`Svaram Cloud Service`)** | Confirms business-ready `Svaram Cloud Service` card (`Cloud Service Active` and `Check Connection` without developer BYOK/proxy/model strings). |
-| **06** | `06_settings_style_presets_expanded.png` | **Preferences (Prompt mode)** | `Prompt` selected with its Style menu and the instructions editor expanded. |
-| **07** | `07_settings_prompt_editor_expanded.png` | **Preferences (Prompt Editor)** | Shows expanded `TextEditor`, `Expected output` shape, live char/word count, `Reset to Default`, and `Save Format`. |
+| **05** | `05_settings_model_selector_expanded.png` | **Preferences (AI Engine)** | AI Engine card with a saved, verified Gemini key and the model list expanded. |
+| **06** | `06_settings_style_presets_expanded.png` | **Preferences (Structured Prompt)** | `Structured Prompt` selected with its Style presets and instructions editor expanded. |
+| **07** | `07_settings_prompt_editor_expanded.png` | **Preferences (Instructions)** | `Polish` selected with the custom instructions editor expanded, live char/word count, `Reset to Default`, and `Save`. |
 | **08** | `08_settings_shortcuts_and_diagnostics_expanded.png` | **Preferences (Shortcut and Permissions)** | Trigger Key dropdown, Mic/Accessibility status badges, `Preview Pill`, `Permissions` menu, and trailing-aligned integration switches. |
-| **09** | `09_setup_tab.png` | **Setup (`SetupTabView`)** | First-launch setup: microphone, pasting (Accessibility), shortcut, and a first dictation, each with live status, plus `Done` and `Skip for now`. |
+| **09** | `09_setup_tab.png` | **Setup (`SetupTabView`)** | First-launch setup: microphone, pasting (Accessibility), shortcut, AI engine, and a first dictation, each with live status, plus `Done` and `Skip for now`. |
 
 ---
 
@@ -40,14 +40,14 @@ The floating capsule renders centered above the macOS Dock (`+34pt` above visibl
 | **12** | `12_floating_pill_completed.png` | **Completed / Pasted** | One green check and the completion text. Errors show one red icon, the message and a `Retry` button when the failed recording is held in memory. |
 | **13** | `13_studio_dark.png` | **Studio (dark)** | Studio rendered with the dark theme (`NSAppearance.darkAqua`). |
 | **14** | `14_transcripts_dark.png` | **Transcripts (dark)** | Transcripts list and inspector in the dark theme. |
-| **16** | `16_studio_empty.png` | **Studio (empty draft)** | Empty state with keycap hints: `⌘⇧D` dictate here, the hotkey for other apps, and `Insert` from Recent. |
 | **15** | `15_preferences_dark.png` | **Preferences (dark)** | Preferences including the Appearance card (System / Light / Dark) in the dark theme. |
+| **16** | `16_studio_empty.png` | **Studio (empty draft)** | Empty state with keycap hints: `⌘⇧D` dictate here, the hotkey for other apps, and `Insert` from Recent. |
 
 ---
 
-## Visual Design Tokens (Warm Stone Light + Obsidian V4)
+## Visual Design Tokens (Warm Stone Light + Dark)
 
-Generated from `design-system/tokens.json` (v4.0.0, light and dark) and the 43 Lucide icons in `design-system/icons/manifest.json` via `node design-system/scripts/sync-tokens.mjs` into `macos/Sources/Svaram/Frontend/Design/SvaramTokens.swift` and `SvaramIcons.swift`. Full values live in `design-system/README.md`.
+Generated from `design-system/tokens.json` (v4.1.0, light and dark) and the 43 Lucide icons in `design-system/icons/manifest.json` via `node design-system/scripts/sync-tokens.mjs` into `macos/Sources/Svaram/Frontend/Design/SvaramTokens.swift` and `SvaramIcons.swift`. Full values live in `design-system/README.md`.
 
 | Role | Light / Dark | Usage |
 |---|---|---|

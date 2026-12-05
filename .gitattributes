@@ -41,7 +41,6 @@ scripts/*.sh text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
 .env.local.example text eol=lf
-.vercelignore text eol=lf
 
 # Binary assets stay untouched (placed last so directory globs never renormalize them)
 *.gz binary !eol
