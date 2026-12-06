@@ -1,0 +1,190 @@
+<UserControl x:Class="Svaram.Windows.Views.Tabs.TranscriptsTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Svaram.Windows.Controls"
+             xmlns:theme="clr-namespace:Svaram.Windows.Theme"
+             Background="{StaticResource BrushBgCanvas}">
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="340"/>
+            <ColumnDefinition Width="18"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Left Date-Grouped Master List -->
+        <Border Grid.Column="0"
+                Background="{StaticResource BrushBgSurface}"
+                BorderBrush="{StaticResource BrushBorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusCard}"
+                theme:CornerClipHelper.ClipRadius="16">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="1"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Margin="14"
+                        Height="36"
+                        Background="{StaticResource BrushBgCanvas}"
+                        BorderBrush="{StaticResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="11"
+                        Padding="12,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <controls:SvaramIconView Grid.Column="0" IconKey="IconSearch" IconSize="14" LineThickness="1.9"
+                                                 IconBrush="{StaticResource BrushTextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Grid Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="SearchPlaceholder" Text="Search transcripts..."
+                                       FontFamily="{StaticResource FontSans}" FontSize="12.5" Foreground="{StaticResource BrushTextMuted}"
+                                       IsHitTestVisible="False" VerticalAlignment="Center"/>
+                            <TextBox x:Name="TranscriptSearchBox"
+                                     AutomationProperties.AutomationId="TranscriptSearchBox"
+                                     Style="{StaticResource SvaramPlainTextBox}" FontSize="12.5" VerticalAlignment="Center"
+                                     TextChanged="OnSearchChanged"/>
+                        </Grid>
+                        <Button x:Name="ClearSearchButton" Grid.Column="2" Style="{StaticResource SvaramFlatButton}"
+                                Visibility="Collapsed" Click="OnClearSearchClicked">
+                            <controls:SvaramIconView IconKey="IconClose" IconSize="12.5" LineThickness="2.0"
+                                                     IconBrush="{StaticResource BrushTextSecondary}"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1" Background="{StaticResource BrushBorderSubtle}"/>
+
+                <StackPanel x:Name="EmptyListState" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Margin="20">
+                    <controls:SvaramIconView IconKey="IconWaveform" IconSize="28" LineThickness="1.6" IconBrush="{StaticResource BrushTextMuted}" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                    <TextBlock Text="No dictations found" FontFamily="{StaticResource FontSans}" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{StaticResource BrushTextPrimary}" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="EmptyListHint" Text="Press Alt Right anywhere on Windows to capture."
+                               FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource BrushTextSecondary}"
+                               TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                </StackPanel>
+
+                <ScrollViewer x:Name="MasterListScroller" Grid.Row="2">
+                    <StackPanel x:Name="MasterSectionsPanel"/>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- Right Detail Inspector -->
+        <Border Grid.Column="2"
+                Background="{StaticResource BrushBgSurface}"
+                BorderBrush="{StaticResource BrushBorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusCard}"
+                theme:CornerClipHelper.ClipRadius="16">
+            <Grid>
+                <StackPanel x:Name="EmptyInspectorState" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                    <controls:SvaramBrandMark MarkSize="38" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                    <TextBlock Text="Select a transcript" FontFamily="{StaticResource FontSans}" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource BrushTextPrimary}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Click any session on the left to inspect its structured output, verbatim speech, and rewrite options."
+                               FontFamily="{StaticResource FontSans}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}"
+                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <Grid x:Name="PopulatedInspectorPanel">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="1"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="1"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Detail Header -->
+                    <Grid Grid.Row="0" Margin="22,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="DetailMetaLine"
+                                       FontFamily="{StaticResource FontMono}"
+                                       FontSize="11"
+                                       Foreground="{StaticResource BrushTextMuted}"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="DetailHeading"
+                                       FontFamily="{StaticResource FontSans}"
+                                       FontSize="17"
+                                       FontWeight="Bold"
+                                       Foreground="{StaticResource BrushTextPrimary}"
+                                       Margin="0,3,0,0"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button Style="{StaticResource SvaramFlatButton}" Margin="0,0,8,0" Click="OnCopyDetailClicked">
+                                <Border Background="{StaticResource BrushBgSurfaceSubtle}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="12,6.5">
+                                    <TextBlock x:Name="DetailCopyText" Text="Copy" FontFamily="{StaticResource FontSans}" FontSize="12" FontWeight="Medium" Foreground="{StaticResource BrushTextPrimary}"/>
+                                </Border>
+                            </Button>
+
+                            <Button Style="{StaticResource SvaramFlatButton}" Margin="0,0,8,0" Click="OnRedictateClicked">
+                                <Border x:Name="DetailRedictateBg" Background="{StaticResource BrushTextPrimary}" CornerRadius="10" Padding="13,6.5">
+                                    <TextBlock x:Name="DetailRedictateText" Text="Re-dictate" FontFamily="{StaticResource FontSans}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushBgSurface}"/>
+                                </Border>
+                            </Button>
+
+                            <Button AutomationProperties.AutomationId="TranscriptDeleteButton" Style="{StaticResource SvaramFlatButton}" Click="OnDeleteClicked">
+                                <Border Background="{StaticResource BrushStatusErrorWash}" BorderBrush="#40DC2626" BorderThickness="1" CornerRadius="10" Padding="12,6.5">
+                                    <TextBlock Text="Delete" FontFamily="{StaticResource FontSans}" FontSize="12" FontWeight="Medium" Foreground="{StaticResource BrushStatusError}"/>
+                                </Border>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Grid.Row="1" Background="{StaticResource BrushBorderSubtle}"/>
+
+                    <!-- Body Scroll -->
+                    <ScrollViewer Grid.Row="2" Padding="22">
+                        <StackPanel>
+                            <StackPanel x:Name="DetailTransformingBanner" Orientation="Horizontal" Margin="0,8" Visibility="Collapsed">
+                                <Ellipse Width="7" Height="7" Fill="{StaticResource BrushAccentPrimary}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Rewriting with Gemini 3.5 Flash-Lite..." FontFamily="{StaticResource FontSans}" FontSize="13" FontWeight="Medium"
+                                           Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel x:Name="DetailEnhancingBanner" Orientation="Horizontal" Margin="0,8" Visibility="Collapsed">
+                                <Ellipse Width="7" Height="7" Fill="{StaticResource BrushAccentAmber}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Listening for voice follow-up enhancement..." FontFamily="{StaticResource FontSans}" FontSize="13" FontWeight="Medium"
+                                           Foreground="{StaticResource BrushAccentPrimary}" VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <controls:MarkdownBlockViewer x:Name="DetailMarkdownViewer"/>
+
+                            <StackPanel x:Name="DetailOriginalSection" Margin="0,18,0,0">
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="ORIGINAL SPOKEN AUDIO" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource BrushTextMuted}"/>
+                                    <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource SvaramFlatButton}" Click="OnToggleRawClicked">
+                                        <TextBlock x:Name="ToggleRawLabel" Text="Focus raw verbatim" FontFamily="{StaticResource FontSans}" FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource BrushAccentPrimary}"/>
+                                    </Button>
+                                </DockPanel>
+                                <Border Background="{StaticResource BrushBgSurfaceSubtle}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="12" Padding="14">
+                                    <TextBox x:Name="DetailOriginalQuote" IsReadOnly="True" TextWrapping="Wrap" Style="{StaticResource SvaramPlainTextBox}" FontSize="12.5" Foreground="{StaticResource BrushTextSecondary}"/>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Border Grid.Row="3" Background="{StaticResource BrushBorderSubtle}"/>
+
+                    <!-- Bottom Rewrite Mode Bar -->
+                    <DockPanel Grid.Row="4" Margin="22,12">
+                        <TextBlock Text="Rewrite in another mode:" FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushTextMuted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="RewriteModesRow" Orientation="Horizontal"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

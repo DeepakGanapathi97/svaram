@@ -12,15 +12,34 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishReadyToRun>true</PublishReadyToRun>
     <TieredPGO>true</TieredPGO>
+    <TieredCompilation>true</TieredCompilation>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Version>1.2.1</Version>
+    <AssemblyVersion>1.2.1.4</AssemblyVersion>
+    <FileVersion>1.2.1.4</FileVersion>
+    <InformationalVersion>1.2.1</InformationalVersion>
+    <Product>Svaram</Product>
+    <Company>Svaram</Company>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="NAudio" Version="2.2.1" />
-    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
-    <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
+    <ProjectReference Include="..\Svaram.Core\Svaram.Core.csproj" />
+    <ProjectReference Include="..\Svaram.Win32\Svaram.Win32.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <Page Include="..\..\design\generated\windows\SvaramTokens.xaml">
+      <Link>Theme\SvaramTokens.xaml</Link>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="..\..\design\generated\windows\SvaramIcons.xaml">
+      <Link>Theme\SvaramIcons.xaml</Link>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Fonts\*.ttf" />
     <Content Include="Assets\Svaram.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

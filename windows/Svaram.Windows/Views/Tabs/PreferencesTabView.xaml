@@ -1,0 +1,508 @@
+<UserControl x:Class="Svaram.Windows.Views.Tabs.PreferencesTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Svaram.Windows.Controls"
+             Background="{StaticResource BrushBgCanvas}">
+    <ScrollViewer x:Name="PrefsScrollViewer">
+        <Grid Margin="20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT COLUMN: Compact DPAPI Key Card + Expanded Customize Prompt Instructions -->
+            <StackPanel Grid.Column="0">
+                <!-- Gemini API Key Card -->
+                <Border Background="{StaticResource BrushBgSurface}"
+                        BorderBrush="{StaticResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusCard}"
+                        Padding="15"
+                        Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Gemini API Key (No Login Required)" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock Text="Stored locally via Windows DPAPI. Connects directly to Gemini API." Style="{StaticResource CardSubtitleStyle}" Margin="0,1.5,0,0"/>
+                            </StackPanel>
+                            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Style="{StaticResource SvaramFlatButton}" Click="OnGetApiKeyClicked">
+                                <TextBlock Text="Get API Key ↗" FontFamily="{StaticResource FontSans}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushAccentPrimary}"/>
+                            </Button>
+                        </DockPanel>
+
+                        <!-- Saved Key Row -->
+                        <Border x:Name="SavedKeyRow"
+                                Background="{StaticResource BrushBgSurfaceSubtle}"
+                                BorderBrush="{StaticResource BrushBorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="10,7"
+                                Visibility="Collapsed">
+                            <DockPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="6.5" Height="6.5" Fill="{StaticResource BrushStatusSuccess}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="Key Saved &amp; Active" FontFamily="{StaticResource FontSans}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="••••••••••••••••" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}" VerticalAlignment="Center"/>
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                    <Border Background="{StaticResource BrushAccentAmberWash}" CornerRadius="10" Padding="8,3" Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="Gemini 3.5 Flash-Lite" FontFamily="{StaticResource FontSans}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource BrushAccentAmberInk}"/>
+                                    </Border>
+                                    <Button Style="{StaticResource SvaramFlatButton}" Click="OnReplaceKeyClicked">
+                                        <Border Background="{StaticResource BrushBgSurface}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="10,4.5">
+                                            <TextBlock Text="Replace" FontFamily="{StaticResource FontSans}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                        </Border>
+                                    </Button>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Unsaved Key Input Row -->
+                        <Grid x:Name="UnsavedKeyRow">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Height="33" Background="{StaticResource BrushBgSurfaceSubtle}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="9" Padding="10,0">
+                                <Grid VerticalAlignment="Center">
+                                    <TextBlock x:Name="ApiKeyPlaceholder" Text="Paste AIzaSy... Gemini API key" FontFamily="{StaticResource FontMono}" FontSize="11.5" Foreground="{StaticResource BrushTextMuted}" IsHitTestVisible="False"/>
+                                    <PasswordBox x:Name="ApiKeyInput" AutomationProperties.AutomationId="ApiKeyInput" Style="{StaticResource SvaramPlainPasswordBox}" FontSize="11.5" PasswordChanged="OnApiKeyPasswordChanged"/>
+                                </Grid>
+                            </Border>
+
+                            <Button Grid.Column="1" Height="33" Style="{StaticResource SvaramFlatButton}" Margin="6,0,0,0" Click="OnPasteApiKeyClicked">
+                                <Border Background="{StaticResource BrushBgSurfaceSubtle}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="9" Padding="9,0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <controls:SvaramIconView IconKey="IconClipboard" IconSize="12" LineThickness="1.85" IconBrush="{StaticResource BrushTextPrimary}" Margin="0,0,4,0"/>
+                                        <TextBlock Text="Paste" FontFamily="{StaticResource FontSans}" FontSize="11" FontWeight="Medium" Foreground="{StaticResource BrushTextPrimary}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Button>
+
+                            <Button x:Name="VerifySaveKeyButton" Grid.Column="2" AutomationProperties.AutomationId="SaveVerifyApiKeyButton" Height="33" Style="{StaticResource SvaramFlatButton}" Margin="6,0,0,0" Click="OnVerifySaveKeyClicked">
+                                <Border Background="{StaticResource BrushTextPrimary}" CornerRadius="14" Padding="12,0">
+                                    <TextBlock x:Name="VerifySaveKeyLabel" Text="Save &amp; Verify" FontFamily="{StaticResource FontSans}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushBgSurface}" VerticalAlignment="Center"/>
+                                </Border>
+                            </Button>
+                        </Grid>
+
+                        <StackPanel x:Name="KeyVerifyStatusRow" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
+                            <controls:SvaramIconView x:Name="KeyVerifyIcon" IconKey="IconCheck" IconSize="11.5" LineThickness="2.1" IconBrush="{StaticResource BrushStatusSuccess}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="KeyVerifyText" FontFamily="{StaticResource FontSans}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Customize Prompt Instructions Card -->
+                <Border Background="{StaticResource BrushBgSurface}"
+                        BorderBrush="{StaticResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusCard}"
+                        Padding="16">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Customize Prompt Instructions" FontFamily="{StaticResource FontSans}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                <TextBlock Text="Inspect any mode on screen, pick its style preset, or tailor system rules." FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushTextSecondary}" Margin="0,2,0,0"/>
+                            </StackPanel>
+
+                            <Border x:Name="ActiveInStudioBadge" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Background="{StaticResource BrushStatusSuccessWash}" CornerRadius="11" Padding="9,4">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="6" Height="6" Fill="{StaticResource BrushStatusSuccess}" Margin="0,0,5,0"/>
+                                    <TextBlock Text="Active in Studio" FontFamily="{StaticResource FontSans}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource BrushStatusSuccess}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Button x:Name="SetActiveModeButton" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Style="{StaticResource SvaramFlatButton}" Visibility="Collapsed" Click="OnSetEditingModeActiveClicked">
+                                <Border Background="{StaticResource BrushAccentAmberWash}" CornerRadius="11" Padding="9,4">
+                                    <TextBlock Text="Set as Active Mode" FontFamily="{StaticResource FontSans}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource BrushAccentAmberInk}"/>
+                                </Border>
+                            </Button>
+                        </DockPanel>
+
+                        <!-- All 8 Output Mode Buttons Visible Simultaneously -->
+                        <WrapPanel x:Name="AllModesWrapPanel" Orientation="Horizontal" Margin="0,0,0,10"/>
+
+                        <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="0,0,0,10"/>
+
+                        <!-- Mode Overview & Style Preset Picker -->
+                        <DockPanel Margin="0,0,0,6">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="EditingModeHeading" Text="Structured Prompt" FontFamily="{StaticResource FontSans}" FontSize="12.5" FontWeight="Bold" Foreground="{StaticResource BrushTextPrimary}" Margin="0,0,8,0"/>
+                                <Border x:Name="EditingPresetBadge" Background="{StaticResource BrushAccentAmberWash}" CornerRadius="10" Padding="7,2">
+                                    <TextBlock x:Name="EditingPresetBadgeText" Text="Default" FontFamily="{StaticResource FontMono}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource BrushAccentAmberInk}"/>
+                                </Border>
+                            </StackPanel>
+
+                            <Button x:Name="PresetPickerButton" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource SvaramFlatButton}" Click="OnOpenPresetMenuClicked">
+                                <Border Background="{StaticResource BrushBgSurfaceSubtle}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="12" Padding="10,4.5">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="PresetPickerLabel" Text="Style: Adaptive Spec" FontFamily="{StaticResource FontSans}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" Margin="0,0,5,0"/>
+                                        <controls:SvaramIconView IconKey="IconChevronDown" IconSize="10" LineThickness="2.0" IconBrush="{StaticResource BrushTextPrimary}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Button>
+                        </DockPanel>
+
+                        <Popup x:Name="StylePresetPopup" StaysOpen="False" AllowsTransparency="True" Placement="Bottom" VerticalOffset="4">
+                            <Border Background="{StaticResource BrushBgSurface}" BorderBrush="{StaticResource BrushBorderStrong}" BorderThickness="1" CornerRadius="10" Padding="6" MinWidth="260">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.14" Color="#14161D" Direction="270"/>
+                                </Border.Effect>
+                                <StackPanel x:Name="StylePresetPopupItems"/>
+                            </Border>
+                        </Popup>
+
+                        <TextBlock x:Name="EditingModeSubtitle"
+                                   FontFamily="{StaticResource FontSans}"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource BrushTextSecondary}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,0,0,10"/>
+
+                        <!-- Direct Verbatim Telemetry Card -->
+                        <Border x:Name="DirectTelemetryBox"
+                                Background="{StaticResource BrushBgSurfaceSubtle}"
+                                BorderBrush="{StaticResource BrushBorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="14"
+                                MinHeight="190"
+                                Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock Text="Verbatim Audio Pipeline" FontFamily="{StaticResource FontSans}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" Margin="0,0,0,8"/>
+                                <TextBlock Text="Direct Transcript streams raw spoken speech from Gemini 3.5 Flash-Lite at temperature 0.0 without prompt rewriting, role injection, or formatting passes."
+                                           FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Background="{StaticResource BrushBgSurface}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,0,10,0">
+                                        <StackPanel>
+                                            <TextBlock Text="TEMPERATURE" FontFamily="{StaticResource FontMono}" FontSize="9" FontWeight="Bold" Foreground="{StaticResource BrushTextMuted}"/>
+                                            <TextBlock Text="0.0" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="{StaticResource BrushBgSurface}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,0,10,0">
+                                        <StackPanel>
+                                            <TextBlock Text="REWRITE OVERHEAD" FontFamily="{StaticResource FontMono}" FontSize="9" FontWeight="Bold" Foreground="{StaticResource BrushTextMuted}"/>
+                                            <TextBlock Text="0 tokens" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="{StaticResource BrushBgSurface}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,6">
+                                        <StackPanel>
+                                            <TextBlock Text="SELF-CORRECTIONS" FontFamily="{StaticResource FontMono}" FontSize="9" FontWeight="Bold" Foreground="{StaticResource BrushTextMuted}"/>
+                                            <TextBlock Text="Raw speech" FontFamily="{StaticResource FontMono}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Prompt Instruction Editor + Expected Output Shape -->
+                        <StackPanel x:Name="PromptEditorSection">
+                            <Border Background="{StaticResource BrushBgSurfaceSubtle}"
+                                    BorderBrush="{StaticResource BrushBorderSubtle}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="10"
+                                    MinHeight="185"
+                                    MaxHeight="225"
+                                    Margin="0,0,0,10">
+                                <TextBox x:Name="PromptInstructionEditor"
+                                         Style="{StaticResource SvaramPlainTextBox}"
+                                         FontFamily="{StaticResource FontMono}"
+                                         FontSize="11.5"
+                                         AcceptsReturn="True"
+                                         TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         TextChanged="OnPromptEditorTextChanged"/>
+                            </Border>
+
+                            <Border x:Name="ExpectedShapeBox"
+                                    Background="#A6F5F4F0"
+                                    CornerRadius="10"
+                                    Padding="10"
+                                    Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="EXPECTED OUTPUT SHAPE" FontFamily="{StaticResource FontMono}" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource BrushTextMuted}" Margin="0,0,0,3"/>
+                                    <TextBlock x:Name="ExpectedShapeText" FontFamily="{StaticResource FontMono}" FontSize="10.5" Foreground="{StaticResource BrushTextSecondary}" TextWrapping="Wrap" MaxHeight="54" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Border>
+
+                            <DockPanel>
+                                <TextBlock x:Name="PromptStatsLabel" Text="0 chars · 0 words" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="Medium"
+                                           Foreground="{StaticResource BrushTextMuted}" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource SvaramFlatButton}" Margin="0,0,8,0" Click="OnResetPromptClicked">
+                                        <Border Background="{StaticResource BrushBgSurfaceSubtle}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="13" Padding="11,5.5">
+                                            <TextBlock Text="Reset to Default" FontFamily="{StaticResource FontSans}" FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource BrushTextSecondary}"/>
+                                        </Border>
+                                    </Button>
+                                    <Button Style="{StaticResource SvaramFlatButton}" Click="OnSavePromptClicked">
+                                        <Border Background="{StaticResource BrushAccentAmber}" CornerRadius="13" Padding="13,5.5">
+                                            <TextBlock Text="Save Format" FontFamily="{StaticResource FontSans}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextOnAccent}"/>
+                                        </Border>
+                                    </Button>
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- RIGHT COLUMN: Usage Estimator + Hands-Free Shortcut & Windows Integration + History Auto-Cleanup -->
+            <StackPanel Grid.Column="2">
+                <!-- Usage & Cost Estimator -->
+                <Border x:Name="UsageCardBorder"
+                        Background="{StaticResource BrushBgSurface}"
+                        BorderBrush="{StaticResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusCard}"
+                        Padding="15"
+                        Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Usage &amp; Cost Estimator" Style="{StaticResource CardTitleStyle}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                    <TextBlock x:Name="CurrencyRateSubtitle" Text="1 USD ≈ ₹86.50 INR" Style="{StaticResource CardSubtitleStyle}" VerticalAlignment="Center"/>
+                                    <Button x:Name="RefreshFxButton" Style="{StaticResource SvaramFlatButton}" Margin="6,0,0,0" Click="OnRefreshFxClicked" ToolTip="Refresh USD/INR exchange rate">
+                                        <controls:SvaramIconView IconKey="IconRefresh" IconSize="11" LineThickness="2.0" IconBrush="{StaticResource BrushTextMuted}" VerticalAlignment="Center"/>
+                                    </Button>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Top">
+                                <Border Background="{StaticResource BrushBgCanvas}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="13" Padding="2.5" Margin="0,0,6,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource SvaramFlatButton}" Click="OnSelectInrClicked">
+                                            <Border x:Name="InrChipBg" CornerRadius="10.5" Padding="8,3.5">
+                                                <TextBlock x:Name="InrChipText" Text="₹ INR" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="SemiBold"/>
+                                            </Border>
+                                        </Button>
+                                        <Button Style="{StaticResource SvaramFlatButton}" Click="OnSelectUsdClicked">
+                                            <Border x:Name="UsdChipBg" CornerRadius="10.5" Padding="8,3.5">
+                                                <TextBlock x:Name="UsdChipText" Text="$ USD" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="Medium"/>
+                                            </Border>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+
+                                <Button Style="{StaticResource SvaramFlatButton}" Click="OnResetUsageClicked">
+                                    <Border Background="{StaticResource BrushStatusErrorWash}" CornerRadius="11" Padding="9,4.5">
+                                        <TextBlock Text="Reset" FontFamily="{StaticResource FontSans}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource BrushStatusError}"/>
+                                    </Border>
+                                </Button>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <UniformGrid Columns="3" Margin="0,0,0,10">
+                            <Border Background="{StaticResource BrushBgSurfaceSubtle}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="9" Margin="0,0,4,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="TodayTileTitle" Text="Today (INR)" FontFamily="{StaticResource FontSans}" FontSize="10" FontWeight="Medium" Foreground="{StaticResource BrushTextMuted}"/>
+                                    <TextBlock x:Name="TodayCostValue" Text="₹0.00" FontFamily="{StaticResource FontMono}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" Margin="0,2"/>
+                                    <TextBlock x:Name="TodaySubValue" Text="0s · 0 runs" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="{StaticResource BrushTextMuted}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{StaticResource BrushBgSurfaceSubtle}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="9" Margin="4,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="TotalTileTitle" Text="All-Time (INR)" FontFamily="{StaticResource FontSans}" FontSize="10" FontWeight="Medium" Foreground="{StaticResource BrushTextMuted}"/>
+                                    <TextBlock x:Name="TotalCostValue" Text="₹0.00" FontFamily="{StaticResource FontMono}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}" Margin="0,2"/>
+                                    <TextBlock x:Name="TotalSubValue" Text="0s · 0 sessions" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="{StaticResource BrushTextMuted}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{StaticResource BrushBgSurfaceSubtle}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="9" Margin="4,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Words &amp; Pace" FontFamily="{StaticResource FontSans}" FontSize="10" FontWeight="Medium" Foreground="{StaticResource BrushTextMuted}"/>
+                                    <TextBlock x:Name="PaceValue" Text="-- WPM" FontFamily="{StaticResource FontMono}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource BrushStatusSuccess}" Margin="0,2"/>
+                                    <TextBlock x:Name="PaceWordsSub" Text="0 words" FontFamily="{StaticResource FontMono}" FontSize="9.5" Foreground="{StaticResource BrushTextMuted}"/>
+                                </StackPanel>
+                            </Border>
+                        </UniformGrid>
+
+                        <Border Background="#A6ECFDF5" BorderBrush="#38059669" BorderThickness="1" CornerRadius="8" Padding="10,5.5" Margin="0,0,0,10">
+                            <TextBlock Text="Natural speech averages ~130 to 160 WPM, about 3x faster than typing."
+                                       FontFamily="{StaticResource FontSans}" FontSize="10.5" Foreground="{StaticResource BrushStatusSuccess}"/>
+                        </Border>
+
+                        <DockPanel>
+                            <TextBlock Text="Show Today's Usage &amp; WPM in Top Bar" FontFamily="{StaticResource FontSans}" FontSize="11.5" FontWeight="Medium"
+                                       Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                            <controls:WarmToggleSwitch x:Name="SwitchShowDailyStats" DockPanel.Dock="Right" HorizontalAlignment="Right" Toggled="OnShowDailyStatsToggled"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Hands-Free Shortcut & Windows Integration -->
+                <Border x:Name="ShortcutCardBorder"
+                        Background="{StaticResource BrushBgSurface}"
+                        BorderBrush="{StaticResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusCard}"
+                        Padding="15"
+                        Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,9">
+                            <StackPanel>
+                                <TextBlock Text="Hands-Free Shortcut &amp; Windows Integration" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock Text="Tap hotkey once to speak, tap again to paste." Style="{StaticResource CardSubtitleStyle}" Margin="0,1.5,0,0"/>
+                            </StackPanel>
+
+                            <Button x:Name="HotkeyDropdownButton" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource SvaramFlatButton}" Click="OnOpenHotkeyMenuClicked">
+                                <Border Background="{StaticResource BrushTextPrimary}" CornerRadius="13" Padding="10,5.5">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <controls:SvaramIconView IconKey="IconKeyboard" IconSize="12" LineThickness="1.85" IconBrush="{StaticResource BrushAccentAmber}" Margin="0,0,6,0"/>
+                                        <TextBlock x:Name="HotkeySelectedLabel" Text="Alt Right" FontFamily="{StaticResource FontSans}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource BrushBgSurface}" Margin="0,0,6,0"/>
+                                        <controls:SvaramIconView IconKey="IconChevronDown" IconSize="10" LineThickness="2.0" IconBrush="{StaticResource BrushTextOnObsidianMuted}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Button>
+                        </DockPanel>
+
+                        <Popup x:Name="HotkeyDropdownPopup" StaysOpen="False" AllowsTransparency="True" Placement="Bottom" VerticalOffset="4">
+                            <Border Background="{StaticResource BrushBgSurface}" BorderBrush="{StaticResource BrushBorderStrong}" BorderThickness="1" CornerRadius="10" Padding="6" MinWidth="210">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.14" Color="#14161D" Direction="270"/>
+                                </Border.Effect>
+                                <StackPanel x:Name="HotkeyPopupItems"/>
+                            </Border>
+                        </Popup>
+
+                        <!-- Diagnostics Badges + Preview Pill + Win32 Diagnostics -->
+                        <DockPanel Margin="0,0,0,9">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border x:Name="MicBadge" Background="{StaticResource BrushStatusSuccessWash}" CornerRadius="11" Padding="8.5,4" Margin="0,0,6,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse x:Name="MicDot" Width="5.5" Height="5.5" Fill="{StaticResource BrushStatusSuccess}" Margin="0,0,4.5,0"/>
+                                        <TextBlock x:Name="MicBadgeText" Text="Mic Ready" FontFamily="{StaticResource FontSans}" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource BrushStatusSuccess}"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border x:Name="HookBadge" Background="{StaticResource BrushStatusSuccessWash}" CornerRadius="11" Padding="8.5,4">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse x:Name="HookDot" Width="5.5" Height="5.5" Fill="{StaticResource BrushStatusSuccess}" Margin="0,0,4.5,0"/>
+                                        <TextBlock x:Name="HookBadgeText" Text="Hook &amp; Paste Ready" FontFamily="{StaticResource FontSans}" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource BrushStatusSuccess}"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                                <Button AutomationProperties.AutomationId="PreviewPillButton" Style="{StaticResource SvaramFlatButton}" Margin="0,0,6,0" Click="OnPreviewPillClicked">
+                                    <Border Background="{StaticResource BrushBgCanvas}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="9,4">
+                                        <TextBlock Text="Preview Pill" FontFamily="{StaticResource FontSans}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource BrushTextPrimary}"/>
+                                    </Border>
+                                </Button>
+
+                                <Button x:Name="WinDiagnosticsButton" Style="{StaticResource SvaramFlatButton}" Click="OnOpenDiagnosticsMenuClicked">
+                                    <Border Background="{StaticResource BrushAccentAmberWash}" CornerRadius="11" Padding="9,4">
+                                        <StackPanel Orientation="Horizontal">
+                                            <controls:SvaramIconView IconKey="IconShieldCheck" IconSize="11" LineThickness="1.85" IconBrush="{StaticResource BrushAccentAmberInk}" Margin="0,0,4,0"/>
+                                            <TextBlock Text="Diagnostics" FontFamily="{StaticResource FontSans}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource BrushAccentAmberInk}" Margin="0,0,4,0"/>
+                                            <controls:SvaramIconView IconKey="IconChevronDown" IconSize="9.5" LineThickness="2.0" IconBrush="{StaticResource BrushAccentAmberInk}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Button>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Popup x:Name="DiagnosticsPopup" StaysOpen="False" AllowsTransparency="True" Placement="Bottom" VerticalOffset="4">
+                            <Border Background="{StaticResource BrushBgSurface}" BorderBrush="{StaticResource BrushBorderStrong}" BorderThickness="1" CornerRadius="10" Padding="8" MinWidth="250">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.14" Color="#14161D" Direction="270"/>
+                                </Border.Effect>
+                                <StackPanel>
+                                    <TextBlock x:Name="DiagMicSummary" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="{StaticResource BrushTextMuted}" Margin="6,4" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="DiagPasteSummary" FontFamily="{StaticResource FontMono}" FontSize="10" Foreground="{StaticResource BrushTextSecondary}" Margin="6,2,6,6" TextWrapping="Wrap"/>
+                                    <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="0,2"/>
+                                    <Button Style="{StaticResource SvaramFlatButton}" Click="OnDiagRefreshClicked">
+                                        <TextBlock Text="Refresh Mic, Hook &amp; UIPI Status" FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushTextPrimary}" Padding="6,6"/>
+                                    </Button>
+                                    <Button Style="{StaticResource SvaramFlatButton}" Click="OnDiagRestartHookClicked">
+                                        <TextBlock Text="Restart Global Keyboard Hook" FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushTextPrimary}" Padding="6,6"/>
+                                    </Button>
+                                    <Button Style="{StaticResource SvaramFlatButton}" Click="OnDiagOpenMicPrivacyClicked">
+                                        <TextBlock Text="Open Windows Microphone Privacy ↗" FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushAccentPrimary}" FontWeight="SemiBold" Padding="6,6"/>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </Popup>
+
+                        <!-- Compact Vertical Integration Switches -->
+                        <Border Background="{StaticResource BrushBgSurfaceSubtle}" BorderBrush="{StaticResource BrushBorderSubtle}" BorderThickness="1" CornerRadius="10">
+                            <StackPanel>
+                                <DockPanel Margin="11,6">
+                                    <TextBlock Text="Auto-paste structured output into active window (Ctrl+V)" FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                                    <controls:WarmToggleSwitch x:Name="SwitchAutoPaste" DockPanel.Dock="Right" HorizontalAlignment="Right" Toggled="OnAutoPasteToggled"/>
+                                </DockPanel>
+                                <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="10,0"/>
+                                <DockPanel Margin="11,6">
+                                    <TextBlock Text="Restore previous clipboard contents (exclude Win+V history)" FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                                    <controls:WarmToggleSwitch x:Name="SwitchRestoreClipboard" DockPanel.Dock="Right" HorizontalAlignment="Right" Toggled="OnRestoreClipboardToggled"/>
+                                </DockPanel>
+                                <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="10,0"/>
+                                <DockPanel Margin="11,6">
+                                    <TextBlock Text="Show non-activating floating pill at bottom of screen" FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                                    <controls:WarmToggleSwitch x:Name="SwitchShowPill" DockPanel.Dock="Right" HorizontalAlignment="Right" Toggled="OnShowPillToggled"/>
+                                </DockPanel>
+                                <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="10,0"/>
+                                <DockPanel Margin="11,6">
+                                    <TextBlock Text="Ground prompts in active window title &amp; cursor selection" FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                                    <controls:WarmToggleSwitch x:Name="SwitchIncludeContext" DockPanel.Dock="Right" HorizontalAlignment="Right" Toggled="OnIncludeContextToggled"/>
+                                </DockPanel>
+                                <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="10,0"/>
+                                <DockPanel Margin="11,6">
+                                    <TextBlock Text="Dynamic agent role &amp; persona (&quot;Work as...&quot;)" FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                                    <controls:WarmToggleSwitch x:Name="SwitchDynamicPersona" DockPanel.Dock="Right" HorizontalAlignment="Right" Toggled="OnDynamicPersonaToggled"/>
+                                </DockPanel>
+                                <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="10,0"/>
+                                <DockPanel Margin="11,6">
+                                    <TextBlock Text="Start Svaram automatically when signing into Windows" FontFamily="{StaticResource FontSans}" FontSize="11.5" Foreground="{StaticResource BrushTextPrimary}" VerticalAlignment="Center"/>
+                                    <controls:WarmToggleSwitch x:Name="SwitchLaunchAtLogin" DockPanel.Dock="Right" HorizontalAlignment="Right" Toggled="OnLaunchAtLoginToggled"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- History Auto-Cleanup & Expiration -->
+                <Border Background="{StaticResource BrushBgSurface}"
+                        BorderBrush="{StaticResource BrushBorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusCard}"
+                        Padding="15">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,9">
+                            <StackPanel>
+                                <TextBlock Text="History Auto-Cleanup &amp; Expiration" Style="{StaticResource CardTitleStyle}"/>
+                                <TextBlock Text="Automatically purge older transcripts after retention period." Style="{StaticResource CardSubtitleStyle}" Margin="0,1.5,0,0"/>
+                            </StackPanel>
+
+                            <Button x:Name="ClearAllHistoryButton" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Style="{StaticResource SvaramFlatButton}" Click="OnClearAllHistoryClicked">
+                                <Border Background="{StaticResource BrushStatusErrorWash}" CornerRadius="11" Padding="9,4.5">
+                                    <TextBlock x:Name="ClearAllLabel" Text="Clear All (5)" FontFamily="{StaticResource FontSans}" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource BrushStatusError}"/>
+                                </Border>
+                            </Button>
+                        </DockPanel>
+
+                        <StackPanel x:Name="RetentionChipsPanel" Orientation="Horizontal" Margin="0,0,0,9"/>
+
+                        <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="0,0,0,8"/>
+
+                        <DockPanel>
+                            <TextBlock Text="Auto-sweep runs every 60s · Stores local history only" FontFamily="{StaticResource FontSans}" FontSize="10.5" Foreground="{StaticResource BrushTextMuted}"/>
+                            <TextBlock x:Name="ActiveHistoryCountLabel" DockPanel.Dock="Right" HorizontalAlignment="Right" Text="5 active items" FontFamily="{StaticResource FontMono}" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource BrushTextSecondary}"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

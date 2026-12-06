@@ -1,0 +1,26 @@
+<UserControl x:Class="Svaram.Windows.Views.Tabs.HowItWorksTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Svaram.Windows.Controls"
+             Background="{StaticResource BrushBgCanvas}">
+    <ScrollViewer>
+        <StackPanel MaxWidth="920" HorizontalAlignment="Stretch" Margin="24">
+            <DockPanel Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="How Svaram Works" FontFamily="{StaticResource FontSans}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource BrushTextPrimary}"/>
+                    <TextBlock Text="Turn spoken thoughts into structured prompts or clean writing anywhere on Windows 11."
+                               FontFamily="{StaticResource FontSans}" FontSize="13" Foreground="{StaticResource BrushTextSecondary}" Margin="0,3,0,0"/>
+                </StackPanel>
+
+                <Button DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Style="{StaticResource SvaramFlatButton}" Click="OnBackToStudioClicked">
+                    <Border Background="{StaticResource BrushTextPrimary}" CornerRadius="14" Padding="14,7">
+                        <TextBlock Text="Back to Studio" FontFamily="{StaticResource FontSans}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BrushBgSurface}"/>
+                    </Border>
+                </Button>
+            </DockPanel>
+
+            <StackPanel x:Name="GuideCardsStack"/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,630 +1,331 @@
 using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Shapes;
-using Svaram.Windows.Models;
-using Svaram.Windows.Services;
-using Svaram.Windows.Views.Controls;
+using System.Windows.Threading;
+using Svaram.Core.Models;
+using Svaram.Core.Services;
+using Svaram.Win32.Shell;
+using Svaram.Windows.Controls;
+using Svaram.Windows.Views.Tabs;
 
 namespace Svaram.Windows.Views;
 
+/// <summary>
+/// Warm Stone Light Hub shell hosting the 54 DIP TopCommandBar and 5 workspace views.
+/// </summary>
 public partial class HubMainWindow : Window
 {
     private readonly AppState _appState;
-    private readonly Rectangle[] _studioBarElements = new Rectangle[14];
+    private readonly StudioTabView _studioView;
+    private readonly TranscriptsTabView _transcriptsView;
+    private readonly VocabularyTabView _vocabularyView;
+    private readonly PreferencesTabView _preferencesView;
+    private readonly HowItWorksTabView _howItWorksView;
+    private readonly System.Collections.Generic.List<(HubTab Tab, Border Pill, Border AccentBar, SvaramIconView Icon, TextBlock Label)> _topTabViews = new();
 
-    private static readonly SolidColorBrush ActiveNavBg = new(Color.FromRgb(0xC2, 0xE7, 0xFF));
-    private static readonly SolidColorBrush ActiveNavFg = new(Color.FromRgb(0x00, 0x1D, 0x35));
-    private static readonly SolidColorBrush InactiveNavBg = Brushes.Transparent;
-    private static readonly SolidColorBrush InactiveNavFg = new(Color.FromRgb(0x57, 0x5C, 0x61));
+    private Brush? _bgSurface;
+    private Brush? _borderStrong;
+    private Brush? _textPrimary;
+    private Brush? _textSecondary;
+    private Brush? _statusSuccess;
+    private Brush? _accentPrimary;
+    private Brush? _accentAmberWash;
+    private Brush? _accentAmber;
+    private Brush? _borderSubtle;
+    private Brush? _accentAmberInk;
 
-    public HubMainWindow() : this(AppState.Shared)
-    {
-    }
+    public bool AllowProcessExit { get; set; }
 
     public HubMainWindow(AppState appState)
     {
-        _appState = appState;
         InitializeComponent();
+        _appState = appState;
 
-        InitializeStudioWaveform();
-        RebuildDefaultStylePills();
-        RebuildModelCatalog();
-        RebuildHotkeyPills();
-        UpdateSidebarUsage();
+        _studioView = new StudioTabView(appState);
+        _transcriptsView = new TranscriptsTabView(appState);
+        _vocabularyView = new VocabularyTabView(appState);
+        _preferencesView = new PreferencesTabView(appState);
+        _howItWorksView = new HowItWorksTabView(appState);
+
+        CacheResources();
+        InitializeTopTabs();
 
         _appState.PropertyChanged += (_, e) =>
         {
-            Dispatcher.Invoke(() =>
+            if (e.PropertyName is nameof(AppState.SelectedTab) or nameof(AppState.PendingDeleteRecordId))
             {
-                if (e.PropertyName == nameof(AppState.History) || e.PropertyName == nameof(AppState.FilteredHistory))
-                {
-                    RebuildHistorySections();
-                    UpdateLatestPreview();
-                    UpdateSidebarUsage();
-                }
-                else if (e.PropertyName == nameof(AppState.TodayUsage))
-                {
-                    UpdateSidebarUsage();
-                }
-                else if (e.PropertyName == nameof(AppState.PillState))
-                {
-                    UpdateRecordingState();
-                }
-                else if (e.PropertyName == nameof(AppState.IsApiKeySaved))
-                {
-                    UpdateApiKeyBoxes();
-                }
-                else if (e.PropertyName == nameof(AppState.SelectedMode))
-                {
-                    RebuildDefaultStylePills();
-                }
-                else if (e.PropertyName == nameof(AppState.SelectedHotkey))
-                {
-                    ActiveShortcutLabel.Text = $"Shortcut: {_appState.SelectedHotkey.DisplayName()}";
-                    RebuildHotkeyPills();
-                }
-            });
+                Dispatcher.InvokeAsync(SyncTopBarAndTab);
+            }
+            else if (e.PropertyName is nameof(AppState.SelectedHotkey)
+                or nameof(AppState.IsApiKeySaved)
+                or nameof(AppState.ShowDailyStatistics)
+                or nameof(AppState.SelectedCurrency)
+                or nameof(AppState.UsdToInrRate)
+                or nameof(AppState.TodayUsage))
+            {
+                Dispatcher.InvokeAsync(SyncTopBarTelemetryAndRecordState);
+            }
         };
 
-        _appState.DictionaryTerms.CollectionChanged += (_, _) =>
+        _appState.AudioService.RecordingStateChanged += _ => Dispatcher.InvokeAsync(SyncTopBarTelemetryAndRecordState);
+        _appState.ShortcutSettingsRequested += () => Dispatcher.InvokeAsync(() =>
         {
-            Dispatcher.Invoke(RebuildDictionaryTermsList);
+            _appState.SelectedTab = HubTab.Preferences;
+            _preferencesView.BringShortcutSectionIntoView();
+        }, DispatcherPriority.Loaded);
+        _appState.UsageSettingsRequested += () => Dispatcher.InvokeAsync(() =>
+        {
+            _appState.SelectedTab = HubTab.Preferences;
+            _preferencesView.BringUsageSectionIntoView();
+        }, DispatcherPriority.Loaded);
+
+        StateChanged += (_, _) =>
+        {
+            RootChromeGrid.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
         };
+        Loaded += (_, _) => SyncTopBarAndTab();
+    }
 
-        _appState.AudioService.OnWaveformLevelsUpdated += levels =>
+    private void CacheResources()
+    {
+        _bgSurface = (Brush)FindResource("BrushBgSurface");
+        _borderStrong = (Brush)FindResource("BrushBorderStrong");
+        _textPrimary = (Brush)FindResource("BrushTextPrimary");
+        _textSecondary = (Brush)FindResource("BrushTextSecondary");
+        _statusSuccess = (Brush)FindResource("BrushStatusSuccess");
+        _accentPrimary = (Brush)FindResource("BrushAccentPrimary");
+        _accentAmberWash = (Brush)FindResource("BrushAccentAmberWash");
+        _accentAmber = (Brush)FindResource("BrushAccentAmber");
+        _borderSubtle = (Brush)FindResource("BrushBorderSubtle");
+        _accentAmberInk = (Brush)FindResource("BrushAccentAmberInk");
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        MonitorDpiHelper.ApplyWindows11RoundedCorners(hwnd);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!AllowProcessExit)
         {
-            Dispatcher.Invoke(() => UpdateStudioWaveform(levels));
-        };
-
-        Loaded += (_, _) =>
-        {
-            SwitchTab(HubTab.History);
-            RebuildHistorySections();
-            RebuildDictionaryTermsList();
-            UpdateApiKeyBoxes();
-            UpdateSettingsControls();
-            UpdateRecordingState();
-            UpdateSidebarUsage();
-        };
-    }
-
-    private void SidebarUsageCard_Click(object sender, MouseButtonEventArgs e)
-    {
-        SwitchTab(HubTab.Settings);
-    }
-
-    private void UpdateSidebarUsage()
-    {
-        var usage = _appState.TodayUsage;
-        SidebarCostHero.Text = usage.FormattedCost;
-        SidebarDurationText.Text = usage.FormattedDuration;
-        SidebarWordsText.Text = $"{usage.FormattedWords} words";
-        SidebarWpmText.Text = usage.FormattedWPM;
-    }
-
-    // MARK: - Navigation Tabs
-    private void NavTab_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.Tag is string tagStr && Enum.TryParse<HubTab>(tagStr, out var tab))
-        {
-            SwitchTab(tab);
-        }
-    }
-
-    private void SwitchTab(HubTab tab)
-    {
-        _appState.SelectedTab = tab;
-
-        // Reset all navigation button styles
-        SetNavBtnStyle(NavHistoryBtn, tab == HubTab.History);
-        SetNavBtnStyle(NavRecordBtn, tab == HubTab.Record);
-        SetNavBtnStyle(NavDictionaryBtn, tab == HubTab.Dictionaries);
-        SetNavBtnStyle(NavSettingsBtn, tab == HubTab.Settings);
-        SetNavBtnStyle(NavHowBtn, tab == HubTab.HowItWorks);
-
-        // Show strictly the selected panel and collapse all others
-        HistoryTabPanel.Visibility = (tab == HubTab.History) ? Visibility.Visible : Visibility.Collapsed;
-        RecordTabPanel.Visibility = (tab == HubTab.Record) ? Visibility.Visible : Visibility.Collapsed;
-        DictionariesTabPanel.Visibility = (tab == HubTab.Dictionaries) ? Visibility.Visible : Visibility.Collapsed;
-        SettingsTabPanel.Visibility = (tab == HubTab.Settings) ? Visibility.Visible : Visibility.Collapsed;
-        HowTabPanel.Visibility = (tab == HubTab.HowItWorks) ? Visibility.Visible : Visibility.Collapsed;
-
-        if (tab == HubTab.History) RebuildHistorySections();
-        if (tab == HubTab.Record) UpdateLatestPreview();
-        if (tab == HubTab.Dictionaries) RebuildDictionaryTermsList();
-    }
-
-    private static void SetNavBtnStyle(Button btn, bool isActive)
-    {
-        btn.Background = isActive ? ActiveNavBg : InactiveNavBg;
-        btn.Foreground = isActive ? ActiveNavFg : InactiveNavFg;
-        btn.FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Medium;
-    }
-
-    // MARK: - 1. History Tab Logic
-    private void RebuildHistorySections()
-    {
-        HistoryCardsStack.Children.Clear();
-        var records = _appState.FilteredHistory.ToList();
-
-        if (records.Count == 0)
-        {
-            EmptyHistoryBox.Visibility = Visibility.Visible;
-            EmptyHistorySubtext.Text = $"Hold {_appState.SelectedHotkey.DisplayName()} anywhere on your PC to record your voice and paste structured text.";
+            e.Cancel = true;
+            Hide();
             return;
         }
-
-        EmptyHistoryBox.Visibility = Visibility.Collapsed;
-
-        string currentHeader = "";
-        foreach (var record in records)
-        {
-            string header = record.DaySectionHeader;
-            if (header != currentHeader)
-            {
-                currentHeader = header;
-                var sectionTitle = new TextBlock
-                {
-                    Text = currentHeader,
-                    FontSize = 13.5,
-                    FontWeight = FontWeights.Bold,
-                    Foreground = new SolidColorBrush(Color.FromRgb(0x74, 0x77, 0x75)),
-                    Margin = new Thickness(0, 14, 0, 10)
-                };
-                HistoryCardsStack.Children.Add(sectionTitle);
-            }
-
-            var card = new EloquentHistoryCardControl { Record = record };
-            HistoryCardsStack.Children.Add(card);
-        }
+        base.OnClosing(e);
     }
 
-    private void HistorySearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    public void SyncTopBarAndTab()
     {
-        string query = HistorySearchBox.Text;
-        SearchPlaceholderText.Visibility = string.IsNullOrEmpty(query) ? Visibility.Visible : Visibility.Collapsed;
-        ClearSearchBtn.Visibility = string.IsNullOrEmpty(query) ? Visibility.Collapsed : Visibility.Visible;
-        _appState.HistorySearchQuery = query;
-    }
+        RebuildTopTabs();
+        SyncTopBarTelemetryAndRecordState();
 
-    private void ClearSearchBtn_Click(object sender, RoutedEventArgs e)
-    {
-        HistorySearchBox.Text = "";
-    }
-
-    // MARK: - 2. Record & Structure Tab Logic
-    private void InitializeStudioWaveform()
-    {
-        StudioWaveformStack.Children.Clear();
-        var barBrush = new LinearGradientBrush(
-            Color.FromRgb(0x42, 0x85, 0xF4),
-            Color.FromRgb(0x0B, 0x57, 0xD0),
-            new Point(0, 0),
-            new Point(0, 1));
-
-        for (int i = 0; i < 14; i++)
+        object targetView = _appState.SelectedTab switch
         {
-            var rect = new Rectangle
-            {
-                Width = 4,
-                Height = 6,
-                RadiusX = 2,
-                RadiusY = 2,
-                Margin = new Thickness(2, 0, 2, 0),
-                Fill = barBrush,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            _studioBarElements[i] = rect;
-            StudioWaveformStack.Children.Add(rect);
-        }
-    }
-
-    private void UpdateStudioWaveform(float[] levels)
-    {
-        if (!_appState.AudioService.IsRecording) return;
-        int count = Math.Min(levels.Length, _studioBarElements.Length);
-        for (int i = 0; i < count; i++)
-        {
-            _studioBarElements[i].Height = Math.Clamp(levels[i] * 32.0, 4.0, 34.0);
-        }
-    }
-
-    private void UpdateRecordingState()
-    {
-        bool isRec = _appState.AudioService.IsRecording;
-        RecordingHeaderActions.Visibility = isRec ? Visibility.Visible : Visibility.Collapsed;
-        StudioWaveformStack.Visibility = isRec ? Visibility.Visible : Visibility.Collapsed;
-        StudioRecordingActions.Visibility = isRec ? Visibility.Visible : Visibility.Collapsed;
-        StudioIdlePrompt.Visibility = isRec ? Visibility.Collapsed : Visibility.Visible;
-        StudioIdleSubprompt.Visibility = isRec ? Visibility.Collapsed : Visibility.Visible;
-
-        if (CentralMicButton.Template?.FindName("InnerMicCircle", CentralMicButton) is Ellipse innerCircle)
-        {
-            innerCircle.Fill = isRec ? new SolidColorBrush(Color.FromRgb(0xEA, 0x43, 0x35)) : new SolidColorBrush(Color.FromRgb(0x0B, 0x57, 0xD0));
-        }
-        if (CentralMicButton.Template?.FindName("MicIconText", CentralMicButton) is TextBlock micIcon)
-        {
-            micIcon.Text = isRec ? "⏹" : "🎙";
-        }
-    }
-
-    private void CentralMicButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_appState.AudioService.IsRecording)
-        {
-            _appState.FinishVoiceSession();
-        }
-        else
-        {
-            _appState.StartVoiceSession(locked: true);
-        }
-    }
-
-    private void HeaderDoneSpeaking_Click(object sender, RoutedEventArgs e) => _appState.FinishVoiceSession();
-    private void HeaderCancel_Click(object sender, RoutedEventArgs e) => _appState.CancelVoiceSession();
-
-    private void RebuildDefaultStylePills()
-    {
-        DefaultStylePillsPanel.Children.Clear();
-        var modes = new[]
-        {
-            OutputMode.SmartContextual,
-            OutputMode.Direct,
-            OutputMode.StructuredPrompt,
-            OutputMode.Polish,
-            OutputMode.KeyPoints,
-            OutputMode.Formal,
-            OutputMode.Short,
-            OutputMode.Long
+            HubTab.Studio => _studioView,
+            HubTab.Transcripts => _transcriptsView,
+            HubTab.Vocabulary => _vocabularyView,
+            HubTab.Preferences => _preferencesView,
+            HubTab.HowItWorks => _howItWorksView,
+            _ => _studioView
         };
 
-        foreach (var mode in modes)
+        if (!ReferenceEquals(TabContentHost.Content, targetView))
         {
-            bool isSelected = (_appState.SelectedMode == mode);
+            TabContentHost.Content = targetView;
+        }
+
+        DeleteConfirmModal.Visibility = _appState.PendingDeleteRecordId.HasValue
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void SyncTopBarTelemetryAndRecordState()
+    {
+        bool isRecording = _appState.AudioService.IsRecording;
+        TopBarFinishButton.Visibility = isRecording ? Visibility.Visible : Visibility.Collapsed;
+        TopBarHotkeyButton.Visibility = isRecording ? Visibility.Collapsed : Visibility.Visible;
+
+        TopBarKeyDot.Fill = _appState.IsApiKeySaved ? _statusSuccess! : _accentPrimary!;
+        TopBarHotkeyText.Text = _appState.SelectedHotkey.PillBadge();
+
+        TopBarStatsButton.Visibility = _appState.ShowDailyStatistics ? Visibility.Visible : Visibility.Collapsed;
+        if (_appState.ShowDailyStatistics)
+        {
+            UsageSummary today = _appState.TodayUsage;
+            string cost = today.FormattedCost(_appState.SelectedCurrency, _appState.UsdToInrRate);
+            TopBarStatsText.Text = $"{cost} · {today.FormattedWpm}";
+        }
+
+        bool isHelp = _appState.SelectedTab == HubTab.HowItWorks;
+        TopBarHelpBg.Background = isHelp ? _accentAmberWash! : _bgSurface!;
+        TopBarHelpBg.BorderBrush = isHelp ? _accentAmber! : _borderSubtle!;
+        TopBarHelpIcon.IconBrush = isHelp ? _accentAmberInk! : _textSecondary!;
+    }
+
+    private void InitializeTopTabs()
+    {
+        TopTabsPanel.Children.Clear();
+        _topTabViews.Clear();
+
+        (HubTab Tab, string Title, string Icon, string AutoId)[] items =
+        [
+            (HubTab.Studio, "Studio", "IconMic", "NavTabStudio"),
+            (HubTab.Transcripts, "Transcripts", "IconHistory", "NavTabTranscripts"),
+            (HubTab.Vocabulary, "Vocabulary", "IconBook", "NavTabVocabulary"),
+            (HubTab.Preferences, "Preferences", "IconSliders", "NavTabPreferences")
+        ];
+
+        FontFamily fontSans = (FontFamily)FindResource("FontSans");
+        Brush accentPrimary = (Brush)FindResource("BrushAccentPrimary");
+        Brush textSecondary = (Brush)FindResource("BrushTextSecondary");
+
+        foreach ((HubTab tab, string title, string iconKey, string autoId) in items)
+        {
             var btn = new Button
             {
-                Content = mode.ShortLabel(),
-                FontSize = 13,
-                FontWeight = FontWeights.Medium,
-                Padding = new Thickness(16, 7, 16, 7),
-                Margin = new Thickness(0, 0, 8, 8),
-                Cursor = Cursors.Hand,
-                Background = isSelected ? new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x12)) : Brushes.White,
-                Foreground = isSelected ? Brushes.White : new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x1F)),
-                BorderThickness = new Thickness(1),
-                BorderBrush = isSelected ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(0xC4, 0xC7, 0xC5))
+                Style = (Style)FindResource("SvaramFlatButton"),
+                Margin = new Thickness(2, 0, 2, 0)
             };
+            AutomationProperties.SetAutomationId(btn, autoId);
 
-            var template = new ControlTemplate(typeof(Button));
-            var borderFactory = new FrameworkElementFactory(typeof(Border));
-            borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(16));
-            borderFactory.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(Button.Background)) { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
-            borderFactory.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding(nameof(Button.BorderBrush)) { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
-            borderFactory.SetBinding(Border.BorderThicknessProperty, new System.Windows.Data.Binding(nameof(Button.BorderThickness)) { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
-
-            var contentPresenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            contentPresenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            contentPresenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            borderFactory.AppendChild(contentPresenter);
-
-            template.VisualTree = borderFactory;
-            btn.Template = template;
-
-            btn.Click += (_, _) =>
+            var accentBar = new Border
             {
-                _appState.SelectedMode = mode;
-                DefaultStyleSummaryText.Text = mode.Summary();
-                QuickStructureLabel.Text = $"Structure as {mode.ShortLabel()}";
-            };
-
-            DefaultStylePillsPanel.Children.Add(btn);
-        }
-
-        DefaultStyleSummaryText.Text = _appState.SelectedMode.Summary();
-        QuickStructureLabel.Text = $"Structure as {_appState.SelectedMode.ShortLabel()}";
-    }
-
-    private async void QuickStructureBtn_Click(object sender, RoutedEventArgs e)
-    {
-        _appState.QuickComposeText = QuickComposeInput.Text;
-        await _appState.CreateCardFromQuickTextAsync();
-        QuickComposeInput.Text = "";
-    }
-
-    private void UpdateLatestPreview()
-    {
-        LatestDictationPreviewContainer.Children.Clear();
-        var latest = _appState.History.FirstOrDefault();
-        if (latest != null)
-        {
-            var header = new TextBlock
-            {
-                Text = "Latest Dictation",
-                FontSize = 15,
-                FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x1F)),
-                Margin = new Thickness(0, 0, 0, 10)
-            };
-            LatestDictationPreviewContainer.Children.Add(header);
-            LatestDictationPreviewContainer.Children.Add(new EloquentHistoryCardControl { Record = latest });
-        }
-    }
-
-    // MARK: - 3. Dictionaries Tab Logic
-    private void RebuildDictionaryTermsList()
-    {
-        DictionaryTermsStack.Children.Clear();
-        var terms = _appState.DictionaryTerms.ToList();
-
-        for (int i = 0; i < terms.Count; i++)
-        {
-            string term = terms[i];
-            var row = new Grid { Margin = new Thickness(20, 12, 20, 12) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var termText = new TextBlock
-            {
-                Text = term,
-                FontSize = 14.5,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x1F)),
+                Width = 3,
+                Height = 12,
+                CornerRadius = new CornerRadius(1.5),
+                Background = accentPrimary,
+                Margin = new Thickness(0, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(termText, 0);
-            row.Children.Add(termText);
 
-            var deleteBtn = new Button
+            var icon = new SvaramIconView
             {
-                Content = "🗑",
-                FontSize = 13,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x74, 0x77, 0x75)),
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Cursor = Cursors.Hand,
-                Padding = new Thickness(6, 2, 6, 2)
-            };
-            deleteBtn.Click += (_, _) => _appState.RemoveDictionaryWord(term);
-            Grid.SetColumn(deleteBtn, 1);
-            row.Children.Add(deleteBtn);
-
-            DictionaryTermsStack.Children.Add(row);
-
-            if (i < terms.Count - 1)
-            {
-                DictionaryTermsStack.Children.Add(new Separator { Background = new SolidColorBrush(Color.FromRgb(0xF0, 0xF2, 0xF5)), Margin = new Thickness(20, 0, 20, 0) });
-            }
-        }
-    }
-
-    private void AddWordBtn_Click(object sender, RoutedEventArgs e)
-    {
-        string word = NewWordTextBox.Text.Trim();
-        if (!string.IsNullOrWhiteSpace(word))
-        {
-            _appState.AddDictionaryWord(word);
-            NewWordTextBox.Text = "";
-            NewWordPlaceholder.Visibility = Visibility.Visible;
-        }
-    }
-
-    private void NewWordTextBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        NewWordPlaceholder.Visibility = string.IsNullOrEmpty(NewWordTextBox.Text) ? Visibility.Visible : Visibility.Collapsed;
-        if (e.Key == Key.Enter)
-        {
-            AddWordBtn_Click(sender, e);
-        }
-    }
-
-    // MARK: - 4. Settings Tab Logic
-    private void UpdateApiKeyBoxes()
-    {
-        bool isSaved = _appState.IsApiKeySaved;
-        ApiKeyLockedBox.Visibility = isSaved ? Visibility.Visible : Visibility.Collapsed;
-        ApiKeyInputBox.Visibility = isSaved ? Visibility.Collapsed : Visibility.Visible;
-        ApiKeyWarningDot.Visibility = isSaved ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private void UpdateSettingsControls()
-    {
-        AutoPasteCheck.IsChecked = _appState.AutoPasteIntoActiveApp;
-        RestoreClipboardCheck.IsChecked = _appState.RestoreClipboardAfterPaste;
-        FloatingPillCheck.IsChecked = _appState.ShowFloatingPill;
-        CustomModelCheckBox.IsChecked = _appState.UseCustomModelId;
-        CustomModelPanel.Visibility = _appState.UseCustomModelId ? Visibility.Visible : Visibility.Collapsed;
-        CustomModelInput.Text = _appState.CustomModelId;
-    }
-
-    private void OpenAIStudioLink_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo("https://aistudio.google.com/app/apikey") { UseShellExecute = true });
-        }
-        catch { }
-    }
-
-    private void ReplaceApiKey_Click(object sender, RoutedEventArgs e)
-    {
-        _appState.ReplaceApiKey();
-        ApiKeyPasswordBox.Password = "";
-        ApiKeyStatusText.Text = "";
-    }
-
-    private void PasteApiKey_Click(object sender, RoutedEventArgs e)
-    {
-        if (Clipboard.ContainsText())
-        {
-            ApiKeyPasswordBox.Password = Clipboard.GetText().Trim();
-        }
-    }
-
-    private async void SaveApiKeyBtn_Click(object sender, RoutedEventArgs e)
-    {
-        string key = ApiKeyPasswordBox.Password.Trim();
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            ApiKeyStatusText.Text = "Please enter an API Key.";
-            ApiKeyStatusText.Foreground = Brushes.Red;
-            return;
-        }
-
-        SaveApiKeyBtn.IsEnabled = false;
-        ApiKeyStatusText.Text = "Verifying with Google Gemini API...";
-        ApiKeyStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x57, 0xD0));
-
-        try
-        {
-            _appState.ApiKey = key;
-            int count = await _appState.VerifyAndSaveApiKeyAsync();
-            ApiKeyStatusText.Text = $"Verified! Connected to Gemini API ({count} models available).";
-            ApiKeyStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x2E, 0x7D, 0x32));
-        }
-        catch (Exception ex)
-        {
-            ApiKeyStatusText.Text = ex.Message;
-            ApiKeyStatusText.Foreground = Brushes.Red;
-            _appState.ReplaceApiKey();
-        }
-        finally
-        {
-            SaveApiKeyBtn.IsEnabled = true;
-        }
-    }
-
-    private void RebuildModelCatalog()
-    {
-        BuiltInModelsPanel.Children.Clear();
-        foreach (var model in GeminiModelInfo.BuiltInModels)
-        {
-            bool isSelected = (!_appState.UseCustomModelId && _appState.SelectedModelId == model.ModelId);
-
-            var border = new Border
-            {
-                Background = isSelected ? new SolidColorBrush(Color.FromRgb(0xED, 0xF2, 0xFA)) : new SolidColorBrush(Color.FromArgb(160, 243, 245, 249)),
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(14, 10, 14, 10),
-                Margin = new Thickness(0, 0, 0, 8),
-                Cursor = Cursors.Hand
-            };
-
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            var radioIcon = new TextBlock
-            {
-                Text = isSelected ? "◉" : "○",
-                FontSize = 16,
-                Foreground = isSelected ? new SolidColorBrush(Color.FromRgb(0x0B, 0x57, 0xD0)) : new SolidColorBrush(Color.FromRgb(0x74, 0x77, 0x75)),
-                Margin = new Thickness(0, 0, 12, 0),
+                IconKey = iconKey,
+                IconSize = 13.5,
+                LineThickness = 1.85,
+                IconBrush = textSecondary,
+                Margin = new Thickness(0, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(radioIcon, 0);
-            grid.Children.Add(radioIcon);
 
-            var stack = new StackPanel();
-            var titleStack = new StackPanel { Orientation = Orientation.Horizontal };
-            titleStack.Children.Add(new TextBlock { Text = model.DisplayName, FontWeight = FontWeights.SemiBold, FontSize = 14, Foreground = new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x1F)) });
-            titleStack.Children.Add(new TextBlock { Text = $" ({model.ModelId})", FontFamily = new FontFamily("Consolas"), FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0x74, 0x77, 0x75)), Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
-
-            var badgeBorder = new Border
+            var label = new TextBlock
             {
-                Background = new SolidColorBrush(Color.FromRgb(0xC2, 0xE7, 0xFF)),
+                Text = title,
+                FontFamily = fontSans,
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var stack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            stack.Children.Add(accentBar);
+            stack.Children.Add(icon);
+            stack.Children.Add(label);
+
+            var pill = new Border
+            {
                 CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(6, 1, 6, 1),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            badgeBorder.Child = new TextBlock { Text = model.Badge, FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x00, 0x1D, 0x35)) };
-            titleStack.Children.Add(badgeBorder);
-
-            stack.Children.Add(titleStack);
-            stack.Children.Add(new TextBlock { Text = model.Subtitle, FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(0x74, 0x77, 0x75)), Margin = new Thickness(0, 2, 0, 0) });
-
-            Grid.SetColumn(stack, 1);
-            grid.Children.Add(stack);
-            border.Child = grid;
-
-            border.MouseLeftButtonDown += (_, _) =>
-            {
-                _appState.SelectedModelId = model.ModelId;
-                RebuildModelCatalog();
+                Padding = new Thickness(12, 6, 12, 6),
+                BorderThickness = new Thickness(0.9),
+                Child = stack
             };
 
-            BuiltInModelsPanel.Children.Add(border);
+            btn.Content = pill;
+            btn.Click += (_, _) => _appState.SelectedTab = tab;
+            TopTabsPanel.Children.Add(btn);
+            _topTabViews.Add((tab, pill, accentBar, icon, label));
         }
     }
 
-    private void CustomModelCheckBox_Changed(object sender, RoutedEventArgs e)
+    private void RebuildTopTabs()
     {
-        if (_appState == null || CustomModelCheckBox == null || CustomModelPanel == null) return;
-        _appState.UseCustomModelId = CustomModelCheckBox.IsChecked ?? false;
-        CustomModelPanel.Visibility = _appState.UseCustomModelId ? Visibility.Visible : Visibility.Collapsed;
-        RebuildModelCatalog();
-    }
+        Brush bgSurface = _bgSurface!;
+        Brush borderStrong = _borderStrong!;
+        Brush textPrimary = _textPrimary!;
+        Brush textSecondary = _textSecondary!;
 
-    private void CustomModelInput_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        if (_appState == null || CustomModelInput == null) return;
-        _appState.CustomModelId = CustomModelInput.Text.Trim();
-    }
-
-    private void RebuildHotkeyPills()
-    {
-        HotkeyPillsPanel.Children.Clear();
-        var options = new[] { HotkeyOption.RightAlt, HotkeyOption.LeftAlt, HotkeyOption.RightCtrl, HotkeyOption.CtrlSpace };
-
-        foreach (var opt in options)
+        foreach ((HubTab tab, Border pill, Border accentBar, SvaramIconView icon, TextBlock label) in _topTabViews)
         {
-            bool isSelected = (_appState.SelectedHotkey == opt);
-            var btn = new Button
-            {
-                Content = opt.DisplayName(),
-                FontSize = 13,
-                FontWeight = FontWeights.Medium,
-                Padding = new Thickness(14, 7, 14, 7),
-                Margin = new Thickness(0, 0, 8, 8),
-                Cursor = Cursors.Hand,
-                Background = isSelected ? new SolidColorBrush(Color.FromRgb(0x12, 0x12, 0x12)) : Brushes.White,
-                Foreground = isSelected ? Brushes.White : new SolidColorBrush(Color.FromRgb(0x1F, 0x1F, 0x1F)),
-                BorderThickness = new Thickness(1),
-                BorderBrush = isSelected ? Brushes.Transparent : new SolidColorBrush(Color.FromRgb(0xC4, 0xC7, 0xC5))
-            };
-
-            var template = new ControlTemplate(typeof(Button));
-            var borderFactory = new FrameworkElementFactory(typeof(Border));
-            borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(16));
-            borderFactory.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding(nameof(Button.Background)) { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
-            borderFactory.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding(nameof(Button.BorderBrush)) { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
-            borderFactory.SetBinding(Border.BorderThicknessProperty, new System.Windows.Data.Binding(nameof(Button.BorderThickness)) { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.TemplatedParent) });
-
-            var contentPresenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            contentPresenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            contentPresenter.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-            borderFactory.AppendChild(contentPresenter);
-
-            template.VisualTree = borderFactory;
-            btn.Template = template;
-
-            btn.Click += (_, _) => _appState.SelectedHotkey = opt;
-
-            HotkeyPillsPanel.Children.Add(btn);
+            bool isSelected = _appState.SelectedTab == tab;
+            accentBar.Visibility = isSelected ? Visibility.Visible : Visibility.Collapsed;
+            icon.Visibility = isSelected ? Visibility.Collapsed : Visibility.Visible;
+            label.FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Medium;
+            label.Foreground = isSelected ? textPrimary : textSecondary;
+            pill.Background = isSelected ? bgSurface : Brushes.Transparent;
+            pill.BorderBrush = isSelected ? borderStrong : Brushes.Transparent;
         }
     }
 
-    private void AutoPasteCheck_Changed(object sender, RoutedEventArgs e) =>
-        _appState.AutoPasteIntoActiveApp = AutoPasteCheck.IsChecked ?? true;
+    private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && _appState.PendingDeleteRecordId.HasValue)
+        {
+            _appState.PendingDeleteRecordId = null;
+            e.Handled = true;
+            return;
+        }
 
-    private void RestoreClipboardCheck_Changed(object sender, RoutedEventArgs e) =>
-        _appState.RestoreClipboardAfterPaste = RestoreClipboardCheck.IsChecked ?? true;
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            if (e.Key == Key.W)
+            {
+                Hide();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.M)
+            {
+                WindowState = WindowState.Minimized;
+                e.Handled = true;
+            }
+        }
+    }
 
-    private void FloatingPillCheck_Changed(object sender, RoutedEventArgs e) =>
-        _appState.ShowFloatingPill = FloatingPillCheck.IsChecked ?? true;
+    private void OnDeleteBackdropClicked(object sender, MouseButtonEventArgs e)
+    {
+        _appState.PendingDeleteRecordId = null;
+        e.Handled = true;
+    }
+
+    private void OnDeleteCardMouseDown(object sender, MouseButtonEventArgs e) =>
+        e.Handled = true;
+
+    public void RefreshDiagnosticsOnActivation()
+    {
+        if (_appState.SelectedTab == HubTab.Preferences)
+        {
+            _preferencesView.RefreshShortcutSectionPublic();
+        }
+    }
+
+    private void OnBrandClicked(object sender, RoutedEventArgs e) => _appState.SelectedTab = HubTab.Studio;
+    private void OnTopBarFinishClicked(object sender, RoutedEventArgs e) => _ = _appState.FinishVoiceSessionAsync();
+    private void OnTopBarHotkeyClicked(object sender, RoutedEventArgs e) => _appState.NavigateToShortcutSettings();
+    private void OnTopBarStatsClicked(object sender, RoutedEventArgs e) => _appState.NavigateToUsageSettings();
+    private void OnHelpClicked(object sender, RoutedEventArgs e) =>
+        _appState.SelectedTab = _appState.SelectedTab == HubTab.HowItWorks ? HubTab.Studio : HubTab.HowItWorks;
+
+    private void OnMinimizeClicked(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnMaximizeRestoreClicked(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    private void OnCloseToTrayClicked(object sender, RoutedEventArgs e) => Hide();
+
+    private void OnCancelDeleteClicked(object sender, RoutedEventArgs e) =>
+        _appState.PendingDeleteRecordId = null;
+
+    private void OnConfirmDeleteClicked(object sender, RoutedEventArgs e)
+    {
+        if (_appState.PendingDeleteRecordId.HasValue)
+        {
+            _appState.DeleteHistoryRecord(_appState.PendingDeleteRecordId.Value);
+            _appState.PendingDeleteRecordId = null;
+        }
+    }
 }

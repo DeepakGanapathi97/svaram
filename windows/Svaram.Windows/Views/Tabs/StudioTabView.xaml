@@ -1,0 +1,437 @@
+<UserControl x:Class="Svaram.Windows.Views.Tabs.StudioTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Svaram.Windows.Controls"
+             xmlns:theme="clr-namespace:Svaram.Windows.Theme"
+             Background="{StaticResource BrushBgCanvas}">
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="416"/>
+            <ColumnDefinition Width="18"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Left Column: Acoustic Capture + 2x4 Output Mode Matrix + Quick Transform -->
+        <StackPanel Grid.Column="0">
+            <!-- 1. Obsidian Acoustic Capture Card -->
+            <Border Background="{StaticResource BrushBgObsidian}"
+                    BorderBrush="{StaticResource BrushBorderObsidian}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusCard}"
+                    Padding="18"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,16">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse x:Name="CaptureStatusDot" Width="7" Height="7" Fill="{StaticResource BrushStatusSuccess}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="CaptureStatusHeader"
+                                       Text="ACOUSTIC CAPTURE · IDLE"
+                                       FontFamily="{StaticResource FontMono}"
+                                       FontSize="10.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource BrushTextOnObsidianMuted}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Text="GEMINI 3.5 FLASH-LITE"
+                                   DockPanel.Dock="Right"
+                                   HorizontalAlignment="Right"
+                                   FontFamily="{StaticResource FontMono}"
+                                   FontSize="10.5"
+                                   FontWeight="Medium"
+                                   Foreground="{StaticResource BrushTextOnObsidianMuted}"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <!-- Acoustic Meter Bay -->
+                    <StackPanel Margin="0,4,0,16" HorizontalAlignment="Center">
+                        <Border x:Name="MeterBayBorder"
+                                Background="{StaticResource BrushBgObsidianBay}"
+                                BorderBrush="{StaticResource BrushBorderObsidian}"
+                                BorderThickness="1"
+                                CornerRadius="14"
+                                Padding="22,13"
+                                HorizontalAlignment="Center"
+                                Margin="0,0,0,10">
+                            <controls:AcousticLiveBarsControl x:Name="StudioWaveBars"
+                                                              BarCount="8"
+                                                              BarWidth="5"
+                                                              BarSpacing="7"
+                                                              MaxBarHeight="36"
+                                                              RestingHeight="6"
+                                                              HighlightIndex="4"/>
+                        </Border>
+
+                        <TextBlock x:Name="CaptureHintPrimary"
+                                   Text="Standing by · Press Alt Right anywhere to talk"
+                                   FontFamily="{StaticResource FontSans}"
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   Foreground="{StaticResource BrushTextOnObsidian}"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="CaptureHintSecondary"
+                                   Text="Audio meter activates when capture begins"
+                                   FontFamily="{StaticResource FontMono}"
+                                   FontSize="10.5"
+                                   Foreground="{StaticResource BrushTextMuted}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,2,0,0"/>
+                    </StackPanel>
+
+                    <!-- Capture CTA Row -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button x:Name="CaptureToggleButton"
+                                AutomationProperties.AutomationId="StudioStartButton"
+                                Grid.Column="0"
+                                Height="38"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch"
+                                Style="{StaticResource SvaramFlatButton}"
+                                Click="OnCaptureToggleClicked">
+                            <Border Background="{StaticResource BrushAccentAmber}" CornerRadius="11" Padding="14,0">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <controls:SvaramIconView x:Name="CaptureButtonIcon" IconKey="IconMic" IconSize="14" LineThickness="2.0"
+                                                             IconBrush="{StaticResource BrushTextOnAccent}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="CaptureButtonLabel"
+                                               Text="Start Studio Capture"
+                                               FontFamily="{StaticResource FontSans}"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource BrushTextOnAccent}"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                        </Button>
+
+                        <Button x:Name="CaptureCancelButton"
+                                Grid.Column="1"
+                                Height="38"
+                                Style="{StaticResource SvaramFlatButton}"
+                                Margin="8,0,0,0"
+                                Visibility="Collapsed"
+                                Click="OnCaptureCancelClicked">
+                            <Border Background="{StaticResource BrushBgObsidianControl}"
+                                    BorderBrush="{StaticResource BrushBorderObsidianStrong}"
+                                    BorderThickness="1"
+                                    CornerRadius="11"
+                                    Padding="12,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <controls:SvaramIconView IconKey="IconClose" IconSize="13" LineThickness="2.0"
+                                                             IconBrush="{StaticResource BrushTextOnObsidian}" Margin="0,0,4,0"/>
+                                    <TextBlock Text="Cancel" FontFamily="{StaticResource FontSans}" FontSize="12" FontWeight="Medium"
+                                               Foreground="{StaticResource BrushTextOnObsidian}"/>
+                                </StackPanel>
+                            </Border>
+                        </Button>
+
+                        <Border Grid.Column="2"
+                                Height="38"
+                                Background="{StaticResource BrushBgObsidianControl}"
+                                BorderBrush="{StaticResource BrushBorderObsidianStrong}"
+                                BorderThickness="1"
+                                CornerRadius="11"
+                                Padding="11,0"
+                                Margin="8,0,0,0">
+                            <TextBlock x:Name="CaptureTimerLabel"
+                                       Text="00:00"
+                                       FontFamily="{StaticResource FontMono}"
+                                       FontSize="12"
+                                       FontWeight="Medium"
+                                       Foreground="{StaticResource BrushTextOnObsidianMuted}"
+                                       VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. Output Mode Matrix Card (2x4 Split Preset Tiles) -->
+            <Border Background="{StaticResource BrushBgSurface}"
+                    BorderBrush="{StaticResource BrushBorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusCard}"
+                    Padding="16"
+                    Margin="0,0,0,14">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <TextBlock Text="Output Mode Matrix"
+                                   FontFamily="{StaticResource FontSans}"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource BrushTextPrimary}"/>
+                        <TextBlock Text="Select style · ▾ for presets"
+                                   DockPanel.Dock="Right"
+                                   HorizontalAlignment="Right"
+                                   FontFamily="{StaticResource FontSans}"
+                                   FontSize="11"
+                                   Foreground="{StaticResource BrushTextMuted}"/>
+                    </DockPanel>
+
+                    <UniformGrid x:Name="ModeMatrixGrid" Columns="2"/>
+
+                    <Popup x:Name="PresetPopover"
+                           StaysOpen="False"
+                           AllowsTransparency="True"
+                           Placement="Bottom"
+                           VerticalOffset="6">
+                        <Border Width="300"
+                                Background="{StaticResource BrushBgSurface}"
+                                BorderBrush="{StaticResource BrushBorderStrong}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="10"
+                                Margin="6">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.14" Color="#14161D" Direction="270"/>
+                            </Border.Effect>
+                            <StackPanel>
+                                <DockPanel Margin="8,2,8,6">
+                                    <TextBlock x:Name="PopoverModeTitle"
+                                               Text="STRUCTURED PROMPT STYLE"
+                                               FontFamily="{StaticResource FontMono}"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource BrushTextMuted}"/>
+                                    <TextBlock x:Name="PopoverPresetCount"
+                                               DockPanel.Dock="Right"
+                                               HorizontalAlignment="Right"
+                                               Text="1-5"
+                                               FontFamily="{StaticResource FontMono}"
+                                               FontSize="10"
+                                               FontWeight="Medium"
+                                               Foreground="{StaticResource BrushAccentPrimary}"/>
+                                </DockPanel>
+                                <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="0,0,0,6"/>
+                                <StackPanel x:Name="PopoverPresetItems"/>
+                                <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="0,6,0,4"/>
+                                <Button Style="{StaticResource SvaramFlatButton}" Click="OnCustomizeFromPopoverClicked">
+                                    <DockPanel Margin="8,4">
+                                        <TextBlock Text="Edit prompt instructions" FontFamily="{StaticResource FontSans}" FontSize="11"
+                                                   Foreground="{StaticResource BrushTextMuted}"/>
+                                        <TextBlock Text="Customize →" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                                   FontFamily="{StaticResource FontSans}" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource BrushAccentPrimary}"/>
+                                    </DockPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                </StackPanel>
+            </Border>
+
+            <!-- 3. Quick Paste & Structure Input -->
+            <Border Background="{StaticResource BrushBgSurface}"
+                    BorderBrush="{StaticResource BrushBorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource RadiusCard}"
+                    Padding="10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0" VerticalAlignment="Center" Margin="8,0">
+                        <TextBlock x:Name="QuickComposePlaceholder"
+                                   Text="Paste rough notes to format without speaking..."
+                                   FontFamily="{StaticResource FontSans}"
+                                   FontSize="12.5"
+                                   Foreground="{StaticResource BrushTextMuted}"
+                                   IsHitTestVisible="False"
+                                   VerticalAlignment="Center"/>
+                        <TextBox x:Name="QuickComposeInput"
+                                 AutomationProperties.AutomationId="QuickComposeInput"
+                                 Style="{StaticResource SvaramPlainTextBox}"
+                                 FontSize="12.5"
+                                 VerticalAlignment="Center"
+                                 TextChanged="OnQuickComposeTextChanged"
+                                 KeyDown="OnQuickComposeKeyDown"/>
+                    </Grid>
+
+                    <Button x:Name="QuickFormatButton"
+                            AutomationProperties.AutomationId="QuickFormatButton"
+                            Grid.Column="1"
+                            Style="{StaticResource SvaramFlatButton}"
+                            Click="OnQuickFormatClicked">
+                        <Border Background="{StaticResource BrushAccentAmberWash}" CornerRadius="10" Padding="13,7">
+                            <TextBlock x:Name="QuickFormatLabel"
+                                       Text="Format"
+                                       FontFamily="{StaticResource FontSans}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource BrushAccentAmberInk}"/>
+                        </Border>
+                    </Button>
+                </Grid>
+            </Border>
+        </StackPanel>
+
+        <!-- Right Column: Latest Output & Original Spoken Words Inspector -->
+        <Border Grid.Column="2"
+                Background="{StaticResource BrushBgSurface}"
+                BorderBrush="{StaticResource BrushBorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource RadiusCard}"
+                theme:CornerClipHelper.ClipRadius="16">
+            <Grid>
+                <!-- Empty onboarding state -->
+                <StackPanel x:Name="LatestEmptyState"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Visibility="Collapsed">
+                    <controls:SvaramBrandMark MarkSize="40" HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                    <TextBlock Text="Ready for your first dictation"
+                               FontFamily="{StaticResource FontSans}"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource BrushTextPrimary}"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="EmptyHintLabel"
+                               Text="Press Alt Right anywhere on Windows, or click Start Studio Capture on the left."
+                               FontFamily="{StaticResource FontSans}"
+                               FontSize="13"
+                               Foreground="{StaticResource BrushTextSecondary}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               MaxWidth="340"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+
+                <!-- Populated inspector -->
+                <Grid x:Name="LatestPopulatedPanel">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="1"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="20,14">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Latest Output"
+                                       FontFamily="{StaticResource FontSans}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource BrushTextPrimary}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,10,0"/>
+
+                            <TextBlock x:Name="LatestMetaLabel"
+                                       FontFamily="{StaticResource FontMono}"
+                                       FontSize="11"
+                                       Foreground="{StaticResource BrushTextMuted}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0"/>
+
+                            <Border x:Name="LatestWpmBadge"
+                                    Background="{StaticResource BrushStatusSuccessWash}"
+                                    CornerRadius="11"
+                                    Padding="8,2.5"
+                                    Margin="0,0,8,0">
+                                <TextBlock x:Name="LatestWpmLabel"
+                                           FontFamily="{StaticResource FontMono}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource BrushStatusSuccess}"/>
+                            </Border>
+
+                            <Border x:Name="LatestAppBadge"
+                                    Background="{StaticResource BrushBgCanvas}"
+                                    CornerRadius="6"
+                                    Padding="7,2.5">
+                                <TextBlock x:Name="LatestAppLabel"
+                                           FontFamily="{StaticResource FontSans}"
+                                           FontSize="11"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource BrushTextSecondary}"/>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                            <Button x:Name="LatestCopyButton"
+                                    AutomationProperties.AutomationId="StudioCopyButton"
+                                    Style="{StaticResource SvaramFlatButton}"
+                                    Margin="0,0,8,0"
+                                    Click="OnLatestCopyClicked">
+                                <Border Background="{StaticResource BrushBgSurface}"
+                                        BorderBrush="{StaticResource BrushBorderSubtle}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,5.5">
+                                    <StackPanel Orientation="Horizontal">
+                                        <controls:SvaramIconView x:Name="LatestCopyIcon" IconKey="IconCopy" IconSize="12.5" LineThickness="1.9"
+                                                                 IconBrush="{StaticResource BrushTextPrimary}" Margin="0,0,5,0"/>
+                                        <TextBlock x:Name="LatestCopyText" Text="Copy" FontFamily="{StaticResource FontSans}" FontSize="11.5" FontWeight="Medium"
+                                                   Foreground="{StaticResource BrushTextPrimary}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Button>
+
+                            <Button x:Name="LatestEnhanceButton"
+                                    Style="{StaticResource SvaramFlatButton}"
+                                    Click="OnLatestEnhanceClicked">
+                                <Border x:Name="LatestEnhanceBg"
+                                        Background="{StaticResource BrushTextPrimary}"
+                                        CornerRadius="8"
+                                        Padding="10,5.5">
+                                    <StackPanel Orientation="Horizontal">
+                                        <controls:SvaramIconView x:Name="LatestEnhanceIcon" IconKey="IconMicPlus" IconSize="12.5" LineThickness="1.9"
+                                                                 IconBrush="{StaticResource BrushAccentAmber}" Margin="0,0,5,0"/>
+                                        <TextBlock x:Name="LatestEnhanceText" Text="Enhance" FontFamily="{StaticResource FontSans}" FontSize="11.5" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource BrushBgSurface}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Button>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Border Grid.Row="1" Background="{StaticResource BrushBorderSubtle}"/>
+
+                    <ScrollViewer Grid.Row="2" Padding="22">
+                        <StackPanel>
+                            <StackPanel x:Name="LatestTransformingRow" Orientation="Horizontal" Margin="0,8" Visibility="Collapsed">
+                                <Ellipse Width="7" Height="7" Fill="{StaticResource BrushAccentPrimary}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Processing with Gemini 3.5 Flash-Lite..." FontFamily="{StaticResource FontSans}" FontSize="13" FontWeight="Medium"
+                                           Foreground="{StaticResource BrushTextSecondary}" VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <StackPanel x:Name="LatestEnhancingRow" Orientation="Horizontal" Margin="0,6" Visibility="Collapsed">
+                                <Ellipse Width="7" Height="7" Fill="{StaticResource BrushAccentAmber}" Margin="0,0,8,0"/>
+                                <TextBlock Text="Listening... speak follow-up instructions to refine this output"
+                                           FontFamily="{StaticResource FontSans}" FontSize="13" FontWeight="Medium"
+                                           Foreground="{StaticResource BrushAccentPrimary}"/>
+                            </StackPanel>
+
+                            <controls:MarkdownBlockViewer x:Name="LatestMarkdownViewer"/>
+
+                            <StackPanel x:Name="LatestRawSection" Margin="0,20,0,0">
+                                <Border Height="1" Background="{StaticResource BrushBorderSubtle}" Margin="0,0,0,16"/>
+                                <TextBlock Text="ORIGINAL SPOKEN WORDS"
+                                           FontFamily="{StaticResource FontMono}"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource BrushTextMuted}"
+                                           Margin="0,0,0,8"/>
+                                <Border Background="{StaticResource BrushBgSurfaceSubtle}"
+                                        BorderBrush="{StaticResource BrushBorderSubtle}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="14">
+                                    <TextBox x:Name="LatestOriginalQuote"
+                                             IsReadOnly="True"
+                                             TextWrapping="Wrap"
+                                             Style="{StaticResource SvaramPlainTextBox}"
+                                             FontSize="12.5"
+                                             Foreground="{StaticResource BrushTextSecondary}"/>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

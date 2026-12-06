@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Svaram-Setup</AssemblyName>
+    <RootNamespace>Svaram.Setup</RootNamespace>
+    <ApplicationIcon>..\Svaram.Windows\Assets\Svaram.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <Version>1.2.1</Version>
+    <AssemblyVersion>1.2.1.4</AssemblyVersion>
+    <FileVersion>1.2.1.4</FileVersion>
+    <InformationalVersion>1.2.1</InformationalVersion>
+    <Product>Svaram Setup</Product>
+    <Company>Deepak Ganapathi</Company>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(PayloadZipPath)' != '' and Exists('$(PayloadZipPath)')">
+    <EmbeddedResource Include="$(PayloadZipPath)" LogicalName="Svaram.Setup.Payload.zip" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Svaram.Core/Svaram.Core.csproj" />
+  <Project Path="Svaram.Tests/Svaram.Tests.csproj" />
+  <Project Path="Svaram.UiTests/Svaram.UiTests.csproj" />
+  <Project Path="Svaram.Win32/Svaram.Win32.csproj" />
+  <Project Path="Svaram.Windows/Svaram.Windows.csproj" />
+</Solution>
