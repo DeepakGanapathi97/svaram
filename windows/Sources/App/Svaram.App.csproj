@@ -43,4 +43,23 @@
     <ProjectReference Include="../Frontend/Components/Svaram.Components.csproj" />
     <ProjectReference Include="../Frontend/Features/Svaram.Features.csproj" />
   </ItemGroup>
+
+  <!--
+    WinUI writes the app's XAML resource index (App.xbf, MainWindow.xbf, etc.) to
+    $(TargetDir) during build, but the .NET publish pipeline for unpackaged,
+    self-contained WinUI apps does not add it to the publish item graph. Without
+    Svaram.pri, Application.LoadComponent fails at startup with "XAML parsing
+    failed" and the live window never opens. Keep it in the published output.
+  -->
+  <Target Name="IncludeWinUIPriInPublish" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish
+        Include="$(TargetDir)$(AssemblyName).pri"
+        Condition="Exists('$(TargetDir)$(AssemblyName).pri')">
+        <RelativePath>$(AssemblyName).pri</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>
