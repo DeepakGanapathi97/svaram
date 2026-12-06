@@ -385,23 +385,13 @@ public sealed class AiEnginePreferencesCard : UserControl
         Grid.SetColumn(chevron, 1);
         row.Children.Add(chevron);
 
-        Button btn = new()
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(0),
-            Content = row,
-        };
-        btn.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBorderThickness"] = new Thickness(0);
-        btn.Click += (_, _) =>
-        {
-            _isCatalogExpanded = !_isCatalogExpanded;
-            Rebuild();
-        };
-        return btn;
+        return FeatureUiHelpers.CreateDisclosureButton(
+            row,
+            () =>
+            {
+                _isCatalogExpanded = !_isCatalogExpanded;
+                Rebuild();
+            });
     }
 
     private StackPanel BuildCatalogSection()

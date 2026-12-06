@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Svaram.AI;
 using Svaram.Audio;
+using Svaram.Components;
 using Svaram.Models;
 using Svaram.Platform;
 using Svaram.State;
@@ -173,7 +174,7 @@ public sealed partial class App : Application, IDisposable
 
     private bool IsOwnTextFieldFocused()
     {
-        if (_uiDispatcher is null || _mainWindow is null)
+        if (_isExiting || _uiDispatcher is null || _mainWindow is null)
         {
             return false;
         }
@@ -181,15 +182,35 @@ public sealed partial class App : Application, IDisposable
         if (_uiDispatcher.HasThreadAccess)
         {
             return _mainWindow.Content?.XamlRoot is { } root &&
-                FocusManager.GetFocusedElement(root) is TextBox or PasswordBox;
+                FocusManager.GetFocusedElement(root) is TextBox or PasswordBox or RichEditBox;
         }
 
-        return false;
+        bool focused = false;
+        using ManualResetEventSlim completed = new(false);
+        if (!_uiDispatcher.TryEnqueue(() =>
+        {
+            try
+            {
+                if (!_isExiting && _mainWindow?.Content?.XamlRoot is { } root)
+                {
+                    focused = FocusManager.GetFocusedElement(root) is TextBox or PasswordBox or RichEditBox;
+                }
+            }
+            finally
+            {
+                completed.Set();
+            }
+        }))
+        {
+            return false;
+        }
+
+        return completed.Wait(200) && focused;
     }
 
     private async Task<bool> InsertIntoOwnFocusedTextBoxAsync(string text, CancellationToken cancellationToken)
     {
-        if (_uiDispatcher is null || _mainWindow is null || string.IsNullOrEmpty(text))
+        if (_isExiting || _uiDispatcher is null || _mainWindow is null || string.IsNullOrEmpty(text))
         {
             return false;
         }
@@ -203,9 +224,7 @@ public sealed partial class App : Application, IDisposable
             {
                 int start = Math.Clamp(box.SelectionStart, 0, box.Text.Length);
                 int length = Math.Clamp(box.SelectionLength, 0, box.Text.Length - start);
-                box.Text = box.Text.Remove(start, length).Insert(start, text);
-                box.SelectionStart = start + text.Length;
-                box.SelectionLength = 0;
+                SvaramUiControls.ReplaceTextBoxRange(box, start, length, text, start + text.Length, 0);
                 inserted = true;
             }
         }, cancellationToken).ConfigureAwait(false);

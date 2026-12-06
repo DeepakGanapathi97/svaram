@@ -235,19 +235,25 @@ public sealed record ModeStylePreset(
             SystemInstruction: OutputMode.LongForm.GetDefaultSystemInstruction()),
     ];
 
+    /// <summary>Returns the concise label of a style preset before any parenthetical detail.</summary>
+    public static string ShortTitle(string? presetTitle)
+    {
+        if (string.IsNullOrWhiteSpace(presetTitle))
+        {
+            return string.Empty;
+        }
+
+        int parenIndex = presetTitle.IndexOf('(', StringComparison.Ordinal);
+        string beforeParen = parenIndex >= 0 ? presetTitle[..parenIndex] : presetTitle;
+        return beforeParen.Trim();
+    }
+
     /// <summary>Formats a non-redundant mode and preset display title.</summary>
     public static string CombinedDisplayTitle(string modeLabel, string modeFullTitle, string? presetTitle)
     {
         string safeLabel = modeLabel ?? string.Empty;
         string safeFullTitle = modeFullTitle ?? string.Empty;
-        string cleanPreset = string.Empty;
-
-        if (!string.IsNullOrEmpty(presetTitle))
-        {
-            int parenIndex = presetTitle.IndexOf('(', StringComparison.Ordinal);
-            string beforeParen = parenIndex >= 0 ? presetTitle[..parenIndex] : presetTitle;
-            cleanPreset = beforeParen.Trim();
-        }
+        string cleanPreset = ShortTitle(presetTitle);
 
         if (cleanPreset.Length == 0)
         {

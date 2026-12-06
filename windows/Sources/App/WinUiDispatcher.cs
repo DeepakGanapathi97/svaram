@@ -17,6 +17,13 @@ public sealed class WinUiDispatcher : IUiDispatcher
     /// <inheritdoc />
     public bool HasThreadAccess => _queue.HasThreadAccess;
 
+    /// <summary>Attempts to enqueue <paramref name="action"/> onto the UI thread, returning <see langword="false"/> if the queue is shut down.</summary>
+    internal bool TryEnqueue(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return _queue.TryEnqueue(() => action());
+    }
+
     /// <inheritdoc />
     public void Enqueue(Action action)
     {

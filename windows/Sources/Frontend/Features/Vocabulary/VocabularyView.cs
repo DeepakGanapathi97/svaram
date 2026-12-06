@@ -13,6 +13,8 @@ namespace Svaram.Features;
 public sealed class VocabularyView : UserControl
 {
     private readonly AppState _appState;
+    private readonly TextBlock _titleLabel;
+    private readonly TextBlock _subtitleLabel;
     private readonly TextBlock _countLabel;
     private readonly TextBox _termInput;
     private readonly StackPanel _listHost;
@@ -37,13 +39,15 @@ public sealed class VocabularyView : UserControl
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         StackPanel titles = new() { Spacing = SvaramDesignResources.SpaceXs };
-        titles.Children.Add(SvaramDesignResources.CreateTextBlock("Vocabulary", SvaramTextRole.PageTitle, this));
-        titles.Children.Add(SvaramDesignResources.CreateTextBlock(
+        _titleLabel = SvaramDesignResources.CreateTextBlock("Vocabulary", SvaramTextRole.PageTitle, this);
+        _subtitleLabel = SvaramDesignResources.CreateTextBlock(
             "Add names, technical terms, project codenames, and domain vocabulary so Svaram spells them accurately.",
             SvaramTextRole.Body,
             this,
             "SvTextSecondaryBrush",
-            wrap: true));
+            wrap: true);
+        titles.Children.Add(_titleLabel);
+        titles.Children.Add(_subtitleLabel);
         Grid.SetColumn(titles, 0);
         header.Children.Add(titles);
 
@@ -136,6 +140,8 @@ public sealed class VocabularyView : UserControl
 
     private void Rebuild()
     {
+        _titleLabel.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextPrimaryBrush");
+        _subtitleLabel.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextSecondaryBrush");
         _termInput.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextPrimaryBrush");
         if (!string.Equals(_termInput.Text, _appState.NewDictionaryWord, StringComparison.Ordinal))
         {

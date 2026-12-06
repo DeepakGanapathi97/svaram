@@ -500,6 +500,27 @@ public sealed class ModesAndPresetsGoldenTests
         Assert.Equal("नमस्ते\nతెలుగు\n🚀 e\u0301", LineEndings.NormalizeToLf("नमस्ते\r\nతెలుగు\r🚀 e\u0301"));
     }
 
+    /// <summary>Verifies ModeStylePreset.ShortTitle strips parenthetical suffixes consistently for compact pickers.</summary>
+    [Fact]
+    public void ModeStylePresetShortTitleStripsParentheticalsCleanly()
+    {
+        Assert.Equal(string.Empty, ModeStylePreset.ShortTitle(null));
+        Assert.Equal(string.Empty, ModeStylePreset.ShortTitle("   "));
+        Assert.Equal("Balanced Polish", ModeStylePreset.ShortTitle("Balanced Polish (Grammar & Flow)"));
+        Assert.Equal("Adaptive Spec", ModeStylePreset.ShortTitle("Adaptive Spec (Goal • Constraints • Done • Selective Role)"));
+        Assert.Equal("Custom Short Template", ModeStylePreset.ShortTitle("Custom Short Template"));
+
+        foreach (OutputMode mode in OutputModeExtensions.AllCases)
+        {
+            foreach (ModeStylePreset preset in ModeStylePreset.PresetsFor(mode))
+            {
+                string shortTitle = ModeStylePreset.ShortTitle(preset.Title);
+                Assert.False(string.IsNullOrWhiteSpace(shortTitle));
+                Assert.DoesNotContain("(", shortTitle, StringComparison.Ordinal);
+            }
+        }
+    }
+
     /// <summary>Property test verifying LineEndings.NormalizeToLf never throws, emits no carriage returns, and is idempotent.</summary>
     [Property(MaxTest = 1000)]
     public void LineEndingsNormalizeToLfIsIdempotentAndEmitsNoCarriageReturns(string? rawText)

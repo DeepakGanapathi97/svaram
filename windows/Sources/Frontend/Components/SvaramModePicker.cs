@@ -88,7 +88,7 @@ public sealed class SvaramModePicker : UserControl
         _modeTrackPanel.Children.Add(BuildMoreMenuButton());
         _container.Children.Add(_modeTrack);
 
-        if (_selectedPresetId is not null)
+        if (_selectedPresetId is not null && ModeStylePreset.PresetsFor(_selectedMode).Count > 1)
         {
             _container.Children.Add(BuildStyleMenuButton());
         }
@@ -172,9 +172,14 @@ public sealed class SvaramModePicker : UserControl
         ModeStylePreset? current = presets.FirstOrDefault(p => string.Equals(p.Id, _selectedPresetId, StringComparison.Ordinal))
             ?? (presets.Count > 0 ? presets[0] : null);
 
-        string styleLabel = string.Equals(_selectedPresetId, "custom_template", StringComparison.Ordinal)
+        string rawTitle = string.Equals(_selectedPresetId, "custom_template", StringComparison.Ordinal)
             ? "Custom"
             : (current?.Title ?? "Style");
+        string styleLabel = ModeStylePreset.ShortTitle(rawTitle);
+        if (styleLabel.Length == 0)
+        {
+            styleLabel = "Style";
+        }
 
         Button button = new()
         {
@@ -186,6 +191,10 @@ public sealed class SvaramModePicker : UserControl
             Opacity = hasMultiple ? 1.0 : 0.65,
             CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
         };
+        if (!string.Equals(rawTitle, styleLabel, StringComparison.Ordinal))
+        {
+            ToolTipService.SetToolTip(button, rawTitle);
+        }
         button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -197,9 +206,10 @@ public sealed class SvaramModePicker : UserControl
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        stack.Children.Add(SvaramDesignResources.CreateTextBlock("Style:", SvaramTextRole.Control, this, "SvTextMutedBrush"));
+        stack.Children.Add(SvaramDesignResources.CreateTextBlock("Style", SvaramTextRole.Control, this, "SvTextMutedBrush"));
         TextBlock labelBlock = SvaramDesignResources.CreateTextBlock(styleLabel, SvaramTextRole.ControlStrong, this, "SvTextPrimaryBrush");
-        labelBlock.MaxWidth = _stackStyleRow ? 360 : 210;
+        labelBlock.MaxWidth = _stackStyleRow ? 360 : 185;
+        labelBlock.TextTrimming = TextTrimming.CharacterEllipsis;
         stack.Children.Add(labelBlock);
         if (hasMultiple)
         {

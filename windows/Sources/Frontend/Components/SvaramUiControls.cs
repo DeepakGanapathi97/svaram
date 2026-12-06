@@ -493,4 +493,35 @@ public static class SvaramUiControls
             }
         }
     }
+
+    /// <summary>Replaces a UTF-16 range inside <paramref name="box"/> while preserving its native undo stack.</summary>
+    public static void ReplaceTextBoxRange(
+        TextBox box,
+        int rangeLocation,
+        int rangeLength,
+        string replacementText,
+        int selectionLocation,
+        int selectionLength)
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        ArgumentNullException.ThrowIfNull(replacementText);
+
+        string current = box.Text ?? string.Empty;
+        int currentLen = current.Length;
+        int loc = Math.Clamp(rangeLocation, 0, currentLen);
+        int replaceLen = Math.Clamp(rangeLength, 0, currentLen - loc);
+        string next = current.Remove(loc, replaceLen).Insert(loc, replacementText);
+
+        if (!string.Equals(current, next, StringComparison.Ordinal))
+        {
+            box.SelectionStart = loc;
+            box.SelectionLength = replaceLen;
+            box.SelectedText = replacementText;
+        }
+
+        int finalLen = (box.Text ?? string.Empty).Length;
+        int cursor = Math.Clamp(selectionLocation, 0, finalLen);
+        box.SelectionStart = cursor;
+        box.SelectionLength = Math.Clamp(selectionLength, 0, finalLen - cursor);
+    }
 }

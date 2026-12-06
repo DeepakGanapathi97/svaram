@@ -145,19 +145,9 @@ public sealed class PromptModesPreferencesCard : UserControl
         Grid.SetColumn(right, 1);
         row.Children.Add(right);
 
-        Button btn = new()
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(0),
-            Content = row,
-        };
-        btn.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBorderThickness"] = new Thickness(0);
-        btn.Click += (_, _) => _appState.IsPromptEditorExpanded = !_appState.IsPromptEditorExpanded;
-        return btn;
+        return FeatureUiHelpers.CreateDisclosureButton(
+            row,
+            () => _appState.IsPromptEditorExpanded = !_appState.IsPromptEditorExpanded);
     }
 
     private Border BuildDirectDetailsPanel()

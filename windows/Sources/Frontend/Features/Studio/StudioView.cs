@@ -24,6 +24,7 @@ public sealed class StudioView : UserControl
     private readonly TextBlock _modeDescriptionText;
     private readonly TextBox _draftEditor;
     private readonly StackPanel _emptyOverlay;
+    private readonly TextBlock _emptyHeadingLabel;
     private readonly StackPanel _hintRowsPanel;
     private readonly StackPanel _footerLeftPanel;
     private readonly StackPanel _footerRightPanel;
@@ -91,7 +92,11 @@ public sealed class StudioView : UserControl
         toolbarRight.Children.Add(_wordCountText);
         toolbarRight.Children.Add(editInstructionsBtn);
 
-        Grid toolbarTop = new() { MinHeight = 32 };
+        Grid toolbarTop = new()
+        {
+            MinHeight = 32,
+            ColumnSpacing = SvaramDesignResources.SpaceSm,
+        };
         toolbarTop.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         toolbarTop.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _modePicker.HorizontalAlignment = HorizontalAlignment.Left;
@@ -161,7 +166,8 @@ public sealed class StudioView : UserControl
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
         };
-        _emptyOverlay.Children.Add(SvaramDesignResources.CreateTextBlock("Start dictating or type here", SvaramTextRole.Reading, this, "SvTextMutedBrush"));
+        _emptyHeadingLabel = SvaramDesignResources.CreateTextBlock("Start dictating or type here", SvaramTextRole.Reading, this, "SvTextMutedBrush");
+        _emptyOverlay.Children.Add(_emptyHeadingLabel);
         _emptyOverlay.Children.Add(_hintRowsPanel);
 
         Grid editorHost = new()
@@ -274,7 +280,7 @@ public sealed class StudioView : UserControl
             return;
         }
 
-        string updated = _draftEditor.Text ?? string.Empty;
+        string updated = LineEndings.NormalizeToLf(_draftEditor.Text ?? string.Empty);
         if (!string.Equals(_appState.StudioDraft, updated, StringComparison.Ordinal))
         {
             _appState.StudioDraft = updated;
@@ -298,15 +304,14 @@ public sealed class StudioView : UserControl
         _applyingModelText = true;
         try
         {
-            string current = _draftEditor.Text ?? string.Empty;
-            int length = current.Length;
-            int loc = Math.Clamp(op.RangeLocation, 0, length);
-            int replaceLen = Math.Clamp(op.RangeLength, 0, length - loc);
-            string next = current.Remove(loc, replaceLen).Insert(loc, op.ReplacementText);
-            _draftEditor.Text = next;
-            int cursor = Math.Clamp(op.SelectionLocation, 0, next.Length);
-            _draftEditor.SelectionStart = cursor;
-            _draftEditor.SelectionLength = Math.Clamp(op.SelectionLength, 0, next.Length - cursor);
+            SvaramUiControls.ReplaceTextBoxRange(
+                _draftEditor,
+                op.RangeLocation,
+                op.RangeLength,
+                op.ReplacementText,
+                op.SelectionLocation,
+                op.SelectionLength);
+            string next = LineEndings.NormalizeToLf(_draftEditor.Text ?? string.Empty);
             if (!string.Equals(_appState.StudioDraft, next, StringComparison.Ordinal))
             {
                 _appState.StudioDraft = next;
@@ -365,8 +370,10 @@ public sealed class StudioView : UserControl
     {
         _draftEditor.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextPrimaryBrush");
         _draftEditor.SelectionHighlightColor = SvaramDesignResources.ResolveBrush(this, "SvAccentStrongBrush");
+        _emptyHeadingLabel.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextMutedBrush");
 
-        if (!string.Equals(_draftEditor.Text, _appState.StudioDraft, StringComparison.Ordinal))
+        string currentLf = LineEndings.NormalizeToLf(_draftEditor.Text ?? string.Empty);
+        if (!string.Equals(currentLf, _appState.StudioDraft, StringComparison.Ordinal))
         {
             _applyingModelText = true;
             try
