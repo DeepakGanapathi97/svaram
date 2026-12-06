@@ -32,6 +32,35 @@ internal static class ComAudioHelpers
             Marshal.ReleaseComObject(current);
         }
     }
+
+    public static unsafe T WrapComPointer<T>(void* ptr, string errorMessage)
+        where T : class
+    {
+        if (ptr is null)
+        {
+            throw new InvalidOperationException(errorMessage);
+        }
+
+        try
+        {
+            object comObj = Marshal.GetObjectForIUnknown((nint)ptr);
+            if (comObj is T typed)
+            {
+                return typed;
+            }
+
+            if (Marshal.IsComObject(comObj))
+            {
+                Marshal.ReleaseComObject(comObj);
+            }
+
+            throw new InvalidCastException(errorMessage);
+        }
+        finally
+        {
+            Marshal.Release((nint)ptr);
+        }
+    }
 }
 
 [SupportedOSPlatform("windows6.0.6000")]
@@ -225,10 +254,14 @@ internal sealed class ComAudioClientSession : IAudioClientSession
         client.SetEventHandle(sampleReadyEvent.SafeWaitHandle);
     }
 
-    public IAudioCaptureClientSession GetCaptureClient()
+    public unsafe IAudioCaptureClientSession GetCaptureClient()
     {
         IAudioClient client = _client ?? throw new ObjectDisposedException(nameof(ComAudioClientSession));
-        client.GetService(out IAudioCaptureClient captureClient);
+        Guid captureClientIid = typeof(IAudioCaptureClient).GUID;
+        client.GetService(&captureClientIid, out void* pCaptureClient);
+        IAudioCaptureClient captureClient = ComAudioHelpers.WrapComPointer<IAudioCaptureClient>(
+            pCaptureClient,
+            "Activated WASAPI service does not implement IAudioCaptureClient.");
         return new ComAudioCaptureClientSession(captureClient, _blockAlign);
     }
 

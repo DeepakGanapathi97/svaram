@@ -58,12 +58,16 @@ public sealed class WindowsClipboard : IClipboard, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await ClipboardTransaction.ExecuteAsync(
+            _ = await ClipboardTransaction.ExecuteAsync(
                 _interop,
                 forWrite: true,
                 tx => tx.WriteText(text, excludeFromHistory),
                 _timeProvider,
                 cancellationToken).ConfigureAwait(false);
+
+            // Windows synthesizes legacy text/locale formats and finalizes the clipboard sequence
+            // number during CloseClipboard() when the transaction disposes, not inside WriteText().
+            return _interop.GetClipboardSequenceNumber();
         }
         finally
         {

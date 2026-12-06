@@ -276,19 +276,9 @@ internal sealed class Win32UiAutomationBackend(TimeProvider timeProvider) : IUiA
         selectedLoc = null;
         selectedLen = null;
 
-        IUIAutomationTextPattern? textPattern;
-        try
-        {
-            element.GetCurrentPatternAs(UIA_PATTERN_ID.UIA_TextPatternId, out textPattern);
-        }
-        catch (COMException)
-        {
-            return false;
-        }
-        catch (InvalidCastException)
-        {
-            return false;
-        }
+        IUIAutomationTextPattern? textPattern = TryGetCurrentPattern<IUIAutomationTextPattern>(
+            element,
+            UIA_PATTERN_ID.UIA_TextPatternId);
 
         if (textPattern is null)
         {
@@ -466,7 +456,9 @@ internal sealed class Win32UiAutomationBackend(TimeProvider timeProvider) : IUiA
     {
         try
         {
-            element.GetCurrentPatternAs(UIA_PATTERN_ID.UIA_ValuePatternId, out IUIAutomationValuePattern? valuePattern);
+            IUIAutomationValuePattern? valuePattern = TryGetCurrentPattern<IUIAutomationValuePattern>(
+                element,
+                UIA_PATTERN_ID.UIA_ValuePatternId);
             if (valuePattern is null)
             {
                 return null;
@@ -474,6 +466,23 @@ internal sealed class Win32UiAutomationBackend(TimeProvider timeProvider) : IUiA
 
             using ComRcwScope<IUIAutomationValuePattern> scope = new(valuePattern);
             return ConsumeBstr(valuePattern.CurrentValue);
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
+
+    private static unsafe T? TryGetCurrentPattern<T>(IUIAutomationElement element, UIA_PATTERN_ID patternId)
+        where T : class
+    {
+        try
+        {
+            Guid iid = typeof(T).GUID;
+            element.GetCurrentPatternAs(patternId, &iid, out void* pPattern);
+            return pPattern is null
+                ? null
+                : ComAudioHelpers.WrapComPointer<T>(pPattern, $"UI Automation pattern {typeof(T).Name} is unavailable.");
         }
         catch (COMException)
         {
