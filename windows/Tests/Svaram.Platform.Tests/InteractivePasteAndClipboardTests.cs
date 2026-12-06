@@ -7,7 +7,14 @@ using Xunit;
 
 namespace Svaram.Platform.Tests;
 
+/// <summary>Serializes interactive Windows desktop tests that contend for foreground focus, SendInput, and clipboard state.</summary>
+[CollectionDefinition("InteractiveDesktop", DisableParallelization = true)]
+public sealed class InteractiveDesktopGroup
+{
+}
+
 /// <summary>Interactive Windows desktop tests for real clipboard transactions, test-window/Notepad pasting, focus restore, and UIPI elevation.</summary>
+[Collection("InteractiveDesktop")]
 public sealed class InteractivePasteAndClipboardTests
 {
     /// <summary>Exercises real Win32 ClipboardTransaction snapshot, history exclusion flags, and 500ms restore while preserving user clipboard.</summary>
@@ -134,14 +141,15 @@ public sealed class InteractivePasteAndClipboardTests
             for (int i = 0; i < 40 && !focused; i++)
             {
                 int activePid = notepadProc.Id;
-                if (notepadProc.HasExited)
+                if (notepadProc.HasExited || notepadProc.MainWindowHandle == 0)
                 {
                     Process[] candidates = Process.GetProcessesByName("Notepad");
                     try
                     {
-                        if (candidates.Length > 0)
+                        Process? windowed = candidates.LastOrDefault(c => c.MainWindowHandle != 0);
+                        if (windowed is not null)
                         {
-                            activePid = candidates[^1].Id;
+                            activePid = windowed.Id;
                         }
                     }
                     finally

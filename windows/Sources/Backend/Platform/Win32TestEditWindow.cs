@@ -88,10 +88,11 @@ internal sealed unsafe class Win32TestEditWindow : IDisposable
             | WINDOW_STYLE.WS_VISIBLE
             | (WINDOW_STYLE)0x0004; // ES_MULTILINE
 
+        _ = title;
         using SafeWindowHandle windowHandle = new(PInvoke.CreateWindowEx(
             dwExStyle: 0,
             lpClassName: "EDIT",
-            lpWindowName: title,
+            lpWindowName: string.Empty,
             dwStyle: style,
             X: 100,
             Y: 100,

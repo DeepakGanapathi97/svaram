@@ -35,6 +35,11 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed for $RuntimeId"
 }
 
+$PublishedPri = Join-Path $PublishDir "Svaram.pri"
+if (-not (Test-Path $PublishedPri)) {
+    throw "Published WinUI app is missing Svaram.pri at $PublishedPri"
+}
+
 if ($PackageZip) {
     New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
     $ZipPath = Join-Path $DistDir "Svaram-Windows-$Architecture.zip"

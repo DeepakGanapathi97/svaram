@@ -8,6 +8,7 @@ using Xunit;
 namespace Svaram.Platform.Tests;
 
 /// <summary>Interactive Windows desktop tests verifying real Notepad, password box, and Edge UI Automation capture.</summary>
+[Collection("InteractiveDesktop")]
 public sealed class UiaContextReaderInteractiveTests
 {
     /// <summary>Opens Notepad with known text, selects it, and verifies UiaContextReader reads identity, title, selection, and surrounding text.</summary>

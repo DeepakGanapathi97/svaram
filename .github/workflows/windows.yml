@@ -93,14 +93,18 @@ jobs:
       - run: dotnet build Sources/App/Svaram.App.csproj -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch == 'arm64' && 'ARM64' || 'x64' }}
       - run: dotnet test Tests/Svaram.Tests -c Release
       - run: dotnet test Tests/Svaram.Platform.Tests -c Release --filter "Category!=Interactive"
-      - run: dotnet run --project Sources/App/Svaram.App.csproj -c Release -r win-${{ matrix.arch }} -p:Platform=${{ matrix.arch == 'arm64' && 'ARM64' || 'x64' }} --no-build -- --validate-ui
+      - working-directory: windows
+        run: pwsh ./build_app.ps1 -Architecture ${{ matrix.arch }} -SkipEngineBuild -PackageZip
+      - run: |
+          $p = Start-Process -FilePath "./dist/Svaram-win-${{ matrix.arch }}/Svaram.exe" -ArgumentList "--validate-ui" -NoNewWindow -Wait -PassThru
+          if ($p.ExitCode -ne 0) {
+              throw "Published --validate-ui exited with code $($p.ExitCode)"
+          }
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-ui-${{ matrix.arch }}
           path: windows/ui/*.png
-      - working-directory: windows
-        run: pwsh ./build_app.ps1 -Architecture ${{ matrix.arch }} -SkipEngineBuild -PackageZip
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

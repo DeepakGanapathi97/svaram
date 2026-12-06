@@ -6,6 +6,7 @@ using Xunit;
 namespace Svaram.Platform.Tests;
 
 /// <summary>Interactive desktop tests using Win32 SendInput against the live WH_KEYBOARD_LL hook (skipped in headless CI).</summary>
+[Collection("InteractiveDesktop")]
 [Trait("Category", "Interactive")]
 public sealed class KeyboardHookInteractiveTests
 {
@@ -54,9 +55,21 @@ public sealed class KeyboardHookInteractiveTests
                 ]);
 
             await started.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            await Task.Delay(TimeSpan.FromMilliseconds(80), ct);
+
+            // Second tap within DoubleTapWindow (350ms) promotes Push-to-Talk to hands-free lock.
+            Win32KeyboardHookBackend.SendSyntheticKeys(
+                [
+                    (VirtualKeys.LeftControl, false, true, TestExtraInfoTag),
+                    (VirtualKeys.LeftWin, true, true, TestExtraInfoTag),
+                    (VirtualKeys.LeftWin, true, false, TestExtraInfoTag),
+                    (VirtualKeys.LeftControl, false, false, TestExtraInfoTag),
+                ]);
+
             await promoted.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
             Assert.True(recording);
 
+            // Wait past FlutterGuardWindow (250ms), then third tap stops recording.
             await Task.Delay(TimeSpan.FromMilliseconds(300), ct);
 
             Win32KeyboardHookBackend.SendSyntheticKeys(
@@ -142,6 +155,16 @@ public sealed class KeyboardHookInteractiveTests
                 ]);
 
             await started.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            await Task.Delay(TimeSpan.FromMilliseconds(80), ct);
+
+            // Second tap within DoubleTapWindow (350ms) locks the session.
+            Win32KeyboardHookBackend.SendSyntheticKeys(
+                [
+                    (VirtualKeys.RightMenu, true, true, TestExtraInfoTag),
+                    (VirtualKeys.RightMenu, true, false, TestExtraInfoTag),
+                ]);
+
+            // Wait past FlutterGuardWindow (250ms), then third tap stops recording.
             await Task.Delay(TimeSpan.FromMilliseconds(300), ct);
 
             Win32KeyboardHookBackend.SendSyntheticKeys(
