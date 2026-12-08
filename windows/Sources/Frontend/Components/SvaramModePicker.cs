@@ -92,6 +92,29 @@ public sealed class SvaramModePicker : UserControl
         Apply(forceMenus: false);
     }
 
+    /// <summary>
+    /// Returns the width the picker needs to sit on one row (mode track plus Style menu), so the host
+    /// can stack the Style menu under the modes when that row would collide with its neighbours.
+    /// </summary>
+    public double MeasureSingleRowWidth()
+    {
+        double total = 0;
+        int count = 0;
+        foreach (UIElement child in _container.Children)
+        {
+            if (child.Visibility != Visibility.Visible)
+            {
+                continue;
+            }
+
+            child.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            total += child.DesiredSize.Width;
+            count++;
+        }
+
+        return total + (Math.Max(0, count - 1) * _container.Spacing);
+    }
+
     private void Apply(bool forceMenus)
     {
         _container.Orientation = _stackStyleRow ? Orientation.Vertical : Orientation.Horizontal;

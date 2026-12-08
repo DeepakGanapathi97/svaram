@@ -20,6 +20,9 @@ public sealed class StudioView : UserControl
     private readonly AppState _appState;
     private readonly StudioRecentRail _recentRail;
     private readonly SvaramModePicker _modePicker;
+    private Grid? _toolbarTop;
+    private FrameworkElement? _toolbarRight;
+    private bool _stackPickerStyleRow;
     private readonly TextBlock _wordCountText;
     private readonly TextBlock _modeDescriptionText;
     private readonly TextBox _draftEditor;
@@ -109,6 +112,9 @@ public sealed class StudioView : UserControl
         toolbarTop.Children.Add(_modePicker);
         Grid.SetColumn(toolbarRight, 1);
         toolbarTop.Children.Add(toolbarRight);
+        _toolbarTop = toolbarTop;
+        _toolbarRight = toolbarRight;
+        toolbarTop.SizeChanged += (_, _) => UpdatePickerLayout();
 
         _modeDescriptionText = SvaramDesignResources.CreateTextBlock(
             string.Empty,
@@ -468,7 +474,9 @@ public sealed class StudioView : UserControl
         _modePicker.Update(
             _appState.SelectedMode,
             _appState.SelectedPresetId(_appState.SelectedMode),
-            disabled: IsStudioRecordingActive());
+            disabled: IsStudioRecordingActive(),
+            stackStyleRow: _stackPickerStyleRow);
+        UpdatePickerLayout();
 
         _modeDescriptionText.Text = _appState.SelectedMode.GetStudioPickerDescription();
         _modeDescriptionText.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextSecondaryBrush");
@@ -485,6 +493,32 @@ public sealed class StudioView : UserControl
         _hintSignature = null;
         _timerLabel.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextSecondaryBrush");
         Rebuild();
+    }
+
+    /// <summary>
+    /// Stacks the Style menu under the mode track when the single row would run into the word count,
+    /// as happens with long style names such as "Balanced Polish (Grammar &amp; Flow)".
+    /// </summary>
+    private void UpdatePickerLayout()
+    {
+        if (_toolbarTop is null || _toolbarRight is null || _toolbarTop.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        double available = _toolbarTop.ActualWidth - _toolbarRight.ActualWidth - SvaramDesignResources.SpaceMd;
+        bool stack = _modePicker.MeasureSingleRowWidth() > available;
+        if (stack == _stackPickerStyleRow)
+        {
+            return;
+        }
+
+        _stackPickerStyleRow = stack;
+        _modePicker.Update(
+            _appState.SelectedMode,
+            _appState.SelectedPresetId(_appState.SelectedMode),
+            disabled: IsStudioRecordingActive(),
+            stackStyleRow: stack);
     }
 
     private void UpdateEmptyHints()
