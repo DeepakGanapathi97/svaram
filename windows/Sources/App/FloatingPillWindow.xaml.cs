@@ -16,6 +16,8 @@ public sealed partial class FloatingPillWindow : Window
     private readonly FloatingPillControl _pillControl;
     private readonly nint _hwnd;
     private bool _disposed;
+    private bool _isShown;
+    private bool _isHiding;
 
     /// <summary>Initializes a new <see cref="FloatingPillWindow"/> bound to <paramref name="appState"/>.</summary>
     public FloatingPillWindow(AppState appState)
@@ -24,6 +26,7 @@ public sealed partial class FloatingPillWindow : Window
 
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
+        SystemBackdrop = new TransparentBackdrop();
 
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
@@ -84,15 +87,41 @@ public sealed partial class FloatingPillWindow : Window
         bool visible = _appState.ShouldShowFloatingPill;
         if (!visible)
         {
-            FloatingWindowHelper.SetFloatingPillVisibility(_hwnd, visible: false, 0, 0);
+            if (_isShown && !_isHiding)
+            {
+                _isHiding = true;
+                _pillControl.AnimateOut(() =>
+                {
+                    _isHiding = false;
+                    if (_disposed || _appState.ShouldShowFloatingPill)
+                    {
+                        return;
+                    }
+
+                    _isShown = false;
+                    FloatingWindowHelper.SetFloatingPillVisibility(_hwnd, visible: false, 0, 0);
+                });
+            }
+
             return;
         }
 
+        // The window is larger than the capsule by the shadow margin on every side; the
+        // transparent backdrop keeps that margin invisible.
+        int margin = FloatingPillControl.ShadowMargin * 2;
         _pillControl.Measure(new Size(600, 120));
-        int widthDip = Math.Clamp((int)Math.Ceiling(_pillControl.DesiredSize.Width) + 12, 120, 560);
-        int heightDip = Math.Clamp((int)Math.Ceiling(_pillControl.DesiredSize.Height) + 8, 38, 68);
+        int widthDip = Math.Clamp((int)Math.Ceiling(_pillControl.DesiredSize.Width) + margin, 120, 560 + margin);
+        int heightDip = Math.Clamp((int)Math.Ceiling(_pillControl.DesiredSize.Height) + margin, 38, 68 + margin);
         double scale = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
 
-        FloatingWindowHelper.SetFloatingPillVisibility(_hwnd, visible: true, widthDip, heightDip, scale);
+        // Keep the capsule where it sat before the shadow margin existed: 28 DIPs above the work area.
+        int bottomMarginDip = Math.Max(0, 28 - FloatingPillControl.ShadowMargin);
+        FloatingWindowHelper.SetFloatingPillVisibility(_hwnd, visible: true, widthDip, heightDip, scale, bottomMarginDip);
+        if (!_isShown || _isHiding)
+        {
+            _isShown = true;
+            _isHiding = false;
+            _pillControl.AnimateIn();
+        }
     }
 }

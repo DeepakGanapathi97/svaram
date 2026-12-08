@@ -22,6 +22,9 @@ public sealed class HubShellView : UserControl
     private VocabularyView? _vocabularyView;
     private PreferencesView? _preferencesView;
     private SetupView? _setupView;
+    private bool _useSystemBackdrop;
+    private int _themeVersion;
+    private readonly Dictionary<FrameworkElement, int> _viewThemeVersions = new();
 
     /// <summary>Initializes a new <see cref="HubShellView"/>.</summary>
     public HubShellView(AppState appState, IPlatformUiServices? platformUi = null)
@@ -57,6 +60,38 @@ public sealed class HubShellView : UserControl
         RefreshTheme();
     }
 
+    /// <summary>Gets the top bar, which the window uses as its title bar drag region.</summary>
+    public FrameworkElement TitleBarRegion => _topBar;
+
+    /// <summary>Gets the top bar regions that stay clickable inside the title bar.</summary>
+    public IReadOnlyList<FrameworkElement> TitleBarInteractiveElements => _topBar.InteractiveElements;
+
+    /// <summary>Raised when a clickable top bar region moves or resizes.</summary>
+    public event EventHandler? TitleBarLayoutChanged
+    {
+        add => _topBar.InteractiveLayoutChanged += value;
+        remove => _topBar.InteractiveLayoutChanged -= value;
+    }
+
+    /// <summary>
+    /// Gets or sets whether the window paints Mica behind the shell. The top bar then turns clear so the
+    /// backdrop shows in the title area, while views keep the opaque canvas. Off by default, so offscreen
+    /// validation renders stay opaque.
+    /// </summary>
+    public bool UseSystemBackdrop
+    {
+        get => _useSystemBackdrop;
+        set
+        {
+            _useSystemBackdrop = value;
+            _topBar.UseSystemBackdrop = value;
+            ApplyShellBackgrounds();
+        }
+    }
+
+    /// <summary>Reserves room for the window caption buttons inside the top bar, in DIPs.</summary>
+    public void SetCaptionInsets(double left, double right) => _topBar.SetCaptionInsets(left, right);
+
     /// <summary>Propagates theme changes synchronously across the shell, cached tabs, and cards.</summary>
     public void RefreshTheme(ElementTheme? explicitTheme = null)
     {
@@ -71,7 +106,7 @@ public sealed class HubShellView : UserControl
 
         _topBar.RequestedTheme = effective;
         _root.RequestedTheme = effective;
-        _root.Background = SvaramDesignResources.ResolveBrush(this, "SvBgCanvasBrush");
+        ApplyShellBackgrounds();
 
         if (_studioView is not null)
         {
@@ -95,7 +130,21 @@ public sealed class HubShellView : UserControl
             _setupView.RequestedTheme = effective;
         }
 
+        _themeVersion++;
         SvaramUiControls.RefreshThemeTree(this);
+        if (_contentHost.Children.Count == 1 && _contentHost.Children[0] is FrameworkElement shown)
+        {
+            _viewThemeVersions[shown] = _themeVersion;
+        }
+    }
+
+    private void ApplyShellBackgrounds()
+    {
+        Microsoft.UI.Xaml.Media.Brush canvas = SvaramDesignResources.ResolveBrush(this, "SvBgCanvasBrush");
+        _root.Background = _useSystemBackdrop
+            ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent)
+            : canvas;
+        _contentHost.Background = canvas;
     }
 
     /// <summary>Detaches event listeners across the shell and cached tab views.</summary>
@@ -112,10 +161,14 @@ public sealed class HubShellView : UserControl
 
     private void OnAppStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(AppState.SelectedTab) or nameof(AppState.Appearance) or null)
+        if (e.PropertyName is nameof(AppState.Appearance) or null)
         {
             UpdateActiveTab();
             RefreshTheme();
+        }
+        else if (e.PropertyName == nameof(AppState.SelectedTab))
+        {
+            UpdateActiveTab();
         }
     }
 
@@ -142,6 +195,15 @@ public sealed class HubShellView : UserControl
         {
             _contentHost.Children.Clear();
             _contentHost.Children.Add(nextView);
+
+            // A cached view that missed a theme change while hidden catches up once, instead of
+            // refreshing the whole tree on every tab switch.
+            if (_viewThemeVersions.TryGetValue(nextView, out int seen) && seen != _themeVersion)
+            {
+                SvaramUiControls.RefreshThemeTree(nextView);
+            }
+
+            _viewThemeVersions[nextView] = _themeVersion;
         }
     }
 }

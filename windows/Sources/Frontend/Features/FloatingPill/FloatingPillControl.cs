@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -59,10 +60,77 @@ public sealed class FloatingPillControl : UserControl
             Child = _innerCapsule,
         };
 
+        // A soft shadow lifts the capsule off whatever app sits behind it, as the macOS pill does.
+        _outerRim.Shadow = new ThemeShadow();
+        _outerRim.Translation = new Vector3(0f, 0f, ShadowElevation);
+        _outerRim.SizeChanged += (_, e) =>
+            _outerRim.CenterPoint = new Vector3((float)(e.NewSize.Width / 2.0), (float)(e.NewSize.Height / 2.0), 0f);
+        SvaramMotion.AnimateOpacity(_contentRow);
+
         Content = _outerRim;
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
         Rebuild();
+    }
+
+    /// <summary>Elevation of the capsule's shadow, in DIPs.</summary>
+    public const float ShadowElevation = 16f;
+
+    /// <summary>Extra room the hosting window reserves around the capsule so the shadow is not clipped, in DIPs.</summary>
+    public const int ShadowMargin = 24;
+
+    private const float EntranceScale = 0.96f;
+
+    /// <summary>Fades and scales the capsule in from <c>0.96</c> over <see cref="SvaramMotion.Standard"/>.</summary>
+    public void AnimateIn()
+    {
+        _outerRim.OpacityTransition = null;
+        _outerRim.ScaleTransition = null;
+        if (!SvaramMotion.AnimationsEnabled)
+        {
+            _outerRim.Opacity = 1;
+            _outerRim.Scale = Vector3.One;
+            return;
+        }
+
+        _outerRim.Opacity = 0;
+        _outerRim.Scale = new Vector3(EntranceScale, EntranceScale, 1f);
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            SvaramMotion.AnimateOpacity(_outerRim, SvaramMotion.Standard);
+            SvaramMotion.AnimateScale(_outerRim, SvaramMotion.Standard);
+            _outerRim.Opacity = 1;
+            _outerRim.Scale = Vector3.One;
+        });
+    }
+
+    /// <summary>
+    /// Fades the capsule out over <see cref="SvaramMotion.Fast"/> and then runs <paramref name="completed"/>,
+    /// which hides the window. Runs it at once when animation effects are off.
+    /// </summary>
+    public void AnimateOut(Action completed)
+    {
+        ArgumentNullException.ThrowIfNull(completed);
+        if (!SvaramMotion.AnimationsEnabled)
+        {
+            completed();
+            return;
+        }
+
+        SvaramMotion.AnimateOpacity(_outerRim, SvaramMotion.Fast);
+        SvaramMotion.AnimateScale(_outerRim, SvaramMotion.Fast);
+        _outerRim.Opacity = 0;
+        _outerRim.Scale = new Vector3(EntranceScale, EntranceScale, 1f);
+
+        Microsoft.UI.Dispatching.DispatcherQueueTimer timer = DispatcherQueue.CreateTimer();
+        timer.Interval = SvaramMotion.Fast;
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            completed();
+        };
+        timer.Start();
     }
 
     /// <summary>Detaches event subscriptions from <see cref="AppState"/>.</summary>
@@ -148,7 +216,20 @@ public sealed class FloatingPillControl : UserControl
             return;
         }
 
+        bool wasShowing = _renderedSignature is { } previous && !previous.Item1.IsResting;
         _renderedSignature = signature;
+        if (wasShowing && !state.IsResting && SvaramMotion.AnimationsEnabled)
+        {
+            // Phase changes (listening, processing, done) cross-fade their content instead of snapping.
+            _contentRow.OpacityTransition = null;
+            _contentRow.Opacity = 0;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                SvaramMotion.AnimateOpacity(_contentRow);
+                _contentRow.Opacity = 1;
+            });
+        }
+
         _contentRow.Children.Clear();
         _listeningBars = null;
 

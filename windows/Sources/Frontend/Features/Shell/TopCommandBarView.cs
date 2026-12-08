@@ -27,6 +27,9 @@ public sealed class TopCommandBarView : UserControl
 
     private readonly AppState _appState;
     private readonly Border _surfaceBorder;
+    private readonly Grid _barGrid;
+    private readonly Border _tabsTrack;
+    private bool _useSystemBackdrop;
     private readonly Border _bottomDivider;
     private readonly StackPanel _tabsPanel;
     private readonly StackPanel _trailingPanel;
@@ -41,7 +44,7 @@ public sealed class TopCommandBarView : UserControl
     {
         _appState = appState ?? throw new ArgumentNullException(nameof(appState));
 
-        Grid root = new()
+        Grid root = _barGrid = new()
         {
             Height = BarHeight,
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -87,7 +90,7 @@ public sealed class TopCommandBarView : UserControl
         root.Children.Add(_brandButton);
 
         // Centered tab segmented track
-        Border tabsTrack = SvaramUiControls.CreateSegmentedTrack(out _tabsPanel);
+        Border tabsTrack = _tabsTrack = SvaramUiControls.CreateSegmentedTrack(out _tabsPanel);
         tabsTrack.HorizontalAlignment = HorizontalAlignment.Center;
         tabsTrack.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(tabsTrack, 1);
@@ -134,11 +137,45 @@ public sealed class TopCommandBarView : UserControl
             onClick: () => _appState.SelectedTab = _appState.SelectedTab == HubTab.Guide ? HubTab.Studio : HubTab.Guide);
         _trailingPanel.Children.Add(_helpButton);
 
+        _brandButton.SizeChanged += (_, _) => InteractiveLayoutChanged?.Invoke(this, EventArgs.Empty);
+        _tabsTrack.SizeChanged += (_, _) => InteractiveLayoutChanged?.Invoke(this, EventArgs.Empty);
+        _trailingPanel.SizeChanged += (_, _) => InteractiveLayoutChanged?.Invoke(this, EventArgs.Empty);
+
         _appState.PropertyChanged += OnAppStatePropertyChanged;
         SvaramUiControls.RegisterThemeUpdater(this, ApplyTheme);
         ApplyTheme();
         UpdateSelection();
         UpdateStats();
+    }
+
+    /// <summary>Raised when a clickable region of the bar moves or resizes, so the window can update its title bar passthrough rectangles.</summary>
+    public event EventHandler? InteractiveLayoutChanged;
+
+    /// <summary>Gets the bar regions that must stay clickable when the bar doubles as the window title bar.</summary>
+    public IReadOnlyList<FrameworkElement> InteractiveElements => [_brandButton, _tabsTrack, _trailingPanel];
+
+    /// <summary>
+    /// Gets or sets whether the window paints a system backdrop (Mica) behind the bar. When set, the bar
+    /// leaves its background clear so the backdrop shows through, as in native Windows 11 title bars.
+    /// </summary>
+    public bool UseSystemBackdrop
+    {
+        get => _useSystemBackdrop;
+        set
+        {
+            _useSystemBackdrop = value;
+            ApplyTheme();
+        }
+    }
+
+    /// <summary>Reserves space at each edge for the window caption buttons, in DIPs.</summary>
+    public void SetCaptionInsets(double left, double right)
+    {
+        Thickness padding = new(SvaramDesignResources.SpaceLg + Math.Max(0, left), 0, SvaramDesignResources.SpaceLg + Math.Max(0, right), 0);
+        if (_barGrid.Padding != padding)
+        {
+            _barGrid.Padding = padding;
+        }
     }
 
     /// <summary>Detaches event listeners when disposing the shell.</summary>
@@ -162,7 +199,9 @@ public sealed class TopCommandBarView : UserControl
 
     private void ApplyTheme()
     {
-        _surfaceBorder.Background = SvaramDesignResources.ResolveBrush(this, "SvBgSurfaceBrush");
+        _surfaceBorder.Background = _useSystemBackdrop
+            ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent)
+            : SvaramDesignResources.ResolveBrush(this, "SvBgSurfaceBrush");
         _brandLabel.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextPrimaryBrush");
     }
 
