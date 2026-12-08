@@ -20,6 +20,8 @@ public sealed class AiEnginePreferencesCard : UserControl
     private readonly StackPanel _root;
     private bool _isCatalogExpanded;
     private string? _importErrorMessage;
+    private string? _structureSignature;
+    private readonly Dictionary<string, (ProgressBar Bar, TextBlock Label)> _progressViews = new(StringComparer.Ordinal);
 
     /// <summary>Initializes a new <see cref="AiEnginePreferencesCard"/>.</summary>
     public AiEnginePreferencesCard(AppState appState, IPlatformUiServices platformUi)
@@ -30,7 +32,13 @@ public sealed class AiEnginePreferencesCard : UserControl
         _root = new StackPanel { Spacing = SvaramDesignResources.SpaceMd };
         Content = SvaramUiControls.CreateCard(_root);
 
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
+        SvaramUiControls.RegisterThemeUpdater(this, RebuildForTheme);
+        Rebuild();
+    }
+
+    private void RebuildForTheme()
+    {
+        _structureSignature = null;
         Rebuild();
     }
 
@@ -48,7 +56,69 @@ public sealed class AiEnginePreferencesCard : UserControl
     /// <summary>Rebuilds card contents for the active engine, downloads, and Ollama server state.</summary>
     public void Rebuild()
     {
+        string signature = BuildSignature();
+        if (string.Equals(signature, _structureSignature, StringComparison.Ordinal))
+        {
+            UpdateProgressInPlace();
+            return;
+        }
+
+        _structureSignature = signature;
+        BuildAll();
+    }
+
+    /// <summary>
+    /// Captures everything the card shows except live download fractions, so progress ticks
+    /// update the existing bars instead of recreating the card.
+    /// </summary>
+    private string BuildSignature()
+    {
+        IEnumerable<string> catalog = _appState.CatalogModels.Select(entry =>
+        {
+            LocalModelDownloadProgress dl = _appState.ModelDownloadStates.TryGetValue(entry.Id, out LocalModelDownloadProgress p)
+                ? p
+                : LocalModelDownloadProgress.Idle;
+            return string.Join(':', entry.Id, entry.IsDownloaded, dl.Kind, dl.ErrorMessage);
+        });
+
+        return string.Join('|',
+            _appState.TranscriptionSource,
+            _appState.IsApiKeySaved,
+            _appState.FormatterSource,
+            _appState.EffectiveFormatterSource,
+            _appState.SelectedLocalAsrModelId,
+            _appState.SelectedLocalLlmModelId,
+            _appState.EngineUnloadTimeout,
+            _appState.ShowAllCatalogModels,
+            _appState.OllamaBaseUrl,
+            _appState.OllamaModelName,
+            string.Join(',', _appState.OllamaAvailableModels),
+            _isCatalogExpanded,
+            _importErrorMessage,
+            string.Join(';', catalog));
+    }
+
+    private void UpdateProgressInPlace()
+    {
+        foreach ((string id, (ProgressBar bar, TextBlock label)) in _progressViews)
+        {
+            if (!_appState.ModelDownloadStates.TryGetValue(id, out LocalModelDownloadProgress dl) || !dl.IsDownloading)
+            {
+                continue;
+            }
+
+            bar.Value = Math.Clamp(dl.Fraction, 0, 1);
+            label.Text = FormatProgress(dl);
+        }
+    }
+
+    private static string FormatProgress(LocalModelDownloadProgress dl) =>
+        $"{(int)Math.Round(dl.Fraction * 100)}% ({FeatureUiHelpers.FormatByteCount(dl.DownloadedBytes)} / {FeatureUiHelpers.FormatByteCount(dl.TotalBytes)})";
+
+    private void BuildAll()
+    {
         _root.Children.Clear();
+        _progressViews.Clear();
 
         StackPanel header = new() { Spacing = SvaramDesignResources.SpaceXs };
         header.Children.Add(SvaramDesignResources.CreateTextBlock("AI Engine", SvaramTextRole.CardTitle, this));
@@ -526,15 +596,15 @@ public sealed class AiEnginePreferencesCard : UserControl
             Grid.SetColumn(bar, 0);
             progressRow.Children.Add(bar);
 
-            int pct = (int)Math.Round(dlState.Fraction * 100);
             TextBlock pctText = SvaramDesignResources.CreateTextBlock(
-                $"{pct}% ({FeatureUiHelpers.FormatByteCount(dlState.DownloadedBytes)} / {FeatureUiHelpers.FormatByteCount(dlState.TotalBytes)})",
+                FormatProgress(dlState),
                 SvaramTextRole.Caption,
                 this,
                 "SvTextSecondaryBrush",
                 monospace: true);
             Grid.SetColumn(pctText, 1);
             progressRow.Children.Add(pctText);
+            _progressViews[entry.Id] = (bar, pctText);
             cardStack.Children.Add(progressRow);
         }
         else if (dlState.IsVerifying)

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -18,6 +19,22 @@ public sealed class TranscriptsView : UserControl
     private readonly Button _clearSearchBtn;
     private readonly StackPanel _listContent;
     private readonly Grid _detailContainer;
+    private readonly Dictionary<Guid, RowView> _rows = new();
+    private IReadOnlyList<DictationRecord>? _renderedRecords;
+    private string? _emptyHotkeyBadge;
+    private string? _detailSignature;
+
+    /// <summary>Persistent controls for one transcript row, updated in place on selection or content change.</summary>
+    private sealed class RowView
+    {
+        public required Button Row { get; init; }
+        public required Border Chrome { get; init; }
+        public required TextBlock Title { get; init; }
+        public required TextBlock Meta { get; init; }
+        public DictationRecord Record { get; set; } = null!;
+        public bool IsSelected { get; set; }
+        public bool IsHovered { get; set; }
+    }
 
     /// <summary>Initializes a new <see cref="TranscriptsView"/> bound to <paramref name="appState"/>.</summary>
     public TranscriptsView(AppState appState)
@@ -140,7 +157,7 @@ public sealed class TranscriptsView : UserControl
         Content = outer;
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
+        SvaramUiControls.RegisterThemeUpdater(this, RebuildForTheme);
 
         if (_appState.SelectedTranscriptRecordId is null && _appState.FilteredHistory.Count > 0)
         {
@@ -212,13 +229,85 @@ public sealed class TranscriptsView : UserControl
         IReadOnlyList<DictationRecord> records = _appState.FilteredHistory;
         DictationRecord? active = ResolveActiveRecord(records);
 
-        RebuildMasterList(records, active);
+        UpdateMasterList(records, active);
+        UpdateDetailPane(active);
+    }
+
+    private void RebuildForTheme()
+    {
+        _renderedRecords = null;
+        _detailSignature = null;
+        Rebuild();
+    }
+
+    /// <summary>
+    /// Rebuilds the list only when its set or order of records changes; otherwise refreshes
+    /// changed rows and moves the selection in place so focus and scroll position survive.
+    /// </summary>
+    private void UpdateMasterList(IReadOnlyList<DictationRecord> records, DictationRecord? active)
+    {
+        string badge = _appState.SelectedHotkey.GetPillBadge();
+        bool sameShape = _renderedRecords is not null
+            && _renderedRecords.Count == records.Count
+            && (records.Count > 0 || string.Equals(badge, _emptyHotkeyBadge, StringComparison.Ordinal))
+            && _renderedRecords.Select(static r => r.Id).SequenceEqual(records.Select(static r => r.Id))
+            && _renderedRecords.Select(static r => r.DaySectionHeader).SequenceEqual(records.Select(static r => r.DaySectionHeader), StringComparer.Ordinal);
+
+        if (!sameShape)
+        {
+            _renderedRecords = records;
+            _emptyHotkeyBadge = badge;
+            RebuildMasterList(records, active);
+            return;
+        }
+
+        _renderedRecords = records;
+        foreach (DictationRecord record in records)
+        {
+            if (!_rows.TryGetValue(record.Id, out RowView? view))
+            {
+                continue;
+            }
+
+            if (!ReferenceEquals(view.Record, record))
+            {
+                ApplyRowContent(view, record);
+            }
+
+            bool selected = active?.Id == record.Id;
+            if (view.IsSelected != selected)
+            {
+                view.IsSelected = selected;
+                ApplyRowSelection(view);
+            }
+        }
+    }
+
+    private void UpdateDetailPane(DictationRecord? active)
+    {
+        string signature = active is null
+            ? "none"
+            : string.Join('|',
+                RuntimeHelpers.GetHashCode(active),
+                active.Id,
+                _appState.IsTransformingRecord(active.Id),
+                _appState.EnhancingRecordId == active.Id,
+                _appState.CopiedRecordId == active.Id,
+                _appState.CombinedModePresetTitle(active.ActiveMode));
+
+        if (string.Equals(signature, _detailSignature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _detailSignature = signature;
         RebuildDetailPane(active);
     }
 
     private void RebuildMasterList(IReadOnlyList<DictationRecord> records, DictationRecord? active)
     {
         _listContent.Children.Clear();
+        _rows.Clear();
 
         if (records.Count == 0)
         {
@@ -293,49 +382,69 @@ public sealed class TranscriptsView : UserControl
             Padding = new Thickness(SvaramDesignResources.SpaceMd, 10, SvaramDesignResources.SpaceMd, 10),
         };
 
-        TextBlock title = SvaramDesignResources.CreateTextBlock(
-            SingleLinePreview(record.DisplayedText),
-            isSelected ? SvaramTextRole.BodyStrong : SvaramTextRole.Body,
-            this);
+        TextBlock title = SvaramDesignResources.CreateTextBlock(string.Empty, SvaramTextRole.Body, this);
         stack.Children.Add(title);
+
+        TextBlock meta = SvaramDesignResources.CreateTextBlock(
+            string.Empty,
+            SvaramTextRole.Caption,
+            this,
+            "SvTextMutedBrush",
+            tabularDigits: true);
+        stack.Children.Add(meta);
+
+        Border chrome = new()
+        {
+            CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
+            Child = stack,
+        };
+        rowButton.Content = chrome;
+
+        RowView view = new() { Row = rowButton, Chrome = chrome, Title = title, Meta = meta, IsSelected = isSelected };
+        ApplyRowContent(view, record);
+        ApplyRowSelection(view);
+        _rows[record.Id] = view;
+
+        rowButton.PointerEntered += (_, _) =>
+        {
+            view.IsHovered = true;
+            ApplyRowSelection(view);
+        };
+        rowButton.PointerExited += (_, _) =>
+        {
+            view.IsHovered = false;
+            ApplyRowSelection(view);
+        };
+        rowButton.PointerCaptureLost += (_, _) =>
+        {
+            view.IsHovered = false;
+            ApplyRowSelection(view);
+        };
+        rowButton.Click += (_, _) => _appState.SelectedTranscriptRecordId = view.Record.Id;
+        return rowButton;
+    }
+
+    private static void ApplyRowContent(RowView view, DictationRecord record)
+    {
+        view.Record = record;
+        view.Title.Text = SingleLinePreview(record.DisplayedText);
 
         string[] durationParts = record.FormattedTimeAndDuration.Split(" | ", StringSplitOptions.None);
         string time = durationParts.Length > 0 ? durationParts[0] : record.FormattedTimeAndDuration;
         string[] metaParts = new[] { time, record.TargetAppName, record.ActiveMode.GetTitle() }
             .Where(static p => !string.IsNullOrWhiteSpace(p))
             .ToArray();
-        stack.Children.Add(SvaramDesignResources.CreateTextBlock(
-            string.Join(" · ", metaParts),
-            SvaramTextRole.Caption,
-            this,
-            "SvTextMutedBrush",
-            tabularDigits: true));
+        view.Meta.Text = string.Join(" · ", metaParts);
+    }
 
-        Border chrome = new()
-        {
-            CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
-            Background = isSelected
-                ? SvaramDesignResources.ResolveBrush(this, "SvBgRaisedBrush")
-                : new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            Child = stack,
-        };
-        rowButton.Content = chrome;
-
-        rowButton.PointerEntered += (_, _) =>
-        {
-            if (!isSelected)
-            {
-                chrome.Background = SvaramDesignResources.ResolveBrush(rowButton, "SvBgInsetBrush");
-            }
-        };
-        rowButton.PointerExited += (_, _) =>
-        {
-            chrome.Background = isSelected
-                ? SvaramDesignResources.ResolveBrush(rowButton, "SvBgRaisedBrush")
+    private void ApplyRowSelection(RowView view)
+    {
+        SvaramDesignResources.ApplyTypography(view.Title, view.IsSelected ? SvaramTextRole.BodyStrong : SvaramTextRole.Body);
+        view.Chrome.Background = view.IsSelected
+            ? SvaramDesignResources.ResolveBrush(this, "SvBgRaisedBrush")
+            : view.IsHovered
+                ? SvaramDesignResources.ResolveBrush(this, "SvBgInsetBrush")
                 : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        };
-        rowButton.Click += (_, _) => _appState.SelectedTranscriptRecordId = record.Id;
-        return rowButton;
     }
 
     private void RebuildDetailPane(DictationRecord? record)

@@ -24,11 +24,21 @@ public sealed class StudioView : UserControl
     private readonly TextBlock _modeDescriptionText;
     private readonly TextBox _draftEditor;
     private readonly StackPanel _emptyOverlay;
+    private readonly TextBlock _emptyTitleText;
     private readonly StackPanel _hintRowsPanel;
     private readonly StackPanel _footerLeftPanel;
     private readonly StackPanel _footerRightPanel;
-    private AcousticLiveBars? _studioBars;
-    private TextBlock? _timerLabel;
+    private readonly Button _dictateBtn;
+    private readonly Button _doneBtn;
+    private readonly Button _cancelBtn;
+    private readonly AcousticLiveBars _studioBars;
+    private readonly TextBlock _timerLabel;
+    private readonly StackPanel _statusHost;
+    private readonly Button _formatBtn;
+    private readonly Button _copyBtn;
+    private readonly Button _clearBtn;
+    private string? _statusSignature;
+    private string? _hintSignature;
     private bool _applyingModelText;
 
     /// <summary>Initializes a new <see cref="StudioView"/> bound to <paramref name="appState"/>.</summary>
@@ -161,7 +171,8 @@ public sealed class StudioView : UserControl
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
         };
-        _emptyOverlay.Children.Add(SvaramDesignResources.CreateTextBlock("Start dictating or type here", SvaramTextRole.Reading, this, "SvTextMutedBrush"));
+        _emptyTitleText = SvaramDesignResources.CreateTextBlock("Start dictating or type here", SvaramTextRole.Reading, this, "SvTextMutedBrush");
+        _emptyOverlay.Children.Add(_emptyTitleText);
         _emptyOverlay.Children.Add(_hintRowsPanel);
 
         Grid editorHost = new()
@@ -194,6 +205,78 @@ public sealed class StudioView : UserControl
             HorizontalAlignment = HorizontalAlignment.Right,
         };
 
+        _doneBtn = SvaramUiControls.CreateButton(
+            "Done",
+            iconName: "check",
+            tone: SvaramButtonTone.Capture,
+            height: 40,
+            cornerRadius: SvaramDesignResources.RadiusControl,
+            horizontalPadding: SvaramDesignResources.SpaceLg,
+            tooltip: "Finish and add to the draft",
+            onClick: _appState.ToggleStudioDictation);
+        _dictateBtn = SvaramUiControls.CreateButton(
+            "Dictate",
+            iconName: "mic",
+            tone: SvaramButtonTone.Capture,
+            height: 40,
+            cornerRadius: SvaramDesignResources.RadiusControl,
+            horizontalPadding: SvaramDesignResources.SpaceLg,
+            onClick: _appState.ToggleStudioDictation);
+        _studioBars = new AcousticLiveBars(barCount: 8, barWidth: 3, barSpacing: 3, maxHeight: 20, restingHeight: 4, highlightIndex: 4, onSurface: true);
+        _timerLabel = SvaramDesignResources.CreateTextBlock(
+            FeatureUiHelpers.FormatTimer(0),
+            SvaramTextRole.Control,
+            this,
+            "SvTextSecondaryBrush",
+            tabularDigits: true);
+        _timerLabel.VerticalAlignment = VerticalAlignment.Center;
+        _cancelBtn = SvaramUiControls.CreateButton(
+            "Cancel",
+            tone: SvaramButtonTone.Text,
+            height: 32,
+            tooltip: "Cancel this dictation (Esc)",
+            onClick: _appState.CancelVoiceSession);
+        _statusHost = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _footerLeftPanel.Children.Add(_dictateBtn);
+        _footerLeftPanel.Children.Add(_doneBtn);
+        _footerLeftPanel.Children.Add(_studioBars);
+        _footerLeftPanel.Children.Add(_timerLabel);
+        _footerLeftPanel.Children.Add(_cancelBtn);
+        _footerLeftPanel.Children.Add(_statusHost);
+
+        _formatBtn = SvaramUiControls.CreateButton(
+            "Format all",
+            iconName: "feather",
+            tone: SvaramButtonTone.Surface,
+            height: 32,
+            onClick: _appState.FormatStudioDraft);
+        _copyBtn = SvaramUiControls.CreateButton(
+            "Copy",
+            iconName: "copy",
+            tone: SvaramButtonTone.Surface,
+            height: 32,
+            tooltip: "Copy the whole draft (Ctrl+Shift+C)",
+            onClick: _appState.CopyStudioDraft);
+        _clearBtn = SvaramUiControls.CreateButton(
+            "Clear",
+            tone: SvaramButtonTone.Text,
+            height: 32,
+            horizontalPadding: SvaramDesignResources.SpaceSm,
+            tooltip: "Clear the draft",
+            onClick: () => FeatureUiHelpers.ShowConfirmationDialog(
+                this,
+                "Clear the Studio draft?",
+                "Dictations stay in Transcripts.",
+                "Clear Draft",
+                _appState.ClearStudioDraft));
+        _footerRightPanel.Children.Add(_formatBtn);
+        _footerRightPanel.Children.Add(_copyBtn);
+        _footerRightPanel.Children.Add(_clearBtn);
+
         Grid footer = new()
         {
             Height = 64,
@@ -221,7 +304,7 @@ public sealed class StudioView : UserControl
         RegisterKeyboardAccelerators();
         _appState.PropertyChanged += OnAppStatePropertyChanged;
         _appState.StudioTextEditRequested += OnStudioTextEditRequested;
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
+        SvaramUiControls.RegisterThemeUpdater(this, OnThemeChanged);
         Rebuild();
     }
 
@@ -235,7 +318,6 @@ public sealed class StudioView : UserControl
 
     private void RegisterKeyboardAccelerators()
     {
-        AddAccelerator(VirtualKey.D, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _appState.ToggleStudioDictation());
         AddAccelerator(VirtualKey.F, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () =>
         {
             if (!_appState.IsQuickTransforming && !string.IsNullOrWhiteSpace(_appState.StudioDraft))
@@ -324,13 +406,8 @@ public sealed class StudioView : UserControl
     {
         if (e.PropertyName is nameof(AppState.WaveformLevels) or nameof(AppState.RecordingDurationSeconds))
         {
-            if (_studioBars is not null)
-            {
-                bool active = IsStudioRecordingActive();
-                _studioBars.Update(_appState.WaveformLevels, active);
-            }
-
-            if (_timerLabel is not null)
+            _studioBars.Update(_appState.WaveformLevels, IsStudioRecordingActive());
+            if (_timerLabel.Visibility == Visibility.Visible)
             {
                 _timerLabel.Text = FeatureUiHelpers.FormatTimer(_appState.RecordingDurationSeconds);
             }
@@ -391,39 +468,75 @@ public sealed class StudioView : UserControl
         _modeDescriptionText.Text = _appState.SelectedMode.GetStudioPickerDescription();
         _modeDescriptionText.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextSecondaryBrush");
 
-        RebuildEmptyHints();
+        UpdateEmptyHints();
         UpdateWordCountAndOverlay();
-        RebuildFooter();
+        UpdateFooter();
     }
 
-    private void RebuildEmptyHints()
+    /// <summary>Re-resolves theme brushes on persistent text and forces signature-guarded regions to rebuild.</summary>
+    private void OnThemeChanged()
     {
+        _statusSignature = null;
+        _hintSignature = null;
+        _timerLabel.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextSecondaryBrush");
+        Rebuild();
+    }
+
+    private void UpdateEmptyHints()
+    {
+        string badge = _appState.SelectedHotkey.GetPillBadge();
+        string signature = string.Join('|', badge, IsStudioRecordingActive(), IsStudioProcessing, IsRecordingElsewhere, _appState.PillState == PillIndicatorState.ListeningLocked);
+        if (string.Equals(signature, _hintSignature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _hintSignature = signature;
         _hintRowsPanel.Children.Clear();
-        _hintRowsPanel.Children.Add(BuildHintRow(["Ctrl", "Shift", "D"], "Dictate into this draft"));
+
+        if (IsStudioRecordingActive())
+        {
+            bool locked = _appState.PillState == PillIndicatorState.ListeningLocked;
+            _emptyTitleText.Text = locked ? "Listening hands-free" : "Listening";
+            _emptyTitleText.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextPrimaryBrush");
+            _hintRowsPanel.Children.Add(BuildHintRow(
+                badge,
+                locked ? "Press again or click Done to finish" : "Release to finish, or click Done to finish"));
+            return;
+        }
+
+        if (IsStudioProcessing)
+        {
+            _emptyTitleText.Text = "Finishing dictation";
+            _emptyTitleText.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextSecondaryBrush");
+            _hintRowsPanel.Children.Add(SvaramDesignResources.CreateTextBlock("Adding to this draft", SvaramTextRole.Control, this, "SvTextMutedBrush"));
+            return;
+        }
+
+        if (IsRecordingElsewhere)
+        {
+            _emptyTitleText.Text = "Dictating into another app";
+            _emptyTitleText.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextMutedBrush");
+            return;
+        }
+
+        _emptyTitleText.Text = "Start dictating or type here";
+        _emptyTitleText.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextMutedBrush");
         _hintRowsPanel.Children.Add(BuildHintRow(
-            [_appState.SelectedHotkey.GetPillBadge()],
+            badge,
             "Hold to dictate here or in any other app, release to finish, or double-tap to lock"));
     }
 
-    private Grid BuildHintRow(string[] keys, string label)
+    private Grid BuildHintRow(string keyBadge, string label)
     {
         Grid row = new() { ColumnSpacing = SvaramDesignResources.SpaceSm };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112, GridUnitType.Pixel) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        StackPanel caps = new()
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 3,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        foreach (string key in keys)
-        {
-            caps.Children.Add(FeatureUiHelpers.CreateKeycap(key, this));
-        }
-
-        Grid.SetColumn(caps, 0);
-        row.Children.Add(caps);
+        FrameworkElement keycap = FeatureUiHelpers.CreateKeycap(keyBadge, this);
+        keycap.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(keycap, 0);
+        row.Children.Add(keycap);
 
         TextBlock text = SvaramDesignResources.CreateTextBlock(label, SvaramTextRole.Control, this, "SvTextMutedBrush");
         text.VerticalAlignment = VerticalAlignment.Center;
@@ -440,104 +553,74 @@ public sealed class StudioView : UserControl
         _emptyOverlay.Visibility = string.IsNullOrEmpty(_draftEditor.Text) ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void RebuildFooter()
+    private void UpdateFooter()
     {
-        _footerLeftPanel.Children.Clear();
-        _footerRightPanel.Children.Clear();
-        _studioBars = null;
-        _timerLabel = null;
-
         bool isRecordingStudio = IsStudioRecordingActive();
         bool hasDraft = !string.IsNullOrWhiteSpace(_appState.StudioDraft);
 
+        _doneBtn.Visibility = isRecordingStudio ? Visibility.Visible : Visibility.Collapsed;
+        _timerLabel.Visibility = isRecordingStudio ? Visibility.Visible : Visibility.Collapsed;
+        _cancelBtn.Visibility = isRecordingStudio ? Visibility.Visible : Visibility.Collapsed;
+        _dictateBtn.Visibility = isRecordingStudio ? Visibility.Collapsed : Visibility.Visible;
+
         if (isRecordingStudio)
         {
-            _footerLeftPanel.Children.Add(SvaramUiControls.CreateButton(
-                "Done",
-                iconName: "check",
-                tone: SvaramButtonTone.Capture,
-                height: 40,
-                cornerRadius: SvaramDesignResources.RadiusControl,
-                horizontalPadding: SvaramDesignResources.SpaceLg,
-                tooltip: "Finish and add to the draft (Ctrl+Shift+D)",
-                onClick: _appState.ToggleStudioDictation));
-
-            _studioBars = new AcousticLiveBars(barCount: 8, barWidth: 3, barSpacing: 3, maxHeight: 20, restingHeight: 4, highlightIndex: 4, onSurface: true);
-            _studioBars.Update(_appState.WaveformLevels, true);
-            _footerLeftPanel.Children.Add(_studioBars);
-
-            _timerLabel = SvaramDesignResources.CreateTextBlock(
-                FeatureUiHelpers.FormatTimer(_appState.RecordingDurationSeconds),
-                SvaramTextRole.Control,
-                this,
-                "SvTextSecondaryBrush",
-                tabularDigits: true);
-            _timerLabel.VerticalAlignment = VerticalAlignment.Center;
-            _footerLeftPanel.Children.Add(_timerLabel);
-
-            _footerLeftPanel.Children.Add(SvaramUiControls.CreateButton(
-                "Cancel",
-                tone: SvaramButtonTone.Text,
-                height: 32,
-                tooltip: "Cancel this dictation (Esc)",
-                onClick: _appState.CancelVoiceSession));
+            _timerLabel.Text = FeatureUiHelpers.FormatTimer(_appState.RecordingDurationSeconds);
         }
         else
         {
-            Button dictateBtn = SvaramUiControls.CreateButton(
-                "Dictate",
-                iconName: "mic",
-                tone: SvaramButtonTone.Capture,
-                height: 40,
-                cornerRadius: SvaramDesignResources.RadiusControl,
-                horizontalPadding: SvaramDesignResources.SpaceLg,
-                tooltip: "Dictate into the draft (Ctrl+Shift+D)",
-                onClick: _appState.ToggleStudioDictation);
-            dictateBtn.IsEnabled = !IsRecordingElsewhere;
-            dictateBtn.Opacity = IsRecordingElsewhere ? 0.5 : 1.0;
-            _footerLeftPanel.Children.Add(dictateBtn);
-
-            _studioBars = new AcousticLiveBars(barCount: 8, barWidth: 3, barSpacing: 3, maxHeight: 20, restingHeight: 4, highlightIndex: 4, onSurface: true);
-            _studioBars.Update(_appState.WaveformLevels, false);
-            _footerLeftPanel.Children.Add(_studioBars);
+            ToolTipService.SetToolTip(_dictateBtn, $"Hold {_appState.SelectedHotkey.GetPillBadge()} to dictate, or double-tap to lock");
+            _dictateBtn.IsEnabled = !IsRecordingElsewhere;
+            _dictateBtn.Opacity = IsRecordingElsewhere ? 0.5 : 1.0;
         }
 
-        AddSessionStatus(_footerLeftPanel, isRecordingStudio);
+        _studioBars.Update(_appState.WaveformLevels, isRecordingStudio);
+        UpdateSessionStatus(isRecordingStudio);
 
-        if (hasDraft && !isRecordingStudio)
+        bool showDraftActions = hasDraft && !isRecordingStudio;
+        Visibility draftActionsVisibility = showDraftActions ? Visibility.Visible : Visibility.Collapsed;
+        _formatBtn.Visibility = draftActionsVisibility;
+        _copyBtn.Visibility = draftActionsVisibility;
+        _clearBtn.Visibility = draftActionsVisibility;
+        if (!showDraftActions)
         {
-            bool hasSelection = (_appState.StudioSelection?.Length ?? 0) > 0;
-            Button formatBtn = SvaramUiControls.CreateButton(
-                _appState.IsQuickTransforming ? "Formatting" : (hasSelection ? "Format selection" : "Format all"),
-                iconName: "feather",
-                tone: SvaramButtonTone.Surface,
-                height: 32,
-                tooltip: $"Rewrite {(hasSelection ? "the selection" : "the whole draft")} as {_appState.SelectedMode.GetTitle()} (Ctrl+Shift+F)",
-                onClick: _appState.FormatStudioDraft);
-            formatBtn.IsEnabled = !_appState.IsQuickTransforming;
-            _footerRightPanel.Children.Add(formatBtn);
-
-            _footerRightPanel.Children.Add(SvaramUiControls.CreateButton(
-                _appState.StudioDraftCopied ? "Copied" : "Copy",
-                iconName: _appState.StudioDraftCopied ? "check" : "copy",
-                tone: SvaramButtonTone.Surface,
-                height: 32,
-                tooltip: "Copy the whole draft (Ctrl+Shift+C)",
-                onClick: _appState.CopyStudioDraft));
-
-            _footerRightPanel.Children.Add(SvaramUiControls.CreateButton(
-                "Clear",
-                tone: SvaramButtonTone.Text,
-                height: 32,
-                horizontalPadding: SvaramDesignResources.SpaceSm,
-                tooltip: "Clear the draft",
-                onClick: () => FeatureUiHelpers.ShowConfirmationDialog(
-                    this,
-                    "Clear the Studio draft?",
-                    "Dictations stay in Transcripts.",
-                    "Clear Draft",
-                    _appState.ClearStudioDraft)));
+            return;
         }
+
+        bool hasSelection = (_appState.StudioSelection?.Length ?? 0) > 0;
+        SvaramUiControls.SetLabel(
+            _formatBtn,
+            _appState.IsQuickTransforming ? "Formatting" : (hasSelection ? "Format selection" : "Format all"),
+            "feather");
+        ToolTipService.SetToolTip(
+            _formatBtn,
+            $"Rewrite {(hasSelection ? "the selection" : "the whole draft")} as {_appState.SelectedMode.GetTitle()} (Ctrl+Shift+F)");
+        _formatBtn.IsEnabled = !_appState.IsQuickTransforming;
+
+        SvaramUiControls.SetLabel(
+            _copyBtn,
+            _appState.StudioDraftCopied ? "Copied" : "Copy",
+            _appState.StudioDraftCopied ? "check" : "copy");
+    }
+
+    private void UpdateSessionStatus(bool isRecordingStudio)
+    {
+        string signature = string.Join(
+            '|',
+            isRecordingStudio,
+            IsStudioSession,
+            IsRecordingElsewhere,
+            _appState.PillState,
+            _appState.CanRetryLastDictation,
+            _appState.SelectedHotkey.GetPillBadge());
+        if (string.Equals(signature, _statusSignature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _statusSignature = signature;
+        _statusHost.Children.Clear();
+        AddSessionStatus(_statusHost, isRecordingStudio);
     }
 
     private void AddSessionStatus(StackPanel parent, bool isRecordingStudio)

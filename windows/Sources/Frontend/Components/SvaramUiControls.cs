@@ -37,6 +37,30 @@ public static class SvaramUiControls
         typeof(SvaramUiControls),
         new PropertyMetadata(null));
 
+    private static readonly DependencyProperty ToneProperty = DependencyProperty.RegisterAttached(
+        "SvaramTone",
+        typeof(SvaramButtonTone),
+        typeof(SvaramUiControls),
+        new PropertyMetadata(SvaramButtonTone.Surface));
+
+    private static readonly DependencyProperty ForegroundKeyProperty = DependencyProperty.RegisterAttached(
+        "SvaramForegroundKey",
+        typeof(string),
+        typeof(SvaramUiControls),
+        new PropertyMetadata(null));
+
+    private static readonly DependencyProperty IsHoveredProperty = DependencyProperty.RegisterAttached(
+        "SvaramIsHovered",
+        typeof(bool),
+        typeof(SvaramUiControls),
+        new PropertyMetadata(false));
+
+    private static readonly DependencyProperty IsSegmentSelectedProperty = DependencyProperty.RegisterAttached(
+        "SvaramIsSegmentSelected",
+        typeof(bool),
+        typeof(SvaramUiControls),
+        new PropertyMetadata(false));
+
     /// <summary>Registers a theme refresh callback invoked on <c>ActualThemeChanged</c>, <c>Loaded</c>, and <see cref="RefreshThemeTree"/>.</summary>
     public static void RegisterThemeUpdater(FrameworkElement element, Action updater)
     {
@@ -131,22 +155,12 @@ public static class SvaramUiControls
         button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         button.Resources["ButtonBorderThickness"] = new Thickness(0);
 
-        Border chrome = BuildChrome(button, label, iconName, tone, height, cornerRadius, horizontalPadding, isHovered: false);
+        Border chrome = BuildChrome(button, label, iconName, tone, height, cornerRadius, horizontalPadding);
         button.Content = chrome;
+        button.SetValue(ToneProperty, tone);
 
-        bool isHovered = false;
-        void Refresh() => ApplyTone(button, chrome, tone, isHovered);
-
-        button.PointerEntered += (_, _) =>
-        {
-            isHovered = true;
-            Refresh();
-        };
-        button.PointerExited += (_, _) =>
-        {
-            isHovered = false;
-            Refresh();
-        };
+        void Refresh() => ApplyTone(button, chrome);
+        AttachHoverTracking(button, Refresh);
         RegisterThemeUpdater(button, Refresh);
 
         if (!string.IsNullOrWhiteSpace(tooltip))
@@ -204,23 +218,11 @@ public static class SvaramUiControls
         };
 
         button.Content = chrome;
+        button.SetValue(ToneProperty, tone);
+        button.SetValue(ForegroundKeyProperty, brushKey);
 
-        bool isHovered = false;
-        void Refresh()
-        {
-            ApplyTone(button, chrome, tone, isHovered, customForegroundKey: brushKey);
-        }
-
-        button.PointerEntered += (_, _) =>
-        {
-            isHovered = true;
-            Refresh();
-        };
-        button.PointerExited += (_, _) =>
-        {
-            isHovered = false;
-            Refresh();
-        };
+        void Refresh() => ApplyTone(button, chrome);
+        AttachHoverTracking(button, Refresh);
         RegisterThemeUpdater(button, Refresh);
 
         if (!string.IsNullOrWhiteSpace(tooltip))
@@ -235,6 +237,55 @@ public static class SvaramUiControls
 
         Refresh();
         return button;
+    }
+
+    /// <summary>Changes the tone (and optional foreground token) of a button made by <see cref="CreateButton"/> or <see cref="CreateIconButton"/> without recreating it.</summary>
+    public static void SetTone(Button button, SvaramButtonTone tone, string? foregroundKey = null)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        if ((SvaramButtonTone)button.GetValue(ToneProperty) == tone &&
+            string.Equals(button.GetValue(ForegroundKeyProperty) as string, foregroundKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        button.SetValue(ToneProperty, tone);
+        button.SetValue(ForegroundKeyProperty, foregroundKey);
+        InvokeRefresh(button);
+    }
+
+    /// <summary>Replaces the label and leading icon of a button made by <see cref="CreateButton"/> in place, keeping focus, hover, and pointer state.</summary>
+    public static void SetLabel(Button button, string? label, string? iconName = null)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        if (button.Content is not Border { Child: StackPanel stack })
+        {
+            return;
+        }
+
+        string? currentLabel = stack.Children.OfType<TextBlock>().FirstOrDefault()?.Text;
+        string? currentIcon = stack.Children.OfType<SvaramIcon>().FirstOrDefault()?.IconName;
+        if (string.Equals(currentLabel, string.IsNullOrWhiteSpace(label) ? null : label, StringComparison.Ordinal) &&
+            string.Equals(currentIcon, string.IsNullOrWhiteSpace(iconName) ? null : iconName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        FillChromeContent(stack, button, label, iconName, (SvaramButtonTone)button.GetValue(ToneProperty));
+        InvokeRefresh(button);
+    }
+
+    /// <summary>Marks a segment made by <see cref="CreateSegmentButton"/> as selected or not without recreating it.</summary>
+    public static void SetSegmentSelected(Button button, bool isSelected)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        if ((bool)button.GetValue(IsSegmentSelectedProperty) == isSelected)
+        {
+            return;
+        }
+
+        button.SetValue(IsSegmentSelectedProperty, isSelected);
+        InvokeRefresh(button);
     }
 
     /// <summary>Creates a subtle card container matching Svaram's card radius, surface fill, and 1px hairline border.</summary>
@@ -345,10 +396,9 @@ public static class SvaramUiControls
             stack.Children.Add(icon);
         }
 
-        TextBlock text = SvaramDesignResources.CreateTextBlock(
-            title,
-            isSelected ? SvaramTextRole.ControlStrong : SvaramTextRole.Control);
+        TextBlock text = SvaramDesignResources.CreateTextBlock(title, SvaramTextRole.Control);
         stack.Children.Add(text);
+        button.SetValue(IsSegmentSelectedProperty, isSelected);
 
         Border chrome = new()
         {
@@ -360,10 +410,12 @@ public static class SvaramUiControls
         };
         button.Content = chrome;
 
-        bool isHovered = false;
         void Refresh()
         {
-            string fgKey = isSelected ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush";
+            bool selectedNow = (bool)button.GetValue(IsSegmentSelectedProperty);
+            bool isHovered = (bool)button.GetValue(IsHoveredProperty);
+            SvaramDesignResources.ApplyTypography(text, selectedNow ? SvaramTextRole.ControlStrong : SvaramTextRole.Control);
+            string fgKey = selectedNow ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush";
             Brush fg = SvaramDesignResources.ResolveBrush(button, fgKey);
             text.Foreground = fg;
             if (icon is not null)
@@ -371,7 +423,7 @@ public static class SvaramUiControls
                 icon.ExplicitBrush = fg;
             }
 
-            if (isSelected)
+            if (selectedNow)
             {
                 chrome.Background = SvaramDesignResources.ResolveBrush(button, "SvBgSurfaceBrush");
                 chrome.BorderBrush = SvaramDesignResources.ResolveBrush(button, "SvBorderHairlineBrush");
@@ -385,16 +437,7 @@ public static class SvaramUiControls
             }
         }
 
-        button.PointerEntered += (_, _) =>
-        {
-            isHovered = true;
-            Refresh();
-        };
-        button.PointerExited += (_, _) =>
-        {
-            isHovered = false;
-            Refresh();
-        };
+        AttachHoverTracking(button, Refresh);
         RegisterThemeUpdater(button, Refresh);
         button.Click += (_, _) => onClick();
 
@@ -409,8 +452,7 @@ public static class SvaramUiControls
         SvaramButtonTone tone,
         double height,
         double cornerRadius,
-        double horizontalPadding,
-        bool isHovered)
+        double horizontalPadding)
     {
         StackPanel stack = new()
         {
@@ -420,6 +462,23 @@ public static class SvaramUiControls
             VerticalAlignment = VerticalAlignment.Center,
         };
 
+        FillChromeContent(stack, scope, label, iconName, tone);
+
+        Border border = new()
+        {
+            Height = height,
+            Padding = new Thickness(horizontalPadding, 0, horizontalPadding, 0),
+            CornerRadius = new CornerRadius(cornerRadius),
+            BorderThickness = new Thickness(tone is SvaramButtonTone.Text or SvaramButtonTone.Capture or SvaramButtonTone.Inverse ? 0 : 1),
+            Child = stack,
+        };
+
+        return border;
+    }
+
+    private static void FillChromeContent(StackPanel stack, FrameworkElement scope, string? label, string? iconName, SvaramButtonTone tone)
+    {
+        stack.Children.Clear();
         if (!string.IsNullOrWhiteSpace(iconName))
         {
             stack.Children.Add(new SvaramIcon(iconName, size: SvaramDesignResources.IconSmall));
@@ -432,27 +491,40 @@ public static class SvaramUiControls
                 : SvaramTextRole.Control;
             stack.Children.Add(SvaramDesignResources.CreateTextBlock(label, role, scope));
         }
-
-        Border border = new()
-        {
-            Height = height,
-            Padding = new Thickness(horizontalPadding, 0, horizontalPadding, 0),
-            CornerRadius = new CornerRadius(cornerRadius),
-            BorderThickness = new Thickness(tone is SvaramButtonTone.Text or SvaramButtonTone.Capture or SvaramButtonTone.Inverse ? 0 : 1),
-            Child = stack,
-        };
-
-        _ = isHovered;
-        return border;
     }
 
-    private static void ApplyTone(
-        FrameworkElement scope,
-        Border chrome,
-        SvaramButtonTone tone,
-        bool isHovered,
-        string? customForegroundKey = null)
+    private static void AttachHoverTracking(Button button, Action refresh)
     {
+        button.PointerEntered += (_, _) =>
+        {
+            button.SetValue(IsHoveredProperty, true);
+            refresh();
+        };
+        button.PointerExited += (_, _) =>
+        {
+            button.SetValue(IsHoveredProperty, false);
+            refresh();
+        };
+        button.PointerCaptureLost += (_, _) =>
+        {
+            button.SetValue(IsHoveredProperty, false);
+            refresh();
+        };
+    }
+
+    private static void InvokeRefresh(Button button)
+    {
+        if (button.GetValue(ThemeUpdaterProperty) is Action refresh)
+        {
+            refresh();
+        }
+    }
+
+    private static void ApplyTone(Button scope, Border chrome)
+    {
+        SvaramButtonTone tone = (SvaramButtonTone)scope.GetValue(ToneProperty);
+        bool isHovered = (bool)scope.GetValue(IsHoveredProperty);
+        string? customForegroundKey = scope.GetValue(ForegroundKeyProperty) as string;
         (string bgKey, string borderKey, string fgKey, double bgOpacity, bool hasBorder) = tone switch
         {
             SvaramButtonTone.Inverse => ("SvBgSelectedBrush", "SvBgSelectedBrush", "SvTextOnSelectedBrush", isHovered ? 0.90 : 1.0, false),

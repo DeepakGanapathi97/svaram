@@ -16,6 +16,8 @@ public sealed class GeminiKeyPreferencesCard : UserControl
     private readonly AppState _appState;
     private readonly IPlatformUiServices _platformUi;
     private readonly StackPanel _root;
+    private PasswordBox? _passwordBox;
+    private string? _structureSignature;
 
     /// <summary>Initializes a new <see cref="GeminiKeyPreferencesCard"/>.</summary>
     public GeminiKeyPreferencesCard(AppState appState, IPlatformUiServices platformUi)
@@ -26,13 +28,39 @@ public sealed class GeminiKeyPreferencesCard : UserControl
         _root = new StackPanel { Spacing = SvaramDesignResources.SpaceMd };
         Content = SvaramUiControls.CreateCard(_root);
 
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
+        SvaramUiControls.RegisterThemeUpdater(this, RebuildForTheme);
         Rebuild();
     }
 
-    /// <summary>Rebuilds key status, model dropdown, and verification banner.</summary>
+    private void RebuildForTheme()
+    {
+        _structureSignature = null;
+        Rebuild();
+    }
+
+    /// <summary>
+    /// Rebuilds key status, model dropdown, and verification banner when they change. Typing a key only syncs the
+    /// existing password box, so it keeps focus and caret.
+    /// </summary>
     public void Rebuild()
     {
+        string signature = string.Join(
+            '|',
+            _appState.IsApiKeySaved,
+            _appState.MaskedApiKey,
+            _appState.ApiKeyVerificationState,
+            _appState.SelectedModelId,
+            _appState.EffectiveModelId,
+            string.Join(',', _appState.SelectableGeminiModels),
+            string.Join(',', _appState.FetchedRemoteModels));
+        if (string.Equals(signature, _structureSignature, StringComparison.Ordinal))
+        {
+            SyncPasswordBox(_passwordBox, _appState.ApiKey);
+            return;
+        }
+
+        _structureSignature = signature;
+        _passwordBox = null;
         _root.Children.Clear();
 
         Grid header = new() { ColumnSpacing = SvaramDesignResources.SpaceMd };
@@ -69,7 +97,7 @@ public sealed class GeminiKeyPreferencesCard : UserControl
         }
         else
         {
-            _root.Children.Add(BuildKeyInputRow(_appState, this));
+            _root.Children.Add(BuildKeyInputRow(_appState, this, out _passwordBox));
         }
 
         UIElement? banner = BuildStatusBanner(_appState.ApiKeyVerificationState, this);
@@ -86,7 +114,16 @@ public sealed class GeminiKeyPreferencesCard : UserControl
             wrap: true));
     }
 
-    internal static UIElement BuildKeyInputRow(AppState appState, FrameworkElement scope)
+    /// <summary>Copies <paramref name="apiKey"/> into <paramref name="box"/> only when it differs, so the caret is not reset while typing.</summary>
+    internal static void SyncPasswordBox(PasswordBox? box, string apiKey)
+    {
+        if (box is not null && !string.Equals(box.Password, apiKey, StringComparison.Ordinal))
+        {
+            box.Password = apiKey;
+        }
+    }
+
+    internal static UIElement BuildKeyInputRow(AppState appState, FrameworkElement scope, out PasswordBox passwordBox)
     {
         bool verifying = appState.ApiKeyVerificationState.Kind == ApiKeyVerificationKind.Verifying;
 
@@ -125,7 +162,14 @@ public sealed class GeminiKeyPreferencesCard : UserControl
         passBox.Resources["TextControlBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         passBox.Resources["TextControlBorderBrushPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         passBox.Resources["TextControlBorderBrushFocused"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        passBox.PasswordChanged += (_, _) => appState.ApiKey = passBox.Password;
+        passBox.PasswordChanged += (_, _) =>
+        {
+            if (!string.Equals(appState.ApiKey, passBox.Password, StringComparison.Ordinal))
+            {
+                appState.ApiKey = passBox.Password;
+            }
+        };
+        passwordBox = passBox;
         passBox.KeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Enter)

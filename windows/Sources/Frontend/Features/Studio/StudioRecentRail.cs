@@ -15,6 +15,9 @@ public sealed class StudioRecentRail : UserControl
     private readonly AppState _appState;
     private readonly StackPanel _listPanel;
     private readonly TextBlock _headerTitle;
+    private readonly Dictionary<Guid, (Border Row, DictationRecord Record)> _rows = new();
+    private DictationRecord[]? _renderedRecords;
+    private Guid? _renderedCopiedId;
     private readonly Button _seeAllButton;
 
     /// <summary>Initializes a new <see cref="StudioRecentRail"/> bound to <paramref name="appState"/>.</summary>
@@ -71,7 +74,13 @@ public sealed class StudioRecentRail : UserControl
         Content = SvaramUiControls.CreateCard(layout, padding: new Thickness(0));
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
+        SvaramUiControls.RegisterThemeUpdater(this, RebuildForTheme);
+        Rebuild();
+    }
+
+    private void RebuildForTheme()
+    {
+        _renderedRecords = null;
         Rebuild();
     }
 
@@ -86,13 +95,35 @@ public sealed class StudioRecentRail : UserControl
         }
     }
 
+    /// <summary>
+    /// Rebuilds the rail only when the visible records change; a copy confirmation swaps just
+    /// the affected rows so the rest of the list keeps its hover and focus state.
+    /// </summary>
     private void Rebuild()
     {
-        _headerTitle.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextPrimaryBrush");
-        _listPanel.Children.Clear();
-
         IReadOnlyList<DictationRecord> history = _appState.History;
         int count = Math.Min(8, history.Count);
+        DictationRecord[] visible = history.Take(count).ToArray();
+
+        if (_renderedRecords is not null
+            && visible.SequenceEqual(_renderedRecords, ReferenceEqualityComparer.Instance))
+        {
+            if (_renderedCopiedId != _appState.CopiedRecordId)
+            {
+                Guid? previous = _renderedCopiedId;
+                _renderedCopiedId = _appState.CopiedRecordId;
+                ReplaceRow(previous);
+                ReplaceRow(_renderedCopiedId);
+            }
+
+            return;
+        }
+
+        _renderedRecords = visible;
+        _renderedCopiedId = _appState.CopiedRecordId;
+        _headerTitle.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextPrimaryBrush");
+        _listPanel.Children.Clear();
+        _rows.Clear();
 
         if (count == 0)
         {
@@ -115,13 +146,33 @@ public sealed class StudioRecentRail : UserControl
         for (int i = 0; i < count; i++)
         {
             DictationRecord record = history[i];
-            _listPanel.Children.Add(BuildRecentRow(record));
+            Border row = BuildRecentRow(record);
+            _rows[record.Id] = (row, record);
+            _listPanel.Children.Add(row);
             if (i < count - 1)
             {
                 _listPanel.Children.Add(SvaramUiControls.CreateHairlineDivider(
                     new Thickness(SvaramDesignResources.SpaceLg, 0, SvaramDesignResources.SpaceLg, 0)));
             }
         }
+    }
+
+    private void ReplaceRow(Guid? recordId)
+    {
+        if (recordId is not Guid id || !_rows.TryGetValue(id, out (Border Row, DictationRecord Record) entry))
+        {
+            return;
+        }
+
+        int index = _listPanel.Children.IndexOf(entry.Row);
+        if (index < 0)
+        {
+            return;
+        }
+
+        Border replacement = BuildRecentRow(entry.Record);
+        _listPanel.Children[index] = replacement;
+        _rows[id] = (replacement, entry.Record);
     }
 
     private Border BuildRecentRow(DictationRecord record)

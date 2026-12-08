@@ -15,11 +15,15 @@ public sealed class SvaramModePicker : UserControl
     private readonly StackPanel _container;
     private readonly Border _modeTrack;
     private readonly StackPanel _modeTrackPanel;
+    private readonly Dictionary<OutputMode, Button> _segmentButtons = new();
 
     private OutputMode _selectedMode = OutputMode.SmartContextual;
     private string? _selectedPresetId;
     private bool _isDisabled;
     private bool _stackStyleRow;
+    private Button? _moreButton;
+    private Button? _styleButton;
+    private string? _menuSignature;
 
     /// <summary>Occurs when the user selects a primary or overflow <see cref="OutputMode"/>.</summary>
     public event Action<OutputMode>? ModeSelected;
@@ -35,62 +39,105 @@ public sealed class SvaramModePicker : UserControl
             Orientation = Orientation.Horizontal,
             Spacing = SvaramDesignResources.SpaceSm,
             VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left,
         };
 
         _modeTrack = SvaramUiControls.CreateSegmentedTrack(out _modeTrackPanel);
+        foreach (OutputMode mode in OutputModeExtensions.PrimaryPickerModes)
+        {
+            OutputMode captured = mode;
+            Button btn = SvaramUiControls.CreateSegmentButton(
+                mode.GetShortLabel(),
+                mode.GetSvaramIconName(),
+                isSelected: false,
+                () =>
+                {
+                    if (!_isDisabled)
+                    {
+                        ModeSelected?.Invoke(captured);
+                    }
+                });
+            ToolTipService.SetToolTip(btn, mode.GetPickerDescription());
+            _segmentButtons[mode] = btn;
+            _modeTrackPanel.Children.Add(btn);
+        }
+
+        _container.Children.Add(_modeTrack);
         Content = _container;
 
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
-        Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, RefreshMenus);
+        Apply(forceMenus: true);
     }
 
     /// <summary>Updates the picker selection, active preset id (pass null to hide the Style menu), disabled state, and wrapping.</summary>
+    /// <remarks>Primary segments are kept alive and only change state, so focus, hover, and pointer capture survive updates.</remarks>
     public void Update(
         OutputMode selectedMode,
         string? selectedPresetId = null,
         bool disabled = false,
         bool stackStyleRow = false)
     {
+        if (_selectedMode == selectedMode &&
+            string.Equals(_selectedPresetId, selectedPresetId, StringComparison.Ordinal) &&
+            _isDisabled == disabled &&
+            _stackStyleRow == stackStyleRow)
+        {
+            return;
+        }
+
         _selectedMode = selectedMode;
         _selectedPresetId = selectedPresetId;
         _isDisabled = disabled;
         _stackStyleRow = stackStyleRow;
-        Rebuild();
+        Apply(forceMenus: false);
     }
 
-    private void Rebuild()
+    private void Apply(bool forceMenus)
     {
-        _container.Children.Clear();
-        _modeTrackPanel.Children.Clear();
         _container.Orientation = _stackStyleRow ? Orientation.Vertical : Orientation.Horizontal;
-        _container.HorizontalAlignment = HorizontalAlignment.Left;
         _container.VerticalAlignment = _stackStyleRow ? VerticalAlignment.Top : VerticalAlignment.Center;
 
-        foreach (OutputMode mode in OutputModeExtensions.PrimaryPickerModes)
+        foreach ((OutputMode mode, Button btn) in _segmentButtons)
         {
-            bool selected = _selectedMode == mode;
-            Button btn = SvaramUiControls.CreateSegmentButton(
-                mode.GetShortLabel(),
-                mode.GetSvaramIconName(),
-                selected,
-                () =>
-                {
-                    if (!_isDisabled)
-                    {
-                        ModeSelected?.Invoke(mode);
-                    }
-                });
+            SvaramUiControls.SetSegmentSelected(btn, _selectedMode == mode);
             btn.IsEnabled = !_isDisabled;
-            ToolTipService.SetToolTip(btn, mode.GetPickerDescription());
-            _modeTrackPanel.Children.Add(btn);
         }
 
-        _modeTrackPanel.Children.Add(BuildMoreMenuButton());
-        _container.Children.Add(_modeTrack);
+        string signature = string.Join(
+            '|',
+            _selectedMode,
+            _selectedPresetId ?? "-",
+            _isDisabled,
+            _stackStyleRow);
+        if (forceMenus || !string.Equals(signature, _menuSignature, StringComparison.Ordinal))
+        {
+            _menuSignature = signature;
+            RebuildMenus();
+        }
+    }
+
+    private void RefreshMenus() => RebuildMenus();
+
+    private void RebuildMenus()
+    {
+        if (_moreButton is not null)
+        {
+            _modeTrackPanel.Children.Remove(_moreButton);
+        }
+
+        _moreButton = BuildMoreMenuButton();
+        _modeTrackPanel.Children.Add(_moreButton);
+
+        if (_styleButton is not null)
+        {
+            _container.Children.Remove(_styleButton);
+            _styleButton = null;
+        }
 
         if (_selectedPresetId is not null)
         {
-            _container.Children.Add(BuildStyleMenuButton());
+            _styleButton = BuildStyleMenuButton();
+            _container.Children.Add(_styleButton);
         }
     }
 

@@ -33,6 +33,9 @@ public sealed class TopCommandBarView : UserControl
     private readonly StackPanel _trailingPanel;
     private readonly Button _brandButton;
     private readonly TextBlock _brandLabel;
+    private readonly Dictionary<HubTab, Button> _tabButtons = new();
+    private readonly Button _helpButton;
+    private Button? _statsButton;
 
     /// <summary>Initializes a new <see cref="TopCommandBarView"/> bound to <paramref name="appState"/>.</summary>
     public TopCommandBarView(AppState appState)
@@ -112,9 +115,33 @@ public sealed class TopCommandBarView : UserControl
         _surfaceBorder = new Border { Child = wrapper };
         Content = _surfaceBorder;
 
+        foreach (HubTab tab in PrimaryTabs)
+        {
+            HubTab captured = tab;
+            Button tabBtn = SvaramUiControls.CreateSegmentButton(
+                tab.GetTopBarTitle(),
+                tab.GetSvaramIconName(),
+                isSelected: false,
+                () => _appState.SelectedTab = captured);
+            _tabButtons[tab] = tabBtn;
+            _tabsPanel.Children.Add(tabBtn);
+        }
+
+        _helpButton = SvaramUiControls.CreateIconButton(
+            "help",
+            size: 28,
+            iconSize: SvaramDesignResources.IconDefault,
+            tone: SvaramButtonTone.Text,
+            brushKey: "SvTextSecondaryBrush",
+            tooltip: "Setup and help",
+            onClick: () => _appState.SelectedTab = _appState.SelectedTab == HubTab.Guide ? HubTab.Studio : HubTab.Guide);
+        _trailingPanel.Children.Add(_helpButton);
+
         _appState.PropertyChanged += OnAppStatePropertyChanged;
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
-        Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, ApplyTheme);
+        ApplyTheme();
+        UpdateSelection();
+        UpdateStats();
     }
 
     /// <summary>Detaches event listeners when disposing the shell.</summary>
@@ -122,41 +149,60 @@ public sealed class TopCommandBarView : UserControl
 
     private void OnAppStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(AppState.SelectedTab)
-            or nameof(AppState.ShowDailyStatistics)
+        if (e.PropertyName is nameof(AppState.SelectedTab) or null)
+        {
+            UpdateSelection();
+        }
+
+        if (e.PropertyName is nameof(AppState.ShowDailyStatistics)
             or nameof(AppState.TodaySummaryText)
             or nameof(AppState.TodayCostFormatted)
             or null)
         {
-            Rebuild();
+            UpdateStats();
         }
     }
 
-    private void Rebuild()
+    private void ApplyTheme()
     {
         _surfaceBorder.Background = SvaramDesignResources.ResolveBrush(this, "SvBgSurfaceBrush");
         _brandLabel.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextPrimaryBrush");
+    }
 
-        _tabsPanel.Children.Clear();
-        foreach (HubTab tab in PrimaryTabs)
+    private void UpdateSelection()
+    {
+        foreach ((HubTab tab, Button button) in _tabButtons)
         {
-            bool selected = _appState.SelectedTab == tab;
-            HubTab captured = tab;
-            Button tabBtn = SvaramUiControls.CreateSegmentButton(
-                tab.GetTopBarTitle(),
-                tab.GetSvaramIconName(),
-                selected,
-                () => _appState.SelectedTab = captured);
-            _tabsPanel.Children.Add(tabBtn);
+            SvaramUiControls.SetSegmentSelected(button, _appState.SelectedTab == tab);
         }
 
-        _trailingPanel.Children.Clear();
-        if (_appState.ShowDailyStatistics)
+        bool helpSelected = _appState.SelectedTab == HubTab.Guide;
+        SvaramUiControls.SetTone(
+            _helpButton,
+            helpSelected ? SvaramButtonTone.Raised : SvaramButtonTone.Text,
+            helpSelected ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush");
+    }
+
+    private void UpdateStats()
+    {
+        if (!_appState.ShowDailyStatistics)
         {
-            string summary = string.IsNullOrWhiteSpace(_appState.TodayCostFormatted)
-                ? _appState.TodaySummaryText
-                : $"{_appState.TodaySummaryText} · {_appState.TodayCostFormatted}";
-            Button statsBtn = SvaramUiControls.CreateButton(
+            if (_statsButton is not null)
+            {
+                _trailingPanel.Children.Remove(_statsButton);
+                _statsButton = null;
+            }
+
+            return;
+        }
+
+        string summary = string.IsNullOrWhiteSpace(_appState.TodayCostFormatted)
+            ? _appState.TodaySummaryText
+            : $"{_appState.TodaySummaryText} · {_appState.TodayCostFormatted}";
+
+        if (_statsButton is null)
+        {
+            _statsButton = SvaramUiControls.CreateButton(
                 summary,
                 iconName: "waveform",
                 tone: SvaramButtonTone.Raised,
@@ -164,18 +210,10 @@ public sealed class TopCommandBarView : UserControl
                 horizontalPadding: SvaramDesignResources.SpaceSm,
                 tooltip: "Open Preferences",
                 onClick: () => _appState.SelectedTab = HubTab.Preferences);
-            _trailingPanel.Children.Add(statsBtn);
+            _trailingPanel.Children.Insert(0, _statsButton);
+            return;
         }
 
-        bool helpSelected = _appState.SelectedTab == HubTab.Guide;
-        Button helpBtn = SvaramUiControls.CreateIconButton(
-            "help",
-            size: 28,
-            iconSize: SvaramDesignResources.IconDefault,
-            tone: helpSelected ? SvaramButtonTone.Raised : SvaramButtonTone.Text,
-            brushKey: helpSelected ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush",
-            tooltip: "Setup and help",
-            onClick: () => _appState.SelectedTab = helpSelected ? HubTab.Studio : HubTab.Guide);
-        _trailingPanel.Children.Add(helpBtn);
+        SvaramUiControls.SetLabel(_statsButton, summary, "waveform");
     }
 }

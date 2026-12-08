@@ -15,6 +15,8 @@ public sealed class SetupView : UserControl
     private readonly AppState _appState;
     private readonly IPlatformUiServices _platformUi;
     private readonly StackPanel _root;
+    private PasswordBox? _apiKeyBox;
+    private string? _structureSignature;
 
     /// <summary>Initializes a new <see cref="SetupView"/> bound to <paramref name="appState"/>.</summary>
     public SetupView(AppState appState, IPlatformUiServices? platformUi = null)
@@ -37,7 +39,7 @@ public sealed class SetupView : UserControl
         };
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
+        SvaramUiControls.RegisterThemeUpdater(this, RebuildForTheme);
         _appState.RefreshLocalEngineStatuses();
         Rebuild();
     }
@@ -63,12 +65,53 @@ public sealed class SetupView : UserControl
             or nameof(AppState.IsRecording)
             or null)
         {
+            if (e.PropertyName is null)
+            {
+                _structureSignature = null;
+            }
+
             Rebuild();
+        }
+        else if (e.PropertyName is nameof(AppState.ApiKey))
+        {
+            GeminiKeyPreferencesCard.SyncPasswordBox(_apiKeyBox, _appState.ApiKey);
         }
     }
 
+    private string BuildSignature() => string.Join(
+        '|',
+        string.Join(',', _appState.SetupSteps),
+        _appState.HasCompletedSetup,
+        _appState.HasDictatedOnce,
+        _appState.IsMicrophonePermissionGranted,
+        _appState.IsHotkeyHookInstalled,
+        _appState.SelectedHotkey,
+        _appState.TranscriptionSource,
+        _appState.HasReadyEngine,
+        _appState.ActiveLocalAsrEntry?.Id,
+        string.Join(',', _appState.ModelDownloadStates.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}")),
+        _appState.IsApiKeySaved,
+        _appState.MaskedApiKey,
+        _appState.ApiKeyVerificationState,
+        _appState.IsRecording);
+
+    private void RebuildForTheme()
+    {
+        _structureSignature = null;
+        Rebuild();
+    }
+
+    /// <summary>Rebuilds the guide only when something it shows has changed, so scroll position and focus survive no-op updates.</summary>
     private void Rebuild()
     {
+        string signature = BuildSignature();
+        if (string.Equals(signature, _structureSignature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _structureSignature = signature;
+        _apiKeyBox = null;
         _root.Children.Clear();
 
         // Intro
@@ -310,7 +353,8 @@ public sealed class SetupView : UserControl
         }
         else
         {
-            indented.Children.Add(GeminiKeyPreferencesCard.BuildKeyInputRow(_appState, this));
+            indented.Children.Add(GeminiKeyPreferencesCard.BuildKeyInputRow(_appState, this, out PasswordBox apiKeyBox));
+            _apiKeyBox = apiKeyBox;
             Grid statusRow = new();
             statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

@@ -91,6 +91,8 @@ public sealed class FloatingPillControl : UserControl
         return clean;
     }
 
+    private (PillIndicatorState, OutputMode, bool)? _renderedSignature;
+
     private void OnAppStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppState.WaveformLevels))
@@ -133,9 +135,20 @@ public sealed class FloatingPillControl : UserControl
         return peak > 0.14;
     }
 
+    /// <summary>
+    /// Rebuilds the pill content only when what it shows changes, so the live bars keep
+    /// their state when recording toggles inside the same listening phase.
+    /// </summary>
     private void Rebuild()
     {
         PillIndicatorState state = _appState.PillState;
+        (PillIndicatorState, OutputMode, bool) signature = (state, _appState.SelectedMode, _appState.CanRetryLastDictation);
+        if (_renderedSignature is { } rendered && rendered.Equals(signature))
+        {
+            return;
+        }
+
+        _renderedSignature = signature;
         _contentRow.Children.Clear();
         _listeningBars = null;
 

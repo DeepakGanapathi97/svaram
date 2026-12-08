@@ -13,6 +13,11 @@ public sealed class PromptModesPreferencesCard : UserControl
 {
     private readonly AppState _appState;
     private readonly StackPanel _root;
+    private readonly SvaramModePicker _picker;
+    private string? _structureSignature;
+    private TextBox? _editor;
+    private TextBlock? _countLabel;
+    private TextBlock? _rulesStatusLabel;
 
     /// <summary>Initializes a new <see cref="PromptModesPreferencesCard"/>.</summary>
     public PromptModesPreferencesCard(AppState appState)
@@ -21,7 +26,20 @@ public sealed class PromptModesPreferencesCard : UserControl
         _root = new StackPanel { Spacing = SvaramDesignResources.SpaceLg };
         Content = SvaramUiControls.CreateCard(_root);
 
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
+        _picker = new SvaramModePicker();
+        _picker.ModeSelected += selected =>
+        {
+            _appState.SelectedMode = selected;
+            SyncEditorToMode(selected);
+        };
+        _picker.PresetSelected += presetId =>
+        {
+            OutputMode current = _appState.SelectedMode;
+            _appState.SetPreset(presetId, current);
+            _appState.DraftInstructionText = _appState.Instruction(current);
+        };
+
+        SvaramUiControls.RegisterThemeUpdater(this, RebuildForTheme);
         SyncEditorToMode(_appState.SelectedMode);
         Rebuild();
     }
@@ -36,18 +54,65 @@ public sealed class PromptModesPreferencesCard : UserControl
         }
     }
 
-    /// <summary>Rebuilds card controls matching the current mode, preset, and expansion state.</summary>
+    /// <summary>
+    /// Applies mode, preset, expansion, and draft changes. Structural changes rebuild the card; draft text edits only
+    /// update counters in place so the instruction editor keeps focus and caret while typing.
+    /// </summary>
     public void Rebuild()
     {
-        _root.Children.Clear();
-
         OutputMode mode = _appState.SelectedMode;
-        ModeStylePreset activePreset = _appState.ActivePreset(mode);
         bool isModified = string.Equals(_appState.SelectedPresetId(mode), "custom_template", StringComparison.Ordinal);
+        string signature = string.Join('|', mode, _appState.SelectedPresetId(mode), isModified, _appState.IsPromptEditorExpanded);
+        if (string.Equals(signature, _structureSignature, StringComparison.Ordinal))
+        {
+            UpdateDraftCounters(mode, isModified);
+            if (_editor is not null && !string.Equals(_editor.Text, _appState.DraftInstructionText, StringComparison.Ordinal))
+            {
+                _editor.Text = _appState.DraftInstructionText;
+            }
+
+            return;
+        }
+
+        _structureSignature = signature;
+        BuildStructure(mode, isModified);
+    }
+
+    private void RebuildForTheme()
+    {
+        _structureSignature = null;
+        Rebuild();
+    }
+
+    private static string RulesStatus(OutputMode mode, bool isModified, int draftWords) => isModified
+        ? $"Custom · {draftWords} words"
+        : (mode == OutputMode.Direct ? "No rewriting" : $"Default · {draftWords} words");
+
+    private void UpdateDraftCounters(OutputMode mode, bool isModified)
+    {
         int draftWords = FeatureUiHelpers.CountWords(_appState.DraftInstructionText);
-        string rulesStatus = isModified
-            ? $"Custom · {draftWords} words"
-            : (mode == OutputMode.Direct ? "No rewriting" : $"Default · {draftWords} words");
+        if (_rulesStatusLabel is not null)
+        {
+            _rulesStatusLabel.Text = RulesStatus(mode, isModified, draftWords);
+        }
+
+        if (_countLabel is not null)
+        {
+            string customTag = isModified ? " · Custom" : string.Empty;
+            _countLabel.Text = $"{_appState.DraftInstructionText.Length} chars · {draftWords} words{customTag}";
+        }
+    }
+
+    private void BuildStructure(OutputMode mode, bool isModified)
+    {
+        _root.Children.Clear();
+        _editor = null;
+        _countLabel = null;
+        _rulesStatusLabel = null;
+
+        ModeStylePreset activePreset = _appState.ActivePreset(mode);
+        int draftWords = FeatureUiHelpers.CountWords(_appState.DraftInstructionText);
+        string rulesStatus = RulesStatus(mode, isModified, draftWords);
 
         // Header
         StackPanel header = new() { Spacing = SvaramDesignResources.SpaceXs };
@@ -59,20 +124,9 @@ public sealed class PromptModesPreferencesCard : UserControl
             "SvTextSecondaryBrush"));
         _root.Children.Add(header);
 
-        // Mode picker
-        SvaramModePicker picker = new();
-        picker.Update(mode, _appState.SelectedPresetId(mode), stackStyleRow: true);
-        picker.ModeSelected += selected =>
-        {
-            _appState.SelectedMode = selected;
-            SyncEditorToMode(selected);
-        };
-        picker.PresetSelected += presetId =>
-        {
-            _appState.SetPreset(presetId, mode);
-            _appState.DraftInstructionText = _appState.Instruction(mode);
-        };
-        _root.Children.Add(picker);
+        // Mode picker (kept alive across rebuilds so segment focus and state survive)
+        _picker.Update(mode, _appState.SelectedPresetId(mode), stackStyleRow: true);
+        _root.Children.Add(_picker);
 
         string summary = !string.IsNullOrWhiteSpace(activePreset.Subtitle)
             ? activePreset.Subtitle
@@ -130,12 +184,13 @@ public sealed class PromptModesPreferencesCard : UserControl
             Spacing = SvaramDesignResources.SpaceSm,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        right.Children.Add(SvaramDesignResources.CreateTextBlock(
+        _rulesStatusLabel = SvaramDesignResources.CreateTextBlock(
             rulesStatus,
             SvaramTextRole.Caption,
             this,
             "SvTextMutedBrush",
-            tabularDigits: true));
+            tabularDigits: true);
+        right.Children.Add(_rulesStatusLabel);
         SvaramIcon chevron = new("chevron.down", size: 14, brushKey: "SvTextSecondaryBrush")
         {
             RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
@@ -203,7 +258,7 @@ public sealed class PromptModesPreferencesCard : UserControl
     {
         StackPanel stack = new() { Spacing = SvaramDesignResources.SpaceMd };
 
-        TextBox editor = new()
+        TextBox editor = _editor = new()
         {
             Text = _appState.DraftInstructionText,
             AcceptsReturn = true,
@@ -220,7 +275,14 @@ public sealed class PromptModesPreferencesCard : UserControl
             Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextPrimaryBrush"),
         };
         ScrollViewer.SetVerticalScrollBarVisibility(editor, ScrollBarVisibility.Auto);
-        editor.TextChanged += (_, _) => _appState.DraftInstructionText = editor.Text ?? string.Empty;
+        editor.TextChanged += (_, _) =>
+        {
+            string text = editor.Text ?? string.Empty;
+            if (!string.Equals(_appState.DraftInstructionText, text, StringComparison.Ordinal))
+            {
+                _appState.DraftInstructionText = text;
+            }
+        };
         stack.Children.Add(editor);
 
         if (!string.IsNullOrWhiteSpace(activePreset.PreviewExample))
@@ -246,7 +308,7 @@ public sealed class PromptModesPreferencesCard : UserControl
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         string customTag = isModified ? " · Custom" : string.Empty;
-        TextBlock countLabel = SvaramDesignResources.CreateTextBlock(
+        TextBlock countLabel = _countLabel = SvaramDesignResources.CreateTextBlock(
             $"{_appState.DraftInstructionText.Length} chars · {draftWords} words{customTag}",
             SvaramTextRole.CaptionStrong,
             this,

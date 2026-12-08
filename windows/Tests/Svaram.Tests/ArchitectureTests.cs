@@ -270,6 +270,32 @@ public sealed class ArchitectureTests
             $"Found literal competitor terms in windows/: {string.Join(", ", hits)}");
     }
 
+    /// <summary>Asserts StudioView removes Ctrl+Shift+D and renders the user's selected hotkey badge and hold/double-tap instructions dynamically.</summary>
+    [Fact]
+    public void StudioViewReliesOnSelectedHotkeyWithoutCtrlShiftD()
+    {
+        string windowsRoot = FindWindowsRoot();
+        string studioPath = Path.Combine(windowsRoot, "Sources", "Frontend", "Features", "Studio", "StudioView.cs");
+        string source = File.ReadAllText(studioPath);
+
+        Assert.DoesNotContain("VirtualKey.D", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ctrl+Shift+D", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("""["Ctrl", "Shift", "D"]""", source, StringComparison.Ordinal);
+
+        Assert.Contains("_appState.SelectedHotkey.GetPillBadge()", source, StringComparison.Ordinal);
+        Assert.Contains("Hold to dictate here or in any other app, release to finish, or double-tap to lock", source, StringComparison.Ordinal);
+        Assert.Contains("hold to speak, double-tap to lock", source, StringComparison.Ordinal);
+        Assert.Contains("_emptyTitleText", source, StringComparison.Ordinal);
+
+        HashSet<string> badges = new(StringComparer.Ordinal);
+        foreach (Svaram.Models.HotkeyOption option in Svaram.Models.HotkeyOptionExtensions.AllCases)
+        {
+            string badge = Svaram.Models.HotkeyOptionExtensions.GetPillBadge(option);
+            Assert.False(string.IsNullOrWhiteSpace(badge));
+            Assert.True(badges.Add(badge), $"Duplicate Windows pill badge '{badge}'.");
+        }
+    }
+
     private static IEnumerable<string> EnumerateHygieneFiles(
         string windowsRoot,
         string directory,
