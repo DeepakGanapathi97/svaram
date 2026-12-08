@@ -207,10 +207,8 @@ public sealed class PromptModesPreferencesCard : UserControl
             Padding = new Thickness(0),
             Content = row,
         };
-        btn.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBorderThickness"] = new Thickness(0);
+        SvaramUiControls.ApplyFlatChrome(btn);
+        SvaramUiControls.AttachInteractionStates(btn, static () => { });
         btn.Click += (_, _) => _appState.IsPromptEditorExpanded = !_appState.IsPromptEditorExpanded;
         return btn;
     }

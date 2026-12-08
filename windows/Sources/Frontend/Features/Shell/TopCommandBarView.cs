@@ -2,7 +2,6 @@ using System.ComponentModel;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Svaram.Components;
 using Svaram.Design;
 using Svaram.Models;
@@ -80,10 +79,8 @@ public sealed class TopCommandBarView : UserControl
             VerticalAlignment = VerticalAlignment.Center,
             CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
         };
-        _brandButton.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _brandButton.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _brandButton.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _brandButton.Resources["ButtonBorderThickness"] = new Thickness(0);
+        SvaramUiControls.ApplyFlatChrome(_brandButton);
+        SvaramUiControls.AttachInteractionStates(_brandButton, static () => { });
         ToolTipService.SetToolTip(_brandButton, "Go to Studio");
         _brandButton.Click += (_, _) => _appState.SelectedTab = HubTab.Studio;
         Grid.SetColumn(_brandButton, 0);

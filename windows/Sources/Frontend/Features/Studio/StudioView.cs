@@ -571,7 +571,6 @@ public sealed class StudioView : UserControl
         {
             ToolTipService.SetToolTip(_dictateBtn, $"Hold {_appState.SelectedHotkey.GetPillBadge()} to dictate, or double-tap to lock");
             _dictateBtn.IsEnabled = !IsRecordingElsewhere;
-            _dictateBtn.Opacity = IsRecordingElsewhere ? 0.5 : 1.0;
         }
 
         _studioBars.Update(_appState.WaveformLevels, isRecordingStudio);

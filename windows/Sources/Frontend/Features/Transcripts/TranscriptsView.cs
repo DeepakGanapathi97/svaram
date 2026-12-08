@@ -33,7 +33,6 @@ public sealed class TranscriptsView : UserControl
         public required TextBlock Meta { get; init; }
         public DictationRecord Record { get; set; } = null!;
         public bool IsSelected { get; set; }
-        public bool IsHovered { get; set; }
     }
 
     /// <summary>Initializes a new <see cref="TranscriptsView"/> bound to <paramref name="appState"/>.</summary>
@@ -371,10 +370,7 @@ public sealed class TranscriptsView : UserControl
             MinHeight = 0,
             CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
         };
-        rowButton.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        rowButton.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        rowButton.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        rowButton.Resources["ButtonBorderThickness"] = new Thickness(0);
+        SvaramUiControls.ApplyFlatChrome(rowButton);
 
         StackPanel stack = new()
         {
@@ -405,21 +401,8 @@ public sealed class TranscriptsView : UserControl
         ApplyRowSelection(view);
         _rows[record.Id] = view;
 
-        rowButton.PointerEntered += (_, _) =>
-        {
-            view.IsHovered = true;
-            ApplyRowSelection(view);
-        };
-        rowButton.PointerExited += (_, _) =>
-        {
-            view.IsHovered = false;
-            ApplyRowSelection(view);
-        };
-        rowButton.PointerCaptureLost += (_, _) =>
-        {
-            view.IsHovered = false;
-            ApplyRowSelection(view);
-        };
+        SvaramMotion.AnimateBackground(chrome);
+        SvaramUiControls.AttachInteractionStates(rowButton, () => ApplyRowSelection(view));
         rowButton.Click += (_, _) => _appState.SelectedTranscriptRecordId = view.Record.Id;
         return rowButton;
     }
@@ -442,7 +425,7 @@ public sealed class TranscriptsView : UserControl
         SvaramDesignResources.ApplyTypography(view.Title, view.IsSelected ? SvaramTextRole.BodyStrong : SvaramTextRole.Body);
         view.Chrome.Background = view.IsSelected
             ? SvaramDesignResources.ResolveBrush(this, "SvBgRaisedBrush")
-            : view.IsHovered
+            : view.Row.IsPointerOver
                 ? SvaramDesignResources.ResolveBrush(this, "SvBgInsetBrush")
                 : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
     }

@@ -156,10 +156,7 @@ public sealed class SvaramModePicker : UserControl
             MinHeight = 0,
             CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact - 2),
         };
-        button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+        SvaramUiControls.ApplyFlatChrome(button);
 
         StackPanel stack = new()
         {
@@ -193,7 +190,18 @@ public sealed class SvaramModePicker : UserControl
                 : new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             Child = stack,
         };
+        SvaramMotion.AnimateBackground(chrome);
         button.Content = chrome;
+        SvaramUiControls.AttachInteractionStates(button, () =>
+        {
+            chrome.Opacity = button.IsEnabled ? 1.0 : SvaramUiControls.DisabledOpacity;
+            if (!moreSelected)
+            {
+                chrome.Background = button.IsPointerOver && button.IsEnabled
+                    ? SvaramDesignResources.ResolveBrush(button, "SvBgSurfaceBrush", opacity: 0.45)
+                    : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            }
+        });
 
         MenuFlyout flyout = new();
         foreach (OutputMode mode in OutputModeExtensions.MorePickerModes)
@@ -233,10 +241,7 @@ public sealed class SvaramModePicker : UserControl
             Opacity = hasMultiple ? 1.0 : 0.65,
             CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
         };
-        button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+        SvaramUiControls.ApplyFlatChrome(button);
 
         StackPanel stack = new()
         {
@@ -253,7 +258,7 @@ public sealed class SvaramModePicker : UserControl
             stack.Children.Add(new SvaramIcon("chevron.down", size: 12, brushKey: "SvTextSecondaryBrush"));
         }
 
-        button.Content = new Border
+        Border styleChrome = new()
         {
             Height = 32,
             Padding = new Thickness(SvaramDesignResources.SpaceMd, 0, SvaramDesignResources.SpaceMd, 0),
@@ -263,6 +268,12 @@ public sealed class SvaramModePicker : UserControl
             BorderThickness = new Thickness(1),
             Child = stack,
         };
+        SvaramMotion.AnimateBackground(styleChrome);
+        button.Content = styleChrome;
+        SvaramUiControls.AttachInteractionStates(button, () =>
+            styleChrome.Background = button.IsPointerOver && button.IsEnabled
+                ? SvaramUiControls.BlendBrush(button, "SvBgSurfaceBrush", "SvTextPrimaryBrush", 0.05)
+                : SvaramDesignResources.ResolveBrush(button, "SvBgSurfaceBrush"));
 
         if (hasMultiple)
         {
