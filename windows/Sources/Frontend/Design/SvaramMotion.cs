@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -66,6 +67,33 @@ public static class SvaramMotion
         element.OpacityTransition = AnimationsEnabled
             ? new ScalarTransition { Duration = duration ?? Fast }
             : null;
+    }
+
+    /// <summary>
+    /// Brings a freshly shown view in: it fades from 0 and rises <paramref name="offsetY"/> DIPs over
+    /// <see cref="Standard"/>, the WinUI page entrance. Shows it at once when animation effects are off.
+    /// </summary>
+    public static void PlayEntrance(UIElement element, float offsetY = 8f)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.OpacityTransition = null;
+        element.TranslationTransition = null;
+        if (!AnimationsEnabled)
+        {
+            element.Opacity = 1;
+            element.Translation = Vector3.Zero;
+            return;
+        }
+
+        element.Opacity = 0;
+        element.Translation = new Vector3(0f, offsetY, 0f);
+        element.DispatcherQueue.TryEnqueue(() =>
+        {
+            element.OpacityTransition = new ScalarTransition { Duration = Standard };
+            element.TranslationTransition = new Vector3Transition { Duration = Standard };
+            element.Opacity = 1;
+            element.Translation = Vector3.Zero;
+        });
     }
 
     private static UISettings? CreateSettings()

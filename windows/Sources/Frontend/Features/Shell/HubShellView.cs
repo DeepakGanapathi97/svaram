@@ -193,8 +193,13 @@ public sealed class HubShellView : UserControl
 
         if (_contentHost.Children.Count != 1 || !ReferenceEquals(_contentHost.Children[0], nextView))
         {
+            bool isSwap = _contentHost.Children.Count > 0;
             _contentHost.Children.Clear();
             _contentHost.Children.Add(nextView);
+            if (isSwap)
+            {
+                SvaramMotion.PlayEntrance(nextView);
+            }
 
             // A cached view that missed a theme change while hidden catches up once, instead of
             // refreshing the whole tree on every tab switch.
