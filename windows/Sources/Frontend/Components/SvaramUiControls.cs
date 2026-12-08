@@ -1,5 +1,6 @@
 using System.Numerics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -173,6 +174,7 @@ public static class SvaramUiControls
         SvaramMotion.AnimateOpacity(chrome);
         button.Content = chrome;
         button.SetValue(ToneProperty, tone);
+        SetAccessibleName(button, string.IsNullOrWhiteSpace(label) ? tooltip ?? iconName : label);
 
         void Refresh() => ApplyTone(button, chrome);
         AttachInteractionStates(button, Refresh);
@@ -234,6 +236,7 @@ public static class SvaramUiControls
         button.Content = chrome;
         button.SetValue(ToneProperty, tone);
         button.SetValue(ForegroundKeyProperty, brushKey);
+        SetAccessibleName(button, tooltip ?? iconName);
 
         void Refresh() => ApplyTone(button, chrome);
         AttachInteractionStates(button, Refresh);
@@ -286,6 +289,7 @@ public static class SvaramUiControls
         }
 
         FillChromeContent(stack, button, label, iconName, (SvaramButtonTone)button.GetValue(ToneProperty));
+        SetAccessibleName(button, label ?? iconName);
         InvokeRefresh(button);
     }
 
@@ -409,6 +413,7 @@ public static class SvaramUiControls
 
         TextBlock text = SvaramDesignResources.CreateTextBlock(title, SvaramTextRole.Control);
         stack.Children.Add(text);
+        SetAccessibleName(button, title);
         button.SetValue(IsSegmentSelectedProperty, isSelected);
 
         Border chrome = new()
@@ -594,6 +599,15 @@ public static class SvaramUiControls
 
         byte Channel(byte t, byte u) => (byte)Math.Round(((t * ta) + (u * ua * (1 - ta))) / outA);
         return Color.FromArgb((byte)Math.Round(outA * 255), Channel(tint.R, under.R), Channel(tint.G, under.G), Channel(tint.B, under.B));
+    }
+
+    /// <summary>Gives a button the name Narrator reads, so icon-only buttons are not announced as "button".</summary>
+    private static void SetAccessibleName(Button button, string? name)
+    {
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            AutomationProperties.SetName(button, name);
+        }
     }
 
     private static void InvokeRefresh(Button button)

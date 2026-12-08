@@ -252,6 +252,8 @@ public sealed class SvaramModePicker : UserControl
         stack.Children.Add(SvaramDesignResources.CreateTextBlock("Style:", SvaramTextRole.Control, this, "SvTextMutedBrush"));
         TextBlock labelBlock = SvaramDesignResources.CreateTextBlock(styleLabel, SvaramTextRole.ControlStrong, this, "SvTextPrimaryBrush");
         labelBlock.MaxWidth = _stackStyleRow ? 360 : 210;
+        labelBlock.TextTrimming = TextTrimming.CharacterEllipsis;
+        ToolTipService.SetToolTip(button, styleLabel);
         stack.Children.Add(labelBlock);
         if (hasMultiple)
         {

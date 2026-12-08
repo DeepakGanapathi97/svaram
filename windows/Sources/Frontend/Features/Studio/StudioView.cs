@@ -144,7 +144,8 @@ public sealed class StudioView : UserControl
             FontSize = 14,
             BorderThickness = new Thickness(0),
             Padding = new Thickness(SvaramDesignResources.SpaceLg),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
+            // Leading-aligned like macOS, so draft text starts on the toolbar's edge instead of centering.
+            HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Stretch,
             MaxWidth = ReadingColumnWidth,
         };
@@ -181,6 +182,10 @@ public sealed class StudioView : UserControl
             VerticalAlignment = VerticalAlignment.Stretch,
         };
         ScrollViewer.SetVerticalScrollBarVisibility(_draftEditor, ScrollBarVisibility.Auto);
+
+        // A stretched element with MaxWidth centers in a wider slot, so pin the editor to the reading
+        // column width at the leading edge instead.
+        editorHost.SizeChanged += (_, e) => _draftEditor.Width = Math.Min(ReadingColumnWidth, e.NewSize.Width);
         editorHost.Children.Add(_draftEditor);
         editorHost.Children.Add(_emptyOverlay);
         Grid.SetRow(editorHost, 2);

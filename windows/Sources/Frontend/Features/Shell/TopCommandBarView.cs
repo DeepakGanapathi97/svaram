@@ -232,9 +232,9 @@ public sealed class TopCommandBarView : UserControl
             return;
         }
 
-        string summary = string.IsNullOrWhiteSpace(_appState.TodayCostFormatted)
-            ? _appState.TodaySummaryText
-            : $"{_appState.TodaySummaryText} · {_appState.TodayCostFormatted}";
+        // TodaySummaryText already carries today's cost ("42 WPM · $0.003 today"); appending
+        // TodayCostFormatted again showed the cost twice.
+        string summary = _appState.TodaySummaryText;
 
         if (_statsButton is null)
         {
