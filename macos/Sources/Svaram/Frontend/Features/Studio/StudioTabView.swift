@@ -155,22 +155,43 @@ public struct StudioTabView: View {
 
     private var emptyHint: some View {
         VStack(alignment: .leading, spacing: SvaramTokens.spaceMd) {
-            Text("Start dictating or type here")
-                .font(SvaramFonts.reading)
-                .foregroundStyle(SvaramTokens.textMuted)
-            VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
-                hintRow(keys: ["⌘", "Shift", "D"], text: "Dictate into this draft")
-                hintRow(keys: [appState.selectedHotkey.pillBadge], text: "Hold to dictate here or in any other app, release to finish, or double-tap to lock")
+            if isStudioRecording {
+                HStack(spacing: SvaramTokens.spaceSm) {
+                    Circle()
+                        .fill(SvaramTokens.accentBase)
+                        .frame(width: 8, height: 8)
+                    Text(appState.pillState == .listeningLocked ? "Listening hands-free" : "Listening")
+                        .font(SvaramFonts.reading)
+                        .foregroundStyle(SvaramTokens.textPrimary)
+                }
+                hotkeyHintRow(
+                    text: appState.pillState == .listeningLocked
+                        ? "Press again or click Done to finish"
+                        : "Release to finish, or click Done to finish"
+                )
+            } else if isStudioProcessing {
+                Text("Finishing dictation")
+                    .font(SvaramFonts.reading)
+                    .foregroundStyle(SvaramTokens.textSecondary)
+                Text("Adding to this draft")
+                    .font(SvaramFonts.control)
+                    .foregroundStyle(SvaramTokens.textMuted)
+            } else if isRecordingElsewhere {
+                Text("Dictating into another app")
+                    .font(SvaramFonts.reading)
+                    .foregroundStyle(SvaramTokens.textMuted)
+            } else {
+                Text("Start dictating or type here")
+                    .font(SvaramFonts.reading)
+                    .foregroundStyle(SvaramTokens.textMuted)
+                hotkeyHintRow(text: "Hold to dictate here or in any other app, release to finish, or double-tap to lock")
             }
         }
     }
 
-    private func hintRow(keys: [String], text: String) -> some View {
+    private func hotkeyHintRow(text: String) -> some View {
         HStack(spacing: SvaramTokens.spaceSm) {
-            HStack(spacing: 3) {
-                ForEach(keys, id: \.self) { StudioKeycap($0) }
-            }
-            .frame(minWidth: 112, alignment: .leading)
+            StudioHotkeyKeycap(appState.selectedHotkey)
             Text(text)
                 .font(SvaramFonts.control)
                 .foregroundStyle(SvaramTokens.textMuted)
@@ -231,8 +252,7 @@ public struct StudioTabView: View {
                 captureFace(icon: .check, title: "Done")
             }
             .buttonStyle(.svaram(.rounded(SvaramTokens.controlRadius)))
-            .keyboardShortcut("d", modifiers: [.command, .shift])
-            .help("Finish and add to the draft (⌘ Shift D)")
+            .help("Finish and add to the draft")
 
             meter(isLive: true)
 
@@ -256,10 +276,9 @@ public struct StudioTabView: View {
                 captureFace(icon: .mic, title: "Dictate")
             }
             .buttonStyle(.svaram(.rounded(SvaramTokens.controlRadius)))
-            .keyboardShortcut("d", modifiers: [.command, .shift])
             .disabled(isRecordingElsewhere)
             .opacity(isRecordingElsewhere ? 0.5 : 1)
-            .help("Dictate into the draft (⌘ Shift D)")
+            .help("Hold \(appState.selectedHotkey.pillBadge) to dictate, or double-tap to lock")
 
             meter(isLive: false)
         }
@@ -354,7 +373,7 @@ public struct StudioTabView: View {
                 .foregroundStyle(SvaramTokens.textMuted)
         } else {
             HStack(spacing: 6) {
-                StudioKeycap(appState.selectedHotkey.pillBadge)
+                StudioHotkeyKeycap(appState.selectedHotkey)
                 Text("hold to speak, double-tap to lock")
                     .lineLimit(1)
                     .truncationMode(.tail)

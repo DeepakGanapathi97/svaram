@@ -65,8 +65,14 @@ public final class GlobalHotkeyService: ObservableObject {
         }
 
         localFlagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            Task { @MainActor [weak self] in
-                self?.handleFlagsChanged(event)
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.handleFlagsChanged(event)
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.handleFlagsChanged(event)
+                }
             }
             return event
         }
@@ -78,8 +84,14 @@ public final class GlobalHotkeyService: ObservableObject {
         }
 
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-            Task { @MainActor [weak self] in
-                self?.handleKeyEvent(event)
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.handleKeyEvent(event)
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.handleKeyEvent(event)
+                }
             }
             return event
         }
