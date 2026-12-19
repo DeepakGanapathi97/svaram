@@ -1,3 +1,4 @@
+using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -6,7 +7,11 @@ using Svaram.Design;
 
 namespace Svaram.Components;
 
-/// <summary>Audio-reactive multi-bar acoustic level indicator with an amber signature bar.</summary>
+/// <summary>
+/// Audio-reactive multi-bar acoustic level indicator with an amber signature bar. Bars are drawn at full
+/// height and scaled vertically, so level changes ease over <see cref="SvaramMotion.Fast"/> on the
+/// compositor like the macOS meter instead of jumping between samples.
+/// </summary>
 public sealed class AcousticLiveBars : UserControl
 {
     private readonly Rectangle[] _bars;
@@ -52,11 +57,14 @@ public sealed class AcousticLiveBars : UserControl
             Rectangle rect = new()
             {
                 Width = _barWidth,
-                Height = _restingHeight,
+                Height = _maxHeight,
                 RadiusX = _barWidth / 2.0,
                 RadiusY = _barWidth / 2.0,
                 VerticalAlignment = VerticalAlignment.Center,
+                CenterPoint = new Vector3((float)(_barWidth / 2.0), (float)(_maxHeight / 2.0), 0f),
+                Scale = new Vector3(1f, (float)(_restingHeight / _maxHeight), 1f),
             };
+            SvaramMotion.AnimateScale(rect);
             _bars[i] = rect;
             panel.Children.Add(rect);
         }
@@ -98,7 +106,7 @@ public sealed class AcousticLiveBars : UserControl
                 ? Math.Clamp(_restingHeight + normalized * (_maxHeight - _restingHeight), _restingHeight, _maxHeight)
                 : (_iStaticRestingRatio(i) * _restingHeight);
 
-            _bars[i].Height = targetHeight;
+            _bars[i].Scale = new Vector3(1f, (float)(targetHeight / _maxHeight), 1f);
 
             if (i == _highlightIndex)
             {

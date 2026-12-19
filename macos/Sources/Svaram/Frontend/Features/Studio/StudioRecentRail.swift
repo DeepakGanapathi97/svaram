@@ -4,16 +4,11 @@ import SvaramState
 import SvaramDesign
 import SvaramComponents
 
-/// Small keycap for shortcut hints.
-struct StudioKeycap: View {
-    let label: String
-
-    init(_ label: String) {
-        self.label = label
-    }
+private struct StudioKeycapFrame<Content: View>: View {
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        Text(label)
+        content()
             .font(SvaramFonts.captionStrong)
             .foregroundStyle(SvaramTokens.textSecondary)
             .padding(.horizontal, 6)
@@ -26,6 +21,36 @@ struct StudioKeycap: View {
                 RoundedRectangle(cornerRadius: SvaramTokens.microRadius, style: .continuous)
                     .strokeBorder(SvaramTokens.borderStrong, lineWidth: 1)
             )
+    }
+}
+
+/// Small keycap for shortcut hints.
+struct StudioKeycap: View {
+    let label: String
+
+    init(_ label: String) {
+        self.label = label
+    }
+
+    var body: some View {
+        StudioKeycapFrame {
+            Text(label)
+        }
+    }
+}
+
+/// Dynamic keycap reflecting the user's active global hotkey.
+struct StudioHotkeyKeycap: View {
+    let hotkey: HotkeyOption
+
+    init(_ hotkey: HotkeyOption) {
+        self.hotkey = hotkey
+    }
+
+    var body: some View {
+        StudioKeycapFrame {
+            HotkeyChipLabel(hotkey, compact: true)
+        }
     }
 }
 

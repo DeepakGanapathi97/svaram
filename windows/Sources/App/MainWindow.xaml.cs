@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
 
     private AppState? _appState;
     private HubShellView? _shellView;
+    private WindowChromeController? _chrome;
     private bool _allowClose;
     private bool _isClampingSize;
 
@@ -52,6 +53,7 @@ public sealed partial class MainWindow : Window
         _shellView = new HubShellView(appState, platformUi);
         RootGrid.Children.Clear();
         RootGrid.Children.Add(_shellView);
+        _chrome = new WindowChromeController(this, _shellView);
 
         ApplyAppearance(appState.Appearance);
         appState.PropertyChanged += OnAppStatePropertyChanged;
@@ -82,6 +84,7 @@ public sealed partial class MainWindow : Window
         };
         RootGrid.RequestedTheme = targetTheme;
         _shellView?.RefreshTheme(targetTheme);
+        _chrome?.RefreshTheme();
     }
 
     private void DetachState()

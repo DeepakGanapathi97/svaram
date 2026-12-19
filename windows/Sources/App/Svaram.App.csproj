@@ -26,7 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="../../../design-system/fonts/Inter-Variable.ttf" Link="Fonts/Inter-Variable.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Resources/Fonts/Inter-Variable.ttf" Link="Fonts/Inter-Variable.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Packaging/Svaram.ico" Link="Assets/Svaram.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="$(EngineRuntimeDir)/**/*" Link="Helpers/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(EngineRuntimeDir)')" />
   </ItemGroup>

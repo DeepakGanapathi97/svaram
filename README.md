@@ -148,7 +148,7 @@ A single unified **AI Engine** control in **Preferences** handles both speech re
 
 Svaram shares one Warm Stone visual system across macOS and Windows with five cohesive surfaces:
 
-1. **Studio:** Your local writing and dictation desk. Switch output modes inline, dictate straight into the draft (`Cmd+Shift+D` / `Ctrl+Shift+D` or your global shortcut), re-run **Format** on any text without re-speaking, copy formatted output in one click, and browse the Recent rail.
+1. **Studio:** Your local writing and dictation desk. Switch output modes inline, dictate straight into the draft with your global shortcut (hold to speak or double-tap to lock), re-run **Format** on any text without re-speaking, copy formatted output in one click, and browse the Recent rail.
 2. **Transcripts:** Searchable dictation timeline showing original raw speech alongside the formatted output, WPM stats, one-click **Copy**, **Enhance** (speak further to extend an existing transcript), on-the-spot **Rewrite as** any output mode, and confirmation-guarded deletion.
 3. **Vocabulary:** Manage names, project codenames, acronyms, and technical terms. Svaram applies saved terms only when contextually or phonetically relevant to what you actually spoke so saved words never pollute unrelated outputs.
 4. **Preferences:**

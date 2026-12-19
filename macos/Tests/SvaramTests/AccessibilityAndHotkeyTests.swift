@@ -283,4 +283,77 @@ struct AccessibilityAndHotkeyTests {
         #expect(isolatedPB.string(forType: .string) == "rich text backup")
         #expect(isolatedPB.data(forType: customType) == customData)
     }
+
+    @Test("Switching active hotkey option preserves hold-to-speak and double-tap lock across all options")
+    @MainActor
+    func switchingHotkeyOptionWorksAcrossAllCases() {
+        let hotkey = GlobalHotkeyService()
+        var recActive = false
+        var locked = false
+        var starts = 0
+        var stops = 0
+        var promotes = 0
+
+        hotkey.isCurrentlyRecording = { recActive }
+        hotkey.isSessionActive = { recActive }
+        hotkey.isCurrentlyLocked = { locked }
+        hotkey.onStartPushToTalk = {
+            starts += 1
+            recActive = true
+            locked = false
+        }
+        hotkey.onPromoteToLockedMode = {
+            promotes += 1
+            locked = true
+        }
+        hotkey.onStopRecording = {
+            stops += 1
+            recActive = false
+            locked = false
+        }
+        hotkey.onCancelRecording = {
+            recActive = false
+            locked = false
+        }
+        hotkey.onCancelSilently = {
+            recActive = false
+            locked = false
+        }
+
+        let configs: [(HotkeyOption, UInt16, NSEvent.ModifierFlags)] = [
+            (.rightOption, 61, [.option]),
+            (.leftOption, 58, [.option]),
+            (.fnGlobe, 63, [.function]),
+        ]
+
+        var offset: TimeInterval = 0
+        let base = Date()
+        for (option, keyCode, flags) in configs {
+            hotkey.selectedHotkey = option
+
+            // 1. Long hold (PTT): press, hold > 0.25s, release -> stop.
+            hotkey.processFlagsChangedForTesting(keyCode: keyCode, modifierFlags: flags, now: base.addingTimeInterval(offset))
+            #expect(recActive && !locked)
+            hotkey.processFlagsChangedForTesting(keyCode: keyCode, modifierFlags: [], now: base.addingTimeInterval(offset + 0.45))
+            #expect(!recActive && !locked)
+
+            // 2. Double-tap to lock, then single tap to stop.
+            let tLock = base.addingTimeInterval(offset + 1.0)
+            hotkey.processFlagsChangedForTesting(keyCode: keyCode, modifierFlags: flags, now: tLock)
+            hotkey.processFlagsChangedForTesting(keyCode: keyCode, modifierFlags: [], now: tLock.addingTimeInterval(0.06))
+            hotkey.processFlagsChangedForTesting(keyCode: keyCode, modifierFlags: flags, now: tLock.addingTimeInterval(0.18))
+            hotkey.processFlagsChangedForTesting(keyCode: keyCode, modifierFlags: [], now: tLock.addingTimeInterval(0.24))
+            #expect(recActive && locked)
+
+            hotkey.processFlagsChangedForTesting(keyCode: keyCode, modifierFlags: flags, now: tLock.addingTimeInterval(0.75))
+            hotkey.processFlagsChangedForTesting(keyCode: keyCode, modifierFlags: [], now: tLock.addingTimeInterval(0.81))
+            #expect(!recActive && !locked)
+
+            offset += 3.0
+        }
+
+        #expect(starts == 6)
+        #expect(promotes == 3)
+        #expect(stops == 6)
+    }
 }

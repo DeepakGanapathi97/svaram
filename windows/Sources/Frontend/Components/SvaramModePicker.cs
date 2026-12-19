@@ -15,11 +15,15 @@ public sealed class SvaramModePicker : UserControl
     private readonly StackPanel _container;
     private readonly Border _modeTrack;
     private readonly StackPanel _modeTrackPanel;
+    private readonly Dictionary<OutputMode, Button> _segmentButtons = new();
 
     private OutputMode _selectedMode = OutputMode.SmartContextual;
     private string? _selectedPresetId;
     private bool _isDisabled;
     private bool _stackStyleRow;
+    private Button? _moreButton;
+    private Button? _styleButton;
+    private string? _menuSignature;
 
     /// <summary>Occurs when the user selects a primary or overflow <see cref="OutputMode"/>.</summary>
     public event Action<OutputMode>? ModeSelected;
@@ -35,62 +39,128 @@ public sealed class SvaramModePicker : UserControl
             Orientation = Orientation.Horizontal,
             Spacing = SvaramDesignResources.SpaceSm,
             VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left,
         };
 
         _modeTrack = SvaramUiControls.CreateSegmentedTrack(out _modeTrackPanel);
+        foreach (OutputMode mode in OutputModeExtensions.PrimaryPickerModes)
+        {
+            OutputMode captured = mode;
+            Button btn = SvaramUiControls.CreateSegmentButton(
+                mode.GetShortLabel(),
+                mode.GetSvaramIconName(),
+                isSelected: false,
+                () =>
+                {
+                    if (!_isDisabled)
+                    {
+                        ModeSelected?.Invoke(captured);
+                    }
+                });
+            ToolTipService.SetToolTip(btn, mode.GetPickerDescription());
+            _segmentButtons[mode] = btn;
+            _modeTrackPanel.Children.Add(btn);
+        }
+
+        _container.Children.Add(_modeTrack);
         Content = _container;
 
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
-        Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, RefreshMenus);
+        Apply(forceMenus: true);
     }
 
     /// <summary>Updates the picker selection, active preset id (pass null to hide the Style menu), disabled state, and wrapping.</summary>
+    /// <remarks>Primary segments are kept alive and only change state, so focus, hover, and pointer capture survive updates.</remarks>
     public void Update(
         OutputMode selectedMode,
         string? selectedPresetId = null,
         bool disabled = false,
         bool stackStyleRow = false)
     {
+        if (_selectedMode == selectedMode &&
+            string.Equals(_selectedPresetId, selectedPresetId, StringComparison.Ordinal) &&
+            _isDisabled == disabled &&
+            _stackStyleRow == stackStyleRow)
+        {
+            return;
+        }
+
         _selectedMode = selectedMode;
         _selectedPresetId = selectedPresetId;
         _isDisabled = disabled;
         _stackStyleRow = stackStyleRow;
-        Rebuild();
+        Apply(forceMenus: false);
     }
 
-    private void Rebuild()
+    /// <summary>
+    /// Returns the width the picker needs to sit on one row (mode track plus Style menu), so the host
+    /// can stack the Style menu under the modes when that row would collide with its neighbours.
+    /// </summary>
+    public double MeasureSingleRowWidth()
     {
-        _container.Children.Clear();
-        _modeTrackPanel.Children.Clear();
-        _container.Orientation = _stackStyleRow ? Orientation.Vertical : Orientation.Horizontal;
-        _container.HorizontalAlignment = HorizontalAlignment.Left;
-        _container.VerticalAlignment = _stackStyleRow ? VerticalAlignment.Top : VerticalAlignment.Center;
-
-        foreach (OutputMode mode in OutputModeExtensions.PrimaryPickerModes)
+        double total = 0;
+        int count = 0;
+        foreach (UIElement child in _container.Children)
         {
-            bool selected = _selectedMode == mode;
-            Button btn = SvaramUiControls.CreateSegmentButton(
-                mode.GetShortLabel(),
-                mode.GetSvaramIconName(),
-                selected,
-                () =>
-                {
-                    if (!_isDisabled)
-                    {
-                        ModeSelected?.Invoke(mode);
-                    }
-                });
-            btn.IsEnabled = !_isDisabled;
-            ToolTipService.SetToolTip(btn, mode.GetPickerDescription());
-            _modeTrackPanel.Children.Add(btn);
+            if (child.Visibility != Visibility.Visible)
+            {
+                continue;
+            }
+
+            child.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            total += child.DesiredSize.Width;
+            count++;
         }
 
-        _modeTrackPanel.Children.Add(BuildMoreMenuButton());
-        _container.Children.Add(_modeTrack);
+        return total + (Math.Max(0, count - 1) * _container.Spacing);
+    }
+
+    private void Apply(bool forceMenus)
+    {
+        _container.Orientation = _stackStyleRow ? Orientation.Vertical : Orientation.Horizontal;
+        _container.VerticalAlignment = _stackStyleRow ? VerticalAlignment.Top : VerticalAlignment.Center;
+
+        foreach ((OutputMode mode, Button btn) in _segmentButtons)
+        {
+            SvaramUiControls.SetSegmentSelected(btn, _selectedMode == mode);
+            btn.IsEnabled = !_isDisabled;
+        }
+
+        string signature = string.Join(
+            '|',
+            _selectedMode,
+            _selectedPresetId ?? "-",
+            _isDisabled,
+            _stackStyleRow);
+        if (forceMenus || !string.Equals(signature, _menuSignature, StringComparison.Ordinal))
+        {
+            _menuSignature = signature;
+            RebuildMenus();
+        }
+    }
+
+    private void RefreshMenus() => RebuildMenus();
+
+    private void RebuildMenus()
+    {
+        if (_moreButton is not null)
+        {
+            _modeTrackPanel.Children.Remove(_moreButton);
+        }
+
+        _moreButton = BuildMoreMenuButton();
+        _modeTrackPanel.Children.Add(_moreButton);
+
+        if (_styleButton is not null)
+        {
+            _container.Children.Remove(_styleButton);
+            _styleButton = null;
+        }
 
         if (_selectedPresetId is not null)
         {
-            _container.Children.Add(BuildStyleMenuButton());
+            _styleButton = BuildStyleMenuButton();
+            _container.Children.Add(_styleButton);
         }
     }
 
@@ -109,10 +179,7 @@ public sealed class SvaramModePicker : UserControl
             MinHeight = 0,
             CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact - 2),
         };
-        button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+        SvaramUiControls.ApplyFlatChrome(button);
 
         StackPanel stack = new()
         {
@@ -146,7 +213,18 @@ public sealed class SvaramModePicker : UserControl
                 : new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             Child = stack,
         };
+        SvaramMotion.AnimateBackground(chrome);
         button.Content = chrome;
+        SvaramUiControls.AttachInteractionStates(button, () =>
+        {
+            chrome.Opacity = button.IsEnabled ? 1.0 : SvaramUiControls.DisabledOpacity;
+            if (!moreSelected)
+            {
+                chrome.Background = button.IsPointerOver && button.IsEnabled
+                    ? SvaramDesignResources.ResolveBrush(button, "SvBgSurfaceBrush", opacity: 0.45)
+                    : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            }
+        });
 
         MenuFlyout flyout = new();
         foreach (OutputMode mode in OutputModeExtensions.MorePickerModes)
@@ -186,10 +264,7 @@ public sealed class SvaramModePicker : UserControl
             Opacity = hasMultiple ? 1.0 : 0.65,
             CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
         };
-        button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+        SvaramUiControls.ApplyFlatChrome(button);
 
         StackPanel stack = new()
         {
@@ -200,13 +275,15 @@ public sealed class SvaramModePicker : UserControl
         stack.Children.Add(SvaramDesignResources.CreateTextBlock("Style:", SvaramTextRole.Control, this, "SvTextMutedBrush"));
         TextBlock labelBlock = SvaramDesignResources.CreateTextBlock(styleLabel, SvaramTextRole.ControlStrong, this, "SvTextPrimaryBrush");
         labelBlock.MaxWidth = _stackStyleRow ? 360 : 210;
+        labelBlock.TextTrimming = TextTrimming.CharacterEllipsis;
+        ToolTipService.SetToolTip(button, styleLabel);
         stack.Children.Add(labelBlock);
         if (hasMultiple)
         {
             stack.Children.Add(new SvaramIcon("chevron.down", size: 12, brushKey: "SvTextSecondaryBrush"));
         }
 
-        button.Content = new Border
+        Border styleChrome = new()
         {
             Height = 32,
             Padding = new Thickness(SvaramDesignResources.SpaceMd, 0, SvaramDesignResources.SpaceMd, 0),
@@ -216,6 +293,12 @@ public sealed class SvaramModePicker : UserControl
             BorderThickness = new Thickness(1),
             Child = stack,
         };
+        SvaramMotion.AnimateBackground(styleChrome);
+        button.Content = styleChrome;
+        SvaramUiControls.AttachInteractionStates(button, () =>
+            styleChrome.Background = button.IsPointerOver && button.IsEnabled
+                ? SvaramUiControls.BlendBrush(button, "SvBgSurfaceBrush", "SvTextPrimaryBrush", 0.05)
+                : SvaramDesignResources.ResolveBrush(button, "SvBgSurfaceBrush"));
 
         if (hasMultiple)
         {

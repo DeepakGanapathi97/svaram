@@ -12,6 +12,9 @@ public sealed class HistoryRetentionPreferencesCard : UserControl
 {
     private readonly AppState _appState;
     private readonly StackPanel _root;
+    private readonly Dictionary<HistoryRetentionOption, Button> _segments = new();
+    private Button? _clearBtn;
+    private TextBlock? _countText;
 
     /// <summary>Initializes a new <see cref="HistoryRetentionPreferencesCard"/>.</summary>
     public HistoryRetentionPreferencesCard(AppState appState)
@@ -20,14 +23,34 @@ public sealed class HistoryRetentionPreferencesCard : UserControl
         _root = new StackPanel { Spacing = SvaramDesignResources.SpaceMd };
         Content = SvaramUiControls.CreateCard(_root);
 
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
-        Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, BuildAll);
+        BuildAll();
     }
 
-    /// <summary>Rebuilds card contents for the active retention window and count.</summary>
+    /// <summary>Updates the retention selection, Clear All visibility, and count in place.</summary>
     public void Rebuild()
     {
+        if (_clearBtn is null || _countText is null)
+        {
+            BuildAll();
+            return;
+        }
+
+        foreach ((HistoryRetentionOption opt, Button segment) in _segments)
+        {
+            SvaramUiControls.SetSegmentSelected(segment, _appState.HistoryRetention == opt);
+        }
+
+        _clearBtn.Visibility = _appState.History.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _countText.Text = CountLabel(_appState.History.Count);
+    }
+
+    private static string CountLabel(int count) => count == 1 ? "1 transcript" : $"{count} transcripts";
+
+    private void BuildAll()
+    {
         _root.Children.Clear();
+        _segments.Clear();
 
         Grid header = new() { ColumnSpacing = SvaramDesignResources.SpaceSm };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -44,21 +67,19 @@ public sealed class HistoryRetentionPreferencesCard : UserControl
         Grid.SetColumn(titleCol, 0);
         header.Children.Add(titleCol);
 
-        if (_appState.History.Count > 0)
-        {
-            Button clearBtn = SvaramUiControls.CreateButton(
-                "Clear All",
-                tone: SvaramButtonTone.Surface,
-                height: 28,
-                onClick: () => FeatureUiHelpers.ShowConfirmationDialog(
-                    this,
-                    $"Delete all {_appState.History.Count} transcripts?",
-                    "This cannot be undone.",
-                    "Delete All",
-                    _appState.ClearHistory));
-            Grid.SetColumn(clearBtn, 1);
-            header.Children.Add(clearBtn);
-        }
+        _clearBtn = SvaramUiControls.CreateButton(
+            "Clear All",
+            tone: SvaramButtonTone.Surface,
+            height: 28,
+            onClick: () => FeatureUiHelpers.ShowConfirmationDialog(
+                this,
+                $"Delete all {_appState.History.Count} transcripts?",
+                "This cannot be undone.",
+                "Delete All",
+                _appState.ClearHistory));
+        _clearBtn.Visibility = _appState.History.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumn(_clearBtn, 1);
+        header.Children.Add(_clearBtn);
 
         _root.Children.Add(header);
 
@@ -68,11 +89,13 @@ public sealed class HistoryRetentionPreferencesCard : UserControl
         {
             bool selected = _appState.HistoryRetention == opt;
             HistoryRetentionOption captured = opt;
-            trackPanel.Children.Add(SvaramUiControls.CreateSegmentButton(
+            Button segment = SvaramUiControls.CreateSegmentButton(
                 opt.GetDisplayName(),
                 iconName: null,
                 selected,
-                () => _appState.HistoryRetention = captured));
+                () => _appState.HistoryRetention = captured);
+            _segments[opt] = segment;
+            trackPanel.Children.Add(segment);
         }
 
         _root.Children.Add(track);
@@ -86,14 +109,13 @@ public sealed class HistoryRetentionPreferencesCard : UserControl
         Grid.SetColumn(stored, 0);
         footer.Children.Add(stored);
 
-        TextBlock count = SvaramDesignResources.CreateTextBlock(
-            $"{_appState.History.Count} transcripts",
+        _countText = SvaramDesignResources.CreateTextBlock(
+            CountLabel(_appState.History.Count),
             SvaramTextRole.CaptionStrong,
             this,
-            "SvTextSecondaryBrush",
-            monospace: true);
-        Grid.SetColumn(count, 1);
-        footer.Children.Add(count);
+            "SvTextSecondaryBrush");
+        Grid.SetColumn(_countText, 1);
+        footer.Children.Add(_countText);
         _root.Children.Add(footer);
     }
 }
@@ -103,6 +125,7 @@ public sealed class AppearancePreferencesCard : UserControl
 {
     private readonly AppState _appState;
     private readonly StackPanel _root;
+    private readonly Dictionary<AppearancePreference, Button> _segments = new();
 
     /// <summary>Initializes a new <see cref="AppearancePreferencesCard"/>.</summary>
     public AppearancePreferencesCard(AppState appState)
@@ -111,14 +134,23 @@ public sealed class AppearancePreferencesCard : UserControl
         _root = new StackPanel();
         Content = SvaramUiControls.CreateCard(_root);
 
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
-        Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, BuildAll);
+        BuildAll();
     }
 
-    /// <summary>Rebuilds card controls matching the active <see cref="AppearancePreference"/>.</summary>
+    /// <summary>Moves the segment selection to the active <see cref="AppearancePreference"/>.</summary>
     public void Rebuild()
     {
+        foreach ((AppearancePreference pref, Button segment) in _segments)
+        {
+            SvaramUiControls.SetSegmentSelected(segment, _appState.Appearance == pref);
+        }
+    }
+
+    private void BuildAll()
+    {
         _root.Children.Clear();
+        _segments.Clear();
 
         Grid row = new() { ColumnSpacing = SvaramDesignResources.SpaceLg };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -141,11 +173,13 @@ public sealed class AppearancePreferencesCard : UserControl
         {
             bool selected = _appState.Appearance == pref;
             AppearancePreference captured = pref;
-            trackPanel.Children.Add(SvaramUiControls.CreateSegmentButton(
+            Button segment = SvaramUiControls.CreateSegmentButton(
                 pref.GetTitle(),
                 iconName: null,
                 selected,
-                () => _appState.Appearance = captured));
+                () => _appState.Appearance = captured);
+            _segments[pref] = segment;
+            trackPanel.Children.Add(segment);
         }
 
         Grid.SetColumn(track, 1);

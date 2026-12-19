@@ -14,6 +14,7 @@ public sealed class VocabularyView : UserControl
 {
     private readonly AppState _appState;
     private readonly TextBlock _countLabel;
+    private string? _renderedTermsSignature;
     private readonly TextBox _termInput;
     private readonly StackPanel _listHost;
 
@@ -119,7 +120,11 @@ public sealed class VocabularyView : UserControl
         Content = scroll;
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
+        SvaramUiControls.RegisterThemeUpdater(this, () =>
+        {
+            _renderedTermsSignature = null;
+            Rebuild();
+        });
         Rebuild();
     }
 
@@ -143,9 +148,16 @@ public sealed class VocabularyView : UserControl
         }
 
         IReadOnlyList<string> terms = _appState.DictionaryTerms;
-        _countLabel.Text = $"{terms.Count} saved terms";
+        _countLabel.Text = terms.Count == 1 ? "1 saved term" : $"{terms.Count} saved terms";
         _countLabel.Foreground = SvaramDesignResources.ResolveBrush(this, "SvTextMutedBrush");
 
+        string termsSignature = string.Join('\u001f', terms);
+        if (string.Equals(termsSignature, _renderedTermsSignature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _renderedTermsSignature = termsSignature;
         _listHost.Children.Clear();
         if (terms.Count == 0)
         {

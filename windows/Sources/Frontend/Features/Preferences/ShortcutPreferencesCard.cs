@@ -14,6 +14,11 @@ public sealed class ShortcutPreferencesCard : UserControl
     private readonly AppState _appState;
     private readonly IPlatformUiServices _platformUi;
     private readonly StackPanel _root;
+    private readonly Dictionary<HotkeyOption, ToggleMenuFlyoutItem> _hotkeyItems = new();
+    private readonly List<(ToggleSwitch Toggle, Func<bool> Read)> _toggles = new();
+    private Button? _hotkeyBtn;
+    private StackPanel? _chips;
+    private string? _chipSignature;
 
     /// <summary>Initializes a new <see cref="ShortcutPreferencesCard"/>.</summary>
     public ShortcutPreferencesCard(AppState appState, IPlatformUiServices platformUi)
@@ -23,14 +28,62 @@ public sealed class ShortcutPreferencesCard : UserControl
 
         _root = new StackPanel { Spacing = SvaramDesignResources.SpaceMd };
         Content = SvaramUiControls.CreateCard(_root);
-        SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
-        Rebuild();
+        SvaramUiControls.RegisterThemeUpdater(this, BuildAll);
+        BuildAll();
     }
 
-    /// <summary>Rebuilds visual content when <see cref="AppState"/> shortcut or permission state changes.</summary>
+    /// <summary>Applies <see cref="AppState"/> shortcut, permission, and toggle changes in place so switches keep their animation and focus.</summary>
     public void Rebuild()
     {
+        if (_hotkeyBtn is null || _chips is null)
+        {
+            BuildAll();
+            return;
+        }
+
+        SvaramUiControls.SetLabel(_hotkeyBtn, _appState.SelectedHotkey.GetPillBadge(), "keyboard");
+        foreach ((HotkeyOption option, ToggleMenuFlyoutItem item) in _hotkeyItems)
+        {
+            item.IsChecked = _appState.SelectedHotkey == option;
+        }
+
+        UpdateChips();
+
+        foreach ((ToggleSwitch toggle, Func<bool> read) in _toggles)
+        {
+            bool value = read();
+            if (toggle.IsOn != value)
+            {
+                toggle.IsOn = value;
+            }
+        }
+    }
+
+    private void UpdateChips()
+    {
+        if (_chips is null)
+        {
+            return;
+        }
+
+        string signature = string.Join('|', _appState.IsMicrophonePermissionGranted, _appState.IsPastingReady, _appState.PastingStatusLabel);
+        if (string.Equals(signature, _chipSignature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _chipSignature = signature;
+        _chips.Children.RemoveAt(0);
+        _chips.Children.Insert(0, BuildMicrophoneChip());
+        _chips.Children.RemoveAt(1);
+        _chips.Children.Insert(1, BuildPastingChip());
+    }
+
+    private void BuildAll()
+    {
         _root.Children.Clear();
+        _hotkeyItems.Clear();
+        _toggles.Clear();
 
         // Header + Hotkey dropdown button
         Grid header = new() { ColumnSpacing = SvaramDesignResources.SpaceSm };
@@ -48,7 +101,7 @@ public sealed class ShortcutPreferencesCard : UserControl
         Grid.SetColumn(titleCol, 0);
         header.Children.Add(titleCol);
 
-        Button hotkeyBtn = SvaramUiControls.CreateButton(
+        Button hotkeyBtn = _hotkeyBtn = SvaramUiControls.CreateButton(
             _appState.SelectedHotkey.GetPillBadge(),
             iconName: "keyboard",
             tone: SvaramButtonTone.Inverse,
@@ -63,6 +116,7 @@ public sealed class ShortcutPreferencesCard : UserControl
             };
             HotkeyOption captured = hk;
             item.Click += (_, _) => _appState.SelectedHotkey = captured;
+            _hotkeyItems[hk] = item;
             hotkeyFlyout.Items.Add(item);
         }
 
@@ -72,7 +126,7 @@ public sealed class ShortcutPreferencesCard : UserControl
         _root.Children.Add(header);
 
         // Status chips row
-        StackPanel chips = new()
+        StackPanel chips = _chips = new()
         {
             Orientation = Orientation.Horizontal,
             Spacing = SvaramDesignResources.SpaceSm,
@@ -85,30 +139,31 @@ public sealed class ShortcutPreferencesCard : UserControl
             height: 28,
             onClick: () => _appState.PreviewFloatingPill()));
         _root.Children.Add(chips);
+        _chipSignature = string.Join('|', _appState.IsMicrophonePermissionGranted, _appState.IsPastingReady, _appState.PastingStatusLabel);
 
         // Toggles inset group
         StackPanel toggles = new();
         toggles.Children.Add(BuildToggleRow(
             "Paste the result into the active app",
-            _appState.AutoPasteIntoActiveApp,
+            () => _appState.AutoPasteIntoActiveApp,
             value => _appState.AutoPasteIntoActiveApp = value));
         toggles.Children.Add(SvaramUiControls.CreateHairlineDivider(
             new Thickness(SvaramDesignResources.SpaceMd, 0, SvaramDesignResources.SpaceMd, 0)));
         toggles.Children.Add(BuildToggleRow(
             "Restore the clipboard after pasting",
-            _appState.RestoreClipboardAfterPaste,
+            () => _appState.RestoreClipboardAfterPaste,
             value => _appState.RestoreClipboardAfterPaste = value));
         toggles.Children.Add(SvaramUiControls.CreateHairlineDivider(
             new Thickness(SvaramDesignResources.SpaceMd, 0, SvaramDesignResources.SpaceMd, 0)));
         toggles.Children.Add(BuildToggleRow(
             "Show the dictation pill at the bottom of the screen",
-            _appState.ShowFloatingPill,
+            () => _appState.ShowFloatingPill,
             value => _appState.ShowFloatingPill = value));
         toggles.Children.Add(SvaramUiControls.CreateHairlineDivider(
             new Thickness(SvaramDesignResources.SpaceMd, 0, SvaramDesignResources.SpaceMd, 0)));
         toggles.Children.Add(BuildToggleRow(
             "Show daily usage count and cost",
-            _appState.ShowDailyStatistics,
+            () => _appState.ShowDailyStatistics,
             value => _appState.ShowDailyStatistics = value));
 
         _root.Children.Add(SvaramUiControls.CreateCard(
@@ -193,8 +248,9 @@ public sealed class ShortcutPreferencesCard : UserControl
         };
     }
 
-    private Grid BuildToggleRow(string label, bool isOn, Action<bool> onChanged)
+    private Grid BuildToggleRow(string label, Func<bool> read, Action<bool> onChanged)
     {
+        bool isOn = read();
         Grid row = new()
         {
             Padding = new Thickness(SvaramDesignResources.SpaceMd, SvaramDesignResources.SpaceSm, SvaramDesignResources.SpaceMd, SvaramDesignResources.SpaceSm),
@@ -217,7 +273,14 @@ public sealed class ShortcutPreferencesCard : UserControl
             Margin = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        toggle.Toggled += (_, _) => onChanged(toggle.IsOn);
+        toggle.Toggled += (_, _) =>
+        {
+            if (toggle.IsOn != read())
+            {
+                onChanged(toggle.IsOn);
+            }
+        };
+        _toggles.Add((toggle, read));
         Grid.SetColumn(toggle, 1);
         row.Children.Add(toggle);
         return row;

@@ -1,6 +1,10 @@
+using System.Numerics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 using Svaram.Design;
 
 namespace Svaram.Components;
@@ -36,6 +40,47 @@ public static class SvaramUiControls
         typeof(Action),
         typeof(SvaramUiControls),
         new PropertyMetadata(null));
+
+    private static readonly DependencyProperty ToneProperty = DependencyProperty.RegisterAttached(
+        "SvaramTone",
+        typeof(SvaramButtonTone),
+        typeof(SvaramUiControls),
+        new PropertyMetadata(SvaramButtonTone.Surface));
+
+    private static readonly DependencyProperty ForegroundKeyProperty = DependencyProperty.RegisterAttached(
+        "SvaramForegroundKey",
+        typeof(string),
+        typeof(SvaramUiControls),
+        new PropertyMetadata(null));
+
+    /// <summary>Press scale shared with the macOS <c>SvaramButtonStyle.pressedScale</c>.</summary>
+    public const float PressedScale = 0.98f;
+
+    /// <summary>Label opacity for hovered text buttons, shared with macOS <c>textHoverOpacity</c>.</summary>
+    public const double TextHoverOpacity = 0.72;
+
+    /// <summary>Opacity applied to a disabled button's content.</summary>
+    public const double DisabledOpacity = 0.45;
+
+    private const double FocusRingWidth = 2;
+
+    private static readonly string[] FlatBrushKeys =
+    [
+        "ButtonBackground",
+        "ButtonBackgroundPointerOver",
+        "ButtonBackgroundPressed",
+        "ButtonBackgroundDisabled",
+        "ButtonBorderBrush",
+        "ButtonBorderBrushPointerOver",
+        "ButtonBorderBrushPressed",
+        "ButtonBorderBrushDisabled",
+    ];
+
+    private static readonly DependencyProperty IsSegmentSelectedProperty = DependencyProperty.RegisterAttached(
+        "SvaramIsSegmentSelected",
+        typeof(bool),
+        typeof(SvaramUiControls),
+        new PropertyMetadata(false));
 
     /// <summary>Registers a theme refresh callback invoked on <c>ActualThemeChanged</c>, <c>Loaded</c>, and <see cref="RefreshThemeTree"/>.</summary>
     public static void RegisterThemeUpdater(FrameworkElement element, Action updater)
@@ -122,31 +167,17 @@ public static class SvaramUiControls
             VerticalContentAlignment = VerticalAlignment.Stretch,
         };
 
-        button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+        ApplyFlatChrome(button);
 
-        Border chrome = BuildChrome(button, label, iconName, tone, height, cornerRadius, horizontalPadding, isHovered: false);
+        Border chrome = BuildChrome(button, label, iconName, tone, height, cornerRadius, horizontalPadding);
+        SvaramMotion.AnimateBackground(chrome);
+        SvaramMotion.AnimateOpacity(chrome);
         button.Content = chrome;
+        button.SetValue(ToneProperty, tone);
+        SetAccessibleName(button, string.IsNullOrWhiteSpace(label) ? tooltip ?? iconName : label);
 
-        bool isHovered = false;
-        void Refresh() => ApplyTone(button, chrome, tone, isHovered);
-
-        button.PointerEntered += (_, _) =>
-        {
-            isHovered = true;
-            Refresh();
-        };
-        button.PointerExited += (_, _) =>
-        {
-            isHovered = false;
-            Refresh();
-        };
+        void Refresh() => ApplyTone(button, chrome);
+        AttachInteractionStates(button, Refresh);
         RegisterThemeUpdater(button, Refresh);
 
         if (!string.IsNullOrWhiteSpace(tooltip))
@@ -189,10 +220,7 @@ public static class SvaramUiControls
             VerticalContentAlignment = VerticalAlignment.Stretch,
         };
 
-        button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+        ApplyFlatChrome(button);
 
         SvaramIcon icon = new(iconName, size: iconSize, strokeWidth: strokeWidth);
         Border chrome = new()
@@ -202,25 +230,16 @@ public static class SvaramUiControls
             CornerRadius = new CornerRadius(radius),
             Child = icon,
         };
+        SvaramMotion.AnimateBackground(chrome);
+        SvaramMotion.AnimateOpacity(chrome);
 
         button.Content = chrome;
+        button.SetValue(ToneProperty, tone);
+        button.SetValue(ForegroundKeyProperty, brushKey);
+        SetAccessibleName(button, tooltip ?? iconName);
 
-        bool isHovered = false;
-        void Refresh()
-        {
-            ApplyTone(button, chrome, tone, isHovered, customForegroundKey: brushKey);
-        }
-
-        button.PointerEntered += (_, _) =>
-        {
-            isHovered = true;
-            Refresh();
-        };
-        button.PointerExited += (_, _) =>
-        {
-            isHovered = false;
-            Refresh();
-        };
+        void Refresh() => ApplyTone(button, chrome);
+        AttachInteractionStates(button, Refresh);
         RegisterThemeUpdater(button, Refresh);
 
         if (!string.IsNullOrWhiteSpace(tooltip))
@@ -235,6 +254,56 @@ public static class SvaramUiControls
 
         Refresh();
         return button;
+    }
+
+    /// <summary>Changes the tone (and optional foreground token) of a button made by <see cref="CreateButton"/> or <see cref="CreateIconButton"/> without recreating it.</summary>
+    public static void SetTone(Button button, SvaramButtonTone tone, string? foregroundKey = null)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        if ((SvaramButtonTone)button.GetValue(ToneProperty) == tone &&
+            string.Equals(button.GetValue(ForegroundKeyProperty) as string, foregroundKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        button.SetValue(ToneProperty, tone);
+        button.SetValue(ForegroundKeyProperty, foregroundKey);
+        InvokeRefresh(button);
+    }
+
+    /// <summary>Replaces the label and leading icon of a button made by <see cref="CreateButton"/> in place, keeping focus, hover, and pointer state.</summary>
+    public static void SetLabel(Button button, string? label, string? iconName = null)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        if (button.Content is not Border { Child: StackPanel stack })
+        {
+            return;
+        }
+
+        string? currentLabel = stack.Children.OfType<TextBlock>().FirstOrDefault()?.Text;
+        string? currentIcon = stack.Children.OfType<SvaramIcon>().FirstOrDefault()?.IconName;
+        if (string.Equals(currentLabel, string.IsNullOrWhiteSpace(label) ? null : label, StringComparison.Ordinal) &&
+            string.Equals(currentIcon, string.IsNullOrWhiteSpace(iconName) ? null : iconName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        FillChromeContent(stack, button, label, iconName, (SvaramButtonTone)button.GetValue(ToneProperty));
+        SetAccessibleName(button, label ?? iconName);
+        InvokeRefresh(button);
+    }
+
+    /// <summary>Marks a segment made by <see cref="CreateSegmentButton"/> as selected or not without recreating it.</summary>
+    public static void SetSegmentSelected(Button button, bool isSelected)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        if ((bool)button.GetValue(IsSegmentSelectedProperty) == isSelected)
+        {
+            return;
+        }
+
+        button.SetValue(IsSegmentSelectedProperty, isSelected);
+        InvokeRefresh(button);
     }
 
     /// <summary>Creates a subtle card container matching Svaram's card radius, surface fill, and 1px hairline border.</summary>
@@ -325,10 +394,7 @@ public static class SvaramUiControls
             CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact - 2),
         };
 
-        button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+        ApplyFlatChrome(button);
 
         StackPanel stack = new()
         {
@@ -345,10 +411,10 @@ public static class SvaramUiControls
             stack.Children.Add(icon);
         }
 
-        TextBlock text = SvaramDesignResources.CreateTextBlock(
-            title,
-            isSelected ? SvaramTextRole.ControlStrong : SvaramTextRole.Control);
+        TextBlock text = SvaramDesignResources.CreateTextBlock(title, SvaramTextRole.Control);
         stack.Children.Add(text);
+        SetAccessibleName(button, title);
+        button.SetValue(IsSegmentSelectedProperty, isSelected);
 
         Border chrome = new()
         {
@@ -358,12 +424,17 @@ public static class SvaramUiControls
             BorderThickness = new Thickness(1),
             Child = stack,
         };
+        SvaramMotion.AnimateBackground(chrome);
+        SvaramMotion.AnimateOpacity(chrome);
         button.Content = chrome;
 
-        bool isHovered = false;
         void Refresh()
         {
-            string fgKey = isSelected ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush";
+            bool selectedNow = (bool)button.GetValue(IsSegmentSelectedProperty);
+            bool isHovered = button.IsPointerOver && button.IsEnabled;
+            chrome.Opacity = button.IsEnabled ? 1.0 : DisabledOpacity;
+            SvaramDesignResources.ApplyTypography(text, selectedNow ? SvaramTextRole.ControlStrong : SvaramTextRole.Control);
+            string fgKey = selectedNow ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush";
             Brush fg = SvaramDesignResources.ResolveBrush(button, fgKey);
             text.Foreground = fg;
             if (icon is not null)
@@ -371,7 +442,7 @@ public static class SvaramUiControls
                 icon.ExplicitBrush = fg;
             }
 
-            if (isSelected)
+            if (selectedNow)
             {
                 chrome.Background = SvaramDesignResources.ResolveBrush(button, "SvBgSurfaceBrush");
                 chrome.BorderBrush = SvaramDesignResources.ResolveBrush(button, "SvBorderHairlineBrush");
@@ -385,16 +456,7 @@ public static class SvaramUiControls
             }
         }
 
-        button.PointerEntered += (_, _) =>
-        {
-            isHovered = true;
-            Refresh();
-        };
-        button.PointerExited += (_, _) =>
-        {
-            isHovered = false;
-            Refresh();
-        };
+        AttachInteractionStates(button, Refresh);
         RegisterThemeUpdater(button, Refresh);
         button.Click += (_, _) => onClick();
 
@@ -409,8 +471,7 @@ public static class SvaramUiControls
         SvaramButtonTone tone,
         double height,
         double cornerRadius,
-        double horizontalPadding,
-        bool isHovered)
+        double horizontalPadding)
     {
         StackPanel stack = new()
         {
@@ -420,6 +481,23 @@ public static class SvaramUiControls
             VerticalAlignment = VerticalAlignment.Center,
         };
 
+        FillChromeContent(stack, scope, label, iconName, tone);
+
+        Border border = new()
+        {
+            Height = height,
+            Padding = new Thickness(horizontalPadding, 0, horizontalPadding, 0),
+            CornerRadius = new CornerRadius(cornerRadius),
+            BorderThickness = new Thickness(tone is SvaramButtonTone.Text or SvaramButtonTone.Capture or SvaramButtonTone.Inverse ? 0 : 1),
+            Child = stack,
+        };
+
+        return border;
+    }
+
+    private static void FillChromeContent(StackPanel stack, FrameworkElement scope, string? label, string? iconName, SvaramButtonTone tone)
+    {
+        stack.Children.Clear();
         if (!string.IsNullOrWhiteSpace(iconName))
         {
             stack.Children.Add(new SvaramIcon(iconName, size: SvaramDesignResources.IconSmall));
@@ -432,47 +510,150 @@ public static class SvaramUiControls
                 : SvaramTextRole.Control;
             stack.Children.Add(SvaramDesignResources.CreateTextBlock(label, role, scope));
         }
-
-        Border border = new()
-        {
-            Height = height,
-            Padding = new Thickness(horizontalPadding, 0, horizontalPadding, 0),
-            CornerRadius = new CornerRadius(cornerRadius),
-            BorderThickness = new Thickness(tone is SvaramButtonTone.Text or SvaramButtonTone.Capture or SvaramButtonTone.Inverse ? 0 : 1),
-            Child = stack,
-        };
-
-        _ = isHovered;
-        return border;
     }
 
-    private static void ApplyTone(
-        FrameworkElement scope,
-        Border chrome,
-        SvaramButtonTone tone,
-        bool isHovered,
-        string? customForegroundKey = null)
+    /// <summary>
+    /// Clears the default WinUI button visuals (state backgrounds, state borders, and theme border
+    /// thickness) so a Svaram chrome <see cref="Border"/> draws every state, and gives the button
+    /// the macOS keyboard focus ring: a 2 DIP <c>SvAccentRingBrush</c> outline just outside its shape.
+    /// </summary>
+    public static void ApplyFlatChrome(Button button)
     {
-        (string bgKey, string borderKey, string fgKey, double bgOpacity, bool hasBorder) = tone switch
+        ArgumentNullException.ThrowIfNull(button);
+        SolidColorBrush clear = new(Microsoft.UI.Colors.Transparent);
+        foreach (string key in FlatBrushKeys)
         {
-            SvaramButtonTone.Inverse => ("SvBgSelectedBrush", "SvBgSelectedBrush", "SvTextOnSelectedBrush", isHovered ? 0.90 : 1.0, false),
-            SvaramButtonTone.Capture => ("SvAccentBaseBrush", "SvAccentBaseBrush", "SvTextOnAccentBrush", isHovered ? 0.90 : 1.0, false),
-            SvaramButtonTone.Raised => ("SvBgRaisedBrush", "SvBorderHairlineBrush", "SvTextPrimaryBrush", 1.0, true),
-            SvaramButtonTone.Hud => ("SvHudControlBrush", "SvHudBorderStrongBrush", "SvHudTextBrush", 1.0, true),
-            SvaramButtonTone.Text => ("SvBgRaisedBrush", "SvBorderHairlineBrush", "SvTextSecondaryBrush", isHovered ? 0.70 : 0.0, false),
-            _ => (isHovered ? "SvBgRaisedBrush" : "SvBgSurfaceBrush", "SvBorderStrongBrush", "SvTextPrimaryBrush", 1.0, true),
+            button.Resources[key] = clear;
+        }
+
+        button.Resources["ButtonBorderThemeThickness"] = new Thickness(0);
+        button.Background = clear;
+        button.BorderBrush = clear;
+        button.BorderThickness = new Thickness(0);
+
+        button.UseSystemFocusVisuals = true;
+        button.FocusVisualPrimaryThickness = new Thickness(FocusRingWidth);
+        button.FocusVisualSecondaryThickness = new Thickness(0);
+        button.FocusVisualMargin = new Thickness(-FocusRingWidth);
+        void ApplyFocusBrush() => button.FocusVisualPrimaryBrush = SvaramDesignResources.ResolveBrush(button, "SvAccentRingBrush");
+        button.ActualThemeChanged += (_, _) => ApplyFocusBrush();
+        button.Loaded += (_, _) => ApplyFocusBrush();
+        ApplyFocusBrush();
+    }
+
+    /// <summary>
+    /// Calls <paramref name="refresh"/> whenever the button's hover, press, or enabled state changes,
+    /// and scales an enabled pressed button to <see cref="PressedScale"/> around its center, animated
+    /// with <see cref="SvaramMotion.Fast"/> when Windows animation effects are on.
+    /// </summary>
+    public static void AttachInteractionStates(Button button, Action refresh)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        ArgumentNullException.ThrowIfNull(refresh);
+
+        SvaramMotion.AnimateScale(button);
+        button.SizeChanged += (_, e) =>
+            button.CenterPoint = new Vector3((float)(e.NewSize.Width / 2.0), (float)(e.NewSize.Height / 2.0), 0f);
+
+        void Update()
+        {
+            float scale = button.IsPressed && button.IsEnabled ? PressedScale : 1f;
+            button.Scale = new Vector3(scale, scale, 1f);
+            refresh();
+        }
+
+        button.RegisterPropertyChangedCallback(ButtonBase.IsPointerOverProperty, (_, _) => Update());
+        button.RegisterPropertyChangedCallback(ButtonBase.IsPressedProperty, (_, _) => Update());
+        button.IsEnabledChanged += (_, _) => Update();
+    }
+
+    /// <summary>
+    /// Returns <paramref name="baseKey"/> with a translucent <paramref name="tintKey"/> layered over it,
+    /// the WinUI equivalent of the macOS hover overlay. A transparent base yields the tint alone.
+    /// </summary>
+    public static Brush BlendBrush(FrameworkElement scope, string? baseKey, string tintKey, double tintOpacity)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        Color tint = ColorOf(SvaramDesignResources.ResolveBrush(scope, tintKey));
+        Color baseColor = baseKey is null ? Microsoft.UI.Colors.Transparent : ColorOf(SvaramDesignResources.ResolveBrush(scope, baseKey));
+        return new SolidColorBrush(Over(tint, tintOpacity, baseColor));
+    }
+
+    private static SolidColorBrush BlendColor(FrameworkElement scope, string baseKey, Color tint, double tintOpacity) =>
+        new SolidColorBrush(Over(tint, tintOpacity, ColorOf(SvaramDesignResources.ResolveBrush(scope, baseKey))));
+
+    private static Color ColorOf(Brush brush) =>
+        brush is SolidColorBrush solid
+            ? Color.FromArgb((byte)Math.Round(solid.Color.A * solid.Opacity), solid.Color.R, solid.Color.G, solid.Color.B)
+            : Microsoft.UI.Colors.Transparent;
+
+    private static Color Over(Color tint, double tintOpacity, Color under)
+    {
+        double ta = tint.A / 255.0 * tintOpacity;
+        double ua = under.A / 255.0;
+        double outA = ta + (ua * (1 - ta));
+        if (outA <= 0)
+        {
+            return Microsoft.UI.Colors.Transparent;
+        }
+
+        byte Channel(byte t, byte u) => (byte)Math.Round(((t * ta) + (u * ua * (1 - ta))) / outA);
+        return Color.FromArgb((byte)Math.Round(outA * 255), Channel(tint.R, under.R), Channel(tint.G, under.G), Channel(tint.B, under.B));
+    }
+
+    /// <summary>Gives a button the name Narrator reads, so icon-only buttons are not announced as "button".</summary>
+    private static void SetAccessibleName(Button button, string? name)
+    {
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            AutomationProperties.SetName(button, name);
+        }
+    }
+
+    private static void InvokeRefresh(Button button)
+    {
+        if (button.GetValue(ThemeUpdaterProperty) is Action refresh)
+        {
+            refresh();
+        }
+    }
+
+    private static void ApplyTone(Button scope, Border chrome)
+    {
+        SvaramButtonTone tone = (SvaramButtonTone)scope.GetValue(ToneProperty);
+        bool isEnabled = scope.IsEnabled;
+        bool isHovered = scope.IsPointerOver && isEnabled;
+        string? customForegroundKey = scope.GetValue(ForegroundKeyProperty) as string;
+        (string? bgKey, string borderKey, string fgKey, bool hasBorder) = tone switch
+        {
+            SvaramButtonTone.Inverse => ("SvBgSelectedBrush", "SvBgSelectedBrush", "SvTextOnSelectedBrush", false),
+            SvaramButtonTone.Capture => ("SvAccentBaseBrush", "SvAccentBaseBrush", "SvTextOnAccentBrush", false),
+            SvaramButtonTone.Raised => ("SvBgRaisedBrush", "SvBorderHairlineBrush", "SvTextPrimaryBrush", true),
+            SvaramButtonTone.Hud => ("SvHudControlBrush", "SvHudBorderStrongBrush", "SvHudTextBrush", true),
+            SvaramButtonTone.Text => (null, "SvBorderHairlineBrush", "SvTextSecondaryBrush", false),
+            _ => ("SvBgSurfaceBrush", "SvBorderStrongBrush", "SvTextPrimaryBrush", true),
         };
 
         string effectiveFgKey = customForegroundKey ?? fgKey;
         Brush fg = SvaramDesignResources.ResolveBrush(scope, effectiveFgKey);
 
-        chrome.Background = bgOpacity > 0
-            ? SvaramDesignResources.ResolveBrush(scope, bgKey, opacity: bgOpacity)
-            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        // Hover mirrors macOS SvaramButtonStyle: a surface tint for surface controls, a light
+        // tint over ink-filled ones, white over HUD controls, and a dimmed label for text buttons.
+        chrome.Background = (bgKey, isHovered, tone) switch
+        {
+            (null, _, _) => new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            (_, false, _) => SvaramDesignResources.ResolveBrush(scope, bgKey),
+            (_, true, SvaramButtonTone.Inverse or SvaramButtonTone.Capture) => BlendBrush(scope, bgKey, "SvBgSurfaceBrush", 0.14),
+            (_, true, SvaramButtonTone.Hud) => BlendColor(scope, bgKey, Microsoft.UI.Colors.White, 0.10),
+            _ => BlendBrush(scope, bgKey, "SvTextPrimaryBrush", 0.05),
+        };
         chrome.BorderBrush = hasBorder
             ? SvaramDesignResources.ResolveBrush(scope, borderKey)
             : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         chrome.BorderThickness = hasBorder ? new Thickness(1) : new Thickness(0);
+        chrome.Opacity = !isEnabled
+            ? DisabledOpacity
+            : tone == SvaramButtonTone.Text && isHovered ? TextHoverOpacity : 1.0;
 
         if (chrome.Child is SvaramIcon directIcon)
         {

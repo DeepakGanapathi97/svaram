@@ -50,13 +50,32 @@ struct PlainLanguageCopyTests {
         #expect(source.contains("hostingController.sizingOptions = []"))
     }
 
-    @Test("Studio hints spell out Shift instead of the ⇧ glyph")
-    func studioHintsSpellShift() throws {
-        let studioSource = URL(fileURLWithPath: #filePath)
+    @Test("Studio relies solely on the active global hotkey and adapts copy to live state")
+    func studioReliesSolelyOnActiveHotkey() throws {
+        let studioDir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/Svaram/Frontend/Features/Studio/StudioTabView.swift")
-        let source = try String(contentsOf: studioSource, encoding: .utf8)
-        #expect(!source.contains("⇧"))
-        #expect(!source.contains("Bring back a recent dictation"))
+            .appendingPathComponent("Sources/Svaram/Frontend/Features/Studio", isDirectory: true)
+        let studioSource = try String(contentsOf: studioDir.appendingPathComponent("StudioTabView.swift"), encoding: .utf8)
+        let railSource = try String(contentsOf: studioDir.appendingPathComponent("StudioRecentRail.swift"), encoding: .utf8)
+
+        #expect(!studioSource.contains("⇧"))
+        #expect(!studioSource.contains("⌘ Shift D"))
+        #expect(!studioSource.contains(#".keyboardShortcut("d""#))
+        #expect(!studioSource.contains("Cmd+Shift+D"))
+        #expect(!studioSource.contains("Ctrl+Shift+D"))
+        #expect(!studioSource.contains("Bring back a recent dictation"))
+
+        #expect(studioSource.contains("StudioHotkeyKeycap(appState.selectedHotkey)"))
+        #expect(studioSource.contains("Hold to dictate here or in any other app, release to finish, or double-tap to lock"))
+        #expect(studioSource.contains("hold to speak, double-tap to lock"))
+        #expect(studioSource.contains("isStudioRecording"))
+        #expect(studioSource.contains("isStudioProcessing"))
+        #expect(railSource.contains("struct StudioHotkeyKeycap"))
+        #expect(railSource.contains("HotkeyChipLabel(hotkey, compact: true)"))
+
+        for option in HotkeyOption.allCases {
+            #expect(!option.pillBadge.isEmpty)
+            #expect(!option.displayName.isEmpty)
+        }
     }
 }
