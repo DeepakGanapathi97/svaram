@@ -25,7 +25,6 @@ public sealed partial class FloatingPillWindow : Window
         _appState = appState ?? throw new ArgumentNullException(nameof(appState));
 
         InitializeComponent();
-        ExtendsContentIntoTitleBar = true;
         SystemBackdrop = new TransparentBackdrop();
 
         if (AppWindow.Presenter is OverlappedPresenter presenter)
@@ -43,6 +42,7 @@ public sealed partial class FloatingPillWindow : Window
         _pillControl = new FloatingPillControl(_appState);
         RootGrid.Children.Add(_pillControl);
 
+        AppWindow.Changed += OnAppWindowChanged;
         _appState.FloatingPillVisibilityChanged += OnPillVisibilityChanged;
         _appState.PropertyChanged += OnAppStatePropertyChanged;
 
@@ -58,10 +58,25 @@ public sealed partial class FloatingPillWindow : Window
         }
 
         _disposed = true;
+        AppWindow.Changed -= OnAppWindowChanged;
         _appState.FloatingPillVisibilityChanged -= OnPillVisibilityChanged;
         _appState.PropertyChanged -= OnAppStatePropertyChanged;
+        FloatingWindowHelper.DetachFloatingPillWindow(_hwnd);
         _pillControl.Detach();
         Close();
+    }
+
+    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (_disposed || _hwnd == 0)
+        {
+            return;
+        }
+
+        if (args.DidPresenterChange || args.DidVisibilityChange)
+        {
+            FloatingWindowHelper.EnsureFloatingPillWindowChrome(_hwnd);
+        }
     }
 
     private void OnPillVisibilityChanged(bool _) => UpdateVisibilityAndLayout();
@@ -100,14 +115,17 @@ public sealed partial class FloatingPillWindow : Window
 
                     _isShown = false;
                     FloatingWindowHelper.SetFloatingPillVisibility(_hwnd, visible: false, 0, 0);
+                    _pillControl.HideImmediate();
                 });
             }
 
             return;
         }
 
-        // The window is larger than the capsule by the shadow margin on every side; the
-        // transparent backdrop keeps that margin invisible.
+        _pillControl.SyncState();
+
+        // The window is larger than the capsule by the shadow margin on every side; DWM per-pixel
+        // alpha + the transparent backdrop keep that margin invisible while letting the shadow show.
         int margin = FloatingPillControl.ShadowMargin * 2;
         _pillControl.Measure(new Size(600, 120));
         int widthDip = Math.Clamp((int)Math.Ceiling(_pillControl.DesiredSize.Width) + margin, 120, 560 + margin);
@@ -116,10 +134,24 @@ public sealed partial class FloatingPillWindow : Window
 
         // Keep the capsule where it sat before the shadow margin existed: 28 DIPs above the work area.
         int bottomMarginDip = Math.Max(0, 28 - FloatingPillControl.ShadowMargin);
-        FloatingWindowHelper.SetFloatingPillVisibility(_hwnd, visible: true, widthDip, heightDip, scale, bottomMarginDip);
-        if (!_isShown || _isHiding)
+
+        if (!_isShown)
         {
+            _pillControl.PrepareForShow();
+            FloatingWindowHelper.PositionFloatingPillWindow(_hwnd, widthDip, heightDip, scale, bottomMarginDip);
+            RootGrid.UpdateLayout();
+
             _isShown = true;
+            _isHiding = false;
+            FloatingWindowHelper.SetFloatingPillVisibility(_hwnd, visible: true, widthDip, heightDip, scale, bottomMarginDip);
+            _pillControl.AnimateIn();
+            return;
+        }
+
+        FloatingWindowHelper.SetFloatingPillVisibility(_hwnd, visible: true, widthDip, heightDip, scale, bottomMarginDip);
+        RootGrid.UpdateLayout();
+        if (_isHiding)
+        {
             _isHiding = false;
             _pillControl.AnimateIn();
         }

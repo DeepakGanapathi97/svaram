@@ -25,20 +25,37 @@ public sealed class WindowChromeSourceTests
         Assert.Contains("ButtonHoverBackgroundColor", controller, StringComparison.Ordinal);
     }
 
-    /// <summary>The pill window is transparent and borderless, casts a shadow, animates, and follows the foreground monitor.</summary>
+    /// <summary>The pill window is a borderless DWM-alpha popup, casts a rounded DropShadow, sequences show/hide cleanly, and follows the foreground monitor.</summary>
     [Fact]
     public void FloatingPillFloatsAsTransparentShadowedCapsule()
     {
         string window = Read("Sources", "App", "FloatingPillWindow.xaml.cs");
+        string windowXaml = Read("Sources", "App", "FloatingPillWindow.xaml");
         string control = Read("Sources", "Frontend", "Features", "FloatingPill", "FloatingPillControl.cs");
         string helper = Read("Sources", "Backend", "Platform", "FloatingWindowHelper.cs");
 
         Assert.Contains("SystemBackdrop = new TransparentBackdrop()", window, StringComparison.Ordinal);
+        Assert.DoesNotContain("ExtendsContentIntoTitleBar", window, StringComparison.Ordinal);
+        Assert.Contains("PositionFloatingPillWindow(", window, StringComparison.Ordinal);
+        Assert.Contains("PrepareForShow()", window, StringComparison.Ordinal);
         Assert.Contains("AnimateIn()", window, StringComparison.Ordinal);
         Assert.Contains("AnimateOut(", window, StringComparison.Ordinal);
-        Assert.Contains("new ThemeShadow()", control, StringComparison.Ordinal);
+        Assert.Contains("HideImmediate()", window, StringComparison.Ordinal);
+        Assert.DoesNotContain("HorizontalAlignment=\"Center\"", windowXaml, StringComparison.Ordinal);
+
+        Assert.Contains("CreateDropShadow()", control, StringComparison.Ordinal);
+        Assert.Contains("CreateRoundedRectangleGeometry()", control, StringComparison.Ordinal);
+        Assert.Contains("SvaramMotion.AnimationsEnabled", control, StringComparison.Ordinal);
+
         Assert.Contains("DWMWCP_DONOTROUND", helper, StringComparison.Ordinal);
         Assert.Contains("DWMWA_BORDER_COLOR", helper, StringComparison.Ordinal);
+        Assert.Contains("DwmEnableBlurBehindWindow", helper, StringComparison.Ordinal);
+        Assert.Contains("CreateRectRgn(-2, -2, -1, -1)", helper, StringComparison.Ordinal);
+        Assert.Contains("ComputeBorderlessPopupStyle", helper, StringComparison.Ordinal);
+        Assert.Contains("SWP_FRAMECHANGED", helper, StringComparison.Ordinal);
+        Assert.Contains("SetWindowSubclass", helper, StringComparison.Ordinal);
+        Assert.Contains("WM_STYLECHANGING", helper, StringComparison.Ordinal);
+        Assert.Contains("WM_ERASEBKGND", helper, StringComparison.Ordinal);
         Assert.Contains("GetForegroundWindow()", helper, StringComparison.Ordinal);
     }
 

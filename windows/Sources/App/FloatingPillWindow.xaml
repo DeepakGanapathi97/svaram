@@ -7,7 +7,5 @@
     <Grid
         x:Name="RootGrid"
         RequestedTheme="Dark"
-        Background="Transparent"
-        HorizontalAlignment="Center"
-        VerticalAlignment="Center" />
+        Background="Transparent" />
 </Window>

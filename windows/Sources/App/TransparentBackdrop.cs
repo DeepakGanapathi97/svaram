@@ -7,17 +7,28 @@ using Windows.UI;
 namespace Svaram.App;
 
 /// <summary>
-/// System backdrop that paints nothing, so a borderless window shows only the XAML it hosts.
-/// The floating pill uses it to float as a capsule instead of a dark rectangle.
+/// System backdrop that paints a zero-alpha composition color brush so a DWM alpha-enabled
+/// borderless window shows only the XAML it hosts instead of an opaque rectangle.
 /// </summary>
 public sealed class TransparentBackdrop : SystemBackdrop
 {
+    private readonly Dictionary<ICompositionSupportsSystemBackdrop, Windows.UI.Composition.CompositionColorBrush> _brushes = new();
+
     /// <inheritdoc />
     protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop connectedTarget, XamlRoot xamlRoot)
     {
         ArgumentNullException.ThrowIfNull(connectedTarget);
         base.OnTargetConnected(connectedTarget, xamlRoot);
-        connectedTarget.SystemBackdrop = WindowsSystemCompositor.GetForCurrentThread().CreateColorBrush(Color.FromArgb(0, 0, 0, 0));
+
+        if (_brushes.Remove(connectedTarget, out Windows.UI.Composition.CompositionColorBrush? previous))
+        {
+            previous.Dispose();
+        }
+
+        Windows.UI.Composition.CompositionColorBrush brush =
+            WindowsSystemCompositor.GetForCurrentThread().CreateColorBrush(Color.FromArgb(0, 0, 0, 0));
+        _brushes[connectedTarget] = brush;
+        connectedTarget.SystemBackdrop = brush;
     }
 
     /// <inheritdoc />
@@ -25,6 +36,11 @@ public sealed class TransparentBackdrop : SystemBackdrop
     {
         ArgumentNullException.ThrowIfNull(disconnectedTarget);
         disconnectedTarget.SystemBackdrop = null;
+        if (_brushes.Remove(disconnectedTarget, out Windows.UI.Composition.CompositionColorBrush? brush))
+        {
+            brush.Dispose();
+        }
+
         base.OnTargetDisconnected(disconnectedTarget);
     }
 }

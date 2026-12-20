@@ -1,7 +1,10 @@
 using System.ComponentModel;
 using System.Numerics;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Svaram.Components;
@@ -17,12 +20,31 @@ public sealed class FloatingPillControl : UserControl
     private const double ActionButtonSize = 20;
     private const double CloseIconSize = 10;
     private const double DoneIconSize = 10;
+    private const float CapsuleCornerRadius = 18f;
+    private const float ShadowBlurRadius = 16f;
+    private const float ShadowOffsetY = 3f;
+    private const float ShadowOpacity = 0.50f;
+    private const float EntranceScale = 0.96f;
 
     private readonly AppState _appState;
+    private readonly Grid _capsuleContainer;
+    private readonly Grid _shadowHost;
     private readonly Border _outerRim;
     private readonly Border _innerCapsule;
     private readonly StackPanel _contentRow;
     private AcousticLiveBars? _listeningBars;
+
+    private SpriteVisual? _shadowVisual;
+    private CompositionRoundedRectangleGeometry? _shadowMaskGeometry;
+    private ShapeVisual? _shadowMaskVisual;
+    private CompositionVisualSurface? _shadowMaskSurface;
+
+    private DispatcherQueueTimer? _hideTimer;
+    private RoutedEventHandler? _pendingLoadedHandler;
+    private int _showGeneration;
+    private int _hideGeneration;
+    private bool _preparedForShow;
+    private bool _isAnimatingOut;
 
     /// <summary>Initializes a new <see cref="FloatingPillControl"/> bound to <paramref name="appState"/>.</summary>
     public FloatingPillControl(AppState appState)
@@ -30,6 +52,8 @@ public sealed class FloatingPillControl : UserControl
         _appState = appState ?? throw new ArgumentNullException(nameof(appState));
 
         RequestedTheme = ElementTheme.Dark;
+        HorizontalAlignment = HorizontalAlignment.Center;
+        VerticalAlignment = VerticalAlignment.Center;
 
         _contentRow = new StackPanel
         {
@@ -51,7 +75,7 @@ public sealed class FloatingPillControl : UserControl
 
         _outerRim = new Border
         {
-            CornerRadius = new CornerRadius(18),
+            CornerRadius = new CornerRadius(CapsuleCornerRadius),
             BorderThickness = new Thickness(1),
             BorderBrush = SvaramDesignResources.ResolveBrush(this, "SvHudBorderStrongBrush"),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
@@ -60,14 +84,27 @@ public sealed class FloatingPillControl : UserControl
             Child = _innerCapsule,
         };
 
-        // A soft shadow lifts the capsule off whatever app sits behind it, as the macOS pill does.
-        _outerRim.Shadow = new ThemeShadow();
-        _outerRim.Translation = new Vector3(0f, 0f, ShadowElevation);
-        _outerRim.SizeChanged += (_, e) =>
-            _outerRim.CenterPoint = new Vector3((float)(e.NewSize.Width / 2.0), (float)(e.NewSize.Height / 2.0), 0f);
+        _shadowHost = new Grid
+        {
+            IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+        };
+        _shadowHost.SizeChanged += (_, e) => UpdateShadowSize(e.NewSize.Width, e.NewSize.Height);
+
+        _capsuleContainer = new Grid
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _capsuleContainer.Children.Add(_shadowHost);
+        _capsuleContainer.Children.Add(_outerRim);
+        _capsuleContainer.SizeChanged += (_, e) =>
+            _capsuleContainer.CenterPoint = new Vector3((float)(e.NewSize.Width / 2.0), (float)(e.NewSize.Height / 2.0), 0f);
+
         SvaramMotion.AnimateOpacity(_contentRow);
 
-        Content = _outerRim;
+        Content = _capsuleContainer;
 
         _appState.PropertyChanged += OnAppStatePropertyChanged;
         Rebuild();
@@ -79,29 +116,99 @@ public sealed class FloatingPillControl : UserControl
     /// <summary>Extra room the hosting window reserves around the capsule so the shadow is not clipped, in DIPs.</summary>
     public const int ShadowMargin = 24;
 
-    private const float EntranceScale = 0.96f;
+    /// <summary>Ensures the pill visual tree matches the current <see cref="AppState"/> before measuring.</summary>
+    public void SyncState() => Rebuild();
+
+    /// <summary>
+    /// Prepares the capsule's initial opacity and scale before the host window becomes visible,
+    /// avoiding a flash or empty box before the entrance transition begins.
+    /// </summary>
+    public void PrepareForShow()
+    {
+        CancelPendingHide();
+        DetachPendingLoadedHandler();
+        unchecked
+        {
+            _showGeneration++;
+        }
+
+        _isAnimatingOut = false;
+        _preparedForShow = true;
+        _capsuleContainer.OpacityTransition = null;
+        _capsuleContainer.ScaleTransition = null;
+        _capsuleContainer.Visibility = Visibility.Visible;
+
+        if (SvaramMotion.AnimationsEnabled)
+        {
+            _capsuleContainer.Opacity = 0;
+            _capsuleContainer.Scale = new Vector3(EntranceScale, EntranceScale, 1f);
+        }
+        else
+        {
+            _capsuleContainer.Opacity = 1;
+            _capsuleContainer.Scale = Vector3.One;
+        }
+    }
 
     /// <summary>Fades and scales the capsule in from <c>0.96</c> over <see cref="SvaramMotion.Standard"/>.</summary>
     public void AnimateIn()
     {
-        _outerRim.OpacityTransition = null;
-        _outerRim.ScaleTransition = null;
+        CancelPendingHide();
+        DetachPendingLoadedHandler();
+
+        bool alreadyPrepared = _preparedForShow;
+        _preparedForShow = false;
+        _capsuleContainer.Visibility = Visibility.Visible;
+
         if (!SvaramMotion.AnimationsEnabled)
         {
-            _outerRim.Opacity = 1;
-            _outerRim.Scale = Vector3.One;
+            _isAnimatingOut = false;
+            _capsuleContainer.OpacityTransition = null;
+            _capsuleContainer.ScaleTransition = null;
+            _capsuleContainer.Opacity = 1;
+            _capsuleContainer.Scale = Vector3.One;
             return;
         }
 
-        _outerRim.Opacity = 0;
-        _outerRim.Scale = new Vector3(EntranceScale, EntranceScale, 1f);
-        DispatcherQueue.TryEnqueue(() =>
+        if (!alreadyPrepared && !_isAnimatingOut)
         {
-            SvaramMotion.AnimateOpacity(_outerRim, SvaramMotion.Standard);
-            SvaramMotion.AnimateScale(_outerRim, SvaramMotion.Standard);
-            _outerRim.Opacity = 1;
-            _outerRim.Scale = Vector3.One;
-        });
+            _capsuleContainer.OpacityTransition = null;
+            _capsuleContainer.ScaleTransition = null;
+            _capsuleContainer.Opacity = 0;
+            _capsuleContainer.Scale = new Vector3(EntranceScale, EntranceScale, 1f);
+        }
+
+        _isAnimatingOut = false;
+        int showGen = unchecked(++_showGeneration);
+
+        void StartEntrance()
+        {
+            if (showGen != _showGeneration || _capsuleContainer.Visibility != Visibility.Visible)
+            {
+                return;
+            }
+
+            SvaramMotion.AnimateOpacity(_capsuleContainer, SvaramMotion.Standard);
+            SvaramMotion.AnimateScale(_capsuleContainer, SvaramMotion.Standard);
+            _capsuleContainer.Opacity = 1;
+            _capsuleContainer.Scale = Vector3.One;
+        }
+
+        if (_capsuleContainer.IsLoaded)
+        {
+            DispatcherQueue.TryEnqueue(StartEntrance);
+            return;
+        }
+
+        _pendingLoadedHandler = (_, _) =>
+        {
+            DetachPendingLoadedHandler();
+            if (showGen == _showGeneration)
+            {
+                DispatcherQueue.TryEnqueue(StartEntrance);
+            }
+        };
+        _capsuleContainer.Loaded += _pendingLoadedHandler;
     }
 
     /// <summary>
@@ -111,30 +218,88 @@ public sealed class FloatingPillControl : UserControl
     public void AnimateOut(Action completed)
     {
         ArgumentNullException.ThrowIfNull(completed);
+        _preparedForShow = false;
+        DetachPendingLoadedHandler();
+        unchecked
+        {
+            _showGeneration++;
+        }
+
+        CancelPendingHide();
+
         if (!SvaramMotion.AnimationsEnabled)
         {
+            _isAnimatingOut = false;
+            _capsuleContainer.OpacityTransition = null;
+            _capsuleContainer.ScaleTransition = null;
+            _capsuleContainer.Opacity = 0;
             completed();
             return;
         }
 
-        SvaramMotion.AnimateOpacity(_outerRim, SvaramMotion.Fast);
-        SvaramMotion.AnimateScale(_outerRim, SvaramMotion.Fast);
-        _outerRim.Opacity = 0;
-        _outerRim.Scale = new Vector3(EntranceScale, EntranceScale, 1f);
+        _isAnimatingOut = true;
+        int hideGen = _hideGeneration;
 
-        Microsoft.UI.Dispatching.DispatcherQueueTimer timer = DispatcherQueue.CreateTimer();
+        SvaramMotion.AnimateOpacity(_capsuleContainer, SvaramMotion.Fast);
+        SvaramMotion.AnimateScale(_capsuleContainer, SvaramMotion.Fast);
+        _capsuleContainer.Opacity = 0;
+        _capsuleContainer.Scale = new Vector3(EntranceScale, EntranceScale, 1f);
+
+        DispatcherQueueTimer timer = DispatcherQueue.CreateTimer();
         timer.Interval = SvaramMotion.Fast;
         timer.IsRepeating = false;
         timer.Tick += (_, _) =>
         {
             timer.Stop();
+            if (ReferenceEquals(_hideTimer, timer))
+            {
+                _hideTimer = null;
+            }
+
+            if (hideGen != _hideGeneration)
+            {
+                return;
+            }
+
+            _isAnimatingOut = false;
             completed();
         };
+        _hideTimer = timer;
         timer.Start();
     }
 
-    /// <summary>Detaches event subscriptions from <see cref="AppState"/>.</summary>
-    public void Detach() => _appState.PropertyChanged -= OnAppStatePropertyChanged;
+    /// <summary>Collapses and clears hidden pill visuals once the host window has been hidden.</summary>
+    public void HideImmediate()
+    {
+        CancelPendingHide();
+        DetachPendingLoadedHandler();
+        unchecked
+        {
+            _showGeneration++;
+        }
+
+        _preparedForShow = false;
+        _isAnimatingOut = false;
+        _capsuleContainer.OpacityTransition = null;
+        _capsuleContainer.ScaleTransition = null;
+        _capsuleContainer.Visibility = Visibility.Collapsed;
+        _contentRow.Children.Clear();
+        _listeningBars = null;
+        _renderedSignature = null;
+    }
+
+    /// <summary>Detaches event subscriptions from <see cref="AppState"/> and stops pending animations.</summary>
+    public void Detach()
+    {
+        CancelPendingHide();
+        DetachPendingLoadedHandler();
+        unchecked
+        {
+            _showGeneration++;
+        }
+
+        _appState.PropertyChanged -= OnAppStatePropertyChanged;
+    }
 
     /// <summary>Normalizes status text cleanly for the pill by stripping trailing ellipses or exclamation marks.</summary>
     public static string DisplayLabel(string? text)
@@ -161,6 +326,72 @@ public sealed class FloatingPillControl : UserControl
 
     private (PillIndicatorState, OutputMode, bool)? _renderedSignature;
 
+    private void CancelPendingHide()
+    {
+        unchecked
+        {
+            _hideGeneration++;
+        }
+
+        if (_hideTimer is not null)
+        {
+            _hideTimer.Stop();
+            _hideTimer = null;
+        }
+    }
+
+    private void DetachPendingLoadedHandler()
+    {
+        if (_pendingLoadedHandler is not null)
+        {
+            _capsuleContainer.Loaded -= _pendingLoadedHandler;
+            _pendingLoadedHandler = null;
+        }
+    }
+
+    private void UpdateShadowSize(double width, double height)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        if (_shadowVisual is null)
+        {
+            Compositor compositor = ElementCompositionPreview.GetElementVisual(_shadowHost).Compositor;
+            _shadowMaskGeometry = compositor.CreateRoundedRectangleGeometry();
+            _shadowMaskGeometry.CornerRadius = new Vector2(CapsuleCornerRadius, CapsuleCornerRadius);
+
+            CompositionSpriteShape maskShape = compositor.CreateSpriteShape(_shadowMaskGeometry);
+            maskShape.FillBrush = compositor.CreateColorBrush(Microsoft.UI.Colors.Black);
+
+            _shadowMaskVisual = compositor.CreateShapeVisual();
+            _shadowMaskVisual.Shapes.Add(maskShape);
+
+            _shadowMaskSurface = compositor.CreateVisualSurface();
+            _shadowMaskSurface.SourceVisual = _shadowMaskVisual;
+
+            // DropShadow renders directly onto the transparent DWM composition surface without needing
+            // an opaque ThemeShadow receiver behind the capsule.
+            DropShadow shadow = compositor.CreateDropShadow();
+            shadow.BlurRadius = ShadowBlurRadius;
+            shadow.Offset = new Vector3(0f, ShadowOffsetY, 0f);
+            shadow.Color = Microsoft.UI.Colors.Black;
+            shadow.Opacity = ShadowOpacity;
+            shadow.Mask = compositor.CreateSurfaceBrush(_shadowMaskSurface);
+
+            _shadowVisual = compositor.CreateSpriteVisual();
+            _shadowVisual.Shadow = shadow;
+            ElementCompositionPreview.SetElementChildVisual(_shadowHost, _shadowVisual);
+        }
+
+        Vector2 size = new((float)width, (float)height);
+        _shadowMaskGeometry!.Size = size;
+        _shadowMaskVisual!.Size = size;
+        _shadowMaskSurface!.SourceSize = size;
+        _shadowVisual.Size = size;
+    }
+
     private void OnAppStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppState.WaveformLevels))
@@ -177,7 +408,6 @@ public sealed class FloatingPillControl : UserControl
         if (e.PropertyName is nameof(AppState.PillState)
             or nameof(AppState.SelectedMode)
             or nameof(AppState.CanRetryLastDictation)
-            or nameof(AppState.IsRecording)
             or null)
         {
             Rebuild();
@@ -218,28 +448,40 @@ public sealed class FloatingPillControl : UserControl
 
         bool wasShowing = _renderedSignature is { } previous && !previous.Item1.IsResting;
         _renderedSignature = signature;
-        if (wasShowing && !state.IsResting && SvaramMotion.AnimationsEnabled)
+
+        if (state.IsResting)
+        {
+            // Keep the last visible capsule rendered during AnimateOut so the fade-out animates
+            // actual content rather than snapping to empty before the window hides.
+            if (wasShowing && _capsuleContainer.Visibility == Visibility.Visible)
+            {
+                return;
+            }
+
+            _contentRow.Children.Clear();
+            _listeningBars = null;
+            _capsuleContainer.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (wasShowing && SvaramMotion.AnimationsEnabled)
         {
             // Phase changes (listening, processing, done) cross-fade their content instead of snapping.
             _contentRow.OpacityTransition = null;
             _contentRow.Opacity = 0;
             DispatcherQueue.TryEnqueue(() =>
             {
-                SvaramMotion.AnimateOpacity(_contentRow);
-                _contentRow.Opacity = 1;
+                if (_renderedSignature is { } current && !current.Item1.IsResting)
+                {
+                    SvaramMotion.AnimateOpacity(_contentRow);
+                    _contentRow.Opacity = 1;
+                }
             });
         }
 
         _contentRow.Children.Clear();
         _listeningBars = null;
-
-        if (state.IsResting)
-        {
-            _outerRim.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        _outerRim.Visibility = Visibility.Visible;
+        _capsuleContainer.Visibility = Visibility.Visible;
 
         if (state.IsListening)
         {
