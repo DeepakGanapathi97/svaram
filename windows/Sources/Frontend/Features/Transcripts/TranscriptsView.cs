@@ -177,6 +177,8 @@ public sealed class TranscriptsView : UserControl
             or nameof(AppState.TransformingRecordId)
             or nameof(AppState.EnhancingRecordId)
             or nameof(AppState.CopiedRecordId)
+            or nameof(AppState.SelectedHotkey)
+            or nameof(AppState.CustomHotkey)
             or null)
         {
             Rebuild();
@@ -235,7 +237,7 @@ public sealed class TranscriptsView : UserControl
             empty.Children.Add(title);
 
             TextBlock subtitle = SvaramDesignResources.CreateTextBlock(
-                $"Press {_appState.SelectedHotkey.GetPillBadge()} anywhere on your PC to capture",
+                $"Press {_appState.ActiveHotkeyPillBadge} anywhere on your PC to capture",
                 SvaramTextRole.Control,
                 this,
                 "SvTextSecondaryBrush",
@@ -280,12 +282,8 @@ public sealed class TranscriptsView : UserControl
             Padding = new Thickness(0),
             Margin = new Thickness(SvaramDesignResources.SpaceSm, 1, SvaramDesignResources.SpaceSm, 1),
             MinHeight = 0,
-            CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
         };
-        rowButton.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        rowButton.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        rowButton.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        rowButton.Resources["ButtonBorderThickness"] = new Thickness(0);
+        SvaramUiControls.StripNativeButtonChrome(rowButton, SvaramDesignResources.RadiusCompact);
 
         StackPanel stack = new()
         {
@@ -334,6 +332,7 @@ public sealed class TranscriptsView : UserControl
                 ? SvaramDesignResources.ResolveBrush(rowButton, "SvBgRaisedBrush")
                 : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         };
+        SvaramMotion.AttachPressSpring(rowButton, chrome, pressedScale: 0.99f);
         rowButton.Click += (_, _) => _appState.SelectedTranscriptRecordId = record.Id;
         return rowButton;
     }

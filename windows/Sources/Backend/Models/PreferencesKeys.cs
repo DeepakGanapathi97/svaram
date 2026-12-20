@@ -21,6 +21,10 @@ public static class PreferencesKeys
     // macOS: PreferencesKeys.selectedHotkey
     public const string SelectedHotkey = "svaram.selectedHotkey";
 
+    /// <summary>Key for an optional user-recorded custom hotkey binding.</summary>
+    // macOS: PreferencesKeys.customHotkey
+    public const string CustomHotkey = "svaram.customHotkey";
+
     /// <summary>Key for whether dictated text pastes automatically into the active app.</summary>
     // macOS: PreferencesKeys.autoPaste
     public const string AutoPaste = "svaram.autoPaste";

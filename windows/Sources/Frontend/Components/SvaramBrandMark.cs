@@ -40,6 +40,7 @@ public sealed class SvaramBrandMark : UserControl
             Spacing = _size * 0.042,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
+            UseLayoutRounding = false,
         };
 
         double[] heightRatios = [0.22, 0.42, 0.56, 0.38, 0.20];
@@ -67,6 +68,7 @@ public sealed class SvaramBrandMark : UserControl
             Width = _size,
             Height = _size,
             CornerRadius = new CornerRadius(corner),
+            UseLayoutRounding = false,
             Background = backgroundGradient,
             BorderBrush = showBorder
                 ? SvaramDesignResources.ResolveBrush(null, "SvHudTextBrush", opacity: 0.14)

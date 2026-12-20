@@ -94,7 +94,10 @@ public sealed class HotkeyStateMachine
     private readonly Func<bool> _isLocked;
     private readonly TimeProvider _timeProvider;
 
+    private readonly HashSet<int> _pressedVirtualKeys = [];
+    private readonly HashSet<int> _suppressedReleaseVks = [];
     private HotkeyOption _selectedHotkey;
+    private CustomHotkeyBinding? _customHotkey;
     private bool _isHotkeyPhysicallyDown;
     private bool _pendingMaskKey;
     private DateTimeOffset? _pressDownTime;
@@ -139,8 +142,29 @@ public sealed class HotkeyStateMachine
             if (_selectedHotkey != value)
             {
                 _selectedHotkey = value;
+                if (_customHotkey is null)
+                {
+                    _isHotkeyPhysicallyDown = false;
+                    _pendingMaskKey = false;
+                    ClearSessionTracking();
+                    _ignoreReleaseUntilNextPress = false;
+                }
+            }
+        }
+    }
+
+    /// <summary>Gets or sets an optional custom hotkey binding overriding <see cref="SelectedHotkey"/>.</summary>
+    public CustomHotkeyBinding? CustomHotkey
+    {
+        get => _customHotkey;
+        set
+        {
+            if (!Equals(_customHotkey, value))
+            {
+                _customHotkey = value;
                 _isHotkeyPhysicallyDown = false;
                 _pendingMaskKey = false;
+                _suppressedReleaseVks.Clear();
                 ClearSessionTracking();
                 _ignoreReleaseUntilNextPress = false;
             }
@@ -151,13 +175,15 @@ public sealed class HotkeyStateMachine
     public bool IsHotkeyPhysicallyDown => _isHotkeyPhysicallyDown;
 
     /// <summary>Gets a value indicating whether any modifier key associated with the active shortcut is currently pressed.</summary>
-    public bool AreTriggerModifiersPressed => _selectedHotkey switch
-    {
-        HotkeyOption.CtrlWin => IsAnyCtrlDown || IsAnyWinDown,
-        HotkeyOption.RightAlt => _rightAltExtendedDown,
-        HotkeyOption.RightCtrl => _rightCtrlExtendedDown,
-        _ => false,
-    };
+    public bool AreTriggerModifiersPressed => _customHotkey is { } custom
+        ? custom.KeyCodes.Any(vk => HotkeyKeyCatalog.IsModifier(vk) && _pressedVirtualKeys.Contains(vk))
+        : _selectedHotkey switch
+        {
+            HotkeyOption.CtrlWin => IsAnyCtrlDown || IsAnyWinDown,
+            HotkeyOption.RightAlt => _rightAltExtendedDown,
+            HotkeyOption.RightCtrl => _rightCtrlExtendedDown,
+            _ => false,
+        };
 
     private bool IsAnyCtrlDown => _leftCtrlDown || _rightCtrlDown || _genericCtrlDown;
 
@@ -180,6 +206,20 @@ public sealed class HotkeyStateMachine
         }
 
         DateTimeOffset now = keyEvent.Timestamp ?? _timeProvider.GetUtcNow();
+        int normalizedVk = HotkeyKeyCatalog.NormalizeVirtualKey(keyEvent.VirtualKey, keyEvent.ScanCode, keyEvent.IsExtended);
+        bool wasKeyAlreadyDown = normalizedVk > 0 && _pressedVirtualKeys.Contains(normalizedVk);
+        if (normalizedVk > 0)
+        {
+            if (keyEvent.IsKeyDown)
+            {
+                _pressedVirtualKeys.Add(normalizedVk);
+            }
+            else
+            {
+                _pressedVirtualKeys.Remove(normalizedVk);
+            }
+        }
+
         bool wasCtrlAndWinDown = IsAnyCtrlDown && IsAnyWinDown;
         bool wasRightAltExtendedDown = _rightAltExtendedDown;
         bool wasRightCtrlExtendedDown = _rightCtrlExtendedDown;
@@ -195,9 +235,15 @@ public sealed class HotkeyStateMachine
             bool active = _isSessionActive() || _isRecording() || _pendingDoubleTapDeadline is not null;
             _isHotkeyPhysicallyDown = false;
             _pendingMaskKey = false;
+            _suppressedReleaseVks.Clear();
             ClearSessionTracking();
             _ignoreReleaseUntilNextPress = false;
             return active ? CancelDecision : default;
+        }
+
+        if (_customHotkey is { } custom)
+        {
+            return ProcessCustomHotkeyEvent(keyEvent, normalizedVk, wasKeyAlreadyDown, custom, now);
         }
 
         return _selectedHotkey switch
@@ -252,6 +298,78 @@ public sealed class HotkeyStateMachine
         _genericShiftDown = false;
         _rightAltExtendedDown = false;
         _rightCtrlExtendedDown = false;
+        _pressedVirtualKeys.Clear();
+        _suppressedReleaseVks.Clear();
+    }
+
+    private HotkeyDecision ProcessCustomHotkeyEvent(
+        HotkeyKeyEvent keyEvent,
+        int normalizedVk,
+        bool wasKeyAlreadyDown,
+        CustomHotkeyBinding custom,
+        DateTimeOffset now)
+    {
+        bool isPartOfBinding = custom.KeyCodes.Contains(normalizedVk);
+        bool isNonModifierTarget = isPartOfBinding && !HotkeyKeyCatalog.IsModifier(normalizedVk);
+
+        if (!isPartOfBinding)
+        {
+            bool modifierOnlyBinding = custom.KeyCodes.All(HotkeyKeyCatalog.IsModifier);
+            return modifierOnlyBinding ? TryCancelChord(keyEvent, now) : default;
+        }
+
+        bool allTargetsDown = custom.KeyCodes.All(_pressedVirtualKeys.Contains);
+        bool hasUnrelatedKeys = _pressedVirtualKeys.Any(vk => !custom.KeyCodes.Contains(vk));
+
+        if (keyEvent.IsKeyDown)
+        {
+            if (wasKeyAlreadyDown && _isHotkeyPhysicallyDown)
+            {
+                bool keepSuppressed = isNonModifierTarget && _suppressedReleaseVks.Contains(normalizedVk);
+                return keepSuppressed ? new HotkeyDecision(false, false, false, false, Suppress: true, false) : default;
+            }
+
+            if (allTargetsDown && !hasUnrelatedKeys && !_isHotkeyPhysicallyDown)
+            {
+                bool needsMask = custom.KeyCodes.Any(static vk => HotkeyKeyCatalog.IsWinKey(vk) || HotkeyKeyCatalog.IsAltKey(vk));
+                HotkeyDecision downDecision = ProcessTriggerTransition(isDown: true, requestMaskKeyOnRelease: needsMask, now);
+                if (isNonModifierTarget)
+                {
+                    _suppressedReleaseVks.Add(normalizedVk);
+                    downDecision = downDecision with { Suppress = true };
+                }
+
+                return downDecision;
+            }
+
+            return default;
+        }
+
+        bool suppressRelease = _suppressedReleaseVks.Remove(normalizedVk);
+        bool sendMask = false;
+        if (_pendingMaskKey && (HotkeyKeyCatalog.IsWinKey(normalizedVk) || HotkeyKeyCatalog.IsAltKey(normalizedVk)))
+        {
+            sendMask = true;
+            _pendingMaskKey = false;
+        }
+
+        HotkeyDecision upDecision = default;
+        if (_isHotkeyPhysicallyDown && !allTargetsDown)
+        {
+            upDecision = ProcessTriggerTransition(isDown: false, requestMaskKeyOnRelease: false, now);
+        }
+
+        if (sendMask)
+        {
+            upDecision = upDecision with { SendMaskKey = true };
+        }
+
+        if (suppressRelease)
+        {
+            upDecision = upDecision with { Suppress = true };
+        }
+
+        return upDecision;
     }
 
     private HotkeyDecision ProcessCtrlWinEvent(HotkeyKeyEvent keyEvent, bool wasCtrlAndWinDown, DateTimeOffset now)

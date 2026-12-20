@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -467,8 +468,42 @@ public static class SvaramDesignResources
         return false;
     }
 
+    private static readonly object s_fontRegistrationLock = new();
+    private static bool s_fontRegistered;
+
+    [DllImport("gdi32.dll", EntryPoint = "AddFontResourceExW", CharSet = CharSet.Unicode)]
+    private static extern int AddFontResourceEx(string name, uint fl, nint res);
+
+    private static void EnsurePrivateFontRegistered(string fontPath)
+    {
+        if (s_fontRegistered)
+        {
+            return;
+        }
+
+        lock (s_fontRegistrationLock)
+        {
+            if (s_fontRegistered)
+            {
+                return;
+            }
+
+            const uint FrPrivate = 0x10;
+            _ = AddFontResourceEx(fontPath, FrPrivate, nint.Zero);
+            s_fontRegistered = true;
+        }
+    }
+
     private static FontFamily ResolveFontFamilyCore()
     {
+        string bundledPath = Path.Combine(AppContext.BaseDirectory, "Fonts", "Inter-Variable.ttf");
+        if (File.Exists(bundledPath))
+        {
+            EnsurePrivateFontRegistered(bundledPath);
+            string fileUri = $"{new Uri(bundledPath).AbsoluteUri}#Inter";
+            return new FontFamily($"{fileUri}, ms-appx:///Fonts/Inter-Variable.ttf#Inter, Inter, Segoe UI Variable Text, Segoe UI");
+        }
+
         try
         {
             if (Application.Current?.Resources is { } resources &&
@@ -480,12 +515,6 @@ public static class SvaramDesignResources
         }
         catch
         {
-        }
-
-        string bundledPath = Path.Combine(AppContext.BaseDirectory, "Fonts", "Inter-Variable.ttf");
-        if (File.Exists(bundledPath))
-        {
-            return new FontFamily("ms-appx:///Fonts/Inter-Variable.ttf#Inter");
         }
 
         return new FontFamily("Segoe UI Variable Text, Segoe UI");

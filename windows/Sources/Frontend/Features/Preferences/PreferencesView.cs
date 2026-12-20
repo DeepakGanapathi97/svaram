@@ -68,7 +68,11 @@ public sealed class PreferencesView : UserControl
     }
 
     /// <summary>Detaches event handlers from <see cref="AppState"/>.</summary>
-    public void Detach() => _appState.PropertyChanged -= OnAppStatePropertyChanged;
+    public void Detach()
+    {
+        _appState.PropertyChanged -= OnAppStatePropertyChanged;
+        _shortcutCard.Detach();
+    }
 
     internal void ApplyTheme(ElementTheme theme)
     {
@@ -97,7 +101,6 @@ public sealed class PreferencesView : UserControl
     {
         switch (e.PropertyName)
         {
-            case nameof(AppState.SelectedHotkey):
             case nameof(AppState.IsMicrophonePermissionGranted):
             case nameof(AppState.IsHotkeyHookInstalled):
             case nameof(AppState.IsPastingReady):

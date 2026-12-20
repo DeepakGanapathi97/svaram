@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Shapes;
 using Svaram.Components;
 using Svaram.Design;
-using Svaram.Models;
 using Svaram.State;
 
 namespace Svaram.Features;
@@ -14,12 +13,14 @@ public sealed class ShortcutPreferencesCard : UserControl
     private readonly AppState _appState;
     private readonly IPlatformUiServices _platformUi;
     private readonly StackPanel _root;
+    private readonly ShortcutRecorderControl _recorder;
 
     /// <summary>Initializes a new <see cref="ShortcutPreferencesCard"/>.</summary>
     public ShortcutPreferencesCard(AppState appState, IPlatformUiServices platformUi)
     {
         _appState = appState ?? throw new ArgumentNullException(nameof(appState));
         _platformUi = platformUi ?? throw new ArgumentNullException(nameof(platformUi));
+        _recorder = new ShortcutRecorderControl(_appState, compact: false);
 
         _root = new StackPanel { Spacing = SvaramDesignResources.SpaceMd };
         Content = SvaramUiControls.CreateCard(_root);
@@ -27,16 +28,16 @@ public sealed class ShortcutPreferencesCard : UserControl
         Rebuild();
     }
 
+    /// <summary>Detaches child recorder listeners.</summary>
+    public void Detach() => _recorder.Detach();
+
     /// <summary>Rebuilds visual content when <see cref="AppState"/> shortcut or permission state changes.</summary>
     public void Rebuild()
     {
+        SvaramUiControls.DetachFromParent(_recorder);
         _root.Children.Clear();
 
-        // Header + Hotkey dropdown button
-        Grid header = new() { ColumnSpacing = SvaramDesignResources.SpaceSm };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
+        // Header
         StackPanel titleCol = new() { Spacing = SvaramDesignResources.SpaceXs };
         titleCol.Children.Add(SvaramDesignResources.CreateTextBlock("Shortcut", SvaramTextRole.CardTitle, this));
         titleCol.Children.Add(SvaramDesignResources.CreateTextBlock(
@@ -45,31 +46,11 @@ public sealed class ShortcutPreferencesCard : UserControl
             this,
             "SvTextSecondaryBrush",
             wrap: true));
-        Grid.SetColumn(titleCol, 0);
-        header.Children.Add(titleCol);
+        _root.Children.Add(titleCol);
 
-        Button hotkeyBtn = SvaramUiControls.CreateButton(
-            _appState.SelectedHotkey.GetPillBadge(),
-            iconName: "keyboard",
-            tone: SvaramButtonTone.Inverse,
-            height: 32);
-        MenuFlyout hotkeyFlyout = new();
-        foreach (HotkeyOption hk in HotkeyOptionExtensions.AllCases)
-        {
-            ToggleMenuFlyoutItem item = new()
-            {
-                Text = hk.GetDisplayName(),
-                IsChecked = _appState.SelectedHotkey == hk,
-            };
-            HotkeyOption captured = hk;
-            item.Click += (_, _) => _appState.SelectedHotkey = captured;
-            hotkeyFlyout.Items.Add(item);
-        }
-
-        hotkeyBtn.Flyout = hotkeyFlyout;
-        Grid.SetColumn(hotkeyBtn, 1);
-        header.Children.Add(hotkeyBtn);
-        _root.Children.Add(header);
+        _recorder.RequestedTheme = RequestedTheme;
+        _recorder.Refresh();
+        _root.Children.Add(_recorder);
 
         // Status chips row
         StackPanel chips = new()

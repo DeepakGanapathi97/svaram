@@ -22,6 +22,7 @@ public sealed class HubShellView : UserControl
     private VocabularyView? _vocabularyView;
     private PreferencesView? _preferencesView;
     private SetupView? _setupView;
+    private bool _hasRenderedInitialTab;
 
     /// <summary>Initializes a new <see cref="HubShellView"/>.</summary>
     public HubShellView(AppState appState, IPlatformUiServices? platformUi = null)
@@ -56,6 +57,18 @@ public sealed class HubShellView : UserControl
         UpdateActiveTab();
         RefreshTheme();
     }
+
+    /// <summary>Gets the top bar's draggable titlebar element.</summary>
+    public UIElement TopBarDragElement => _topBar.DragRegionElement;
+
+    /// <summary>Gets the interactive controls inside the top bar that should remain clickable in titlebar passthrough.</summary>
+    public IReadOnlyList<FrameworkElement> TopBarPassthroughElements => _topBar.PassthroughElements;
+
+    /// <summary>Reserves right-side inset in DIPs for integrated Windows caption buttons.</summary>
+    public void SetTitleBarRightInset(double insetDip) => _topBar.SetTitleBarRightInset(insetDip);
+
+    /// <summary>Gets the hosted top command bar.</summary>
+    public TopCommandBarView TopBarView => _topBar;
 
     /// <summary>Propagates theme changes synchronously across the shell, cached tabs, and cards.</summary>
     public void RefreshTheme(ElementTheme? explicitTheme = null)
@@ -142,6 +155,12 @@ public sealed class HubShellView : UserControl
         {
             _contentHost.Children.Clear();
             _contentHost.Children.Add(nextView);
+            if (_hasRenderedInitialTab)
+            {
+                SvaramMotion.AnimateEntrance(nextView);
+            }
+
+            _hasRenderedInitialTab = true;
         }
     }
 }

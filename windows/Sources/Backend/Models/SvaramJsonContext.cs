@@ -14,6 +14,7 @@ namespace Svaram.Models;
         typeof(OutputModeJsonConverter),
         typeof(PromptStructurePresetJsonConverter),
         typeof(HotkeyOptionJsonConverter),
+        typeof(CustomHotkeyBindingJsonConverter),
         typeof(AppearancePreferenceJsonConverter),
         typeof(SetupStepIDJsonConverter),
         typeof(HubTabJsonConverter),
@@ -37,6 +38,7 @@ namespace Svaram.Models;
 [JsonSerializable(typeof(OutputMode))]
 [JsonSerializable(typeof(PromptStructurePreset))]
 [JsonSerializable(typeof(HotkeyOption))]
+[JsonSerializable(typeof(CustomHotkeyBinding))]
 [JsonSerializable(typeof(AppearancePreference))]
 [JsonSerializable(typeof(SetupStepID))]
 [JsonSerializable(typeof(HubTab))]

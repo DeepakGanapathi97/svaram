@@ -17,50 +17,29 @@ public struct ShortcutIntegrationCardView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: SvaramTokens.spaceMd) {
-            HStack(alignment: .center, spacing: SvaramTokens.spaceSm) {
-                VStack(alignment: .leading, spacing: SvaramTokens.spaceXs) {
-                    Text("Shortcut")
-                        .font(SvaramFonts.cardTitle)
-                        .foregroundStyle(SvaramTokens.textPrimary)
-                    Text("Hold shortcut to speak and release to finish, or double-tap to lock")
-                        .font(SvaramFonts.sans(12, weight: .regular))
-                        .foregroundStyle(SvaramTokens.textSecondary)
-                }
-
-                Spacer()
-
-                Menu {
-                    ForEach(HotkeyOption.allCases) { hk in
-                        Toggle(
-                            hk.displayName,
-                            isOn: Binding(
-                                get: { appState.selectedHotkey == hk },
-                                set: { _ in appState.selectedHotkey = hk }
-                            )
-                        )
-                    }
-                } label: {
-                    HStack(spacing: SvaramTokens.spaceSm) {
-                        SvaramIcon(.keyboard, size: 14)
-                            .foregroundStyle(SvaramTokens.textOnSelected)
-                        HotkeyChipLabel(appState.selectedHotkey, compact: true)
-                            .font(SvaramFonts.monoMetaStrong)
-                            .foregroundStyle(SvaramTokens.bgSurface)
-                        SvaramIcon(.chevronDown, size: 12)
-                            .foregroundStyle(SvaramTokens.hudTextMuted)
-                    }
-                    .padding(.horizontal, SvaramTokens.spaceMd)
-                    .frame(height: 32)
-                    .background(
-                        RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                            .fill(SvaramTokens.textPrimary)
-                    )
-                }
-                .menuStyle(.button)
-                .buttonStyle(.svaram(.rounded(SvaramTokens.compactRadius), tone: .inverse))
-                .menuIndicator(.hidden)
-                .fixedSize()
+            VStack(alignment: .leading, spacing: SvaramTokens.spaceXs) {
+                Text("Shortcut")
+                    .font(SvaramFonts.cardTitle)
+                    .foregroundStyle(SvaramTokens.textPrimary)
+                Text("Hold shortcut to speak and release to finish, or double-tap to lock")
+                    .font(SvaramFonts.sans(12, weight: .regular))
+                    .foregroundStyle(SvaramTokens.textSecondary)
             }
+
+            ShortcutRecorderView(
+                activeKeyCapLabels: appState.activeHotkeyKeyCapLabels,
+                selectedPreset: appState.selectedHotkey,
+                isUsingCustomHotkey: appState.isUsingCustomHotkey,
+                isRecording: appState.isRecordingShortcut,
+                liveRecordingKeys: appState.shortcutRecordingLiveKeys,
+                recordingError: appState.shortcutRecordingError,
+                showSavedFeedback: appState.shortcutSavedFeedback,
+                compact: false,
+                onStartRecording: { appState.beginShortcutRecording() },
+                onCancelRecording: { appState.cancelShortcutRecording() },
+                onClearCustomHotkey: { appState.clearCustomHotkey() },
+                onSelectPreset: { appState.selectPresetHotkey($0) }
+            )
 
             SvaramWrapLayout(spacing: SvaramTokens.spaceSm, lineSpacing: SvaramTokens.spaceSm) {
                 HStack(spacing: SvaramTokens.spaceXs) {

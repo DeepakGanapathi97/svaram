@@ -100,6 +100,42 @@ public static class SvaramUiControls
         }
     }
 
+    /// <summary>Detaches a reused <see cref="FrameworkElement"/> cleanly from either its logical or visual parent panel.</summary>
+    public static void DetachFromParent(FrameworkElement child)
+    {
+        ArgumentNullException.ThrowIfNull(child);
+        if (child.Parent is Panel logicalParent)
+        {
+            logicalParent.Children.Remove(child);
+        }
+
+        if (VisualTreeHelper.GetParent(child) is Panel visualParent)
+        {
+            visualParent.Children.Remove(child);
+        }
+    }
+
+    /// <summary>Strips WinUI default outer <see cref="Button"/> borders and backgrounds across all pointer states.</summary>
+    public static void StripNativeButtonChrome(Button button, double cornerRadius = SvaramDesignResources.RadiusCompact)
+    {
+        ArgumentNullException.ThrowIfNull(button);
+        SolidColorBrush transparent = new(Microsoft.UI.Colors.Transparent);
+        button.BorderThickness = new Thickness(0);
+        button.BorderBrush = transparent;
+        button.Background = transparent;
+        button.CornerRadius = new CornerRadius(cornerRadius);
+
+        button.Resources["ButtonBackground"] = transparent;
+        button.Resources["ButtonBackgroundPointerOver"] = transparent;
+        button.Resources["ButtonBackgroundPressed"] = transparent;
+        button.Resources["ButtonBackgroundDisabled"] = transparent;
+        button.Resources["ButtonBorderBrush"] = transparent;
+        button.Resources["ButtonBorderBrushPointerOver"] = transparent;
+        button.Resources["ButtonBorderBrushPressed"] = transparent;
+        button.Resources["ButtonBorderBrushDisabled"] = transparent;
+        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+    }
+
     /// <summary>Creates a flat WinUI <see cref="Button"/> styled with Svaram Warm Stone tokens.</summary>
     public static Button CreateButton(
         string? label,
@@ -109,7 +145,8 @@ public static class SvaramUiControls
         double cornerRadius = SvaramDesignResources.RadiusCompact,
         double horizontalPadding = SvaramDesignResources.SpaceMd,
         string? tooltip = null,
-        Action? onClick = null)
+        Action? onClick = null,
+        string? foregroundBrushKey = null)
     {
         Button button = new()
         {
@@ -117,36 +154,49 @@ public static class SvaramUiControls
             Margin = new Thickness(0),
             MinWidth = 0,
             MinHeight = 0,
-            CornerRadius = new CornerRadius(cornerRadius),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
         };
 
-        button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+        StripNativeButtonChrome(button, cornerRadius);
 
         Border chrome = BuildChrome(button, label, iconName, tone, height, cornerRadius, horizontalPadding, isHovered: false);
         button.Content = chrome;
 
         bool isHovered = false;
-        void Refresh() => ApplyTone(button, chrome, tone, isHovered);
+        void Refresh() => ApplyTone(button, chrome, tone, isHovered, customForegroundKey: foregroundBrushKey);
 
         button.PointerEntered += (_, _) =>
         {
             isHovered = true;
             Refresh();
+            if (chrome.Child is Panel stackPanel)
+            {
+                foreach (UIElement child in stackPanel.Children)
+                {
+                    if (child is SvaramIcon hoverIcon)
+                    {
+                        SvaramMotion.AnimateScale(hoverIcon, 1.08f, 110);
+                    }
+                }
+            }
         };
         button.PointerExited += (_, _) =>
         {
             isHovered = false;
             Refresh();
+            if (chrome.Child is Panel stackPanel)
+            {
+                foreach (UIElement child in stackPanel.Children)
+                {
+                    if (child is SvaramIcon hoverIcon)
+                    {
+                        SvaramMotion.AnimateScale(hoverIcon, 1.0f, 130);
+                    }
+                }
+            }
         };
+        SvaramMotion.AttachPressSpring(button, chrome, pressedScale: 0.975f);
         RegisterThemeUpdater(button, Refresh);
 
         if (!string.IsNullOrWhiteSpace(tooltip))
@@ -173,7 +223,8 @@ public static class SvaramUiControls
         bool circular = false,
         string? brushKey = null,
         string? tooltip = null,
-        Action? onClick = null)
+        Action? onClick = null,
+        bool showBorder = true)
     {
         double radius = circular ? size / 2.0 : SvaramDesignResources.RadiusCompact;
         Button button = new()
@@ -184,15 +235,11 @@ public static class SvaramUiControls
             Margin = new Thickness(0),
             MinWidth = size,
             MinHeight = size,
-            CornerRadius = new CornerRadius(radius),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Stretch,
         };
 
-        button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+        StripNativeButtonChrome(button, radius);
 
         SvaramIcon icon = new(iconName, size: iconSize, strokeWidth: strokeWidth);
         Border chrome = new()
@@ -208,19 +255,22 @@ public static class SvaramUiControls
         bool isHovered = false;
         void Refresh()
         {
-            ApplyTone(button, chrome, tone, isHovered, customForegroundKey: brushKey);
+            ApplyTone(button, chrome, tone, isHovered, customForegroundKey: brushKey, suppressBorder: !showBorder);
         }
 
         button.PointerEntered += (_, _) =>
         {
             isHovered = true;
             Refresh();
+            SvaramMotion.AnimateScale(chrome, 1.06f, 120);
         };
         button.PointerExited += (_, _) =>
         {
             isHovered = false;
             Refresh();
+            SvaramMotion.AnimateScale(chrome, 1.0f, 140);
         };
+        SvaramMotion.AttachPressSpring(button, chrome, pressedScale: 0.93f);
         RegisterThemeUpdater(button, Refresh);
 
         if (!string.IsNullOrWhiteSpace(tooltip))
@@ -292,29 +342,47 @@ public static class SvaramUiControls
     }
 
     /// <summary>Creates a calm segmented track container hosting mutually exclusive option buttons.</summary>
-    public static Border CreateSegmentedTrack(out StackPanel panel)
+    public static Border CreateSegmentedTrack(
+        out StackPanel panel,
+        double cornerRadius = SvaramDesignResources.RadiusCompact,
+        double trackPadding = 3,
+        double spacing = 3)
     {
         panel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 2,
+            Spacing = spacing,
         };
 
         Border track = new()
         {
-            CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
-            Padding = new Thickness(2),
+            CornerRadius = new CornerRadius(cornerRadius),
+            Padding = new Thickness(trackPadding),
+            BorderThickness = new Thickness(1),
             Child = panel,
         };
 
-        void ApplyColors() => track.Background = SvaramDesignResources.ResolveBrush(track, "SvBgRaisedBrush");
+        void ApplyColors()
+        {
+            bool isDark = SvaramDesignResources.ResolveEffectiveTheme(track) == ElementTheme.Dark;
+            track.Background = SvaramDesignResources.ResolveBrush(track, isDark ? "SvBgInsetBrush" : "SvBgRaisedBrush");
+            track.BorderBrush = SvaramDesignResources.ResolveBrush(track, "SvBorderHairlineBrush");
+        }
+
         RegisterThemeUpdater(track, ApplyColors);
         ApplyColors();
         return track;
     }
 
     /// <summary>Creates one selectable segment button inside a segmented track and updates visuals on selection or theme change.</summary>
-    public static Button CreateSegmentButton(string title, string? iconName, bool isSelected, Action onClick)
+    public static Button CreateSegmentButton(
+        string title,
+        string? iconName,
+        bool isSelected,
+        Action onClick,
+        double height = 28,
+        double horizontalPadding = SvaramDesignResources.SpaceMd,
+        double cornerRadius = SvaramDesignResources.RadiusCompact - 2)
     {
         Button button = new()
         {
@@ -322,18 +390,17 @@ public static class SvaramUiControls
             Margin = new Thickness(0),
             MinWidth = 0,
             MinHeight = 0,
-            CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact - 2),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
         };
 
-        button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        button.Resources["ButtonBorderThickness"] = new Thickness(0);
+        StripNativeButtonChrome(button, cornerRadius);
 
         StackPanel stack = new()
         {
             Orientation = Orientation.Horizontal,
             Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
 
@@ -352,9 +419,9 @@ public static class SvaramUiControls
 
         Border chrome = new()
         {
-            Height = 28,
-            Padding = new Thickness(SvaramDesignResources.SpaceMd, 0, SvaramDesignResources.SpaceMd, 0),
-            CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact - 2),
+            Height = height,
+            Padding = new Thickness(horizontalPadding, 0, horizontalPadding, 0),
+            CornerRadius = new CornerRadius(cornerRadius),
             BorderThickness = new Thickness(1),
             Child = stack,
         };
@@ -363,7 +430,8 @@ public static class SvaramUiControls
         bool isHovered = false;
         void Refresh()
         {
-            string fgKey = isSelected ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush";
+            bool isDark = SvaramDesignResources.ResolveEffectiveTheme(button) == ElementTheme.Dark;
+            string fgKey = isSelected || isHovered ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush";
             Brush fg = SvaramDesignResources.ResolveBrush(button, fgKey);
             text.Foreground = fg;
             if (icon is not null)
@@ -373,13 +441,13 @@ public static class SvaramUiControls
 
             if (isSelected)
             {
-                chrome.Background = SvaramDesignResources.ResolveBrush(button, "SvBgSurfaceBrush");
-                chrome.BorderBrush = SvaramDesignResources.ResolveBrush(button, "SvBorderHairlineBrush");
+                chrome.Background = SvaramDesignResources.ResolveBrush(button, isDark ? "SvBgRaisedBrush" : "SvBgSurfaceBrush");
+                chrome.BorderBrush = SvaramDesignResources.ResolveBrush(button, isDark ? "SvBorderStrongBrush" : "SvBorderHairlineBrush");
             }
             else
             {
                 chrome.Background = isHovered
-                    ? SvaramDesignResources.ResolveBrush(button, "SvBgSurfaceBrush", opacity: 0.45)
+                    ? SvaramDesignResources.ResolveBrush(button, isDark ? "SvBgRaisedBrush" : "SvBgSurfaceBrush", opacity: 0.50)
                     : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
                 chrome.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             }
@@ -389,12 +457,21 @@ public static class SvaramUiControls
         {
             isHovered = true;
             Refresh();
+            if (icon is not null)
+            {
+                SvaramMotion.AnimateScale(icon, 1.07f, 110);
+            }
         };
         button.PointerExited += (_, _) =>
         {
             isHovered = false;
             Refresh();
+            if (icon is not null)
+            {
+                SvaramMotion.AnimateScale(icon, 1.0f, 130);
+            }
         };
+        SvaramMotion.AttachPressSpring(button, chrome, pressedScale: 0.975f);
         RegisterThemeUpdater(button, Refresh);
         button.Click += (_, _) => onClick();
 
@@ -451,16 +528,17 @@ public static class SvaramUiControls
         Border chrome,
         SvaramButtonTone tone,
         bool isHovered,
-        string? customForegroundKey = null)
+        string? customForegroundKey = null,
+        bool suppressBorder = false)
     {
         (string bgKey, string borderKey, string fgKey, double bgOpacity, bool hasBorder) = tone switch
         {
             SvaramButtonTone.Inverse => ("SvBgSelectedBrush", "SvBgSelectedBrush", "SvTextOnSelectedBrush", isHovered ? 0.90 : 1.0, false),
             SvaramButtonTone.Capture => ("SvAccentBaseBrush", "SvAccentBaseBrush", "SvTextOnAccentBrush", isHovered ? 0.90 : 1.0, false),
-            SvaramButtonTone.Raised => ("SvBgRaisedBrush", "SvBorderHairlineBrush", "SvTextPrimaryBrush", 1.0, true),
-            SvaramButtonTone.Hud => ("SvHudControlBrush", "SvHudBorderStrongBrush", "SvHudTextBrush", 1.0, true),
-            SvaramButtonTone.Text => ("SvBgRaisedBrush", "SvBorderHairlineBrush", "SvTextSecondaryBrush", isHovered ? 0.70 : 0.0, false),
-            _ => (isHovered ? "SvBgRaisedBrush" : "SvBgSurfaceBrush", "SvBorderStrongBrush", "SvTextPrimaryBrush", 1.0, true),
+            SvaramButtonTone.Raised => ("SvBgRaisedBrush", "SvBorderHairlineBrush", "SvTextPrimaryBrush", 1.0, !suppressBorder),
+            SvaramButtonTone.Hud => ("SvHudControlBrush", "SvHudBorderStrongBrush", "SvHudTextBrush", 1.0, !suppressBorder),
+            SvaramButtonTone.Text => ("SvBgRaisedBrush", "SvBorderHairlineBrush", isHovered ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush", isHovered ? 0.78 : 0.0, false),
+            _ => (isHovered ? "SvBgRaisedBrush" : "SvBgSurfaceBrush", "SvBorderStrongBrush", "SvTextPrimaryBrush", 1.0, !suppressBorder),
         };
 
         string effectiveFgKey = customForegroundKey ?? fgKey;

@@ -42,6 +42,12 @@ public interface ISettingsStore : IDisposable, IAsyncDisposable
     /// <summary>Sets the active hotkey option.</summary>
     void SetSelectedHotkey(HotkeyOption value);
 
+    /// <summary>Gets the optional custom hotkey binding recorded by the user, or <c>null</c> when using a preset.</summary>
+    CustomHotkeyBinding? GetCustomHotkey();
+
+    /// <summary>Sets or clears (<c>null</c>) the user-recorded custom hotkey binding.</summary>
+    void SetCustomHotkey(CustomHotkeyBinding? value);
+
     /// <summary>Gets whether auto-paste is enabled (defaults to true).</summary>
     bool GetAutoPaste();
 

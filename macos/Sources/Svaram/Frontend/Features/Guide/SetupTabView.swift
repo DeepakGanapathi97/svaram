@@ -294,32 +294,20 @@ public struct SetupTabView: View {
                 .help("Turn on Svaram in Privacy & Security, then Accessibility")
             }
         case .shortcut:
-            Menu {
-                ForEach(HotkeyOption.allCases) { option in
-                    Button(option.displayName) { appState.selectedHotkey = option }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    HotkeyChipLabel(appState.selectedHotkey, compact: true)
-                        .font(SvaramFonts.control)
-                    SvaramIcon(.chevronDown, size: 12)
-                }
-                .foregroundStyle(SvaramTokens.textPrimary)
-                .padding(.horizontal, SvaramTokens.spaceMd)
-                .frame(height: 32)
-                .background(
-                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                        .fill(SvaramTokens.bgSurface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: SvaramTokens.compactRadius, style: .continuous)
-                        .strokeBorder(SvaramTokens.borderStrong, lineWidth: 1)
-                )
-            }
-            .menuStyle(.button)
-            .buttonStyle(.svaram)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            ShortcutRecorderView(
+                activeKeyCapLabels: appState.activeHotkeyKeyCapLabels,
+                selectedPreset: appState.selectedHotkey,
+                isUsingCustomHotkey: appState.isUsingCustomHotkey,
+                isRecording: appState.isRecordingShortcut,
+                liveRecordingKeys: appState.shortcutRecordingLiveKeys,
+                recordingError: appState.shortcutRecordingError,
+                showSavedFeedback: appState.shortcutSavedFeedback,
+                compact: true,
+                onStartRecording: { appState.beginShortcutRecording() },
+                onCancelRecording: { appState.cancelShortcutRecording() },
+                onClearCustomHotkey: { appState.clearCustomHotkey() },
+                onSelectPreset: { appState.selectPresetHotkey($0) }
+            )
         case .tryIt:
             if step.isComplete {
                 doneLabel("Done")

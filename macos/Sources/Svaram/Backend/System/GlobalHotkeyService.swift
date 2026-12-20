@@ -1,5 +1,7 @@
 import Foundation
 import AppKit
+import ApplicationServices
+import os
 import SvaramModels
 
 @MainActor
@@ -10,13 +12,23 @@ public final class GlobalHotkeyService: ObservableObject {
     public static let doubleTapWindow: TimeInterval = 0.35
     /// Minimum interval after starting or locking before a tap stops hands-free recording.
     public static let flutterGuardWindow: TimeInterval = 0.25
-    /// Interval while holding Option during which another key cancels as a native shortcut chord.
+    /// Interval while holding a modifier trigger during which another key cancels as a native shortcut chord.
     public static let chordCancelWindow: TimeInterval = 0.8
 
     public var selectedHotkey: HotkeyOption = .rightOption {
         didSet {
             if oldValue != selectedHotkey {
                 resetAllTracking()
+            }
+        }
+    }
+
+    public var customHotkey: CustomHotkeyBinding? {
+        didSet {
+            if oldValue != customHotkey {
+                resetAllTracking()
+                syncSuppressionSnapshot()
+                updateEventTapStateIfNeeded()
             }
         }
     }
@@ -38,6 +50,9 @@ public final class GlobalHotkeyService: ObservableObject {
     private var localFlagsMonitor: Any?
     private var globalKeyMonitor: Any?
     private var localKeyMonitor: Any?
+    private var activeEventTap: CFMachPort?
+    private var eventTapRunLoopSource: CFRunLoopSource?
+    private let monitorsInstalled: Bool
 
     private var isHotkeyPhysicallyDown: Bool = false
     private var pressDownTime: Date?
@@ -49,40 +64,90 @@ public final class GlobalHotkeyService: ObservableObject {
     private var pendingTapWorkItem: DispatchWorkItem?
     private var pendingTapTimerId: UUID?
 
+    private struct SuppressionSnapshot: Sendable {
+        var isCapturing: Bool = false
+        var nonModifierTriggerKeys: Set<UInt16> = []
+    }
+
+    private let suppressionLock = OSAllocatedUnfairLock(initialState: SuppressionSnapshot())
+    private var pressedCustomKeyCodes: Set<UInt16> = []
+    private var shortcutCaptureCallback: ((_ keyCodes: [UInt16], _ isRelease: Bool) -> Void)?
+    private var captureKeysDown: Set<UInt16> = []
+
     public init(installMonitors: Bool = true) {
+        self.monitorsInstalled = installMonitors
         if installMonitors {
             setupMonitors()
         }
+    }
+
+    public func beginShortcutCapture(_ callback: @escaping (_ keyCodes: [UInt16], _ isRelease: Bool) -> Void) {
+        captureKeysDown.removeAll()
+        shortcutCaptureCallback = callback
+        syncSuppressionSnapshot()
+        updateEventTapStateIfNeeded()
+    }
+
+    public func endShortcutCapture() {
+        shortcutCaptureCallback = nil
+        captureKeysDown.removeAll()
+        syncSuppressionSnapshot()
+        updateEventTapStateIfNeeded()
     }
 
     public func setupMonitors() {
         removeMonitors()
 
         globalFlagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            let code = event.keyCode
+            let flags = event.modifierFlags
             Task { @MainActor [weak self] in
-                self?.handleFlagsChanged(event)
+                self?.handleFlagsChangedValues(keyCode: code, modifierFlags: flags)
             }
         }
 
         localFlagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            let code = event.keyCode
+            let flags = event.modifierFlags
             Task { @MainActor [weak self] in
-                self?.handleFlagsChanged(event)
+                self?.handleFlagsChangedValues(keyCode: code, modifierFlags: flags)
             }
             return event
         }
 
         globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+            let isDown = event.type == .keyDown
+            let isRepeat = isDown && event.isARepeat
+            let code = event.keyCode
+            let flags = event.modifierFlags
             Task { @MainActor [weak self] in
-                self?.handleKeyEvent(event)
+                guard !isRepeat else { return }
+                if isDown {
+                    self?.processKeyDown(keyCode: code, modifierFlags: flags)
+                } else {
+                    self?.processKeyUp(keyCode: code, modifierFlags: flags)
+                }
             }
         }
 
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+            let isDown = event.type == .keyDown
+            let isRepeat = isDown && event.isARepeat
+            let code = event.keyCode
+            let flags = event.modifierFlags
+            let suppressLocal = isDown && self?.shouldSuppressNonIsolated(keyCode: code) == true
             Task { @MainActor [weak self] in
-                self?.handleKeyEvent(event)
+                guard !isRepeat else { return }
+                if isDown {
+                    self?.processKeyDown(keyCode: code, modifierFlags: flags)
+                } else {
+                    self?.processKeyUp(keyCode: code, modifierFlags: flags)
+                }
             }
-            return event
+            return suppressLocal ? nil : event
         }
+
+        updateEventTapStateIfNeeded()
     }
 
     public func removeMonitors() {
@@ -90,25 +155,36 @@ public final class GlobalHotkeyService: ObservableObject {
         if let m = localFlagsMonitor { NSEvent.removeMonitor(m); localFlagsMonitor = nil }
         if let m = globalKeyMonitor { NSEvent.removeMonitor(m); globalKeyMonitor = nil }
         if let m = localKeyMonitor { NSEvent.removeMonitor(m); localKeyMonitor = nil }
+        teardownEventTap()
     }
 
-    private func handleFlagsChanged(_ event: NSEvent) {
-        processFlagsChangedForTesting(keyCode: event.keyCode, modifierFlags: event.modifierFlags)
-    }
-
-    private func handleKeyEvent(_ event: NSEvent) {
-        guard event.type == .keyDown else { return }
-        processKeyDown(keyCode: event.keyCode)
+    private func handleFlagsChangedValues(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags) {
+        processFlagsChangedForTesting(keyCode: keyCode, modifierFlags: modifierFlags)
     }
 
     public func processKeyDown(keyCode: UInt16, now: Date = Date()) {
+        processKeyDown(keyCode: keyCode, modifierFlags: [], now: now)
+    }
+
+    public func processKeyDown(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags, now: Date = Date()) {
+        if shortcutCaptureCallback != nil {
+            handleCaptureKeyTransition(keyCode: keyCode, isDown: true, modifierFlags: modifierFlags)
+            return
+        }
+
         // Escape (keyCode 53) cancels ONLY when an active recording, pending tap, or listening pill exists.
-        if keyCode == 53 {
+        if keyCode == HotkeyKeyCatalog.escape {
             let active = (isSessionActive?() ?? (isCurrentlyRecording?() ?? false)) || (pendingDoubleTapDeadline != nil)
             resetAllTracking()
             if active {
                 onCancelRecording?()
             }
+            return
+        }
+
+        if let customHotkey {
+            pressedCustomKeyCodes.insert(keyCode)
+            evaluateCustomTrigger(eventKeyCode: keyCode, isDown: true, customHotkey: customHotkey, now: now)
             return
         }
 
@@ -125,8 +201,39 @@ public final class GlobalHotkeyService: ObservableObject {
         }
     }
 
+    public func processKeyUp(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags = [], now: Date = Date()) {
+        if shortcutCaptureCallback != nil {
+            handleCaptureKeyTransition(keyCode: keyCode, isDown: false, modifierFlags: modifierFlags)
+            return
+        }
+
+        guard let customHotkey else { return }
+        pressedCustomKeyCodes.remove(keyCode)
+        evaluateCustomTrigger(eventKeyCode: keyCode, isDown: false, customHotkey: customHotkey, now: now)
+    }
+
     public func processFlagsChangedForTesting(keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags, now: Date = Date()) {
         let flags = modifierFlags.intersection(.deviceIndependentFlagsMask)
+
+        if shortcutCaptureCallback != nil {
+            if let isDown = isModifierKeyDown(keyCode: keyCode, flags: flags) {
+                handleCaptureKeyTransition(keyCode: keyCode, isDown: isDown, modifierFlags: flags)
+            }
+            return
+        }
+
+        if let customHotkey {
+            if let isDown = isModifierKeyDown(keyCode: keyCode, flags: flags) {
+                if isDown {
+                    pressedCustomKeyCodes.insert(keyCode)
+                } else {
+                    pressedCustomKeyCodes.remove(keyCode)
+                }
+                clearReleasedModifiersFromPressedSet(flags: flags)
+                evaluateCustomTrigger(eventKeyCode: keyCode, isDown: isDown, customHotkey: customHotkey, now: now)
+            }
+            return
+        }
 
         switch selectedHotkey {
         case .rightOption, .leftOption:
@@ -169,6 +276,183 @@ public final class GlobalHotkeyService: ObservableObject {
     public func expirePendingTapIfNeeded(now: Date = Date()) -> Bool {
         guard let deadline = pendingDoubleTapDeadline, now > deadline else { return false }
         return performPendingTapExpiration()
+    }
+
+    private func evaluateCustomTrigger(
+        eventKeyCode: UInt16,
+        isDown: Bool,
+        customHotkey: CustomHotkeyBinding,
+        now: Date
+    ) {
+        let targetSet = Set(customHotkey.keyCodes)
+        guard targetSet.contains(eventKeyCode) else {
+            let modifierOnly = customHotkey.keyCodes.allSatisfy(HotkeyKeyCatalog.isModifier)
+            let recordingOrPending = (isCurrentlyRecording?() ?? false) || (isSessionActive?() ?? false) || (pendingDoubleTapDeadline != nil)
+            if modifierOnly && isDown && isHotkeyPhysicallyDown && recordingOrPending {
+                let heldSoFar = sessionStartTime.map { now.timeIntervalSince($0) } ?? 0
+                if heldSoFar < Self.chordCancelWindow {
+                    resetAllTracking()
+                    emitSilentCancel()
+                }
+            }
+            return
+        }
+
+        let allTargetsDown = targetSet.isSubset(of: pressedCustomKeyCodes)
+        let hasExtraKeys = pressedCustomKeyCodes.contains { !targetSet.contains($0) }
+
+        if isDown {
+            if allTargetsDown && !hasExtraKeys && !isHotkeyPhysicallyDown {
+                processTriggerTransition(isDown: true, now: now)
+            }
+        } else if isHotkeyPhysicallyDown && !allTargetsDown {
+            processTriggerTransition(isDown: false, now: now)
+        }
+    }
+
+    private func handleCaptureKeyTransition(keyCode: UInt16, isDown: Bool, modifierFlags: NSEvent.ModifierFlags) {
+        guard let callback = shortcutCaptureCallback else { return }
+
+        if keyCode == HotkeyKeyCatalog.escape && isDown {
+            captureKeysDown.removeAll()
+            callback([HotkeyKeyCatalog.escape], false)
+            return
+        }
+
+        if isDown {
+            if keyCode == HotkeyKeyCatalog.capsLock && captureKeysDown.isEmpty {
+                callback([HotkeyKeyCatalog.capsLock], false)
+                callback([HotkeyKeyCatalog.capsLock], true)
+                return
+            }
+
+            if captureKeysDown.insert(keyCode).inserted {
+                let snapshot = HotkeyKeyCatalog.sortCanonical(Array(captureKeysDown))
+                callback(snapshot, false)
+            }
+        } else if captureKeysDown.contains(keyCode) {
+            let releaseSnapshot = HotkeyKeyCatalog.sortCanonical(Array(captureKeysDown))
+            captureKeysDown.remove(keyCode)
+            callback(releaseSnapshot, true)
+        }
+    }
+
+    private func isModifierKeyDown(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool? {
+        switch keyCode {
+        case HotkeyKeyCatalog.leftOption, HotkeyKeyCatalog.rightOption:
+            return flags.contains(.option)
+        case HotkeyKeyCatalog.leftControl, HotkeyKeyCatalog.rightControl:
+            return flags.contains(.control)
+        case HotkeyKeyCatalog.leftShift, HotkeyKeyCatalog.rightShift:
+            return flags.contains(.shift)
+        case HotkeyKeyCatalog.leftCommand, HotkeyKeyCatalog.rightCommand:
+            return flags.contains(.command)
+        case HotkeyKeyCatalog.fnGlobe:
+            return flags.contains(.function)
+        case HotkeyKeyCatalog.capsLock:
+            return flags.contains(.capsLock)
+        default:
+            return nil
+        }
+    }
+
+    private func clearReleasedModifiersFromPressedSet(flags: NSEvent.ModifierFlags) {
+        if !flags.contains(.option) {
+            pressedCustomKeyCodes.remove(HotkeyKeyCatalog.leftOption)
+            pressedCustomKeyCodes.remove(HotkeyKeyCatalog.rightOption)
+        }
+        if !flags.contains(.control) {
+            pressedCustomKeyCodes.remove(HotkeyKeyCatalog.leftControl)
+            pressedCustomKeyCodes.remove(HotkeyKeyCatalog.rightControl)
+        }
+        if !flags.contains(.shift) {
+            pressedCustomKeyCodes.remove(HotkeyKeyCatalog.leftShift)
+            pressedCustomKeyCodes.remove(HotkeyKeyCatalog.rightShift)
+        }
+        if !flags.contains(.command) {
+            pressedCustomKeyCodes.remove(HotkeyKeyCatalog.leftCommand)
+            pressedCustomKeyCodes.remove(HotkeyKeyCatalog.rightCommand)
+        }
+        if !flags.contains(.function) {
+            pressedCustomKeyCodes.remove(HotkeyKeyCatalog.fnGlobe)
+        }
+    }
+
+    private func syncSuppressionSnapshot() {
+        let capturing = shortcutCaptureCallback != nil
+        let nonModKeys: Set<UInt16> = {
+            guard let customHotkey, customHotkey.containsNonModifierKey else { return [] }
+            return Set(customHotkey.keyCodes.filter { !HotkeyKeyCatalog.isModifier($0) })
+        }()
+        suppressionLock.withLock { state in
+            state.isCapturing = capturing
+            state.nonModifierTriggerKeys = nonModKeys
+        }
+    }
+
+    nonisolated private func shouldSuppressNonIsolated(keyCode: UInt16) -> Bool {
+        suppressionLock.withLock { state in
+            if state.isCapturing {
+                return keyCode != HotkeyKeyCatalog.escape
+            }
+            return state.nonModifierTriggerKeys.contains(keyCode)
+        }
+    }
+
+    private func updateEventTapStateIfNeeded() {
+        guard monitorsInstalled else { return }
+        let needsSuppressionTap = (shortcutCaptureCallback != nil) || (customHotkey?.containsNonModifierKey == true)
+        guard needsSuppressionTap else {
+            teardownEventTap()
+            return
+        }
+        guard activeEventTap == nil, AXIsProcessTrusted() else { return }
+
+        let mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: CGEventMask(mask),
+            callback: { _, type, event, userInfo in
+                guard let userInfo else { return Unmanaged.passUnretained(event) }
+                let service = Unmanaged<GlobalHotkeyService>.fromOpaque(userInfo).takeUnretainedValue()
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    Task { @MainActor [weak service] in
+                        if let activeTap = service?.activeEventTap {
+                            CGEvent.tapEnable(tap: activeTap, enable: true)
+                        }
+                    }
+                    return Unmanaged.passUnretained(event)
+                }
+                let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+                return service.shouldSuppressNonIsolated(keyCode: keyCode) ? nil : Unmanaged.passUnretained(event)
+            },
+            userInfo: refcon
+        ) else {
+            return
+        }
+
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        if let source {
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            activeEventTap = tap
+            eventTapRunLoopSource = source
+        }
+    }
+
+    private func teardownEventTap() {
+        if let source = eventTapRunLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            eventTapRunLoopSource = nil
+        }
+        if let tap = activeEventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+            activeEventTap = nil
+        }
     }
 
     private func processTriggerTransition(isDown: Bool, now: Date = Date()) {
@@ -308,6 +592,7 @@ public final class GlobalHotkeyService: ObservableObject {
         pendingDoubleTapDeadline = nil
         isLockedSession = false
         ignoreReleaseUntilNextPress = false
+        pressedCustomKeyCodes.removeAll()
     }
 
     private func emitSilentCancel() {

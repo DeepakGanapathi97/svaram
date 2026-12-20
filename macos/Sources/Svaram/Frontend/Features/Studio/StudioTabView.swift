@@ -160,7 +160,7 @@ public struct StudioTabView: View {
                 .foregroundStyle(SvaramTokens.textMuted)
             VStack(alignment: .leading, spacing: SvaramTokens.spaceSm) {
                 hintRow(keys: ["⌘", "Shift", "D"], text: "Dictate into this draft")
-                hintRow(keys: [appState.selectedHotkey.pillBadge], text: "Hold to dictate here or in any other app, release to finish, or double-tap to lock")
+                hintRow(keys: appState.activeHotkeyKeyCapLabels, text: "Hold to dictate here or in any other app, release to finish, or double-tap to lock")
             }
         }
     }
@@ -354,7 +354,11 @@ public struct StudioTabView: View {
                 .foregroundStyle(SvaramTokens.textMuted)
         } else {
             HStack(spacing: 6) {
-                StudioKeycap(appState.selectedHotkey.pillBadge)
+                HStack(spacing: 3) {
+                    ForEach(Array(appState.activeHotkeyKeyCapLabels.enumerated()), id: \.offset) { _, keyLabel in
+                        StudioKeycap(keyLabel)
+                    }
+                }
                 Text("hold to speak, double-tap to lock")
                     .lineLimit(1)
                     .truncationMode(.tail)

@@ -24,6 +24,31 @@ internal static class UiValidationRunner
         ArgumentNullException.ThrowIfNull(uiDispatcher);
         Console.WriteLine("==> Running Automated Windows UI Screen Capture & Reference Generation...");
 
+        string diagLog = Path.Combine(Path.GetTempPath(), "svaram_uivalidation_error.log");
+        try
+        {
+            File.Delete(diagLog);
+        }
+        catch
+        {
+        }
+
+        if (Application.Current is { } app)
+        {
+            app.UnhandledException += (_, exArgs) =>
+            {
+                string msg = $"[UI Validation UnhandledException] {exArgs.Message}\n{exArgs.Exception}";
+                Console.Error.WriteLine(msg);
+                try
+                {
+                    File.WriteAllText(diagLog, msg);
+                }
+                catch
+                {
+                }
+            };
+        }
+
         string tempRoot = Path.Combine(Path.GetTempPath(), $"svaram_uivalidation_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
 
@@ -158,6 +183,9 @@ internal static class UiValidationRunner
             state.SelectedTab = HubTab.Studio;
             await CaptureHubAsync(stageHost, hubShell, Path.Combine(outputDir, "16_studio_empty.png"), 1180, 780, ElementTheme.Light).ConfigureAwait(true);
 
+            state.SelectedTab = HubTab.Guide;
+            await CaptureHubAsync(stageHost, hubShell, Path.Combine(outputDir, "17_setup_dark.png"), 1180, 820, ElementTheme.Dark).ConfigureAwait(true);
+
             hubShell.Detach();
 
             if (!string.Equals(GeminiModelInfo.DefaultModelId, "gemini-3.5-flash-lite", StringComparison.Ordinal))
@@ -165,7 +193,7 @@ internal static class UiValidationRunner
                 throw new InvalidOperationException("Default model ID drifted from gemini-3.5-flash-lite.");
             }
 
-            Console.WriteLine("All 17 Windows Reference UI Screens Generated Successfully into windows/ui/");
+            Console.WriteLine("All 18 Windows Reference UI Screens Generated Successfully into windows/ui/");
             return 0;
         }
         finally
@@ -345,6 +373,7 @@ internal static class UiValidationRunner
     private sealed class StubHotkeySource : IHotkeySource
     {
         public HotkeyOption SelectedHotkey { get; set; } = HotkeyOptionExtensions.Default;
+        public CustomHotkeyBinding? CustomHotkey { get; set; }
         public bool AreTriggerModifiersDown => false;
         public event EventHandler? StartRequested { add { } remove { } }
         public event EventHandler? PromoteToLockedRequested { add { } remove { } }
@@ -352,6 +381,8 @@ internal static class UiValidationRunner
         public event EventHandler? CancelRequested { add { } remove { } }
         public void StartMonitoring(Func<bool> isRecording, Func<bool> isSessionActive) { }
         public void StopMonitoring() { }
+        public void BeginShortcutCapture(Action<IReadOnlyList<int>, bool> onCaptureUpdate) { }
+        public void EndShortcutCapture() { }
         public void Dispose() { }
     }
 

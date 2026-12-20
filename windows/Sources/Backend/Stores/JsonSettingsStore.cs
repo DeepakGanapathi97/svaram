@@ -192,6 +192,50 @@ public sealed class JsonSettingsStore : ISettingsStore
         SetString(PreferencesKeys.SelectedHotkey, value.ToRawValue());
 
     /// <inheritdoc />
+    public CustomHotkeyBinding? GetCustomHotkey()
+    {
+        if (!TryGetRawValue(PreferencesKeys.CustomHotkey, out JsonElement element))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (element.ValueKind == JsonValueKind.String)
+            {
+                string? raw = element.GetString();
+                return string.IsNullOrWhiteSpace(raw)
+                    ? null
+                    : JsonSerializer.Deserialize(raw, SvaramJsonContext.Default.CustomHotkeyBinding);
+            }
+
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                return JsonSerializer.Deserialize(element.GetRawText(), SvaramJsonContext.Default.CustomHotkeyBinding);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc />
+    public void SetCustomHotkey(CustomHotkeyBinding? value)
+    {
+        if (value is null)
+        {
+            RemoveKey(PreferencesKeys.CustomHotkey);
+            return;
+        }
+
+        SetRawValue(
+            PreferencesKeys.CustomHotkey,
+            JsonSerializer.SerializeToElement(value, SvaramJsonContext.Default.CustomHotkeyBinding));
+    }
+
+    /// <inheritdoc />
     public bool GetAutoPaste() => GetBool(PreferencesKeys.AutoPaste, defaultValue: true);
 
     /// <inheritdoc />

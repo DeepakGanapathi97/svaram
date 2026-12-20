@@ -57,7 +57,8 @@ public sealed class GeminiKeyPreferencesCard : UserControl
             height: 28,
             horizontalPadding: SvaramDesignResources.SpaceXs,
             tooltip: "Open Google AI Studio in your browser",
-            onClick: () => FeatureUiHelpers.OpenExternalLink(_platformUi, AppState.GeminiApiKeyPortalUri));
+            onClick: () => FeatureUiHelpers.OpenExternalLink(_platformUi, AppState.GeminiApiKeyPortalUri),
+            foregroundBrushKey: "SvAccentInkBrush");
         Grid.SetColumn(portalBtn, 1);
         header.Children.Add(portalBtn);
         _root.Children.Add(header);
@@ -99,12 +100,14 @@ public sealed class GeminiKeyPreferencesCard : UserControl
         {
             Padding = new Thickness(SvaramDesignResources.SpaceMd, 0, SvaramDesignResources.SpaceSm, 0),
             Height = 32,
+            VerticalAlignment = VerticalAlignment.Center,
             ColumnSpacing = SvaramDesignResources.SpaceSm,
         };
         inputShell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         inputShell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         SvaramIcon lockIcon = new("lock", size: SvaramDesignResources.IconSmall, brushKey: "SvTextMutedBrush");
+        lockIcon.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(lockIcon, 0);
         inputShell.Children.Add(lockIcon);
 
@@ -114,17 +117,23 @@ public sealed class GeminiKeyPreferencesCard : UserControl
             Password = appState.ApiKey,
             FontFamily = SvaramDesignResources.FontFamily,
             FontSize = 12,
+            MinHeight = 0,
             BorderThickness = new Thickness(0),
-            Padding = new Thickness(0),
+            Padding = new Thickness(0, 1, 0, 1),
             VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Foreground = SvaramDesignResources.ResolveBrush(scope, "SvTextPrimaryBrush"),
         };
+        passBox.Resources["TextControlThemeMinHeight"] = 0.0;
         passBox.Resources["TextControlBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         passBox.Resources["TextControlBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         passBox.Resources["TextControlBackgroundFocused"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         passBox.Resources["TextControlBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         passBox.Resources["TextControlBorderBrushPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         passBox.Resources["TextControlBorderBrushFocused"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        passBox.Resources["TextControlBorderThemeThickness"] = new Thickness(0);
+        passBox.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
+        passBox.Resources["TextControlPlaceholderForeground"] = SvaramDesignResources.ResolveBrush(scope, "SvTextMutedBrush");
         passBox.PasswordChanged += (_, _) => appState.ApiKey = passBox.Password;
         passBox.KeyDown += (_, e) =>
         {
@@ -139,7 +148,7 @@ public sealed class GeminiKeyPreferencesCard : UserControl
 
         Border fieldBorder = new()
         {
-            Height = 32,
+            Height = 34,
             CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
             Background = SvaramDesignResources.ResolveBrush(scope, "SvBgInsetBrush"),
             BorderBrush = SvaramDesignResources.ResolveBrush(scope, "SvBorderStrongBrush"),

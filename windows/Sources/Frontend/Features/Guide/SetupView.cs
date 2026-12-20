@@ -15,12 +15,15 @@ public sealed class SetupView : UserControl
     private readonly AppState _appState;
     private readonly IPlatformUiServices _platformUi;
     private readonly StackPanel _root;
+    private readonly ShortcutRecorderControl _shortcutRecorder;
+    private Panel? _shortcutRowHost;
 
     /// <summary>Initializes a new <see cref="SetupView"/> bound to <paramref name="appState"/>.</summary>
     public SetupView(AppState appState, IPlatformUiServices? platformUi = null)
     {
         _appState = appState ?? throw new ArgumentNullException(nameof(appState));
         _platformUi = platformUi ?? NoOpPlatformUiServices.Instance;
+        _shortcutRecorder = new ShortcutRecorderControl(_appState, compact: true);
 
         _root = new StackPanel
         {
@@ -36,14 +39,18 @@ public sealed class SetupView : UserControl
             Content = _root,
         };
 
-        _appState.PropertyChanged += OnAppStatePropertyChanged;
         SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
         _appState.RefreshLocalEngineStatuses();
         Rebuild();
+        _appState.PropertyChanged += OnAppStatePropertyChanged;
     }
 
     /// <summary>Detaches event subscriptions from <see cref="AppState"/>.</summary>
-    public void Detach() => _appState.PropertyChanged -= OnAppStatePropertyChanged;
+    public void Detach()
+    {
+        _appState.PropertyChanged -= OnAppStatePropertyChanged;
+        _shortcutRecorder.Detach();
+    }
 
     private void OnAppStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -52,7 +59,6 @@ public sealed class SetupView : UserControl
             or nameof(AppState.HasDictatedOnce)
             or nameof(AppState.IsMicrophonePermissionGranted)
             or nameof(AppState.IsHotkeyHookInstalled)
-            or nameof(AppState.SelectedHotkey)
             or nameof(AppState.TranscriptionSource)
             or nameof(AppState.HasReadyEngine)
             or nameof(AppState.ActiveLocalAsrEntry)
@@ -69,11 +75,21 @@ public sealed class SetupView : UserControl
 
     private void Rebuild()
     {
+        _shortcutRowHost?.Children.Remove(_shortcutRecorder);
+        _shortcutRowHost = null;
+        SvaramUiControls.DetachFromParent(_shortcutRecorder);
         _root.Children.Clear();
 
         // Intro
-        StackPanel intro = new() { Spacing = SvaramDesignResources.SpaceSm };
-        intro.Children.Add(new SvaramBrandMark(size: 40));
+        StackPanel intro = new()
+        {
+            Spacing = SvaramDesignResources.SpaceSm,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        intro.Children.Add(new SvaramBrandMark(size: 40)
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+        });
         TextBlock heading = SvaramDesignResources.CreateTextBlock("Set up Svaram", SvaramTextRole.PageTitle, this);
         heading.Margin = new Thickness(0, SvaramDesignResources.SpaceSm, 0, 0);
         intro.Children.Add(heading);
@@ -170,6 +186,11 @@ public sealed class SetupView : UserControl
         FrameworkElement action = BuildStepAction(step);
         Grid.SetColumn(action, 2);
         row.Children.Add(action);
+        if (ReferenceEquals(action, _shortcutRecorder))
+        {
+            _shortcutRowHost = row;
+        }
+
         return row;
     }
 
@@ -187,6 +208,8 @@ public sealed class SetupView : UserControl
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         Grid marker = BuildMarker(_appState.HasReadyEngine, number);
+        marker.VerticalAlignment = VerticalAlignment.Top;
+        marker.Margin = new Thickness(0, 2, 0, 0);
         Grid.SetColumn(marker, 0);
         header.Children.Add(marker);
 
@@ -202,6 +225,7 @@ public sealed class SetupView : UserControl
         header.Children.Add(textCol);
 
         Border track = SvaramUiControls.CreateSegmentedTrack(out StackPanel trackPanel);
+        track.VerticalAlignment = VerticalAlignment.Center;
         foreach (TranscriptionSource source in TranscriptionSourceExtensions.AllCases)
         {
             bool selected = _appState.TranscriptionSource == source;
@@ -328,7 +352,8 @@ public sealed class SetupView : UserControl
                 tone: SvaramButtonTone.Text,
                 height: 24,
                 horizontalPadding: 4,
-                onClick: () => FeatureUiHelpers.OpenExternalLink(_platformUi, AppState.GeminiApiKeyPortalUri));
+                onClick: () => FeatureUiHelpers.OpenExternalLink(_platformUi, AppState.GeminiApiKeyPortalUri),
+                foregroundBrushKey: "SvAccentInkBrush");
             Grid.SetColumn(getKeyBtn, 1);
             statusRow.Children.Add(getKeyBtn);
             indented.Children.Add(statusRow);
@@ -392,22 +417,10 @@ public sealed class SetupView : UserControl
                     : SvaramUiControls.CreateButton("Refresh", tone: SvaramButtonTone.Surface, height: 32, onClick: _appState.NavigateToShortcutSettings);
 
             case SetupStepID.Shortcut:
-                Button hkBtn = SvaramUiControls.CreateButton(
-                    _appState.SelectedHotkey.GetPillBadge(),
-                    iconName: "chevron.down",
-                    tone: SvaramButtonTone.Surface,
-                    height: 32);
-                MenuFlyout flyout = new();
-                foreach (HotkeyOption hk in HotkeyOptionExtensions.AllCases)
-                {
-                    MenuFlyoutItem item = new() { Text = hk.GetDisplayName() };
-                    HotkeyOption captured = hk;
-                    item.Click += (_, _) => _appState.SelectedHotkey = captured;
-                    flyout.Items.Add(item);
-                }
-
-                hkBtn.Flyout = flyout;
-                return hkBtn;
+                _shortcutRecorder.RequestedTheme = RequestedTheme;
+                _shortcutRecorder.Refresh();
+                _shortcutRecorder.VerticalAlignment = VerticalAlignment.Center;
+                return _shortcutRecorder;
 
             case SetupStepID.TryIt:
                 if (step.IsComplete)

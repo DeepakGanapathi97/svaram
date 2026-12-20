@@ -10,6 +10,12 @@ public sealed partial class AppState
     private OutputMode _selectedMode = OutputMode.SmartContextual;
     private PromptStructurePreset _promptStructurePreset = PromptStructurePreset.StandardSpec;
     private HotkeyOption _selectedHotkey = HotkeyOptionExtensions.Default;
+    private CustomHotkeyBinding? _customHotkey;
+    private bool _isRecordingShortcut;
+    private IReadOnlyList<string> _shortcutRecordingLiveKeys = [];
+    private string? _shortcutRecordingError;
+    private bool _shortcutSavedFeedback;
+    private CancellationTokenSource? _shortcutSavedResetCts;
     private bool _autoPasteIntoActiveApp = true;
     private bool _restoreClipboardAfterPaste;
     private bool _showFloatingPill = true;
@@ -120,18 +126,99 @@ public sealed partial class AppState
         }
     }
 
-    /// <summary>Gets or sets the global hotkey option.</summary>
+    /// <summary>Gets or sets the preset global hotkey option (assigning clears any custom recorded override).</summary>
     public HotkeyOption SelectedHotkey
     {
         get => _selectedHotkey;
         set
         {
-            if (SetProperty(ref _selectedHotkey, value))
+            bool changed = SetProperty(ref _selectedHotkey, value);
+            if (changed)
             {
                 _settingsStore.SetSelectedHotkey(value);
                 _hotkeySource.SelectedHotkey = value;
             }
+
+            if (_customHotkey is not null)
+            {
+                CustomHotkey = null;
+            }
+            else if (changed)
+            {
+                NotifyActiveHotkeyProperties();
+            }
         }
+    }
+
+    /// <summary>Gets or sets the user-recorded custom hotkey binding, or <c>null</c> to use <see cref="SelectedHotkey"/>.</summary>
+    public CustomHotkeyBinding? CustomHotkey
+    {
+        get => _customHotkey;
+        set
+        {
+            if (SetProperty(ref _customHotkey, value))
+            {
+                _settingsStore.SetCustomHotkey(value);
+                _hotkeySource.CustomHotkey = value;
+                NotifyActiveHotkeyProperties();
+            }
+        }
+    }
+
+    /// <summary>Gets whether a custom keyboard shortcut is currently overriding built-in presets.</summary>
+    public bool IsUsingCustomHotkey => _customHotkey is not null;
+
+    /// <summary>Gets the full readable label for the active preset or custom dictation shortcut.</summary>
+    public string ActiveHotkeyDisplayName => _customHotkey?.DisplayName ?? _selectedHotkey.GetDisplayName();
+
+    /// <summary>Gets the compact badge text for the active preset or custom dictation shortcut.</summary>
+    public string ActiveHotkeyPillBadge => _customHotkey?.PillBadge ?? _selectedHotkey.GetPillBadge();
+
+    /// <summary>Gets the ordered keycap labels for the active preset or custom dictation shortcut.</summary>
+    public IReadOnlyList<string> ActiveHotkeyKeyCapLabels =>
+        _customHotkey?.KeyCapLabels
+        ?? _selectedHotkey switch
+        {
+            HotkeyOption.CtrlWin => ["Ctrl", "Win"],
+            HotkeyOption.RightAlt => ["Alt R"],
+            HotkeyOption.RightCtrl => ["Ctrl R"],
+            _ => ["Ctrl", "Win"],
+        };
+
+    /// <summary>Gets whether the shortcut recorder UI is currently listening for a key or key chord.</summary>
+    public bool IsRecordingShortcut
+    {
+        get => _isRecordingShortcut;
+        private set => SetProperty(ref _isRecordingShortcut, value);
+    }
+
+    /// <summary>Gets the live held keycap labels displayed while recording a shortcut.</summary>
+    public IReadOnlyList<string> ShortcutRecordingLiveKeys
+    {
+        get => _shortcutRecordingLiveKeys;
+        private set => SetProperty(ref _shortcutRecordingLiveKeys, value);
+    }
+
+    /// <summary>Gets the validation error message from the most recent rejected custom shortcut attempt.</summary>
+    public string? ShortcutRecordingError
+    {
+        get => _shortcutRecordingError;
+        private set => SetProperty(ref _shortcutRecordingError, value);
+    }
+
+    /// <summary>Gets whether the UI should briefly show confirmation that a shortcut was saved.</summary>
+    public bool ShortcutSavedFeedback
+    {
+        get => _shortcutSavedFeedback;
+        private set => SetProperty(ref _shortcutSavedFeedback, value);
+    }
+
+    private void NotifyActiveHotkeyProperties()
+    {
+        OnPropertyChanged(nameof(IsUsingCustomHotkey));
+        OnPropertyChanged(nameof(ActiveHotkeyDisplayName));
+        OnPropertyChanged(nameof(ActiveHotkeyPillBadge));
+        OnPropertyChanged(nameof(ActiveHotkeyKeyCapLabels));
     }
 
     /// <summary>Gets or sets whether finished dictations paste automatically into the target app.</summary>

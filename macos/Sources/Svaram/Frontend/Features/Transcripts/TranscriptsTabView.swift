@@ -94,7 +94,7 @@ public struct TranscriptsTabView: View {
                     Text("No dictations found")
                         .font(SvaramFonts.cardTitle)
                         .foregroundStyle(SvaramTokens.textPrimary)
-                    Text("Press \(appState.selectedHotkey.pillBadge) anywhere on your Mac to capture")
+                    Text("Press \(appState.activeHotkeyPillBadge) anywhere on your Mac to capture")
                         .font(SvaramFonts.control)
                         .foregroundStyle(SvaramTokens.textSecondary)
                         .multilineTextAlignment(.center)

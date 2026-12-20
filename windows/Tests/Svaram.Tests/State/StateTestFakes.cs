@@ -723,6 +723,21 @@ internal sealed class FakeHotkeySource : IHotkeySource
         }
     } = HotkeyOptionExtensions.Default;
 
+    public CustomHotkeyBinding? CustomHotkey
+    {
+        get;
+        set
+        {
+            field = value;
+            if (_machine is not null)
+            {
+                _machine.CustomHotkey = value;
+            }
+        }
+    }
+
+    public Action<IReadOnlyList<int>, bool>? ActiveCaptureCallback { get; private set; }
+
     public bool AreTriggerModifiersDown { get; set; }
     public bool IsMonitoring { get; private set; }
     public Exception? StartMonitoringException { get; set; }
@@ -740,8 +755,20 @@ internal sealed class FakeHotkeySource : IHotkeySource
         }
 
         IsMonitoring = true;
-        _machine = new HotkeyStateMachine(SelectedHotkey, isRecording, isSessionActive);
+        _machine = new HotkeyStateMachine(SelectedHotkey, isRecording, isSessionActive)
+        {
+            CustomHotkey = CustomHotkey,
+        };
     }
+
+    public void BeginShortcutCapture(Action<IReadOnlyList<int>, bool> onCaptureUpdate) =>
+        ActiveCaptureCallback = onCaptureUpdate;
+
+    public void EndShortcutCapture() =>
+        ActiveCaptureCallback = null;
+
+    public void SimulateCaptureKeys(IReadOnlyList<int> keyCodes, bool isRelease) =>
+        ActiveCaptureCallback?.Invoke(keyCodes, isRelease);
 
     public void StopMonitoring() => IsMonitoring = false;
 

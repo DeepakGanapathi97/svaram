@@ -61,6 +61,19 @@ public final class AppState: ObservableObject {
         didSet {
             defaults.set(selectedHotkey.rawValue, forKey: PreferencesKeys.selectedHotkey)
             hotkeyService.selectedHotkey = selectedHotkey
+            if customHotkey != nil {
+                customHotkey = nil
+            }
+        }
+    }
+    @Published public var customHotkey: CustomHotkeyBinding? {
+        didSet {
+            if let customHotkey, let data = try? JSONEncoder().encode(customHotkey) {
+                defaults.set(data, forKey: PreferencesKeys.customHotkey)
+            } else {
+                defaults.removeObject(forKey: PreferencesKeys.customHotkey)
+            }
+            hotkeyService.customHotkey = customHotkey
         }
     }
     @Published public var autoPasteIntoActiveApp: Bool {
@@ -230,6 +243,11 @@ public final class AppState: ObservableObject {
     @Published public var isPromptEditorExpanded: Bool = false
     @Published public var isShortcutSettingsExpanded: Bool = false
     @Published public var scrollToShortcutSettingsTrigger: Int = 0
+    @Published public internal(set) var isRecordingShortcut: Bool = false
+    @Published public internal(set) var shortcutRecordingLiveKeys: [String] = []
+    @Published public var shortcutRecordingError: String? = nil
+    @Published public internal(set) var shortcutSavedFeedback: Bool = false
+    internal var shortcutSavedFeedbackTask: Task<Void, Never>? = nil
     @Published public private(set) var isAccessibilityTrusted: Bool = false
 
     public func navigateToShortcutSettings() {
@@ -447,6 +465,17 @@ public final class AppState: ObservableObject {
             self.selectedHotkey = .rightOption
         }
 
+        if let data = defaults.data(forKey: PreferencesKeys.customHotkey),
+           let decoded = try? JSONDecoder().decode(CustomHotkeyBinding.self, from: data) {
+            self.customHotkey = decoded
+        } else if let rawJson = defaults.string(forKey: PreferencesKeys.customHotkey),
+                  let data = rawJson.data(using: .utf8),
+                  let decoded = try? JSONDecoder().decode(CustomHotkeyBinding.self, from: data) {
+            self.customHotkey = decoded
+        } else {
+            self.customHotkey = nil
+        }
+
         if defaults.object(forKey: PreferencesKeys.autoPaste) == nil {
             self.autoPasteIntoActiveApp = true
         } else {
@@ -563,6 +592,7 @@ public final class AppState: ObservableObject {
 
     private func bindHotkeyCallbacks() {
         hotkeyService.selectedHotkey = selectedHotkey
+        hotkeyService.customHotkey = customHotkey
 
         hotkeyService.isCurrentlyRecording = { [weak self] in
             guard let self else { return false }

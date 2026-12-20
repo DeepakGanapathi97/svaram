@@ -101,6 +101,8 @@ public sealed class SystemInterfacesTests
 
         public HotkeyOption SelectedHotkey { get; set; } = HotkeyOptionExtensions.Default;
 
+        public CustomHotkeyBinding? CustomHotkey { get; set; }
+
         public bool AreTriggerModifiersDown => false;
 
         public event EventHandler? StartRequested;

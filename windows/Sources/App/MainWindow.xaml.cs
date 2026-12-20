@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using Microsoft.UI;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
@@ -7,6 +9,7 @@ using Svaram.Design;
 using Svaram.Features;
 using Svaram.Models;
 using Svaram.State;
+using Windows.Foundation;
 using Windows.Graphics;
 using Windows.UI;
 using WinRT.Interop;
@@ -41,7 +44,19 @@ public sealed partial class MainWindow : Window
             AppWindow.SetIcon(iconPath);
         }
 
+        if (AppWindowTitleBar.IsCustomizationSupported())
+        {
+            ExtendsContentIntoTitleBar = true;
+            AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        }
+
         RootGrid.ActualThemeChanged += (_, _) => UpdateTitleBarTheme(RootGrid.RequestedTheme);
+        RootGrid.Loaded += (_, _) =>
+        {
+            UpdateTitleBarTheme(RootGrid.RequestedTheme);
+            UpdateTitleBarMetrics();
+        };
+        RootGrid.SizeChanged += (_, _) => UpdateTitleBarMetrics();
         AppWindow.Closing += OnAppWindowClosing;
         AppWindow.Changed += OnAppWindowChanged;
         UpdateTitleBarTheme(ElementTheme.Default);
@@ -62,9 +77,21 @@ public sealed partial class MainWindow : Window
         RootGrid.Children.Clear();
         RootGrid.Children.Add(_shellView);
 
+        if (AppWindowTitleBar.IsCustomizationSupported())
+        {
+            SetTitleBar(_shellView.TopBarDragElement);
+            _shellView.TopBarView.SizeChanged += OnTopBarLayoutChanged;
+            _shellView.TopBarView.LayoutUpdated += OnTopBarLayoutUpdated;
+        }
+
         ApplyAppearance(appState.Appearance);
+        UpdateTitleBarMetrics();
         appState.PropertyChanged += OnAppStatePropertyChanged;
     }
+
+    private void OnTopBarLayoutChanged(object sender, SizeChangedEventArgs e) => UpdateTitleBarMetrics();
+
+    private void OnTopBarLayoutUpdated(object? sender, object e) => UpdateTitleBarMetrics();
 
     /// <summary>Brings the window forward cleanly when opened from the tray icon or secondary launch.</summary>
     public void ShowAndActivate()
@@ -102,8 +129,13 @@ public sealed partial class MainWindow : Window
             _appState = null;
         }
 
-        _shellView?.Detach();
-        _shellView = null;
+        if (_shellView is not null)
+        {
+            _shellView.TopBarView.SizeChanged -= OnTopBarLayoutChanged;
+            _shellView.TopBarView.LayoutUpdated -= OnTopBarLayoutUpdated;
+            _shellView.Detach();
+            _shellView = null;
+        }
     }
 
     private void OnAppStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -157,13 +189,62 @@ public sealed partial class MainWindow : Window
         return (int)Math.Round(dip * scale);
     }
 
+    private void UpdateTitleBarMetrics()
+    {
+        if (_shellView is null || !AppWindowTitleBar.IsCustomizationSupported())
+        {
+            return;
+        }
+
+        double scale = RootGrid.XamlRoot?.RasterizationScale
+            ?? (Handle != 0 ? Math.Max(1.0, GetDpiForWindow(Handle) / 96.0) : 1.0);
+        int rightInsetPx = AppWindow.TitleBar.RightInset;
+        double rightInsetDip = rightInsetPx > 0
+            ? Math.Max(0, (rightInsetPx / scale) - 4)
+            : 136;
+        _shellView.SetTitleBarRightInset(rightInsetDip);
+
+        if (RootGrid.XamlRoot is null)
+        {
+            return;
+        }
+
+        try
+        {
+            List<RectInt32> passthroughRects = [];
+            foreach (FrameworkElement element in _shellView.TopBarPassthroughElements)
+            {
+                if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
+                {
+                    continue;
+                }
+
+                GeneralTransform transform = element.TransformToVisual(null);
+                Rect bounds = transform.TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+                passthroughRects.Add(new RectInt32(
+                    (int)Math.Floor(bounds.X * scale),
+                    (int)Math.Floor(bounds.Y * scale),
+                    (int)Math.Ceiling(bounds.Width * scale),
+                    (int)Math.Ceiling(bounds.Height * scale)));
+            }
+
+            InputNonClientPointerSource nonClient = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+            nonClient.SetRegionRects(NonClientRegionKind.Passthrough, [.. passthroughRects]);
+        }
+        catch
+        {
+        }
+    }
+
     private void UpdateTitleBarTheme(ElementTheme explicitTheme)
     {
         bool isDark = explicitTheme switch
         {
             ElementTheme.Dark => true,
             ElementTheme.Light => false,
-            _ => RootGrid.ActualTheme == ElementTheme.Dark,
+            _ => RootGrid.IsLoaded
+                ? RootGrid.ActualTheme == ElementTheme.Dark
+                : Application.Current?.RequestedTheme == ApplicationTheme.Dark,
         };
 
         nint hwnd = Handle;
@@ -178,30 +259,26 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        AppWindowTitleBar titleBar = AppWindow.TitleBar;
-        Color bg = ResolveColor("SvBgCanvasBrush", isDark ? Color.FromArgb(255, 0x14, 0x13, 0x12) : Color.FromArgb(255, 0xF7, 0xF6, 0xF3));
-        Color fg = ResolveColor("SvTextPrimaryBrush", isDark ? Color.FromArgb(255, 0xED, 0xEB, 0xE7) : Color.FromArgb(255, 0x1C, 0x1B, 0x19));
-        Color mutedFg = ResolveColor("SvTextSecondaryBrush", isDark ? Color.FromArgb(255, 0xA9, 0xA4, 0x9C) : Color.FromArgb(255, 0x5A, 0x57, 0x51));
-        Color hoverBg = ResolveColor("SvBgRaisedBrush", isDark ? Color.FromArgb(255, 0x26, 0x24, 0x22) : Color.FromArgb(255, 0xEF, 0xED, 0xE8));
+        ElementTheme resolvedTheme = isDark ? ElementTheme.Dark : ElementTheme.Light;
+        Color fg = SvaramDesignResources.ResolveColor(resolvedTheme, "SvTextPrimaryBrush");
+        Color mutedFg = SvaramDesignResources.ResolveColor(resolvedTheme, "SvTextMutedBrush");
+        Color hoverBg = isDark ? Color.FromArgb(24, 0xFF, 0xFF, 0xFF) : Color.FromArgb(18, 0x00, 0x00, 0x00);
+        Color pressedBg = isDark ? Color.FromArgb(38, 0xFF, 0xFF, 0xFF) : Color.FromArgb(30, 0x00, 0x00, 0x00);
 
-        titleBar.BackgroundColor = bg;
-        titleBar.InactiveBackgroundColor = bg;
+        AppWindowTitleBar titleBar = AppWindow.TitleBar;
+        titleBar.BackgroundColor = Colors.Transparent;
+        titleBar.InactiveBackgroundColor = Colors.Transparent;
+        titleBar.ButtonBackgroundColor = Colors.Transparent;
+        titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
         titleBar.ForegroundColor = fg;
         titleBar.InactiveForegroundColor = mutedFg;
-        titleBar.ButtonBackgroundColor = bg;
-        titleBar.ButtonInactiveBackgroundColor = bg;
         titleBar.ButtonForegroundColor = fg;
         titleBar.ButtonInactiveForegroundColor = mutedFg;
         titleBar.ButtonHoverBackgroundColor = hoverBg;
         titleBar.ButtonHoverForegroundColor = fg;
-        titleBar.ButtonPressedBackgroundColor = hoverBg;
+        titleBar.ButtonPressedBackgroundColor = pressedBg;
         titleBar.ButtonPressedForegroundColor = fg;
     }
-
-    private Color ResolveColor(string brushKey, Color fallback) =>
-        SvaramDesignResources.ResolveBrush(RootGrid, brushKey) is SolidColorBrush solid
-            ? solid.Color
-            : fallback;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int attributeValue, int attributeSize);

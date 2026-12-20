@@ -349,6 +349,7 @@ public sealed class StudioView : UserControl
             or nameof(AppState.SelectedModePresets)
             or nameof(AppState.PromptStructurePreset)
             or nameof(AppState.SelectedHotkey)
+            or nameof(AppState.CustomHotkey)
             or nameof(AppState.ActiveDictationTarget)
             or nameof(AppState.PillState)
             or nameof(AppState.IsRecording)
@@ -408,14 +409,14 @@ public sealed class StudioView : UserControl
         _hintRowsPanel.Children.Clear();
         _hintRowsPanel.Children.Add(BuildHintRow(["Ctrl", "Shift", "D"], "Dictate into this draft"));
         _hintRowsPanel.Children.Add(BuildHintRow(
-            [_appState.SelectedHotkey.GetPillBadge()],
+            [.. _appState.ActiveHotkeyKeyCapLabels],
             "Hold to dictate here or in any other app, release to finish, or double-tap to lock"));
     }
 
     private Grid BuildHintRow(string[] keys, string label)
     {
         Grid row = new() { ColumnSpacing = SvaramDesignResources.SpaceSm };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112, GridUnitType.Pixel) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 112 });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         StackPanel caps = new()
@@ -654,7 +655,19 @@ public sealed class StudioView : UserControl
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        hint.Children.Add(FeatureUiHelpers.CreateKeycap(_appState.SelectedHotkey.GetPillBadge(), this));
+        IReadOnlyList<string> labels = _appState.ActiveHotkeyKeyCapLabels;
+        StackPanel caps = new()
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 3,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        foreach (string capLabel in labels)
+        {
+            caps.Children.Add(FeatureUiHelpers.CreateKeycap(capLabel, this));
+        }
+
+        hint.Children.Add(caps);
         hint.Children.Add(SvaramDesignResources.CreateTextBlock(
             "hold to speak, double-tap to lock",
             SvaramTextRole.Control,

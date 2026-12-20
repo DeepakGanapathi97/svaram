@@ -53,6 +53,11 @@ public sealed class KeyboardHook : IHotkeySource
     private bool _processExitRegistered;
 
     private int _selectedHotkeyRaw;
+    private CustomHotkeyBinding? _customHotkey;
+    private Action<IReadOnlyList<int>, bool>? _shortcutCaptureCallback;
+    private long _captureEpoch;
+    private long _hookCaptureEpoch;
+    private readonly HashSet<int> _captureKeysDown = [];
     private bool _areTriggerModifiersDown;
     private int _reinstallCount;
     private int _reinstallPending;
@@ -153,6 +158,26 @@ public sealed class KeyboardHook : IHotkeySource
     }
 
     /// <inheritdoc />
+    public CustomHotkeyBinding? CustomHotkey
+    {
+        get => Volatile.Read(ref _customHotkey);
+        set
+        {
+            CustomHotkeyBinding? previous = Interlocked.Exchange(ref _customHotkey, value);
+            if (Equals(previous, value))
+            {
+                return;
+            }
+
+            HookSession? session = Volatile.Read(ref _activeSession);
+            if (session is not null && session.NativeThreadId != 0)
+            {
+                _backend.PostThreadCustomMessage(session.NativeThreadId, WmAppSyncHotkey);
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public bool AreTriggerModifiersDown => Volatile.Read(ref _areTriggerModifiersDown);
 
     /// <summary>Gets the current hook installation and recovery health status.</summary>
@@ -235,6 +260,21 @@ public sealed class KeyboardHook : IHotkeySource
     {
         CancelDoubleTapTimer();
         _stateMachine.ResetInteractionState();
+    }
+
+    /// <inheritdoc />
+    public void BeginShortcutCapture(Action<IReadOnlyList<int>, bool> onCaptureUpdate)
+    {
+        ArgumentNullException.ThrowIfNull(onCaptureUpdate);
+        Interlocked.Increment(ref _captureEpoch);
+        Volatile.Write(ref _shortcutCaptureCallback, onCaptureUpdate);
+    }
+
+    /// <inheritdoc />
+    public void EndShortcutCapture()
+    {
+        Volatile.Write(ref _shortcutCaptureCallback, null);
+        Interlocked.Increment(ref _captureEpoch);
     }
 
     /// <inheritdoc />
@@ -325,6 +365,7 @@ public sealed class KeyboardHook : IHotkeySource
 
             _stateMachine.Reset();
             _stateMachine.SelectedHotkey = SelectedHotkey;
+            _stateMachine.CustomHotkey = CustomHotkey;
             Volatile.Write(ref _areTriggerModifiersDown, false);
             Volatile.Write(ref _reinstallPending, 0);
             ResetTickAnchor();
@@ -397,10 +438,21 @@ public sealed class KeyboardHook : IHotkeySource
                 return false;
             }
 
+            if (Volatile.Read(ref _shortcutCaptureCallback) is { } captureCallback)
+            {
+                return HandleShortcutCaptureKeyEvent(keyEvent, captureCallback);
+            }
+
             HotkeyOption desired = SelectedHotkey;
             if (_stateMachine.SelectedHotkey != desired)
             {
                 _stateMachine.SelectedHotkey = desired;
+            }
+
+            CustomHotkeyBinding? desiredCustom = CustomHotkey;
+            if (!Equals(_stateMachine.CustomHotkey, desiredCustom))
+            {
+                _stateMachine.CustomHotkey = desiredCustom;
             }
 
             HotkeyDecision decision;
@@ -456,6 +508,7 @@ public sealed class KeyboardHook : IHotkeySource
         if (message == WmAppSyncHotkey)
         {
             _stateMachine.SelectedHotkey = SelectedHotkey;
+            _stateMachine.CustomHotkey = CustomHotkey;
             Volatile.Write(ref _areTriggerModifiersDown, _stateMachine.AreTriggerModifiersPressed);
             return;
         }
@@ -897,6 +950,60 @@ public sealed class KeyboardHook : IHotkeySource
         }
 
         return _lastResolvedTime;
+    }
+
+    private bool HandleShortcutCaptureKeyEvent(HotkeyKeyEvent keyEvent, Action<IReadOnlyList<int>, bool> captureCallback)
+    {
+        long epoch = Interlocked.Read(ref _captureEpoch);
+        if (_hookCaptureEpoch != epoch)
+        {
+            _captureKeysDown.Clear();
+            _hookCaptureEpoch = epoch;
+        }
+
+        if (keyEvent.IsInjected)
+        {
+            return false;
+        }
+
+        if (keyEvent.VirtualKey == VirtualKeys.LeftControl
+            && keyEvent.ScanCode == VirtualKeys.AltGrSyntheticLeftControlScanCode)
+        {
+            return false;
+        }
+
+        int normalizedVk = HotkeyKeyCatalog.NormalizeVirtualKey(keyEvent.VirtualKey, keyEvent.ScanCode, keyEvent.IsExtended);
+        if (normalizedVk <= 0 || normalizedVk == VirtualKeys.MaskKey || normalizedVk == 0xE7)
+        {
+            return false;
+        }
+
+        if (keyEvent.IsKeyDown)
+        {
+            if (normalizedVk == HotkeyKeyCatalog.Escape)
+            {
+                _captureKeysDown.Clear();
+                DispatchToState(() => captureCallback([HotkeyKeyCatalog.Escape], false));
+                return true;
+            }
+
+            if (_captureKeysDown.Add(normalizedVk))
+            {
+                int[] snapshot = HotkeyKeyCatalog.SortCanonical(_captureKeysDown);
+                DispatchToState(() => captureCallback(snapshot, false));
+            }
+
+            return true;
+        }
+
+        if (_captureKeysDown.Contains(normalizedVk))
+        {
+            int[] releaseSnapshot = HotkeyKeyCatalog.SortCanonical(_captureKeysDown);
+            _captureKeysDown.Remove(normalizedVk);
+            DispatchToState(() => captureCallback(releaseSnapshot, true));
+        }
+
+        return true;
     }
 
     private void EmitLog(KeyboardHookLogEvent logEvent) => _logSink?.Invoke(logEvent);

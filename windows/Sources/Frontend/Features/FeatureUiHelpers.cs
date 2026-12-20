@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Svaram.Components;
 using Svaram.Design;
 
@@ -78,18 +77,9 @@ internal static class FeatureUiHelpers
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(0),
-            BorderThickness = new Thickness(0),
-            BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             Content = content,
         };
-        btn.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        btn.Resources["ButtonBorderThickness"] = new Thickness(0);
+        SvaramUiControls.StripNativeButtonChrome(btn, 0);
         btn.Click += (_, _) => onClick();
         return btn;
     }

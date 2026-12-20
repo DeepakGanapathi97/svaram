@@ -29,25 +29,30 @@ public sealed class TopCommandBarView : UserControl
     private readonly AppState _appState;
     private readonly Border _surfaceBorder;
     private readonly Border _bottomDivider;
+    private readonly Grid _root;
+    private readonly Border _tabsTrack;
     private readonly StackPanel _tabsPanel;
     private readonly StackPanel _trailingPanel;
     private readonly Button _brandButton;
+    private readonly Border _brandHoverChrome;
     private readonly TextBlock _brandLabel;
+    private double _titleBarRightInsetDip;
 
     /// <summary>Initializes a new <see cref="TopCommandBarView"/> bound to <paramref name="appState"/>.</summary>
     public TopCommandBarView(AppState appState)
     {
         _appState = appState ?? throw new ArgumentNullException(nameof(appState));
 
-        Grid root = new()
+        _root = new Grid
         {
             Height = BarHeight,
             HorizontalAlignment = HorizontalAlignment.Stretch,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             Padding = new Thickness(SvaramDesignResources.SpaceLg, 0, SvaramDesignResources.SpaceLg, 0),
         };
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         // Brand button -> Studio
         _brandLabel = new TextBlock
@@ -67,31 +72,47 @@ public sealed class TopCommandBarView : UserControl
         brandContent.Children.Add(new SvaramBrandMark(size: 24));
         brandContent.Children.Add(_brandLabel);
 
+        _brandHoverChrome = new Border
+        {
+            Padding = new Thickness(6, 4, 8, 4),
+            CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Child = brandContent,
+        };
+
         _brandButton = new Button
         {
-            Padding = new Thickness(4, 2, 6, 2),
+            Padding = new Thickness(0),
+            Margin = new Thickness(0),
             MinWidth = 0,
             MinHeight = 0,
-            Content = brandContent,
+            Content = _brandHoverChrome,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            CornerRadius = new CornerRadius(SvaramDesignResources.RadiusCompact),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
         };
-        _brandButton.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _brandButton.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _brandButton.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _brandButton.Resources["ButtonBorderThickness"] = new Thickness(0);
+        SvaramUiControls.StripNativeButtonChrome(_brandButton, SvaramDesignResources.RadiusCompact);
+        _brandButton.PointerEntered += (_, _) =>
+            _brandHoverChrome.Background = SvaramDesignResources.ResolveBrush(this, "SvBgRaisedBrush", opacity: 0.72);
+        _brandButton.PointerExited += (_, _) =>
+            _brandHoverChrome.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        SvaramMotion.AttachPressSpring(_brandButton, _brandHoverChrome, pressedScale: 0.97f);
         ToolTipService.SetToolTip(_brandButton, "Go to Studio");
         _brandButton.Click += (_, _) => _appState.SelectedTab = HubTab.Studio;
         Grid.SetColumn(_brandButton, 0);
-        root.Children.Add(_brandButton);
+        _root.Children.Add(_brandButton);
 
         // Centered tab segmented track
-        Border tabsTrack = SvaramUiControls.CreateSegmentedTrack(out _tabsPanel);
-        tabsTrack.HorizontalAlignment = HorizontalAlignment.Center;
-        tabsTrack.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(tabsTrack, 1);
-        root.Children.Add(tabsTrack);
+        _tabsTrack = SvaramUiControls.CreateSegmentedTrack(
+            out _tabsPanel,
+            cornerRadius: 10,
+            trackPadding: 4,
+            spacing: 4);
+        _tabsTrack.HorizontalAlignment = HorizontalAlignment.Center;
+        _tabsTrack.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(_tabsTrack, 1);
+        _root.Children.Add(_tabsTrack);
 
         // Trailing stats pill + Help button
         _trailingPanel = new StackPanel
@@ -102,11 +123,11 @@ public sealed class TopCommandBarView : UserControl
             VerticalAlignment = VerticalAlignment.Center,
         };
         Grid.SetColumn(_trailingPanel, 2);
-        root.Children.Add(_trailingPanel);
+        _root.Children.Add(_trailingPanel);
 
         _bottomDivider = SvaramUiControls.CreateHairlineDivider();
         StackPanel wrapper = new() { Orientation = Orientation.Vertical };
-        wrapper.Children.Add(root);
+        wrapper.Children.Add(_root);
         wrapper.Children.Add(_bottomDivider);
 
         _surfaceBorder = new Border { Child = wrapper };
@@ -115,6 +136,29 @@ public sealed class TopCommandBarView : UserControl
         _appState.PropertyChanged += OnAppStatePropertyChanged;
         SvaramUiControls.RegisterThemeUpdater(this, Rebuild);
         Rebuild();
+    }
+
+    /// <summary>Gets the draggable titlebar strip element covering empty space in the top bar.</summary>
+    public UIElement DragRegionElement => _root;
+
+    /// <summary>Gets the interactive controls inside the top bar that should remain clickable as titlebar passthrough regions.</summary>
+    public IReadOnlyList<FrameworkElement> PassthroughElements => [_brandButton, _tabsTrack, _trailingPanel];
+
+    /// <summary>Reserves right-side inset in DIPs for integrated Windows caption buttons.</summary>
+    public void SetTitleBarRightInset(double insetDip)
+    {
+        double clamped = Math.Max(0, insetDip);
+        if (Math.Abs(clamped - _titleBarRightInsetDip) < 0.5)
+        {
+            return;
+        }
+
+        _titleBarRightInsetDip = clamped;
+        _root.Padding = new Thickness(
+            SvaramDesignResources.SpaceLg,
+            0,
+            SvaramDesignResources.SpaceLg + clamped,
+            0);
     }
 
     /// <summary>Detaches event listeners when disposing the shell.</summary>
@@ -142,7 +186,10 @@ public sealed class TopCommandBarView : UserControl
                 tab.GetTopBarTitle(),
                 tab.GetSvaramIconName(),
                 selected,
-                () => _appState.SelectedTab = captured);
+                () => _appState.SelectedTab = captured,
+                height: 30,
+                horizontalPadding: 14,
+                cornerRadius: 7);
             _tabsPanel.Children.Add(tabBtn);
         }
 
@@ -150,12 +197,14 @@ public sealed class TopCommandBarView : UserControl
         bool helpSelected = _appState.SelectedTab == HubTab.Guide;
         Button helpBtn = SvaramUiControls.CreateIconButton(
             "help",
-            size: 28,
+            size: 30,
             iconSize: SvaramDesignResources.IconDefault,
             tone: helpSelected ? SvaramButtonTone.Raised : SvaramButtonTone.Text,
-            brushKey: helpSelected ? "SvTextPrimaryBrush" : "SvTextSecondaryBrush",
+            circular: false,
+            brushKey: helpSelected ? "SvTextPrimaryBrush" : null,
             tooltip: "Setup and help",
-            onClick: () => _appState.SelectedTab = helpSelected ? HubTab.Studio : HubTab.Guide);
+            onClick: () => _appState.SelectedTab = helpSelected ? HubTab.Studio : HubTab.Guide,
+            showBorder: false);
         _trailingPanel.Children.Add(helpBtn);
     }
 }

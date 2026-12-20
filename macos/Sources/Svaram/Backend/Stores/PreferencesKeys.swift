@@ -6,6 +6,7 @@ public enum PreferencesKeys {
     public static let selectedMode = "svaram.selectedMode"
     public static let promptStructurePreset = "svaram.promptStructurePreset"
     public static let selectedHotkey = "svaram.selectedHotkey"
+    public static let customHotkey = "svaram.customHotkey"
     public static let autoPaste = "svaram.autoPaste"
     public static let restoreClipboard = "svaram.restoreClipboard"
     public static let showFloatingPill = "svaram.showFloatingPill"

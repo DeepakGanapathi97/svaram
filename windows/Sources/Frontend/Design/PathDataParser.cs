@@ -11,11 +11,27 @@ namespace Svaram.Design;
 public static class PathDataParser
 {
     /// <summary>Parses a 24x24 Lucide SVG path data string into a WinUI <see cref="PathGeometry"/>.</summary>
-    public static PathGeometry Parse(string pathData)
+    public static PathGeometry Parse(string pathData) =>
+        ParseScaled(pathData, targetSize: 24.0, extractPointDots: false, out _);
+
+    /// <summary>
+    /// Parses a 24x24 Lucide SVG path string directly scaled into <paramref name="targetSize"/> DIPs and
+    /// extracts subpixel point-dot segments (such as the question-mark dot) into <paramref name="dotCenters"/>
+    /// so they rasterize as exact circular dots in Direct2D.
+    /// </summary>
+    public static PathGeometry ParseScaled(string pathData, double targetSize, out IReadOnlyList<Point> dotCenters) =>
+        ParseScaled(pathData, targetSize, extractPointDots: true, out dotCenters);
+
+    private static PathGeometry ParseScaled(
+        string pathData,
+        double targetSize,
+        bool extractPointDots,
+        out IReadOnlyList<Point> dotCenters)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pathData);
 
-        PathGeometry geometry = new();
+        double scale = targetSize > 0 ? targetSize / 24.0 : 1.0;
+        PathGeometry raw = new();
         PathFigure? currentFigure = null;
         string[] tokens = pathData.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
@@ -47,13 +63,13 @@ public static class PathDataParser
                         StartPoint = start,
                         IsFilled = false,
                     };
-                    geometry.Figures.Add(currentFigure);
+                    raw.Figures.Add(currentFigure);
                     activeCommand = 'L';
                     break;
 
                 case 'L':
                     Point lineEnd = ReadPoint(tokens, ref index);
-                    EnsureFigure(geometry, ref currentFigure, lineEnd);
+                    EnsureFigure(raw, ref currentFigure, lineEnd);
                     currentFigure!.Segments.Add(new LineSegment { Point = lineEnd });
                     break;
 
@@ -61,7 +77,7 @@ public static class PathDataParser
                     Point c1 = ReadPoint(tokens, ref index);
                     Point c2 = ReadPoint(tokens, ref index);
                     Point end = ReadPoint(tokens, ref index);
-                    EnsureFigure(geometry, ref currentFigure, end);
+                    EnsureFigure(raw, ref currentFigure, end);
                     currentFigure!.Segments.Add(new BezierSegment
                     {
                         Point1 = c1,
@@ -76,8 +92,61 @@ public static class PathDataParser
             }
         }
 
-        return geometry;
+        List<Point> dots = [];
+        PathGeometry scaled = new();
+        foreach (PathFigure figure in raw.Figures)
+        {
+            if (extractPointDots &&
+                !figure.IsClosed &&
+                figure.Segments.Count == 1 &&
+                figure.Segments[0] is LineSegment dotSeg)
+            {
+                double dx = dotSeg.Point.X - figure.StartPoint.X;
+                double dy = dotSeg.Point.Y - figure.StartPoint.Y;
+                if ((dx * dx) + (dy * dy) < 0.01)
+                {
+                    dots.Add(ScalePoint(figure.StartPoint, scale));
+                    continue;
+                }
+            }
+
+            PathFigure copy = new()
+            {
+                StartPoint = ScalePoint(figure.StartPoint, scale),
+                IsClosed = figure.IsClosed,
+                IsFilled = false,
+            };
+
+            foreach (PathSegment seg in figure.Segments)
+            {
+                switch (seg)
+                {
+                    case LineSegment line:
+                        copy.Segments.Add(new LineSegment
+                        {
+                            Point = ScalePoint(line.Point, scale),
+                        });
+                        break;
+
+                    case BezierSegment bezier:
+                        copy.Segments.Add(new BezierSegment
+                        {
+                            Point1 = ScalePoint(bezier.Point1, scale),
+                            Point2 = ScalePoint(bezier.Point2, scale),
+                            Point3 = ScalePoint(bezier.Point3, scale),
+                        });
+                        break;
+                }
+            }
+
+            scaled.Figures.Add(copy);
+        }
+
+        dotCenters = dots;
+        return scaled;
     }
+
+    private static Point ScalePoint(Point p, double scale) => new(p.X * scale, p.Y * scale);
 
     private static bool IsCommand(char c) => c is 'M' or 'L' or 'C' or 'Z';
 

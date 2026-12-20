@@ -410,6 +410,8 @@ public sealed partial class AppState : ObservableObject, IDisposable
         CancelCopiedRecordReset();
         CancelAndDispose(ref _studioCopiedResetCts);
         CancelAndDispose(ref _quickFormatCts);
+        CancelAndDispose(ref _shortcutSavedResetCts);
+        _hotkeySource.EndShortcutCapture();
         DisposeMidnightRefreshTimer();
         DisposeRetentionSweepTimer();
         CancelAndDispose(ref _exchangeRateCts);
@@ -462,6 +464,7 @@ public sealed partial class AppState : ObservableObject, IDisposable
         _selectedMode = _settingsStore.GetSelectedMode();
         _promptStructurePreset = _settingsStore.GetPromptStructurePreset();
         _selectedHotkey = _settingsStore.GetSelectedHotkey();
+        _customHotkey = _settingsStore.GetCustomHotkey();
         _autoPasteIntoActiveApp = _settingsStore.GetAutoPaste();
         _restoreClipboardAfterPaste = _settingsStore.GetRestoreClipboard();
         _showFloatingPill = _settingsStore.GetShowFloatingPill();
@@ -518,6 +521,7 @@ public sealed partial class AppState : ObservableObject, IDisposable
         _editingMode = _selectedMode;
         _draftInstructionText = Instruction(_selectedMode);
         _hotkeySource.SelectedHotkey = _selectedHotkey;
+        _hotkeySource.CustomHotkey = _customHotkey;
         HydrateExchangeRateStatusFromStore();
 
         if (notify)

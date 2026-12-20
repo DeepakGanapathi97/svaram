@@ -1,15 +1,22 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using Svaram.Design;
+using Windows.Foundation;
 
 namespace Svaram.Components;
 
-/// <summary>Renders a crisp 24x24 Lucide vector icon from <c>SvaramIcons.xaml</c> using round caps and joins.</summary>
+/// <summary>
+/// Renders a crisp Lucide vector icon from <c>SvaramIcons.xaml</c> scaled directly to target DIPs
+/// with round caps and joins and exact Direct2D circle geometry for point dots.
+/// </summary>
 public sealed class SvaramIcon : UserControl
 {
     private readonly Microsoft.UI.Xaml.Shapes.Path _path;
-    private readonly Viewbox _viewbox;
+    private readonly Grid _surface;
+    private readonly List<Ellipse> _dotShapes = [];
+    private IReadOnlyList<Point> _dotCenters = [];
     private string _iconName = "waveform";
     private string? _brushKey = "SvTextPrimaryBrush";
     private Brush? _explicitBrush;
@@ -25,39 +32,39 @@ public sealed class SvaramIcon : UserControl
         Brush? explicitBrush = null)
     {
         _iconName = iconName;
-        _iconSize = size;
-        _strokeWidth = strokeWidth;
+        _iconSize = Math.Max(8, size);
+        _strokeWidth = Math.Max(0.75, strokeWidth);
         _brushKey = brushKey;
         _explicitBrush = explicitBrush;
 
+        UseLayoutRounding = false;
+
         _path = new Microsoft.UI.Xaml.Shapes.Path
         {
+            Width = _iconSize,
+            Height = _iconSize,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
             StrokeLineJoin = PenLineJoin.Round,
             Stretch = Stretch.None,
+            UseLayoutRounding = false,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
         };
 
-        Canvas canvas = new()
-        {
-            Width = 24,
-            Height = 24,
-        };
-        canvas.Children.Add(_path);
-
-        _viewbox = new Viewbox
+        _surface = new Grid
         {
             Width = _iconSize,
             Height = _iconSize,
-            Stretch = Stretch.Uniform,
-            Child = canvas,
+            UseLayoutRounding = false,
         };
+        _surface.Children.Add(_path);
 
         Width = _iconSize;
         Height = _iconSize;
         HorizontalAlignment = HorizontalAlignment.Center;
         VerticalAlignment = VerticalAlignment.Center;
-        Content = _viewbox;
+        Content = _surface;
 
         SvaramUiControls.RegisterThemeUpdater(this, UpdateBrush);
         UpdateGeometry();
@@ -76,6 +83,8 @@ public sealed class SvaramIcon : UserControl
             {
                 _iconName = normalized;
                 UpdateGeometry();
+                UpdateStroke();
+                UpdateBrush();
             }
         }
     }
@@ -87,12 +96,21 @@ public sealed class SvaramIcon : UserControl
         set
         {
             double clamped = Math.Max(8, value);
+            if (Math.Abs(_iconSize - clamped) < 0.01)
+            {
+                return;
+            }
+
             _iconSize = clamped;
-            _viewbox.Width = clamped;
-            _viewbox.Height = clamped;
+            _path.Width = clamped;
+            _path.Height = clamped;
+            _surface.Width = clamped;
+            _surface.Height = clamped;
             Width = clamped;
             Height = clamped;
+            UpdateGeometry();
             UpdateStroke();
+            UpdateBrush();
         }
     }
 
@@ -130,30 +148,72 @@ public sealed class SvaramIcon : UserControl
         }
     }
 
+    private double EffectiveStrokeWidth =>
+        _iconSize <= 18
+            ? Math.Round(_strokeWidth * 1.08, 2)
+            : _strokeWidth;
+
     private void UpdateGeometry()
     {
+        foreach (Ellipse dot in _dotShapes)
+        {
+            _surface.Children.Remove(dot);
+        }
+
+        _dotShapes.Clear();
+        _dotCenters = [];
+
         string? pathData = SvaramDesignResources.ResolveIconPathData(_iconName);
-        _path.Data = string.IsNullOrWhiteSpace(pathData)
-            ? null
-            : PathDataParser.Parse(pathData);
+        if (string.IsNullOrWhiteSpace(pathData))
+        {
+            _path.Data = null;
+            return;
+        }
+
+        _path.Data = PathDataParser.ParseScaled(pathData, _iconSize, out IReadOnlyList<Point> dots);
+        _dotCenters = dots;
+
+        for (int i = 0; i < dots.Count; i++)
+        {
+            Ellipse dot = new()
+            {
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                UseLayoutRounding = false,
+            };
+            _dotShapes.Add(dot);
+            _surface.Children.Add(dot);
+        }
     }
 
     private void UpdateStroke()
     {
-        // Preserve visual stroke width in screen DIPs inside the 24x24 Viewbox.
-        double scale = _iconSize > 0 ? 24.0 / _iconSize : 1.0;
-        _path.StrokeThickness = _strokeWidth * scale;
+        double stroke = EffectiveStrokeWidth;
+        _path.StrokeThickness = stroke;
+
+        double diameter = Math.Max(1.6, stroke * 1.15);
+        double radius = diameter * 0.5;
+        int count = Math.Min(_dotShapes.Count, _dotCenters.Count);
+        for (int i = 0; i < count; i++)
+        {
+            Point center = _dotCenters[i];
+            Ellipse dot = _dotShapes[i];
+            dot.Width = diameter;
+            dot.Height = diameter;
+            dot.Margin = new Thickness(center.X - radius, center.Y - radius, 0, 0);
+        }
     }
 
     private void UpdateBrush()
     {
-        if (_explicitBrush is not null)
-        {
-            _path.Stroke = _explicitBrush;
-            return;
-        }
+        Brush resolved = _explicitBrush ?? SvaramDesignResources.ResolveBrush(
+            this,
+            string.IsNullOrWhiteSpace(_brushKey) ? "SvTextPrimaryBrush" : _brushKey);
 
-        string key = string.IsNullOrWhiteSpace(_brushKey) ? "SvTextPrimaryBrush" : _brushKey;
-        _path.Stroke = SvaramDesignResources.ResolveBrush(this, key);
+        _path.Stroke = resolved;
+        foreach (Ellipse dot in _dotShapes)
+        {
+            dot.Fill = resolved;
+        }
     }
 }
